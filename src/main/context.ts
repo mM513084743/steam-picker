@@ -1,0 +1,24 @@
+/** 主进程共享上下文：IPC、Steam 会话与启动流程共用。 */
+import type { BrowserWindow } from 'electron';
+import type { FamilySnapshot, FallbackScripts, ScanInstallResult } from '../shared/types';
+import type { AppDatabase, ImportSnapshotResult } from './db';
+import type { CoverCache } from './coverCache';
+import type { SettingsService } from './settings';
+import type { SteamSession } from './steamSession';
+
+export interface AppContext {
+  db: AppDatabase;
+  settings: SettingsService;
+  coverCache: CoverCache;
+  steam: SteamSession;
+  tagSyncRunning: boolean;
+  /** P2-4 补名抓取：防重入 + 取消句柄。 */
+  nameProbeAbort: AbortController | null;
+  getMainWindow: () => BrowserWindow | null;
+  emit: (channel: string, payload: unknown) => void;
+  scanAndStoreInstall: () => ScanInstallResult;
+  applySnapshot: (snapshot: FamilySnapshot, source: string) => ImportSnapshotResult;
+  getFallbackScripts: () => FallbackScripts;
+  appVersion: string;
+  dbPath: string;
+}

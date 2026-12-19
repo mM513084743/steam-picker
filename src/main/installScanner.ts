@@ -1,0 +1,262 @@
+/** 本机 Steam 安装目录发现、库目录解析与 appmanifest 扫描。 */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseAppManifest, parseLibraryFolders } from '../core/vdf';
+import type { InstallSummary } from '../shared/types';
+
+export interface ManifestEntry {
+  appid: number;
+  name: string;
+  stateFlags: number;
+  fullyInstalled: boolean;
+  libraryPath: string;
+  installDir: string;
+  installPath: string;
+  sizeOnDisk: number;
+  lastUpdated: number;
+  bytesDownloaded: number;
+  bytesToDownload: number;
+}
+
+export interface InstallScanResult {
+  summary: InstallSummary;
+  entries: ManifestEntry[];
+}
+
+export interface SteamRootResult {
+  root: string | null;
+  error?: string;
+  source: 'override' | 'registry' | 'fallback' | 'none';
+}
+
+function normalizeDir(input: string): string {
+  let p = input.trim().replace(/^"+|"+$/g, '');
+  if (!p) return '';
+  p = p.replace(/\//g, path.sep);
+  try {
+    p = path.normalize(p);
+  } catch {
+    /* ignore */
+  }
+  return p;
+}
+
+function queryRegistryValue(key: string, valueName: string): string | null {
+  if (process.platform !== 'win32') return null;
+  try {
+    const buffer = execFileSync('reg.exe', ['query', key, '/v', valueName], {
+      encoding: 'buffer',
+      windowsHide: true,
+      timeout: 5000,
+    });
+    let text: string;
+    try {
+      text = new TextDecoder('gbk').decode(buffer);
+    } catch {
+      text = buffer.toString('utf8');
+    }
+    const escaped = valueName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = text.match(new RegExp(`^\\s*${escaped}\\s+REG_\\w+\\s+(.+?)\\s*$`, 'mi'));
+    return match ? match[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 查找 Steam 根目录：手动覆盖 > 注册表 > 常见默认路径。 */
+export function findSteamRoot(override?: string | null): SteamRootResult {
+  const trimmed = (override ?? '').trim();
+  if (trimmed) {
+    const dir = normalizeDir(trimmed);
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+      return { root: dir, source: 'override' };
+    }
+    return {
+      root: null,
+      source: 'override',
+      error: `手动指定的 Steam 目录不存在：${trimmed}`,
+    };
+  }
+
+  if (process.platform === 'win32') {
+    const registryCandidates: [string, string][] = [
+      ['HKCU\\Software\\Valve\\Steam', 'SteamPath'],
+      ['HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'],
+      ['HKLM\\SOFTWARE\\Valve\\Steam', 'InstallPath'],
+    ];
+    for (const [key, value] of registryCandidates) {
+      const raw = queryRegistryValue(key, value);
+      if (!raw) continue;
+      const dir = normalizeDir(raw);
+      if (dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+        return { root: dir, source: 'registry' };
+      }
+    }
+  }
+
+  const env = process.env;
+  const fallbackCandidates: string[] = [];
+  if (process.platform === 'win32') {
+    if (env['ProgramFiles(x86)']) fallbackCandidates.push(path.join(env['ProgramFiles(x86)'], 'Steam'));
+    if (env.ProgramFiles) fallbackCandidates.push(path.join(env.ProgramFiles, 'Steam'));
+  } else if (process.platform === 'darwin') {
+    fallbackCandidates.push(path.join(env.HOME ?? '', 'Library/Application Support/Steam'));
+  } else {
+    fallbackCandidates.push(path.join(env.HOME ?? '', '.steam/steam'));
+    fallbackCandidates.push(path.join(env.HOME ?? '', '.local/share/Steam'));
+  }
+  for (const candidate of fallbackCandidates) {
+    if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return { root: normalizeDir(candidate), source: 'fallback' };
+    }
+  }
+  return {
+    root: null,
+    source: 'none',
+    error: '没有找到 Steam 安装目录。可在下方手动指定 Steam 目录，或先安装 Steam 客户端。',
+  };
+}
+
+/** 解析 Steam 根目录 + libraryfolders.vdf 得到全部库目录（含不存在的路径，供界面提示）。 */
+export function resolveLibraryFolders(steamRoot: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw: string) => {
+    const dir = normalizeDir(raw);
+    if (!dir) return;
+    const key = dir.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(dir);
+  };
+  add(steamRoot);
+  for (const relative of ['steamapps/libraryfolders.vdf', 'config/libraryfolders.vdf']) {
+    const file = path.join(steamRoot, relative);
+    try {
+      if (!fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      for (const p of parseLibraryFolders(text)) add(p);
+    } catch {
+      // 单个 VDF 读取失败不影响其它库
+    }
+  }
+  return out;
+}
+
+const MANIFEST_RE = /^appmanifest_(\d+)\.acf$/i;
+
+export function scanSteamLibraries(steamRoot: string): { entries: ManifestEntry[]; libraries: InstallSummary['libraries'] } {
+  const libraries = resolveLibraryFolders(steamRoot);
+  const byAppId = new Map<number, ManifestEntry>();
+  const librarySummaries: InstallSummary['libraries'] = [];
+
+  for (const library of libraries) {
+    const exists = fs.existsSync(library);
+    const steamapps = path.join(library, 'steamapps');
+    let manifestFiles: string[] = [];
+    if (exists) {
+      try {
+        manifestFiles = fs.readdirSync(steamapps).filter((name) => MANIFEST_RE.test(name));
+      } catch {
+        manifestFiles = [];
+      }
+    }
+    librarySummaries.push({ path: library, exists, manifestCount: manifestFiles.length });
+
+    for (const fileName of manifestFiles) {
+      let text: string;
+      try {
+        text = fs.readFileSync(path.join(steamapps, fileName), 'utf8');
+      } catch {
+        continue;
+      }
+      const fields = parseAppManifest(text);
+      if (!fields) continue;
+      const fullyInstalled = (fields.stateFlags & 4) === 4;
+      const entry: ManifestEntry = {
+        appid: fields.appid,
+        name: fields.name,
+        stateFlags: fields.stateFlags,
+        fullyInstalled,
+        libraryPath: library,
+        installDir: fields.installDir,
+        installPath: fields.installDir ? path.join(steamapps, 'common', fields.installDir) : '',
+        sizeOnDisk: fields.sizeOnDisk,
+        lastUpdated: fields.lastUpdated,
+        bytesDownloaded: fields.bytesDownloaded,
+        bytesToDownload: fields.bytesToDownload,
+      };
+      const existing = byAppId.get(entry.appid);
+      // 同一 AppID 出现在多个库时优先保留完整安装的那份
+      if (!existing || (entry.fullyInstalled && !existing.fullyInstalled)) {
+        byAppId.set(entry.appid, entry);
+      }
+    }
+  }
+
+  return { entries: [...byAppId.values()], libraries: librarySummaries };
+}
+
+export interface ScanOptions {
+  steamRootOverride?: string | null;
+  profileAppids?: Set<number>;
+}
+
+export function scanInstalledGames(options: ScanOptions = {}): InstallScanResult {
+  const scannedAt = Math.floor(Date.now() / 1000);
+  const rootResult = findSteamRoot(options.steamRootOverride);
+  const emptySummary: InstallSummary = {
+    ok: false,
+    error: rootResult.error,
+    steamRoot: null,
+    steamExe: null,
+    libraries: [],
+    manifestCount: 0,
+    fullyInstalledCount: 0,
+    incompleteCount: 0,
+    matchedProfileGames: 0,
+    manifestOnlyCount: 0,
+    scannedAt,
+  };
+  if (!rootResult.root) return { summary: emptySummary, entries: [] };
+
+  const steamRoot = rootResult.root;
+  const steamExePath = path.join(steamRoot, 'steam.exe');
+  const steamExe = fs.existsSync(steamExePath) ? steamExePath : null;
+
+  try {
+    const { entries, libraries } = scanSteamLibraries(steamRoot);
+    const fullyInstalledCount = entries.filter((e) => e.fullyInstalled).length;
+    const matched = options.profileAppids
+      ? entries.filter((e) => options.profileAppids!.has(e.appid)).length
+      : 0;
+    const summary: InstallSummary = {
+      ok: true,
+      steamRoot,
+      steamExe,
+      libraries,
+      manifestCount: entries.length,
+      fullyInstalledCount,
+      incompleteCount: entries.length - fullyInstalledCount,
+      matchedProfileGames: matched,
+      manifestOnlyCount: options.profileAppids ? entries.length - matched : 0,
+      scannedAt,
+    };
+    return { summary, entries };
+  } catch (error) {
+    return {
+      summary: {
+        ...emptySummary,
+        steamRoot,
+        steamExe,
+        error: `扫描 Steam 库目录失败：${error instanceof Error ? error.message : String(error)}`,
+      },
+      entries: [],
+    };
+  }
+}
+
+export function buildSteamLaunchUrl(appid: number, mode: 'run' | 'install'): string {
+  return mode === 'run' ? `steam://rungameid/${appid}` : `steam://install/${appid}`;
+}

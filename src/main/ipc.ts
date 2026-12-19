@@ -1,0 +1,729 @@
+/** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
+import { app, dialog, ipcMain, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildAliasCsv, buildAliasJson, parseAliasImport } from '../core/aliases';
+import type { FetchLike } from '../core/familyGateway';
+import { NAME_SOURCE_IDS } from '../core/nameCandidates';
+import { resolvePresets } from '../core/presets';
+import { maskSteamId, previewCounts, validateAndNormalizeSnapshot } from '../core/snapshot';
+import { EVENTS, IPC } from '../shared/channels';
+import type {
+  AliasExportResult,
+  AliasImportPreview,
+  AliasImportResult,
+  AliasMutationResult,
+  BackupResult,
+  BootstrapData,
+  CoverCacheStats,
+  DrawHistoryItem,
+  DrawResult,
+  GameDetail,
+  LaunchGameResult,
+  LibraryResponse,
+  NameAcceptResult,
+  NameCandidateStatus,
+  NameProbeProgress,
+  NameProbeRunResult,
+  NameQueueResponse,
+  NameSettingsResult,
+  NameSourceId,
+  OwnedSyncSummary,
+  PickerFilters,
+  PickerInstall,
+  PickerMeta,
+  PickerMode,
+  PickerOptions,
+  PickerPlay,
+  PickerPreview,
+  PickerSource,
+  Profile,
+  ScanInstallResult,
+  SettingsPatch,
+  SnapshotImportResult,
+  SnapshotPreview,
+  SteamStatus,
+  SteamSyncResult,
+  TagSyncSummary,
+  UserStatePatch,
+} from '../shared/types';
+import type { AppContext } from './context';
+import type { ImportSnapshotResult } from './db';
+import { buildSteamLaunchUrl } from './installScanner';
+import { runNameProbe } from './nameProbe';
+import { syncOwnedGames } from './ownedSync';
+import { syncStoreData } from './storeSync';
+
+const nodeFetch: FetchLike = (input, init) => fetch(input, init);
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const NAME_SOURCES_META = 'nameProbeSources';
+
+function sanitizeNameSources(raw: unknown): NameSourceId[] {
+  if (!Array.isArray(raw)) return [...NAME_SOURCE_IDS];
+  const set = new Set<NameSourceId>();
+  for (const v of raw) {
+    if (typeof v === 'string' && (NAME_SOURCE_IDS as string[]).includes(v)) set.add(v as NameSourceId);
+  }
+  return NAME_SOURCE_IDS.filter((id) => set.has(id));
+}
+
+function readNameSources(ctx: AppContext): NameSourceId[] {
+  const raw = ctx.db.getMeta(NAME_SOURCES_META);
+  if (!raw) return [...NAME_SOURCE_IDS];
+  try {
+    return sanitizeNameSources(JSON.parse(raw));
+  } catch {
+    return [...NAME_SOURCE_IDS];
+  }
+}
+
+function asInt(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isInteger(n) ? n : fallback;
+}
+
+function asIntArray(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const v of value) {
+    const n = Number(v);
+    if (Number.isInteger(n) && n > 0 && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+function sanitizeFilters(raw: unknown): PickerFilters {
+  const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const mode: PickerMode = rec.mode === 'or' ? 'or' : 'and';
+  const source: PickerSource = rec.source === 'owned' || rec.source === 'family' ? rec.source : 'all';
+  const install: PickerInstall =
+    rec.install === 'installed' || rec.install === 'uninstalled' ? rec.install : 'all';
+  const play: PickerPlay =
+    rec.play === 'unplayed' || rec.play === 'lt2h' || rec.play === 'not30d' ? rec.play : 'all';
+  return {
+    mode,
+    tagIds: asIntArray(rec.tagIds).slice(0, 60),
+    excludeTagIds: asIntArray(rec.excludeTagIds).slice(0, 60),
+    source,
+    install,
+    play,
+    includeCompleted: rec.includeCompleted === true,
+  };
+}
+
+function sanitizeOptions(raw: unknown): PickerOptions {
+  const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const exclude = rec.excludeAppid === null || rec.excludeAppid === undefined ? null : asInt(rec.excludeAppid, 0);
+  return {
+    excludeAppid: exclude && exclude > 0 ? exclude : null,
+    fullyRandom: rec.fullyRandom === true,
+    unplayedBonus: rec.unplayedBonus === true,
+    cooldown: rec.cooldown === true,
+  };
+}
+
+function sanitizeUserState(raw: unknown): UserStatePatch {
+  const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const patch: UserStatePatch = {};
+  if (typeof rec.blacklisted === 'boolean') patch.blacklisted = rec.blacklisted;
+  if (typeof rec.completed === 'boolean') patch.completed = rec.completed;
+  if (typeof rec.customTags === 'string') patch.customTags = rec.customTags.slice(0, 200);
+  if (typeof rec.note === 'string') patch.note = rec.note.slice(0, 500);
+  return patch;
+}
+
+function requireActiveProfile(ctx: AppContext): Profile {
+  const profile = ctx.db.getActiveProfile();
+  if (!profile) throw new Error('还没有账号档案，请先导入家庭库快照或登录 Steam 同步。');
+  return profile;
+}
+
+function parseSnapshotText(text: unknown):
+  | { ok: true; snapshot: import('../shared/types').FamilySnapshot }
+  | { ok: false; errors: string[] } {
+  if (typeof text !== 'string' || !text.trim()) return { ok: false, errors: ['文件内容为空'] };
+  if (text.length > 40 * 1024 * 1024) return { ok: false, errors: ['文件过大（上限 40 MB）'] };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch (error) {
+    return { ok: false, errors: [`不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const validation = validateAndNormalizeSnapshot(raw);
+  if (!validation.ok) return { ok: false, errors: validation.errors };
+  return { ok: true, snapshot: validation.snapshot };
+}
+
+function buildPreview(ctx: AppContext, snapshot: import('../shared/types').FamilySnapshot): SnapshotPreview {
+  const counts = previewCounts(snapshot.apps, snapshot.steamid);
+  const existing = ctx.db.getProfileBySteamid(snapshot.steamid);
+  const active = ctx.db.getActiveProfile();
+  return {
+    ok: true,
+    errors: [],
+    steamid: snapshot.steamid,
+    steamidMasked: maskSteamId(snapshot.steamid),
+    familyGroupId: snapshot.family_groupid,
+    appCount: counts.total,
+    ownedByMe: counts.owned,
+    familyOnly: counts.familyOnly,
+    familyPlayable: counts.familyPlayable,
+    sharingExcluded: counts.sharingExcluded,
+    generatedAt: snapshot.generated_at,
+    exportKind: snapshot.export_kind,
+    targetProfileId: existing?.id ?? null,
+    targetExists: !!existing,
+    changes: existing ? ctx.db.snapshotChanges(existing.id, snapshot) : undefined,
+    sameAsActive: !!active && active.steamid === snapshot.steamid,
+    activeSteamidMasked: active ? maskSteamId(active.steamid) : undefined,
+  };
+}
+
+function buildBootstrap(ctx: AppContext): BootstrapData {
+  const profiles = ctx.db.listProfiles();
+  const active = ctx.db.getActiveProfile();
+  const install = ctx.db.getInstallSummary(active?.id ?? null);
+  const status = ctx.steam.getStatus();
+  const steamExe = install?.steamExe ?? null;
+  return {
+    profiles,
+    activeProfileId: active?.id ?? null,
+    settings: ctx.settings.getSettings(),
+    steamStatus: status,
+    install,
+    steamAvailable: !!steamExe && fs.existsSync(steamExe),
+    steamExe,
+    dbPath: ctx.dbPath,
+    appVersion: ctx.appVersion,
+    tagDictionary: ctx.db.getTagDictionaryInfo(),
+    playtimeTrusted: active?.playtimeTrusted ?? false,
+    activeProfile: active,
+  };
+}
+
+function emptyOwnedSummary(error: string): OwnedSyncSummary {
+  return {
+    ok: false,
+    error,
+    standardReturned: 0,
+    familyReturned: 0,
+    extraCount: 0,
+    extraPlaytimeChecked: 0,
+    extraPlaytimeMatched: 0,
+    trustVerified: false,
+    updatedOwn: 0,
+    updatedShared: 0,
+    playtimeTrusted: false,
+  };
+}
+
+export function registerIpc(ctx: AppContext): void {
+  const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
+    ipcMain.handle(channel, async (_event, ...args) => fn(...args));
+  };
+
+  // ------------------------------------------------------------ bootstrap
+  handle(IPC.bootstrap, () => buildBootstrap(ctx));
+  handle(IPC.library, (): LibraryResponse | null => {
+    const active = ctx.db.getActiveProfile();
+    return active ? ctx.db.getLibrary(active.id) : null;
+  });
+  handle(IPC.scanInstall, (): ScanInstallResult => ctx.scanAndStoreInstall());
+  handle(IPC.updateSettings, (raw): BootstrapData => {
+    const patch = (raw && typeof raw === 'object' ? raw : {}) as SettingsPatch;
+    if (typeof patch.storeCountry === 'string') ctx.settings.setStoreCountry(patch.storeCountry);
+    if (typeof patch.steamRootOverride === 'string') ctx.settings.setSteamRootOverride(patch.steamRootOverride);
+    if (patch.coverCacheLimitMb !== undefined) ctx.settings.setCoverCacheLimitMb(Number(patch.coverCacheLimitMb));
+    return buildBootstrap(ctx);
+  });
+  handle(IPC.launchGame, async (rawAppid, rawMode): Promise<LaunchGameResult> => {
+    const appid = asInt(rawAppid, 0);
+    const mode = rawMode === 'install' ? 'install' : 'run';
+    if (appid <= 0) return { ok: false, error: 'AppID 无效' };
+    if (mode === 'run' && !ctx.db.getActiveProfile()) return { ok: false, error: '请先导入家庭库快照' };
+    try {
+      await shell.openExternal(buildSteamLaunchUrl(appid, mode));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: `调用 Steam 失败：${error instanceof Error ? error.message : String(error)}` };
+    }
+  });
+  handle(IPC.backupDatabase, async (): Promise<BackupResult> => {
+    try {
+      const win = ctx.getMainWindow();
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const options = {
+        title: '备份数据库',
+        defaultPath: path.join(app.getPath('documents'), `steam-picker-backup-${stamp}.db`),
+        filters: [{ name: 'SQLite 数据库', extensions: ['db'] }],
+      };
+      const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+      await ctx.db.backupTo(result.filePath);
+      return { ok: true, path: result.filePath };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handle(IPC.fallbackScripts, () => ctx.getFallbackScripts());
+  handle(IPC.coverStats, async (): Promise<CoverCacheStats> => ctx.coverCache.stats());
+  handle(IPC.clearCoverCache, async (): Promise<CoverCacheStats> => {
+    await ctx.coverCache.clear();
+    return ctx.coverCache.stats();
+  });
+
+  // ------------------------------------------------------------- profiles
+  handle(IPC.switchProfile, (rawId): BootstrapData => {
+    ctx.db.setActiveProfile(asInt(rawId, 0));
+    return buildBootstrap(ctx);
+  });
+  handle(IPC.deleteProfile, (rawId): BootstrapData => {
+    ctx.db.deleteProfile(asInt(rawId, 0));
+    if (ctx.steam.getPendingAccount()) ctx.steam.discardPendingReport();
+    return buildBootstrap(ctx);
+  });
+  handle(IPC.setPlaytimeTrusted, (rawId, rawTrusted): BootstrapData => {
+    const profileId = asInt(rawId, 0);
+    if (!ctx.db.getProfile(profileId)) throw new Error('账号档案不存在');
+    ctx.db.setPlaytimeTrusted(profileId, rawTrusted === true);
+    return buildBootstrap(ctx);
+  });
+  handle(IPC.previewSnapshot, (text): SnapshotPreview => {
+    const parsed = parseSnapshotText(text);
+    if (!parsed.ok) return { ok: false, errors: parsed.errors };
+    return buildPreview(ctx, parsed.snapshot);
+  });
+  handle(IPC.importSnapshot, (text): SnapshotImportResult => {
+    const parsed = parseSnapshotText(text);
+    if (!parsed.ok) return { ok: false, errors: parsed.errors };
+    const preview = buildPreview(ctx, parsed.snapshot);
+    const beforeActive = ctx.db.getActiveProfile();
+    try {
+      const applied: ImportSnapshotResult = ctx.db.importSnapshot(parsed.snapshot, { source: 'import' });
+      return {
+        ok: true,
+        profileId: applied.profileId,
+        created: applied.created,
+        switchedProfile: !beforeActive || beforeActive.id !== applied.profileId,
+        diff: applied.diff,
+        preview,
+      };
+    } catch (error) {
+      return { ok: false, errors: [`导入失败：${error instanceof Error ? error.message : String(error)}`] };
+    }
+  });
+
+  // --------------------------------------------------------------- picker
+  handle(IPC.pickerMeta, (): PickerMeta => {
+    const active = ctx.db.getActiveProfile();
+    if (!active) {
+      return {
+        tags: [],
+        presets: resolvePresets(new Map()),
+        history: [],
+        familyPlaytimeUnknown: 0,
+        playtimeTrusted: false,
+        activeProfileId: null,
+      };
+    }
+    const lib = ctx.db.getLibrary(active.id);
+    return {
+      tags: ctx.db.listTagsWithCounts(active.id),
+      presets: resolvePresets(ctx.db.getPresetTagMap()),
+      history: ctx.db.getDrawHistory(active.id),
+      familyPlaytimeUnknown: lib.stats.familyPlaytimeUnknown,
+      playtimeTrusted: lib.profile.playtimeTrusted,
+      activeProfileId: active.id,
+    };
+  });
+  handle(IPC.pickerPreview, (rawFilters): PickerPreview => {
+    const active = ctx.db.getActiveProfile();
+    if (!active) {
+      return { count: 0, basePool: 0, unknownPlaytimeExcluded: 0, familyExcludedFromPool: 0, recentDrawn: 0 };
+    }
+    return ctx.db.previewPicker(active.id, sanitizeFilters(rawFilters));
+  });
+  handle(IPC.pickerDraw, (rawFilters, rawOptions): DrawResult => {
+    const active = ctx.db.getActiveProfile();
+    if (!active) return { ok: false, reason: 'profile_missing', candidateCount: 0 };
+    return ctx.db.drawGame(active.id, sanitizeFilters(rawFilters), sanitizeOptions(rawOptions));
+  });
+  handle(IPC.pickerHistory, (): DrawHistoryItem[] => {
+    const active = ctx.db.getActiveProfile();
+    return active ? ctx.db.getDrawHistory(active.id) : [];
+  });
+
+  // -------------------------------------------------------- games / alias
+  handle(IPC.setUserState, (rawAppid, rawPatch): GameDetail | null => {
+    const active = requireActiveProfile(ctx);
+    const appid = asInt(rawAppid, 0);
+    ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
+    return ctx.db.getGameDetail(active.id, appid);
+  });
+  handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
+    const active = requireActiveProfile(ctx);
+    return ctx.db.getGameDetail(active.id, asInt(rawAppid, 0));
+  });
+  handle(IPC.setAlias, (rawAppid, rawName): AliasMutationResult => {
+    try {
+      const active = requireActiveProfile(ctx);
+      const appid = asInt(rawAppid, 0);
+      const res = ctx.db.setManualAlias(active.id, appid, typeof rawName === 'string' ? rawName : '');
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, detail: ctx.db.getGameDetail(active.id, appid) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handle(IPC.deleteAlias, (rawAliasId): AliasMutationResult => {
+    try {
+      const active = requireActiveProfile(ctx);
+      const res = ctx.db.deleteAlias(active.id, asInt(rawAliasId, 0));
+      return res.ok ? { ok: true } : { ok: false, error: '别名不存在或已被删除' };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handle(IPC.previewAliasImport, (rawFormat, rawText): AliasImportPreview => {
+    const active = ctx.db.getActiveProfile();
+    if (!active) return { ok: false, totalRows: 0, validRows: 0, errors: ['请先导入家庭库快照'], sample: [] };
+    const format = rawFormat === 'json' ? 'json' : 'csv';
+    const text = typeof rawText === 'string' ? rawText : '';
+    const parsed = parseAliasImport(format, text);
+    const existing = new Set(ctx.db.getGameAppIds(active.id));
+    const valid = parsed.rows.filter((r) => existing.has(r.appid));
+    const missing = parsed.rows.length - valid.length;
+    const errors = [...parsed.errors];
+    if (missing > 0) errors.push(`${missing} 行指向 AppID 不在当前账号档案中（导入时会跳过）`);
+    return {
+      ok: valid.length > 0,
+      totalRows: parsed.rows.length,
+      validRows: valid.length,
+      errors,
+      sample: valid.slice(0, 5).map((r) => ({ appid: r.appid, nameZh: r.nameZh })),
+    };
+  });
+  handle(IPC.importAliases, (rawFormat, rawText): AliasImportResult => {
+    const active = requireActiveProfile(ctx);
+    const format = rawFormat === 'json' ? 'json' : 'csv';
+    const text = typeof rawText === 'string' ? rawText : '';
+    const parsed = parseAliasImport(format, text);
+    if (parsed.rows.length === 0) {
+      return {
+        ok: false,
+        errors: parsed.errors.length > 0 ? parsed.errors : ['没有可导入的别名记录'],
+        imported: 0,
+        updated: 0,
+        skipped: 0,
+        keptManual: 0,
+        totalRows: 0,
+      };
+    }
+    const applied = ctx.db.importAliases(active.id, parsed.rows);
+    return {
+      ...applied,
+      ok: applied.imported + applied.updated > 0,
+      errors: parsed.errors,
+    };
+  });
+  handle(IPC.exportAliases, (rawFormat): AliasExportResult => {
+    const active = ctx.db.getActiveProfile();
+    if (!active) return { ok: false, error: '请先导入家庭库快照' };
+    const format = rawFormat === 'json' ? 'json' : 'csv';
+    const rows = ctx.db.exportAliases(active.id);
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    return {
+      ok: true,
+      content: format === 'json' ? buildAliasJson(rows) : buildAliasCsv(rows),
+      fileName: `steam-aliases-${stamp}.${format}`,
+      count: rows.length,
+    };
+  });
+
+  // ----------------------------------------------------------------- sync
+  handle(IPC.syncTags, async (rawForce): Promise<TagSyncSummary> => {
+    const active = requireActiveProfile(ctx);
+    const force = rawForce === true;
+    if (ctx.tagSyncRunning) {
+      return {
+        ok: false,
+        error: '标签同步正在进行中，请稍候',
+        totalGames: ctx.db.countGames(active.id),
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+        failedAppids: [],
+        unavailable: 0,
+        unavailableAppids: [],
+        dictionaryCount: 0,
+        dictionaryFallbackCount: 0,
+        unknownTagIds: [],
+        storeTypes: {},
+        partial: false,
+        durationMs: 0,
+        withTags: 0,
+        withoutTags: 0,
+        tagsMissing: 0,
+        zhNameAvailable: 0,
+        missingZhName: 0,
+      };
+    }
+    ctx.tagSyncRunning = true;
+    try {
+      return await syncStoreData({
+        db: ctx.db,
+        profileId: active.id,
+        fetchImpl: nodeFetch,
+        countryCode: ctx.settings.getStoreCountry(),
+        force,
+        sleep,
+        onProgress: (progress) => ctx.emit(EVENTS.tagSyncProgress, progress),
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        totalGames: ctx.db.countGames(active.id),
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+        failedAppids: [],
+        unavailable: 0,
+        unavailableAppids: [],
+        dictionaryCount: 0,
+        dictionaryFallbackCount: 0,
+        unknownTagIds: [],
+        storeTypes: {},
+        partial: false,
+        durationMs: 0,
+        withTags: 0,
+        withoutTags: 0,
+        tagsMissing: 0,
+        zhNameAvailable: 0,
+        missingZhName: 0,
+      };
+    } finally {
+      ctx.tagSyncRunning = false;
+    }
+  });
+  handle(IPC.syncOwned, async (rawRequest): Promise<OwnedSyncSummary> => {
+    const active = requireActiveProfile(ctx);
+    const rec = (rawRequest && typeof rawRequest === 'object' ? rawRequest : {}) as {
+      apiKey?: unknown;
+      remember?: unknown;
+    };
+    const providedKey = typeof rec.apiKey === 'string' ? rec.apiKey.trim() : '';
+    const apiKey = ctx.settings.resolveApiKey(providedKey);
+    if (!apiKey) {
+      return { ...emptyOwnedSummary('请先填写 Steam Web API Key（在 https://steamcommunity.com/dev/apikey 获取）。'), playtimeTrusted: active.playtimeTrusted };
+    }
+    const summary = await syncOwnedGames({
+      db: ctx.db,
+      profileId: active.id,
+      fetchImpl: nodeFetch,
+      apiKey,
+      steamid: active.steamid,
+      sleep,
+    });
+    if (summary.ok && providedKey) {
+      if (rec.remember === true) {
+        try {
+          ctx.settings.storeApiKey(providedKey);
+        } catch (error) {
+          summary.message = `${summary.message ?? ''}（未能记住 API Key：${error instanceof Error ? error.message : String(error)}）`;
+        }
+      } else {
+        ctx.settings.useApiKeyThisSession(providedKey);
+      }
+    }
+    return summary;
+  });
+  handle(IPC.clearApiKey, (): BootstrapData => {
+    ctx.settings.clearApiKey();
+    return buildBootstrap(ctx);
+  });
+
+  // ---------------------------------------------------------------- steam
+  handle(IPC.steamOpenLogin, (): SteamStatus => ctx.steam.openLogin());
+  handle(IPC.steamSync, async (): Promise<SteamSyncResult> => {
+    const result = await ctx.steam.syncEmbedded();
+    const country = ctx.steam.consumeDetectedCountry();
+    if (country && /^[A-Z]{2}$/.test(country)) {
+      try {
+        ctx.settings.setStoreCountry(country);
+      } catch {
+        /* ignore */
+      }
+    }
+    return { ...result, detectedCountry: country };
+  });
+  handle(IPC.steamLogout, async (): Promise<SteamStatus> => ctx.steam.logout());
+  handle(IPC.steamStatus, (): SteamStatus => ctx.steam.getStatus());
+  handle(IPC.steamApplyPending, async (): Promise<SteamSyncResult> => {
+    const result = ctx.steam.applyPendingReport();
+    return result;
+  });
+  handle(IPC.steamDiscardPending, (): SteamStatus => {
+    ctx.steam.discardPendingReport();
+    return ctx.steam.getStatus();
+  });
+
+  // ------------------------------------------------- P2-4 中文名补全队列
+
+  handle(IPC.nameQueue, (): NameQueueResponse => {
+    const active = requireActiveProfile(ctx);
+    return ctx.db.getNameQueue(active.id);
+  });
+
+  handle(IPC.nameSettings, (rawPatch): NameSettingsResult => {
+    const current = readNameSources(ctx);
+    if (rawPatch && typeof rawPatch === 'object') {
+      const rec = rawPatch as { sources?: unknown };
+      if (Array.isArray(rec.sources)) {
+        const next = sanitizeNameSources(rec.sources);
+        ctx.db.setMeta(NAME_SOURCES_META, JSON.stringify(next));
+        return { ok: true, sources: next };
+      }
+    }
+    return { ok: true, sources: current };
+  });
+
+  handle(IPC.nameProbe, async (rawRequest): Promise<NameProbeRunResult> => {
+    const active = requireActiveProfile(ctx);
+    if (ctx.nameProbeAbort) return { ok: false, probed: 0, hits: 0, blockedSources: [], error: '已有抓取任务在运行' };
+
+    const rec = (rawRequest && typeof rawRequest === 'object' ? rawRequest : {}) as {
+      appids?: unknown;
+      sources?: unknown;
+      force?: unknown;
+    };
+    const configured = readNameSources(ctx);
+    const sources = Array.isArray(rec.sources) && rec.sources.length > 0 ? sanitizeNameSources(rec.sources) : configured;
+    if (sources.length === 0) return { ok: false, probed: 0, hits: 0, blockedSources: [], error: '没有启用任何来源' };
+
+    const gap = ctx.db.listNameGapGames(active.id);
+    const gapById = new Map(gap.map((g) => [g.appid, g]));
+    const requested = asIntArray(rec.appids);
+    const targets = (requested.length > 0 ? requested.map((id) => gapById.get(id)).filter((g): g is NonNullable<typeof g> => !!g) : gap).map(
+      (g) => ({ appid: g.appid, nameOriginal: g.nameOriginal }),
+    );
+    if (targets.length === 0) return { ok: true, probed: 0, hits: 0, blockedSources: [] };
+
+    const force = rec.force === true;
+    let toProbe = targets;
+    if (!force) {
+      const cache = ctx.db.getNameProbeCache(targets.map((t) => t.appid));
+      toProbe = targets.filter((t) => {
+        const cached = cache.get(t.appid);
+        if (!cached) return true;
+        // 缓存里缺某个已启用来源的记录 → 仍需补抓。
+        return sources.some((s) => !cached.some((c) => c.source === s));
+      });
+    }
+
+    const controller = new AbortController();
+    ctx.nameProbeAbort = controller;
+    const emitProgress = (payload: NameProbeProgress): void => ctx.emit(EVENTS.nameProbeProgress, payload);
+
+    let probed = 0;
+    let hits = 0;
+    let blockedSources: NameSourceId[] = [];
+    try {
+      emitProgress({
+        running: true,
+        total: toProbe.length,
+        done: 0,
+        currentAppid: null,
+        hits: 0,
+        blockedSources: [],
+        message: toProbe.length === 0 ? '全部缺口已有缓存，无需重新抓取' : `准备抓取 ${toProbe.length} 款…`,
+        finished: false,
+        ok: true,
+      });
+      const batch = await runNameProbe(toProbe, {
+        sources,
+        fetchImpl: nodeFetch,
+        signal: controller.signal,
+        onProgress: (tick) => {
+          probed = tick.done;
+          hits = tick.hits;
+          blockedSources = tick.blockedSources;
+          emitProgress({
+            running: true,
+            total: tick.total,
+            done: tick.done,
+            currentAppid: tick.appid,
+            hits: tick.hits,
+            blockedSources: tick.blockedSources,
+            message: `正在抓取 ${tick.done}/${tick.total}`,
+            finished: false,
+            ok: true,
+          });
+        },
+      });
+      blockedSources = batch.blockedSources;
+      for (const [appid, results] of batch.results) {
+        ctx.db.saveNameProbe(active.id, appid, results);
+      }
+      probed = batch.results.size;
+      hits = [...batch.results.values()].filter((list) => list.some((r) => r.outcome === 'hit')).length;
+      const aborted = batch.aborted;
+      emitProgress({
+        running: false,
+        total: toProbe.length,
+        done: probed,
+        currentAppid: null,
+        hits,
+        blockedSources,
+        message: aborted ? '已取消' : `完成：抓取 ${probed} 款，命中 ${hits} 款`,
+        finished: true,
+        ok: true,
+      });
+      return { ok: true, probed, hits, blockedSources };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      emitProgress({
+        running: false,
+        total: toProbe.length,
+        done: probed,
+        currentAppid: null,
+        hits,
+        blockedSources,
+        message: `抓取失败：${message}`,
+        finished: true,
+        ok: false,
+      });
+      return { ok: false, probed, hits, blockedSources, error: message };
+    } finally {
+      ctx.nameProbeAbort = null;
+    }
+  });
+
+  handle(IPC.nameProbeCancel, (): { ok: boolean } => {
+    ctx.nameProbeAbort?.abort();
+    return { ok: true };
+  });
+
+  handle(IPC.nameAccept, (rawIds): NameAcceptResult => {
+    const active = requireActiveProfile(ctx);
+    return ctx.db.acceptNameCandidates(active.id, asIntArray(rawIds));
+  });
+
+  handle(IPC.nameSetStatus, (rawIds, rawStatus): NameAcceptResult => {
+    const active = requireActiveProfile(ctx);
+    const status: NameCandidateStatus = rawStatus === 'ignored' ? 'ignored' : 'pending';
+    return ctx.db.setNameCandidateStatus(active.id, asIntArray(rawIds), status);
+  });
+
+  handle(IPC.nameClear, (): { ok: boolean; removed: number } => {
+    const active = requireActiveProfile(ctx);
+    return ctx.db.clearNameCandidates(active.id);
+  });
+}
+
+export { buildBootstrap };

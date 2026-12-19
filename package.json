@@ -1,0 +1,74 @@
+{
+  "name": "steam-picker",
+  "productName": "Steam 游戏抽选器",
+  "version": "0.3.2",
+  "private": true,
+  "description": "本地优先的 Steam 游戏库浏览与标签抽选工具",
+  "main": "dist/main/main.js",
+  "build": {
+    "appId": "com.steampicker.app",
+    "productName": "Steam 游戏抽选器",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "resources/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start:all": "node scripts/start.mjs",
+    "start:quick": "node scripts/start.mjs --quick",
+    "start:smoke": "node scripts/start.mjs --smoke",
+    "build": "npm run build:renderer && npm run build:page && npm run build:main",
+    "build:renderer": "vite build",
+    "build:main": "node scripts/build-main.mjs",
+    "build:page": "node scripts/build-page.mjs",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "dist": "npm run build && electron-builder --win nsis portable",
+    "dist:dir": "npm run build && electron-builder --win --dir"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@tanstack/react-virtual": "latest",
+    "@types/better-sqlite3": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "latest",
+    "electron": "45.7.0",
+    "electron-builder": "latest",
+    "esbuild": "latest",
+    "lucide-react": "latest",
+    "opencc-js": "^1.4.2",
+    "playwright-core": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "typescript": "latest",
+    "vite": "latest",
+    "vitest": "latest"
+  }
+}

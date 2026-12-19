@@ -1,0 +1,95 @@
+/** preload 暴露到 window.steamPicker 的 API 类型。 */
+import type {
+  AliasExportResult,
+  AliasImportPreview,
+  AliasImportResult,
+  AliasMutationResult,
+  AppSettings,
+  BackupResult,
+  BootstrapData,
+  CoverCacheStats,
+  DrawHistoryItem,
+  DrawResult,
+  FallbackScripts,
+  GameDetail,
+  LaunchGameResult,
+  LibraryResponse,
+  NameAcceptResult,
+  NameCandidateStatus,
+  NameProbeProgress,
+  NameProbeRequest,
+  NameProbeRunResult,
+  NameQueueResponse,
+  NameSettings,
+  NameSettingsResult,
+  OwnedSyncSummary,
+  PickerFilters,
+  PickerMeta,
+  PickerOptions,
+  PickerPreview,
+  ScanInstallResult,
+  SettingsPatch,
+  SnapshotImportResult,
+  SnapshotPreview,
+  SteamStatus,
+  SteamSyncResult,
+  SyncOwnedRequest,
+  TagSyncProgress,
+  TagSyncSummary,
+  UserStatePatch,
+} from './types';
+
+export interface SteamPickerApi {
+  getBootstrap(): Promise<BootstrapData>;
+  getLibrary(): Promise<LibraryResponse | null>;
+  scanInstall(): Promise<ScanInstallResult>;
+  updateSettings(patch: SettingsPatch): Promise<BootstrapData>;
+  launchGame(appid: number, mode: 'run' | 'install'): Promise<LaunchGameResult>;
+  backupDatabase(): Promise<BackupResult>;
+  getFallbackScripts(): Promise<FallbackScripts>;
+  getCoverStats(): Promise<CoverCacheStats>;
+  clearCoverCache(): Promise<CoverCacheStats>;
+
+  switchProfile(profileId: number): Promise<BootstrapData>;
+  deleteProfile(profileId: number): Promise<BootstrapData>;
+  setPlaytimeTrusted(profileId: number, trusted: boolean): Promise<BootstrapData>;
+  previewSnapshot(text: string): Promise<SnapshotPreview>;
+  importSnapshot(text: string): Promise<SnapshotImportResult>;
+
+  getPickerMeta(): Promise<PickerMeta>;
+  previewPicker(filters: PickerFilters): Promise<PickerPreview>;
+  draw(filters: PickerFilters, options: PickerOptions): Promise<DrawResult>;
+  getHistory(): Promise<DrawHistoryItem[]>;
+
+  setUserState(appid: number, patch: UserStatePatch): Promise<GameDetail | null>;
+  getGameDetail(appid: number): Promise<GameDetail | null>;
+  setAlias(appid: number, nameZh: string): Promise<AliasMutationResult>;
+  deleteAlias(aliasId: number): Promise<AliasMutationResult>;
+  previewAliasImport(format: 'csv' | 'json', text: string): Promise<AliasImportPreview>;
+  importAliases(format: 'csv' | 'json', text: string): Promise<AliasImportResult>;
+  exportAliases(format: 'csv' | 'json'): Promise<AliasExportResult>;
+
+  syncTags(force: boolean): Promise<TagSyncSummary>;
+  syncOwned(request: SyncOwnedRequest): Promise<OwnedSyncSummary>;
+  clearApiKey(): Promise<BootstrapData>;
+
+  steamOpenLogin(): Promise<SteamStatus>;
+  steamSync(): Promise<SteamSyncResult>;
+  steamLogout(): Promise<SteamStatus>;
+  steamGetStatus(): Promise<SteamStatus>;
+  steamApplyPending(): Promise<SteamSyncResult>;
+  steamDiscardPending(): Promise<SteamStatus>;
+
+  getNameQueue(): Promise<NameQueueResponse>;
+  probeNames(request: NameProbeRequest): Promise<NameProbeRunResult>;
+  cancelNameProbe(): Promise<{ ok: boolean }>;
+  acceptNameCandidates(ids: number[]): Promise<NameAcceptResult>;
+  setNameCandidateStatus(ids: number[], status: NameCandidateStatus): Promise<NameAcceptResult>;
+  clearNameCandidates(): Promise<{ ok: boolean; removed: number }>;
+  getNameSettings(): Promise<NameSettingsResult>;
+  updateNameSettings(patch: NameSettings): Promise<NameSettingsResult>;
+
+  onTagSyncProgress(listener: (progress: TagSyncProgress) => void): () => void;
+  onSteamStatus(listener: (status: SteamStatus) => void): () => void;
+  onNameProbeProgress(listener: (progress: NameProbeProgress) => void): () => void;
+}

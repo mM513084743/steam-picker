@@ -1,0 +1,49 @@
+# 依赖与构建产物
+node_modules/
+dist/
+release/
+release-*/
+logs/
+
+# 本地个人数据：冒烟用真实家庭库快照（含 SteamID）、快捷方式、日志、P2 分析产物
+steam_family_probe_report.json
+analysis/
+*.lnk
+*.log
+.env
+.env.*
+
+# 临时探测/验证产物
+.tmp-*
+.sp-write-probe-*
+.pending-trash-*
+
+# 系统文件
+Thumbs.db
+.DS_Store
+
+# Local account data and database backups
+.workbuddy/
+*.db
+*.db-*
+*.db.*.tmp
+*.sqlite*
+*.asar
+*.exe
+
+# Local reports, snapshots and personal research
+*.db*
+*.sqlite*
+*.csv
+*.log
+*.bak
+*.pem
+*.key
+*.lnk
+*.zip
+*probe_report*.json
+*snapshot*.json
+backups/
+data/
+work-data/
+scripts/p2-*.mjs

@@ -1,0 +1,70 @@
+/** 预加载脚本：通过 contextBridge 暴露受控 API；不向页面暴露 Node 或 ipcRenderer。 */
+import { contextBridge, ipcRenderer } from 'electron';
+import { EVENTS, IPC } from '../shared/channels';
+import type { SteamPickerApi } from '../shared/api';
+import type { NameProbeProgress, SteamStatus, TagSyncProgress } from '../shared/types';
+
+function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
+  const wrapped = (_event: unknown, payload: T) => listener(payload);
+  ipcRenderer.on(channel, wrapped);
+  return () => {
+    ipcRenderer.removeListener(channel, wrapped);
+  };
+}
+
+const api: SteamPickerApi = {
+  getBootstrap: () => ipcRenderer.invoke(IPC.bootstrap),
+  getLibrary: () => ipcRenderer.invoke(IPC.library),
+  scanInstall: () => ipcRenderer.invoke(IPC.scanInstall),
+  updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
+  launchGame: (appid, mode) => ipcRenderer.invoke(IPC.launchGame, appid, mode),
+  backupDatabase: () => ipcRenderer.invoke(IPC.backupDatabase),
+  getFallbackScripts: () => ipcRenderer.invoke(IPC.fallbackScripts),
+  getCoverStats: () => ipcRenderer.invoke(IPC.coverStats),
+  clearCoverCache: () => ipcRenderer.invoke(IPC.clearCoverCache),
+
+  switchProfile: (profileId) => ipcRenderer.invoke(IPC.switchProfile, profileId),
+  deleteProfile: (profileId) => ipcRenderer.invoke(IPC.deleteProfile, profileId),
+  setPlaytimeTrusted: (profileId, trusted) => ipcRenderer.invoke(IPC.setPlaytimeTrusted, profileId, trusted),
+  previewSnapshot: (text) => ipcRenderer.invoke(IPC.previewSnapshot, text),
+  importSnapshot: (text) => ipcRenderer.invoke(IPC.importSnapshot, text),
+
+  getPickerMeta: () => ipcRenderer.invoke(IPC.pickerMeta),
+  previewPicker: (filters) => ipcRenderer.invoke(IPC.pickerPreview, filters),
+  draw: (filters, options) => ipcRenderer.invoke(IPC.pickerDraw, filters, options),
+  getHistory: () => ipcRenderer.invoke(IPC.pickerHistory),
+
+  setUserState: (appid, patch) => ipcRenderer.invoke(IPC.setUserState, appid, patch),
+  getGameDetail: (appid) => ipcRenderer.invoke(IPC.gameDetail, appid),
+  setAlias: (appid, nameZh) => ipcRenderer.invoke(IPC.setAlias, appid, nameZh),
+  deleteAlias: (aliasId) => ipcRenderer.invoke(IPC.deleteAlias, aliasId),
+  previewAliasImport: (format, text) => ipcRenderer.invoke(IPC.previewAliasImport, format, text),
+  importAliases: (format, text) => ipcRenderer.invoke(IPC.importAliases, format, text),
+  exportAliases: (format) => ipcRenderer.invoke(IPC.exportAliases, format),
+
+  syncTags: (force) => ipcRenderer.invoke(IPC.syncTags, force),
+  syncOwned: (request) => ipcRenderer.invoke(IPC.syncOwned, request),
+  clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
+
+  steamOpenLogin: () => ipcRenderer.invoke(IPC.steamOpenLogin),
+  steamSync: () => ipcRenderer.invoke(IPC.steamSync),
+  steamLogout: () => ipcRenderer.invoke(IPC.steamLogout),
+  steamGetStatus: () => ipcRenderer.invoke(IPC.steamStatus),
+  steamApplyPending: () => ipcRenderer.invoke(IPC.steamApplyPending),
+  steamDiscardPending: () => ipcRenderer.invoke(IPC.steamDiscardPending),
+
+  getNameQueue: () => ipcRenderer.invoke(IPC.nameQueue),
+  probeNames: (request) => ipcRenderer.invoke(IPC.nameProbe, request),
+  cancelNameProbe: () => ipcRenderer.invoke(IPC.nameProbeCancel),
+  acceptNameCandidates: (ids) => ipcRenderer.invoke(IPC.nameAccept, ids),
+  setNameCandidateStatus: (ids, status) => ipcRenderer.invoke(IPC.nameSetStatus, ids, status),
+  clearNameCandidates: () => ipcRenderer.invoke(IPC.nameClear),
+  getNameSettings: () => ipcRenderer.invoke(IPC.nameSettings),
+  updateNameSettings: (patch) => ipcRenderer.invoke(IPC.nameSettings, patch),
+
+  onTagSyncProgress: (listener) => subscribe<TagSyncProgress>(EVENTS.tagSyncProgress, listener),
+  onSteamStatus: (listener) => subscribe<SteamStatus>(EVENTS.steamStatus, listener),
+  onNameProbeProgress: (listener) => subscribe<NameProbeProgress>(EVENTS.nameProbeProgress, listener),
+};
+
+contextBridge.exposeInMainWorld('steamPicker', api);

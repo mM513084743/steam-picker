@@ -1,0 +1,198 @@
+/** 极简 Valve KeyValues (VDF/ACF) 文本解析器，用于 libraryfolders.vdf 与 appmanifest_*.acf。 */
+
+export type VdfValue = string | VdfObject;
+export interface VdfObject {
+  [key: string]: VdfValue;
+}
+
+interface Token {
+  type: 'string' | 'open' | 'close';
+  value?: string;
+}
+
+function tokenize(text: string): Token[] {
+  const tokens: Token[] = [];
+  let i = 0;
+  const n = text.length;
+  // 去掉 UTF-8 BOM
+  if (n > 0 && text.charCodeAt(0) === 0xfeff) i = 1;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < n && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '{') {
+      tokens.push({ type: 'open' });
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      tokens.push({ type: 'close' });
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      i++;
+      let value = '';
+      while (i < n) {
+        const c = text[i];
+        if (c === '\\' && i + 1 < n) {
+          const next = text[i + 1];
+          if (next === '\\') value += '\\';
+          else if (next === '"') value += '"';
+          else if (next === 'n') value += '\n';
+          else if (next === 't') value += '\t';
+          else value += next;
+          i += 2;
+          continue;
+        }
+        if (c === '"') {
+          i++;
+          break;
+        }
+        value += c;
+        i++;
+      }
+      tokens.push({ type: 'string', value });
+      continue;
+    }
+    // 未加引号的 token（Steam 的 VDF 偶尔出现，如 #base 或数字）
+    let value = '';
+    while (i < n && !/[\s{}]/.test(text[i])) {
+      value += text[i++];
+    }
+    if (value) tokens.push({ type: 'string', value });
+  }
+  return tokens;
+}
+
+export function parseVdf(text: string): VdfObject {
+  const tokens = tokenize(text);
+  let pos = 0;
+
+  function parseObject(expectClose: boolean): VdfObject {
+    const obj: VdfObject = {};
+    while (pos < tokens.length) {
+      const keyTok = tokens[pos];
+      if (keyTok.type === 'close') {
+        pos++;
+        if (expectClose) return obj;
+        // 多余的 }：忽略
+        continue;
+      }
+      if (keyTok.type !== 'string') {
+        pos++;
+        continue;
+      }
+      const key = keyTok.value ?? '';
+      pos++;
+      const valTok = tokens[pos];
+      if (!valTok) {
+        // 没有值的孤立键
+        obj[key] = '';
+        break;
+      }
+      if (valTok.type === 'open') {
+        pos++;
+        obj[key] = parseObject(true);
+      } else if (valTok.type === 'string') {
+        obj[key] = valTok.value ?? '';
+        pos++;
+      } else {
+        // close：键没有值
+        obj[key] = '';
+      }
+    }
+    return obj;
+  }
+
+  return parseObject(false);
+}
+
+function getObject(obj: VdfObject | undefined, key: string): VdfObject | undefined {
+  if (!obj) return undefined;
+  // 大小写不敏感匹配（不同 Steam 版本键名大小写可能变化）
+  const exact = obj[key];
+  if (exact && typeof exact === 'object') return exact;
+  const lower = key.toLowerCase();
+  for (const k of Object.keys(obj)) {
+    if (k.toLowerCase() === lower && typeof obj[k] === 'object') return obj[k] as VdfObject;
+  }
+  return undefined;
+}
+
+function getString(obj: VdfObject | undefined, key: string, fallback = ''): string {
+  if (!obj) return fallback;
+  const exact = obj[key];
+  if (typeof exact === 'string') return exact;
+  const lower = key.toLowerCase();
+  for (const k of Object.keys(obj)) {
+    if (k.toLowerCase() === lower && typeof obj[k] === 'string') return obj[k] as string;
+  }
+  return fallback;
+}
+
+/** 从 libraryfolders.vdf 解析所有库目录（未规范化的原始路径）。 */
+export function parseLibraryFolders(text: string): string[] {
+  let root: VdfObject;
+  try {
+    root = parseVdf(text);
+  } catch {
+    return [];
+  }
+  const folders = getObject(root, 'libraryfolders');
+  if (!folders) return [];
+  const paths: string[] = [];
+  for (const [key, value] of Object.entries(folders)) {
+    if (typeof value === 'object') {
+      const p = getString(value, 'path');
+      if (p) paths.push(p);
+    } else if (/^\d+$/.test(key) && typeof value === 'string' && value) {
+      // 旧版 libraryfolders.vdf： "1" "D:\\SteamLibrary"
+      paths.push(value);
+    }
+  }
+  return paths;
+}
+
+export interface AppManifestFields {
+  appid: number;
+  name: string;
+  stateFlags: number;
+  installDir: string;
+  sizeOnDisk: number;
+  lastUpdated: number;
+  bytesDownloaded: number;
+  bytesToDownload: number;
+}
+
+export function parseAppManifest(text: string): AppManifestFields | null {
+  let root: VdfObject;
+  try {
+    root = parseVdf(text);
+  } catch {
+    return null;
+  }
+  const state = getObject(root, 'AppState') ?? root;
+  const appid = Number(getString(state, 'appid', ''));
+  if (!Number.isInteger(appid) || appid <= 0) return null;
+  const int = (key: string) => {
+    const n = Number(getString(state, key, '0'));
+    return Number.isFinite(n) ? Math.trunc(n) : 0;
+  };
+  return {
+    appid,
+    name: getString(state, 'name', ''),
+    stateFlags: int('StateFlags'),
+    installDir: getString(state, 'installdir', ''),
+    sizeOnDisk: Math.max(0, int('SizeOnDisk')),
+    lastUpdated: Math.max(0, int('LastUpdated')),
+    bytesDownloaded: Math.max(0, int('BytesDownloaded')),
+    bytesToDownload: Math.max(0, int('BytesToDownload')),
+  };
+}

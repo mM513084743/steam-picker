@@ -1,0 +1,57 @@
+/** IPC 通道名（主进程 / preload 共用）。 */
+
+export const IPC = {
+  bootstrap: 'app:bootstrap',
+  library: 'app:library',
+  scanInstall: 'app:scan-install',
+  updateSettings: 'app:update-settings',
+  launchGame: 'app:launch-game',
+  backupDatabase: 'app:backup-database',
+  fallbackScripts: 'app:fallback-scripts',
+  coverStats: 'app:cover-stats',
+  clearCoverCache: 'app:clear-cover-cache',
+
+  switchProfile: 'profile:switch',
+  deleteProfile: 'profile:delete',
+  setPlaytimeTrusted: 'profile:set-playtime-trusted',
+  previewSnapshot: 'snapshot:preview',
+  importSnapshot: 'snapshot:import',
+
+  pickerMeta: 'picker:meta',
+  pickerPreview: 'picker:preview',
+  pickerDraw: 'picker:draw',
+  pickerHistory: 'picker:history',
+
+  setUserState: 'game:set-user-state',
+  gameDetail: 'game:detail',
+  setAlias: 'alias:set',
+  deleteAlias: 'alias:delete',
+  previewAliasImport: 'alias:preview-import',
+  importAliases: 'alias:import',
+  exportAliases: 'alias:export',
+
+  syncTags: 'sync:tags',
+  syncOwned: 'sync:owned',
+  clearApiKey: 'sync:clear-api-key',
+
+  steamOpenLogin: 'steam:open-login',
+  steamSync: 'steam:sync',
+  steamLogout: 'steam:logout',
+  steamStatus: 'steam:status',
+  steamApplyPending: 'steam:apply-pending',
+  steamDiscardPending: 'steam:discard-pending',
+
+  nameQueue: 'name:queue',
+  nameProbe: 'name:probe',
+  nameProbeCancel: 'name:probe-cancel',
+  nameAccept: 'name:accept',
+  nameSetStatus: 'name:set-status',
+  nameClear: 'name:clear',
+  nameSettings: 'name:settings',
+} as const;
+
+export const EVENTS = {
+  tagSyncProgress: 'event:tag-sync-progress',
+  steamStatus: 'event:steam-status',
+  nameProbeProgress: 'event:name-probe-progress',
+} as const;
