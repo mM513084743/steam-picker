@@ -1,17 +1,17 @@
-# Steam 游戏抽选器
+﻿# Steam 游戏抽选器
 
 Windows 桌面工具，用来浏览 Steam 自有和家庭共享游戏，按标签、场景与偏好加权抽选，也能整理游戏的中文名。
 
 ## 下载与安装
 
-**Windows x64：[查看最新版](https://github.com/mM513084743/steam-picker/releases/latest)**。下载需要登录有仓库访问权限的 GitHub 账号。
+**Windows x64：[查看最新版](https://github.com/mM513084743/steam-picker/releases/latest)**。从 GitHub Releases 选择安装版或便携版。
 
 | v0.4.2 下载 | 怎么选 |
 | --- | --- |
 | [安装版 · Setup.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/Steam-Picker-0.4.2-win-x64-Setup.exe) | 想通过开始菜单启动，或选择安装目录。 |
 | [便携版 · Portable.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/Steam-Picker-0.4.2-win-x64-Portable.exe) | 不想安装，直接打开 EXE；它不是数据隔离版。 |
 
-两种版本选一个即可。EXE 未签名，Windows 可能提示发布者未验证。请从本仓库的发布页下载，并使用 [SHA256SUMS.txt](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/SHA256SUMS.txt) 核对下载文件。GitHub 自动附带的 `Source code` 是源码压缩包，不是安装包。
+两种版本选一个即可。EXE 未签名，Windows 可能提示发布者未验证。请从本仓库的发布页下载，并使用 [SHA256SUMS.txt](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/SHA256SUMS.txt) 核对下载文件。安装版和便携版均附带[第三方软件声明](THIRD-PARTY-NOTICES.txt)。GitHub 自动附带的 `Source code` 是源码压缩包，不是安装包。
 
 ~~~powershell
 Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.4.2-win-x64-Setup.exe
