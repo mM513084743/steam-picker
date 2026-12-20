@@ -1,14 +1,50 @@
 # Steam 游戏抽选器
 
-Windows 桌面应用，支持浏览 Steam 自有及家庭共享游戏、按标签筛选、加权随机抽选和中文名管理。
+Windows 桌面工具，用来浏览 Steam 自有和家庭共享游戏，按标签、场景与偏好加权抽选，也能整理游戏的中文名。
 
-## v0.3.2
+## 下载与安装
 
-导入已有档案前可预览新增和移除数量。手动导入与内置同步涉及移除时均需确认，默认取消。自动备份失败会停止更新。重抽计数显示实际参与抽选的游戏数量。
+**Windows x64：[查看最新版](https://github.com/mM513084743/steam-picker/releases/latest)**。下载需要登录有仓库访问权限的 GitHub 账号。
+
+| v0.4.2 下载 | 怎么选 |
+| --- | --- |
+| [安装版 · Setup.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/Steam-Picker-0.4.2-win-x64-Setup.exe) | 想通过开始菜单启动，或选择安装目录。 |
+| [便携版 · Portable.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/Steam-Picker-0.4.2-win-x64-Portable.exe) | 不想安装，直接打开 EXE；它不是数据隔离版。 |
+
+两种版本选一个即可。EXE 未签名，Windows 可能提示发布者未验证。请从本仓库的发布页下载，并使用 [SHA256SUMS.txt](https://github.com/mM513084743/steam-picker/releases/download/v0.4.2/SHA256SUMS.txt) 核对下载文件。GitHub 自动附带的 `Source code` 是源码压缩包，不是安装包。
+
+~~~powershell
+Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.4.2-win-x64-Setup.exe
+~~~
+
+若下载的是便携版，把命令里的 `Setup.exe` 换成 `Portable.exe`，将输出的哈希与校验文件中同名的一行比对。
+
+## 快速上手
+
+1. **导入游戏。** 首次打开时，选择「导入家庭库快照（推荐）」导入已有的 JSON，在预览中确认数量再导入。没有快照时，可用内嵌 Steam 登录同步（实验性），或用应用提供的书签脚本、油猴脚本在浏览器里导出快照。
+2. **开始抽选。** 打开「抽选」，按标签、场景或偏好筛选后点「开始抽选」。默认抽 3 款，可改为 1–10 款；锁定喜欢的卡片后，可以只换剩下的。筛选和抽选历史按账号档案保存。
+3. **补齐图片（可选）。** 打开「同步与设置 → 游戏图片缓存」，先点「扫描本地图片」，再点「下载缺失图片」。可以复用 Steam 客户端缓存中已有的横图、封面和背景，无需先安装这些游戏。
+
+## 版本更新
+
+| 版本 | 主要变化 |
+| --- | --- |
+| [v0.4.2](https://github.com/mM513084743/steam-picker/releases/tag/v0.4.2) | 优先复用 Steam 客户端已有图片，只下载本机缺失的图片。 |
+| [v0.4.1](https://github.com/mM513084743/steam-picker/releases/tag/v0.4.1) | 新增后台图片下载和本地缓存，支持暂停、继续和重试。 |
+| [v0.4.0](https://github.com/mM513084743/steam-picker/releases/tag/v0.4.0) | 新增批量加权抽选、单款锁定、换一批、抽选历史和场景筛选，并统一主要页面的界面。 |
+| v0.3.2 | 导入已有档案前预览增删；涉及移除时须确认，备份失败则停止更新；重抽显示实际参与抽选的数量。 |
+
+## 本地数据、升级与备份
+
+- 游戏库、中文名、标记和抽选历史默认保存在 `%APPDATA%\steam-picker\data`，图片缓存位于同一应用目录下的 `covers`。安装版和便携版默认使用同一份档案。
+- 升级前请退出旧版，建议先复制整个 `data` 目录。首次迁移至 0.4.x 时，应用会在数据库旁创建 `steam-picker.db.before-v040-*.db`；备份失败不会继续迁移。
+- 更新已有档案时，应用按档案保留最近一次涉及移除的 `before-removal-档案ID.db` 和最近一次普通更新的 `before-update-档案ID.db`。恢复备份会一并回退所有档案，请先退出应用并备份当前 `data`。
+- 导入已有快照可以离线操作；登录和在线同步、下载图片以及从社区来源补全中文名需要联网。清理图片只删除本应用自己的缓存，不会改动 Steam 客户端文件。
+- 发布包不附带账号数据。请勿分享或提交含 SteamID 的快照、API 密钥、数据库、登录会话、日志或个人分析资料。
 
 ## 本地开发
 
-使用 Windows、Node.js 和 npm。在项目根目录执行以下命令。
+使用 Windows、Node.js 和 npm。要构建文档所述的版本，请在干净的检出中使用 `v0.4.2` [发布标签](https://github.com/mM513084743/steam-picker/tree/v0.4.2)。在项目根目录执行：
 
 ~~~powershell
 npm ci
@@ -18,10 +54,12 @@ npm run build
 npm start
 ~~~
 
-使用 npm run dist:dir 构建 Windows 目录版，默认输出到 release。run-0.3.2.cmd 适用于已有 release-0.3.2/win-unpacked 的版本目录。
+在 0.4.x 的对应标签中，构建后还可以执行 `npm run smoke:picker`，用合成档案做离线功能检查。
 
-## 数据和备份
+`npm run dist:dir` 构建 Windows 目录版，默认输出到 `release`。如果要用 `run-0.4.2.cmd` 启动 0.4.2 的自建目录版，请将输出放到脚本匹配的位置：
 
-本地数据库默认存放在 %APPDATA%\steam-picker\data。已有档案更新前会备份整个数据库。每个档案分别保留最近一次涉及移除的 before-removal-档案ID.db 和最近一次普通更新的 before-update-档案ID.db。恢复副本会回退所有档案，请先退出应用并完整备份当前 data 目录。
+~~~powershell
+npx electron-builder --win --dir -c.directories.output=release-0.4.2
+~~~
 
-请勿提交账号快照、密钥、数据库、日志或个人分析数据。此源码库不含个人调研资料和 Windows 打包产物。
+早期的 `run-0.3.2.cmd` 对应 `release-0.3.2/win-unpacked`。下载发行版的用户无需这些脚本。
