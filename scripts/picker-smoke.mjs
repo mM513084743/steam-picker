@@ -12,7 +12,7 @@ const covers = path.join(dir, 'covers');
 fs.mkdirSync(covers);
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
-const env = { ...process.env, STEAM_PICKER_USER_DATA: dir };
+const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
 delete env.ELECTRON_RUN_AS_NODE;
 const executablePath = process.argv[2]
   ? path.resolve(process.argv[2])
@@ -59,7 +59,7 @@ async function boot() {
   w.setDefaultTimeout(4000);
   w.on('pageerror', (err) => errors.push(err.message));
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
-  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.1');
+  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.2');
   await app.evaluate(({ shell, BrowserWindow }) => {
     // Keep desktop clicks out of the synthetic profile during automated navigation.
     const win = BrowserWindow.getAllWindows()[0];
@@ -238,12 +238,24 @@ try {
     };
   });
   const panel = w.getByTestId('image-settings');
+  await panel.getByText('扫描本地图片').click();
+  await panel.getByText('扫描本地图片').waitFor();
+  if (process.env.PICKER_IMAGES) {
+    const fixture = path.join(dir, 'test-steam', 'appcache', 'librarycache', String(ids[0]));
+    fs.mkdirSync(fixture, { recursive: true });
+    fs.copyFileSync(
+      path.resolve(process.env.PICKER_IMAGES, ids[0] + '-capsule_616x353.jpg'),
+      path.join(fixture, 'header.jpg'),
+    );
+    await panel.getByText('扫描本地图片').click();
+    await panel.getByText(/Steam 本地复用.*1 张/).waitFor();
+  }
   await panel.getByText('重试失败').click();
   await panel.getByText('暂停下载').click();
   await panel.getByText('继续下载').click();
   await shot('images');
-  await panel.getByText('下载全部图片').waitFor({ timeout: 12000 });
-  if (await panel.getByText('下载全部图片').isEnabled()) await panel.getByText('下载全部图片').click();
+  await panel.getByText('下载缺失图片').waitFor({ timeout: 12000 });
+  if (await panel.getByText('下载缺失图片').isEnabled()) await panel.getByText('下载缺失图片').click();
   await panel.getByText('已全部缓存', { exact: false }).waitFor({ timeout: 12000 });
   const status = await w.evaluate(() => window.steamPicker.images('status'));
   assert.deepEqual(status.counts, [18, 18, 18]);

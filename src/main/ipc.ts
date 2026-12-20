@@ -235,10 +235,13 @@ export function registerIpc(ctx: AppContext): void {
     return active ? ctx.db.getLibrary(active.id) : null;
   });
   handle(IPC.scanInstall, (): ScanInstallResult => ctx.scanAndStoreInstall());
-  handle(IPC.updateSettings, (raw): BootstrapData => {
+  handle(IPC.updateSettings, async (raw): Promise<BootstrapData> => {
     const patch = (raw && typeof raw === 'object' ? raw : {}) as SettingsPatch;
     if (typeof patch.storeCountry === 'string') ctx.settings.setStoreCountry(patch.storeCountry);
-    if (typeof patch.steamRootOverride === 'string') ctx.settings.setSteamRootOverride(patch.steamRootOverride);
+    if (typeof patch.steamRootOverride === 'string') {
+      ctx.settings.setSteamRootOverride(patch.steamRootOverride);
+      await ctx.coverCache.command('scan');
+    }
     return buildBootstrap(ctx);
   });
   handle(IPC.launchGame, async (rawAppid, rawMode): Promise<LaunchGameResult> => {

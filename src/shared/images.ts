@@ -1,4 +1,5 @@
 export type ImageAction =
+  | 'scan'
   | 'sync'
   | 'status'
   | 'all'
@@ -13,6 +14,11 @@ export type ImageAction =
   | 'auto'
   | 'restart';
 export interface ImageStatus {
+  steamFound: boolean;
+  steamSlots: number;
+  appSlots: number;
+  steamFiles: number;
+  steamBytes: number;
   total: number;
   complete: number;
   counts: number[];

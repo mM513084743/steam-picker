@@ -1,3 +1,4 @@
+import { SteamArtwork } from './steamArtwork';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -25,6 +26,7 @@ type State = {
 };
 type Job = { key: string; priority: number; done: (b: Buffer | null) => void; promise: Promise<Buffer | null> };
 export class CoverCache {
+  private steam: SteamArtwork;
   private state: State = {
     known: [],
     plan: [],
@@ -78,7 +80,9 @@ export class CoverCache {
       const s = await fsp.statfs(cacheDir);
       return s.bavail * s.bsize;
     },
+    private locateSteam: () => string | null = () => null,
   ) {
+    this.steam = new SteamArtwork(locateSteam);
     fs.mkdirSync(cacheDir, { recursive: true });
     const data = store?.getMeta('images-v1');
     if (data) {
@@ -133,9 +137,20 @@ export class CoverCache {
     this.memory.set(k, b);
     if (this.memory.size > 24) this.memory.delete(this.memory.keys().next().value!);
   }
+  private available(k: string) {
+    return this.sizes.has(k) || !!this.steam.source(k, false);
+  }
   private async local(k: string) {
     const hit = this.memory.get(k);
     if (hit) return hit;
+    await this.steam.ensure(idOf(k));
+    // Prefer a dedicated capsule already on disk over a smaller Steam header.
+    const capsule = k.startsWith('capsule_616x353-');
+    const steam = await this.steam.read(k, capsule && (!this.loaded || this.sizes.has(k)));
+    if (steam) {
+      this.remember(k, steam);
+      return steam;
+    }
     try {
       const b = await fsp.readFile(this.file(k));
       if (b.length && b.length <= max) {
@@ -144,6 +159,12 @@ export class CoverCache {
         return b;
       }
     } catch {}
+    this.sizes.delete(k);
+    if (capsule) {
+      const fallback = await this.steam.read(k, false);
+      if (fallback) this.remember(k, fallback);
+      return fallback;
+    }
     return null;
   }
   private async download(k: string) {
@@ -267,7 +288,7 @@ export class CoverCache {
         : null;
     return b
       ? new Response(new Uint8Array(b), {
-          headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' },
+          headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' },
         })
       : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
@@ -276,7 +297,7 @@ export class CoverCache {
     while (this.background < 4 && this.pending.size) {
       const key = this.pending.values().next().value!;
       this.pending.delete(key);
-      if (this.sizes.has(key) || (this.fail.get(key) ?? 0) > Date.now()) continue;
+      if (this.available(key) || (this.fail.get(key) ?? 0) > Date.now()) continue;
       this.background++;
       void this.request(key, 0).then(() => {
         this.processed++;
@@ -299,7 +320,7 @@ export class CoverCache {
     clearTimeout(this.retryTimer);
     // The persisted plan survives exit. Files already committed on disk are the checkpoint.
     this.pending = new Set(
-      this.state.plan.filter((k) => !this.sizes.has(k) && (this.fail.get(k) ?? 0) <= Date.now()),
+      this.state.plan.filter((k) => !this.available(k) && (this.fail.get(k) ?? 0) <= Date.now()),
     );
     this.state.paused = false;
     this.phase = 'running';
@@ -318,22 +339,29 @@ export class CoverCache {
   private async execute(action: ImageAction, value?: boolean) {
     if (this.closed) return this.status();
     const s = this.state;
-    if (!this.loaded || action === 'sync') {
+    if (!this.loaded || action === 'sync' || action === 'scan' || action === 'all' || action === 'retry') {
       const first = !this.loaded;
       if (first) await this.scan();
       if (this.closed) return this.status();
       const old = new Set(s.known);
       s.known = this.store?.imageIds().filter(valid) ?? [];
+      const added = s.known.filter((id) => !old.has(id));
+      if (!first && (added.length || ['scan', 'all', 'retry'].includes(action))) {
+        this.steam = new SteamArtwork(this.locateSteam);
+        this.memory.clear();
+      }
+      await this.steam.scan(s.known);
+      if (this.closed) return this.status();
       const current = new Set(s.known);
       s.plan = s.plan.filter((k) => current.has(idOf(k)));
       for (const k of this.pending) if (!current.has(idOf(k))) this.pending.delete(k);
-      const added = s.known.filter((id) => !old.has(id));
-      const due = s.auto
-        ? [...this.fail]
-            .filter(([k, ts]) => ts <= Date.now() && current.has(idOf(k)) && !this.sizes.has(k))
-            .map(([k]) => k)
-        : [];
-      if (s.auto)
+      const due =
+        s.auto && action !== 'scan'
+          ? [...this.fail]
+              .filter(([k, ts]) => ts <= Date.now() && current.has(idOf(k)) && !this.available(k))
+              .map(([k]) => k)
+          : [];
+      if (s.auto && action !== 'scan')
         s.plan = [...new Set([...s.plan, ...due, ...added.flatMap((id) => kinds.map((t) => keyOf(id, t)))])];
       this.loaded = true;
       if (!s.plan.length && this.phase !== 'running') {
@@ -343,7 +371,13 @@ export class CoverCache {
       if (first && !s.restart && s.plan.length) s.paused = true;
       if (first && s.restart && !s.paused)
         for (const k of s.plan) if ((this.fail.get(k) ?? 0) <= Date.now() + 60000) this.fail.delete(k);
-      if (s.plan.length && (first || due.length || (added.length && s.auto))) {
+      if (
+        action !== 'scan' &&
+        action !== 'all' &&
+        action !== 'retry' &&
+        s.plan.length &&
+        (first || due.length || (added.length && s.auto))
+      ) {
         if (s.paused) this.phase = 'paused';
         else this.begin();
       }
@@ -382,7 +416,7 @@ export class CoverCache {
     }
     if (action === 'all' || action === 'retry') {
       const all = s.known.flatMap((id) => kinds.map((t) => keyOf(id, t)));
-      s.plan = all.filter((k) => !this.sizes.has(k) && (action === 'all' || this.fail.has(k)));
+      s.plan = all.filter((k) => !this.available(k) && (action === 'all' || this.fail.has(k)));
       for (const k of s.plan)
         if (action === 'retry' || (this.fail.get(k) ?? 0) <= Date.now() + 60000) this.fail.delete(k);
       this.begin();
@@ -407,11 +441,19 @@ export class CoverCache {
       bytes += n;
       if (!keep.has(idOf(k))) unused++;
     }
+    const sources = new Map<string, number>();
+    let steamSlots = 0,
+      appSlots = 0;
     for (const id of s.known) {
       let n = 0;
       kinds.forEach((t, i) => {
         const k = keyOf(id, t);
-        if (this.sizes.has(k)) {
+        const entry = this.steam.source(k, this.sizes.has(k));
+        if (entry || this.sizes.has(k)) {
+          if (entry) {
+            steamSlots++;
+            sources.set(entry.file, entry.size);
+          } else appSlots++;
           counts[i]++;
           n++;
         } else if (this.fail.has(k)) {
@@ -425,7 +467,7 @@ export class CoverCache {
     const pending =
       this.phase === 'running'
         ? this.pending.size + this.background
-        : s.plan.filter((k) => !this.sizes.has(k)).length;
+        : s.plan.filter((k) => !this.available(k)).length;
     return {
       counts,
       complete,
@@ -434,6 +476,11 @@ export class CoverCache {
       unused,
       bytes,
       files: this.sizes.size,
+      steamSlots,
+      appSlots,
+      steamFiles: sources.size,
+      steamBytes: [...sources.values()].reduce((a, b) => a + b, 0),
+      steamFound: this.steam.available,
       total: s.known.length,
       phase: this.phase,
       pending,

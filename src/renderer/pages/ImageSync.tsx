@@ -7,7 +7,7 @@ import { formatBytes } from '../lib/format';
 import { useToast } from '../components/Toast';
 import './images.css';
 
-type Control = { s: ImageStatus; send: (a: ImageAction, value?: boolean) => void };
+type Control = { s: ImageStatus; send: (a: ImageAction, value?: boolean) => Promise<ImageStatus | undefined> };
 const Context = createContext<Control | null>(null);
 const labels = {
   idle: '空闲',
@@ -35,10 +35,16 @@ export function ImageProvider({
   const [auto, toggle] = useState(true);
   const notify = useToast();
   function send(a: ImageAction, v?: boolean) {
-    void getApi()
+    return getApi()
       .images(a, v)
-      .then(set)
-      .catch((e) => notify(cleanError(e), 'error'));
+      .then((next) => {
+        set(next);
+        return next;
+      })
+      .catch((e) => {
+        notify(cleanError(e), 'error');
+        return undefined;
+      });
   }
   useEffect(() => {
     send('sync');
@@ -56,7 +62,8 @@ export function ImageProvider({
         <Modal title="让游戏图片加载得更快" onClose={later}>
           <div className="image-stack">
             <p>
-              所有档案共 {s.total} 款应用，补齐官方封面与背景预计还需 {mb(0.5)}–{mb(1.5)} MB。下载时可正常抽选。
+              所有档案共 {s.total} 款应用。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需 {mb(0.5)}–
+              {mb(1.5)} MB。下载时可正常抽选。
             </p>
             <label>
               <input
@@ -67,7 +74,7 @@ export function ImageProvider({
                   toggle(true);
                 }}
               />{' '}
-              后台下载全部图片（推荐）
+              后台下载缺失图片（推荐）
             </label>
             <label>
               <input
@@ -107,6 +114,8 @@ export function ImageProvider({
 export function ImageSettings() {
   const ctx = useContext(Context);
   const [confirm, ask] = useState<'clean' | 'clear'>();
+  const [scanning, setScanning] = useState(false);
+  const notify = useToast();
   if (!ctx) return null;
   const { s, send } = ctx;
   const n = sum(s),
@@ -123,11 +132,11 @@ export function ImageSettings() {
           </span>
           <div>
             <h2>游戏图片缓存</h2>
-            <span className="muted small">所有档案共用，按游戏去重。离线时优先读取本地图片。</span>
+            <span className="muted small">优先复用 Steam 本地图片，所有档案共用。清理仅影响本软件的缓存。</span>
           </div>
         </div>
         <strong data-testid="cover-cache-stats">
-          {s.files} 张 · {formatBytes(s.bytes)}
+          软件缓存 {s.files} 张 · {formatBytes(s.bytes)}
         </strong>
       </header>
       <div className="image-stack">
@@ -148,6 +157,24 @@ export function ImageSettings() {
             </span>
           ))}
         </div>
+        <div className="image-sources">
+          <div>
+            <strong>Steam 本地复用　{s.steamFiles} 张</strong>
+            <span>
+              {s.steamFound
+                ? '覆盖 ' + s.steamSlots + ' 个位置 · 原图 ' + formatBytes(s.steamBytes)
+                : '未找到 Steam 图片目录'}
+            </span>
+          </div>
+          <div>
+            <strong>软件缓存命中　{s.appSlots} 张</strong>
+            <span>仅统计游戏库当前使用的缓存</span>
+          </div>
+          <div>
+            <strong>仍需下载　{total - n} 张</strong>
+            <span>本地横图可同时用于抽选和游戏库</span>
+          </div>
+        </div>
         {running && (
           <div>
             剩余 {s.pending} 张 · {formatBytes(Math.round(s.speed))}/s ·{' '}
@@ -162,8 +189,32 @@ export function ImageSettings() {
         <div className="row gap-8 wrap">
           {!busy ? (
             <>
-              <button className="btn btn-primary" disabled={n + s.missing === total} onClick={() => send('all')}>
-                下载全部图片
+              <button
+                className="btn btn-secondary"
+                disabled={scanning}
+                onClick={async () => {
+                  setScanning(true);
+                  const result = await send('scan');
+                  setScanning(false);
+                  if (result)
+                    notify(
+                      '扫描完成，复用 ' +
+                        result.steamFiles +
+                        ' 张 Steam 图片，覆盖 ' +
+                        result.steamSlots +
+                        ' 个图片位置',
+                      'success',
+                    );
+                }}
+              >
+                {scanning ? '正在扫描…' : '扫描本地图片'}
+              </button>
+              <button
+                className="btn btn-primary"
+                disabled={scanning || n + s.missing === total}
+                onClick={() => send('all')}
+              >
+                下载缺失图片
               </button>
               <button
                 className="btn btn-secondary"
@@ -205,7 +256,7 @@ export function ImageSettings() {
         <Modal title="确认清理图片" onClose={() => ask(undefined)}>
           <p>
             {confirm === 'clear'
-              ? '删除所有档案的本地图片缓存？'
+              ? '删除本软件的全部图片缓存？Steam 原文件会保留。'
               : '删除所有档案都不再使用的 ' + s.unused + ' 张图片？'}{' '}
             游戏记录和偏好将保留。
           </p>

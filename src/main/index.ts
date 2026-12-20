@@ -9,7 +9,7 @@ import type { AppContext } from './context';
 import { CoverCache } from './coverCache';
 import { AppDatabase, type ImportSnapshotResult } from './db';
 import { buildBootstrap, registerIpc } from './ipc';
-import { scanInstalledGames } from './installScanner';
+import { findSteamRoot, scanInstalledGames } from './installScanner';
 import { SettingsService } from './settings';
 import { SteamSession } from './steamSession';
 
@@ -167,7 +167,11 @@ if (gotLock) {
     const database = db;
     const settings = new SettingsService(database);
     const fetchLike = (input: string, init?: RequestInit) => fetch(input, init);
-    const coverCache = new CoverCache(coversDir, fetchLike, database);
+    const coverCache = new CoverCache(coversDir, fetchLike, database, undefined, () =>
+      userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1'
+        ? path.join(userDataOverride, 'test-steam')
+        : findSteamRoot(settings.getSteamRootOverride()).root,
+    );
     imageCache = coverCache;
 
     // 默认会话：拒绝摄像头/麦克风/通知等一切权限请求（本应用不需要）。
