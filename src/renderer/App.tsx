@@ -257,7 +257,7 @@ export default function App() {
       <main className="main-area">
         {page === 'picker' &&
           (hasData ? (
-            <PickerPage
+            <PickerPage key={library!.profile.id}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(appid) => setDrawerAppid(appid)}

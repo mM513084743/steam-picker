@@ -24,6 +24,7 @@ import {
   maskSteamId,
   playtimeSourceLabel,
 } from '../lib/format';
+import {DetailPreference} from '../pages/PickerPanels';
 import { GameCover } from './GameCover';
 import { InstalledBadge, OwnerBadges, UserBadges } from './GameBadges';
 import { useToast } from './Toast';
@@ -167,6 +168,10 @@ export function GameDetailDrawer({
     if (!game) return;
     try {
       const res = await api.launchGame(appid, game.installed ? 'run' : 'install');
+      if(res.ok&&game.installed){
+        await api.batchCommand(library.profile.id,{op:'started',id:appid});
+        await onChanged();
+      }
       if (res.ok) notify(game.installed ? `已请求 Steam 启动：${game.name}` : `已请求 Steam 安装：${game.name}`, 'success');
       else notify(res.error ?? '调用 Steam 失败', 'error');
     } catch (error) {
@@ -385,6 +390,7 @@ export function GameDetailDrawer({
 
               <section className="detail-section">
                 <h4>我的标记</h4>
+                <DetailPreference key={appid} profile={library.profile.id} appid={appid} changed={onChanged}/>
                 <label className="field-label" htmlFor="detail-custom-tags">
                   自定义标签（逗号分隔，仅用于本地筛选）
                 </label>

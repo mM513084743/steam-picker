@@ -1,0 +1,228 @@
+/** Offline functional checks for development or a packaged executable. */
+import { _electron } from 'playwright-core';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
+const covers = path.join(dir, 'covers');
+fs.mkdirSync(covers);
+const ids = [383870, 413150, 1868140];
+const names = ['看火人', '星露谷物语', '潜水员戴夫'];
+const env = { ...process.env, STEAM_PICKER_USER_DATA: dir };
+delete env.ELECTRON_RUN_AS_NODE;
+const executablePath = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : createRequire(import.meta.url)('electron');
+const output = path.resolve(process.env.PICKER_OUTPUT || dir);
+fs.mkdirSync(output, { recursive: true });
+function snapshot(steamid) {
+  return JSON.stringify({
+    steamid,
+    generated_at: new Date().toISOString(),
+    export_kind: 'steam-picker-family-v1',
+    family_groupid: '900001',
+    members: [{ steamid, role: 1 }],
+    apps: Array.from({ length: 18 }, (_, i) => ({
+      appid: ids[i] || 2800000 + i,
+      name: names[i] || '游戏 ' + (i + 1),
+      owner_steamids: [steamid],
+      owned_by_me: true,
+      app_type: 0,
+      exclude_reason: 0,
+      rt_playtime_raw: 0,
+    })),
+  });
+}
+let app, w;
+const errors = [];
+const btn = (name) => w.getByRole('button', { name, exact: true }).first();
+const shot = async (name) => w.screenshot({ scale: 'css', path: path.join(output, name + '.png') });
+const cards = () => w.locator('.pk-info strong').allTextContents();
+const load = () =>
+  w.evaluate(async () => {
+    const a = window.steamPicker;
+    return a.batchCommand((await a.getBootstrap()).activeProfile.id, { op: 'load' });
+  });
+async function boot() {
+  app = await _electron.launch({
+    executablePath,
+    args: process.argv[2] ? [] : [root],
+    env,
+    cwd: root,
+    timeout: 25000,
+  });
+  w = await app.firstWindow();
+  w.setDefaultTimeout(4000);
+  w.on('pageerror', (err) => errors.push(err.message));
+  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
+  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.0');
+  await app.evaluate(({ shell }) => {
+    globalThis.testUrls = [];
+    shell.openExternal = async (url) => {
+      globalThis.testUrls.push(url);
+    };
+    globalThis.fetch = async () => new Response(null, { status: 404 });
+  });
+}
+try {
+  await boot();
+  if (process.env.PICKER_IMAGES) {
+    for (let i = 0; i < 3; i++)
+      for (const kind of ['library_hero', 'capsule_616x353']) {
+        fs.copyFileSync(
+          path.resolve(process.env.PICKER_IMAGES, ids[i % 3] + '-' + kind + '.jpg'),
+          path.join(covers, kind + '-' + (ids[i] || 2800000 + i) + '.jpg'),
+        );
+      }
+  }
+  // Synthetic accounts, no access to a user's actual snapshots.
+  await w
+    .getByTestId('snapshot-file-input')
+    .setInputFiles({
+      name: 'sample.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(snapshot('76561190000000001')),
+    });
+  await w.getByTestId('snapshot-confirm-import').click();
+  await w.getByTestId('picker-page').waitFor();
+  await w.evaluate(() => {
+    Math.random = () => 0;
+  });
+  await shot('start');
+  await btn('开始抽选').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  const initial = await cards();
+  console.log('initial', initial);
+  assert.equal(initial.length, 3);
+  if (process.env.PICKER_IMAGES)
+    await w.waitForFunction(() => document.querySelector('.pk-fade').style.opacity === '1');
+  if (process.env.PICKER_IMAGES) {
+    await w.waitForFunction(
+      () =>
+        document.querySelectorAll('.pk-art img').length === 3 &&
+        [...document.querySelectorAll('.pk-art img')].every((i) => i.naturalWidth === 616),
+    );
+    await w.locator('.toast').first().waitFor({ state: 'hidden', timeout: 9000 });
+  } else {
+    await w.waitForFunction(() => document.querySelectorAll('.pk-art>span').length === 3);
+  }
+  await shot('result');
+  await w.locator('.pk-lock').first().click();
+  await btn('换其余 2 款').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  const changed = await cards();
+  assert.equal(initial[0], changed[0]);
+  assert.notEqual(initial[1], changed[1]);
+  await btn('上一批').click();
+  assert.deepEqual(await cards(), initial);
+  await btn('下一批').click();
+  assert.deepEqual(await cards(), changed);
+  await w.locator('.pk-foot button:nth-child(2)').nth(1).click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  const single = await cards();
+  assert.equal(single[2], changed[2]);
+  assert.notEqual(single[1], changed[1]);
+  await w.locator('.pk-foot button:last-child').nth(1).click();
+  await w.getByText('7 天内不推荐', { exact: false }).first().click();
+  await btn('撤销').click();
+  await w.waitForFunction(
+    (name) => document.querySelectorAll('.pk-info strong')[1]?.innerText === name,
+    single[1],
+  );
+  await btn('帮我决定').click();
+  await btn('就玩这个').click();
+  await w.locator('.pk-final').waitFor();
+  await shot('choice');
+  await w.locator('.pk-final .pk-primary').click();
+  assert.equal(await app.evaluate(() => globalThis.testUrls.length), 1);
+  await btn('返回本批').click();
+  await btn('取消选择').click();
+  await btn('筛选').click();
+  await shot('filter');
+  await w.keyboard.press('Escape');
+  await btn('五选一').click();
+  await btn('开始抽选').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  assert.equal((await cards()).length, 5);
+  await shot('five');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1120, 720));
+  await w.waitForTimeout(350);
+  assert.ok(
+    await w.evaluate(() =>
+      [...document.querySelectorAll('.pk-foot')].every((x) => x.scrollWidth <= x.clientWidth + 1),
+    ),
+  );
+  await shot('small');
+  await btn('抽选偏好').click();
+  await btn('高级设置').click();
+  await w.locator('.pk-sheet input[type=range]').first().fill('2');
+  await btn('保存设置').click();
+  await w.locator('dialog').waitFor({ state: 'hidden' });
+  assert.equal((await load()).prefs.factors.fresh, 2);
+  await btn('更多情景').click();
+  await btn('＋ 新建情景').click();
+  await w.getByPlaceholder('例如 周五晚上').fill('测试周末');
+  await btn('保存并应用').click();
+  await w.locator('dialog').waitFor({ state: 'hidden' });
+  assert.equal((await load()).prefs.custom[0].name, '测试周末');
+  await btn('筛选').click();
+  await w.locator('dialog select').first().selectOption('family');
+  await btn('应用筛选').click();
+  await w.getByText('没有符合条件的游戏').waitFor();
+  await btn('调整筛选').click();
+  await btn('重置筛选和情景').click();
+  await btn('应用筛选').click();
+  await btn('自定义').click();
+  await btn('10 款').click();
+  await btn('应用数量').click();
+  await btn('开始抽选').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  assert.equal((await cards()).length, 10);
+  await btn('抽剩余 8 款').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  assert.equal((await cards()).length, 8);
+  await btn('五选一').click();
+  await btn('开始抽选').click();
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await btn('专注模式').click();
+  await btn('退出专注').click();
+  await w.locator('.pk-tools .pk-toolbar button').first().click();
+  await w.locator('dialog details').first().click();
+  await w.keyboard.press('Escape');
+  await w.locator('.pk-foot button:last-child').first().click();
+  await w.getByText('永久排除（加入黑名单）').click();
+  await btn('撤销').click();
+  await w.waitForFunction(async () => !(await window.steamPicker.getLibrary()).games.some((g) => g.blacklisted));
+  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  const first = await load();
+  assert.equal(first.prefs.size, 5);
+  assert.ok(first.history.some((h) => h.chosen));
+  assert.ok(first.history.length >= 4);
+  await app.close();
+  await boot();
+  await w.getByTestId('picker-page').waitFor();
+  assert.equal((await load()).prefs.size, 5);
+  await btn('抽选历史').click();
+  await btn('恢复本批').click();
+  assert.equal((await cards()).length, 5);
+  const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561190000000002'));
+  assert.ok(other.ok);
+  const state = await load();
+  assert.equal(state.prefs, null);
+  assert.equal(state.history.length, 0);
+  assert.deepEqual(errors, []);
+  console.log('PASS', output);
+} catch (e) {
+  if (w && !w.isClosed()) {
+    console.log((await w.locator('body').innerText()).slice(-430));
+    await shot('error');
+  }
+  console.log(errors);
+  throw e;
+} finally {
+  await app?.close();
+}

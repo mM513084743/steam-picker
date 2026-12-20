@@ -521,119 +521,56 @@ async function main() {
   const defFilters = mkFilters();
   const defEval0 = evalMirror(libNow.games, defFilters, nowSec());
   await waitCandidateCount(defEval0.count, { note: '默认筛选' });
-  await waitUntil('抽选按钮可用', () => win.locator('[data-testid="draw-button"]').isEnabled(), { timeout: 15000 });
+  await waitUntil('抽选按钮可用', () => win.locator('[data-testid="draw-btn"]').isEnabled(), { timeout: 15000 });
   check('picker-default-candidates-ui', true, { count: defEval0.count });
 
-  // 预设按钮存在且点击生效
-  for (const preset of meta.presets) {
-    need(`preset-button-${preset.id}`, await win.locator(`[data-testid="preset-${preset.id}"]`).count() === 1, preset.label);
-  }
-  const clickPresetAndVerify = async (presetId) => {
-    const preset = meta.presets.find((p) => p.id === presetId);
-    if (!preset) return;
-    await win.locator(`[data-testid="preset-${preset.id}"]`).click();
-    const f = {
-      ...defFilters,
-      mode: preset.mode,
-      tagIds: [...preset.tagIds],
-      excludeTagIds: [],
-      source: preset.source,
-      install: preset.install,
-      play: preset.play,
-      includeCompleted: false,
-    };
-    const ev = evalMirror(libNow.games, f, nowSec());
-    await waitCandidateCount(ev.count, { note: `预设 ${preset.id}` });
-    check(`preset-${preset.id}-applied`, true, { label: preset.label, candidates: ev.count, tagIds: preset.tagIds.length, play: preset.play, unknownSkipped: ev.unknownPlaytimeExcluded });
-    return { preset, filters: f, expected: ev };
+
+  const pickerButton=(name)=>win.locator('.pk-page').getByRole('button',{name,exact:true}).first();
+  const showFilters=async()=>{await win.locator('.pk-tools .pk-outline').click()};
+  const useFilters=async()=>{await pickerButton('应用筛选').click()};
+  const clearPicker=async()=>{
+    await showFilters();
+    await pickerButton('重置筛选和情景').click();
+    await useFilters();
+    await waitCandidateCount(defEval0.count);
   };
-  const backlogApplied = onlineOk ? await clickPresetAndVerify('backlog') : null;
-  if (onlineOk) {
-    await clickPresetAndVerify('relax');
-  } else {
-    check('preset-tag-dependent-skipped', true, '标签字典未就绪，跳过带标签预设的候选数校验');
+  for(const preset of meta.presets){
+    await showFilters();
+    await win.locator('.pk-sheet summary').first().click();
+    await win.getByTestId('preset-'+preset.id).click();
+    await useFilters();
+    const expected=evalMirror(libNow.games,{...defFilters,...preset},nowSec());
+    await waitCandidateCount(expected.count);
+    check('preset-'+preset.id+'-applied',true,{candidates:expected.count});
   }
-
-  // UI 抽一款 & 重抽（先回到无标签默认状态：清空筛选）
-  const clearFiltersBtn = win.locator('.side-title .btn');
-  if (await clearFiltersBtn.count()) {
-    await clearFiltersBtn.click();
-  }
-  await waitCandidateCount(defEval0.count, { note: '清空筛选后' });
-  const historyBefore = await win.evaluate(() => window.steamPicker.getHistory());
-  const drawnSetBefore = new Set(historyBefore.map((h) => h.appid));
-  await win.locator('[data-testid="draw-button"]').click();
-  await win.locator('[data-testid="draw-result"]').waitFor({ state: 'visible', timeout: 15000 });
-  const firstAppid = Number(await win.locator('[data-testid="draw-result"]').getAttribute('data-appid'));
-  const firstName = (await win.locator('[data-testid="draw-result-name"]').innerText()).trim();
-  const firstWeightText = await win.locator('[data-testid="draw-result-weight"]').innerText();
-  const firstGame = libNow.games.find((g) => g.appid === firstAppid);
-  need('draw-first-valid', !!firstGame && defEval0.candidates.some((g) => g.appid === firstAppid), { appid: firstAppid, name: firstName, weightText: firstWeightText.slice(0, 80) });
-  check('draw-first-weight-text', firstWeightText.includes('本次权重') && firstWeightText.includes('总权重'), firstWeightText.replace(/\s+/g, ' ').slice(0, 140));
-  await waitUntil('历史记录=1', async () => (await win.locator('[data-testid="draw-history"] .history-row').count()) === historyBefore.length + 1, { timeout: 10000 });
+  await clearPicker();
+  await pickerButton('单款').click();
+  const draw=async()=>{
+    await win.locator('.pk-main .pk-primary').click();
+    await win.locator('.pk-cards:not(.revealing)').waitFor();
+    return Number(await win.getByTestId('pick-card').first().getAttribute('data-appid'));
+  };
+  const firstAppid=await draw();
+  need('draw-first-valid',defEval0.candidates.some(g=>g.appid===firstAppid),firstAppid);
   await shot('04-picker-drawn.png');
-
-  await win.locator('[data-testid="redraw-button"]').click();
-  const secondAppid = await waitUntil(
-    '重抽换一款',
-    async () => {
-      const a = Number(await win.locator('[data-testid="draw-result"]').getAttribute('data-appid'));
-      return a && a !== firstAppid ? a : 0;
-    },
-    { timeout: 20000 },
-  );
-  const secondName = (await win.locator('[data-testid="draw-result-name"]').innerText()).trim();
-  need('redraw-no-repeat', secondAppid !== firstAppid, { first: firstAppid, second: secondAppid, secondName });
-  await waitUntil('历史记录=2', async () => (await win.locator('[data-testid="draw-history"] .history-row').count()) === historyBefore.length + 2, { timeout: 10000 });
-  await waitUntil('冷却候选数更新', async () => {
-    const p = await win.evaluate((f) => window.steamPicker.previewPicker(f), defFilters);
-    return p.recentDrawn;
-  }, { timeout: 10000 });
-  const previewAfter2 = await win.evaluate((f) => window.steamPicker.previewPicker(f), defFilters);
-  const recentExpected = [firstAppid, secondAppid].filter((a) => defEval0.candidates.some((g) => g.appid === a)).length;
-  check('cooldown-recent-drawn', previewAfter2.recentDrawn === recentExpected, { recentDrawn: previewAfter2.recentDrawn, expected: recentExpected });
+  const secondAppid=await draw();
+  need('redraw-no-repeat',secondAppid!==firstAppid,secondAppid);
+  const state=await win.evaluate(id=>window.steamPicker.batchCommand(id,{op:'load'}),libNow.profile.id);
+  need('batch-history-and-cooldown',state.history.length===2&&!!state.recent[firstAppid].view&&!state.recent[firstAppid].choose,state.history.length);
   await shot('05-picker-redrawn.png');
-
-  // 标签筛选 UI：搜索并勾选标签（与「清库存未玩」预设组合）、切换排除标签、清空
-  if (onlineOk && meta.tags.length >= 2) {
-    const t0tag = meta.tags[0];
-    const t1tag = meta.tags[1];
-    if (backlogApplied) {
-      await win.locator('[data-testid="preset-backlog"]').click();
-      await waitCandidateCount(backlogApplied.expected.count);
+  if(onlineOk&&meta.tags.length){
+    const tag=meta.tags[0];
+    for(const exclude of [false,true]){
+      await showFilters();
+      await win.locator('.pk-sheet input[type=search]').fill(tag.name);
+      await win.locator('.pk-sheet [data-tag="'+tag.tagid+'"]').click();
+      await useFilters();
+      const expected=evalMirror(libNow.games,{...defFilters,[exclude?'excludeTagIds':'tagIds']:[tag.tagid]},nowSec());
+      await waitCandidateCount(expected.count);
+      check(exclude?'tag-ui-exclude':'tag-ui-include',true,expected.count);
     }
-    const tagSearch = win.locator('.tag-search input');
-    await tagSearch.fill(t0tag.name);
-    const firstOption = win.locator('[data-testid="tag-picker"] .tag-option').first();
-    await firstOption.waitFor({ state: 'visible', timeout: 10000 });
-    await firstOption.click();
-    const baseF = backlogApplied ? backlogApplied.filters : defFilters;
-    const fInc = { ...baseF, mode: baseF.mode, tagIds: [t0tag.tagid], excludeTagIds: [] };
-    // 注意 backlog 预设 mode=and；若走了默认分支 mode=and
-    const incEval = evalMirror(libNow.games, fInc, nowSec());
-    await waitCandidateCount(incEval.count, { note: `包含标签 ${t0tag.name}` });
-    check('tag-ui-include', true, { tag: t0tag.name, tagid: t0tag.tagid, candidates: incEval.count });
-
-    await win.locator('.tag-target-row .tag-target').nth(1).click();
-    await tagSearch.fill(t1tag.name);
-    await firstOption.waitFor({ state: 'visible', timeout: 10000 });
-    await firstOption.click();
-    // 点击 include 后 tagIds=[t0]；切到排除目标再点 t1 → excludeTagIds=[t1]，包含标签仍保留
-    const fExReal = { ...baseF, mode: baseF.mode, tagIds: [t0tag.tagid], excludeTagIds: [t1tag.tagid] };
-    const exEval = evalMirror(libNow.games, fExReal, nowSec());
-    await waitCandidateCount(exEval.count, { note: `排除标签 ${t1tag.name}` });
-    check('tag-ui-exclude', true, { include: t0tag.name, exclude: t1tag.name, candidates: exEval.count, unknownSkipped: exEval.unknownPlaytimeExcluded });
-    await shot('05b-picker-tag-filter.png');
-  } else {
-    check('tag-ui-filter', true, skipOnline ? '已跳过在线同步' : onlineOk ? '标签字典不足，跳过标签筛选 UI 检查' : '在线标签字典未就绪，跳过标签筛选 UI 检查');
   }
-  // 清空筛选，回到默认
-  if (await win.locator('.side-title .btn').count()) {
-    await win.locator('.side-title .btn').click();
-    await waitCandidateCount(defEval0.count, { note: '清空筛选' });
-    check('tag-ui-clear-filters', true, defEval0.count);
-  }
-
+  await clearPicker();
   // ================================================================ 7. 通过 preload API 校验筛选/权重
   section('7. preload API：筛选口径 / 权重 / 完全随机');
   let apiDrawsCount = 0;
