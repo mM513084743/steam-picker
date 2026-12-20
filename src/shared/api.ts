@@ -40,6 +40,7 @@ import type {
 } from './types';
 
 export interface SteamPickerApi {
+  batchCommand(profileId:number, command:import('../core/batch').Command):Promise<import('../core/batch').PickState|null>;
   getBootstrap(): Promise<BootstrapData>;
   getLibrary(): Promise<LibraryResponse | null>;
   scanInstall(): Promise<ScanInstallResult>;

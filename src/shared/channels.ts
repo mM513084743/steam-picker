@@ -1,6 +1,7 @@
 /** IPC 通道名（主进程 / preload 共用）。 */
 
 export const IPC = {
+  batchCommand:'picker:command',
   bootstrap: 'app:bootstrap',
   library: 'app:library',
   scanInstall: 'app:scan-install',

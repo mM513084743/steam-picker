@@ -136,7 +136,7 @@ describe('P2-4 中文名候选队列', () => {
   });
 });
 
-describe('schema v1 → v2 迁移', () => {
+describe('schema v1 → v3 迁移', () => {
   it('对既有 v1 库幂等：补建新表且不动既有数据', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-mig-'));
     const file = path.join(dir, 'test.db');
@@ -149,12 +149,13 @@ describe('schema v1 → v2 迁移', () => {
 
       // 模拟一个 v1 库：删掉 v2 表并把 user_version 改回 1
       const v1 = new AppDatabase(file);
-      v1.raw().exec('DROP TABLE IF EXISTS alias_candidates; DROP TABLE IF EXISTS name_probe_cache;');
+      v1.raw().exec('DROP TABLE draw_batches; DROP TABLE picker_events; DROP TABLE game_preferences; DROP TABLE picker_preferences; DROP TABLE IF EXISTS alias_candidates; DROP TABLE IF EXISTS name_probe_cache;');
       v1.raw().pragma('user_version = 1');
       v1.close();
 
       const reopened = new AppDatabase(file);
-      expect(reopened.raw().pragma('user_version', { simple: true })).toBe(2);
+      try {
+      expect(reopened.raw().pragma('user_version', { simple: true })).toBe(3);
       const tables = reopened
         .raw()
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -163,7 +164,7 @@ describe('schema v1 → v2 迁移', () => {
       expect(tables.map((t) => t.name)).toContain('name_probe_cache');
       // 既有数据原样保留
       expect(reopened.getLibrary(profileId).games.find((g) => g.appid === 220)!.name).toBe('半衰期2');
-      reopened.close();
+      } finally { reopened.close(); }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

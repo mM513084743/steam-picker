@@ -1,5 +1,6 @@
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
 import Database from 'better-sqlite3';
+import { createPickerTables } from './pickerStore';
 import fs from 'node:fs';
 import path from 'node:path';
 import { computeDrawnWithin7d, evaluateCandidates, pickWeighted } from '../core/picker';
@@ -42,7 +43,7 @@ export const FAMILY_TRUST_SETTING = 'familyPlaytimeTrusted';
  * v2：新增 P2-4 中文名候选队列（alias_candidates）与抓取缓存（name_probe_cache）。
  * 迁移全部使用 CREATE TABLE/INDEX IF NOT EXISTS，对既有 v1 库幂等、不触碰任何既有数据。
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export interface SyncLogRow {
   id: number;
@@ -103,7 +104,8 @@ export class AppDatabase {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     this.db.pragma('synchronous = NORMAL');
-    this.migrate();
+    try { this.migrate(); }
+    catch (error) { this.db.close(); throw error; }
   }
 
   close(): void {
@@ -123,6 +125,15 @@ export class AppDatabase {
   private migrate(): void {
     const version = this.db.pragma('user_version', { simple: true }) as number;
     if (version >= SCHEMA_VERSION) return;
+    if (version>0 && this.filePath!==':memory:'){
+      const backup=this.filePath+'.before-v040-'+Date.now()+'.db';
+      this.db.prepare('VACUUM INTO ?').run(backup);
+    }
+    this.db.transaction(()=>this.applySchema())();
+  }
+
+  private applySchema(){
+    createPickerTables(this.db);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS profiles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

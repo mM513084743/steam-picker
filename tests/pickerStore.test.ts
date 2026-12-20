@@ -1,0 +1,128 @@
+import { afterEach, describe, it, expect } from 'vitest';
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { AppDatabase } from '../src/main/db';
+import { pickerCommand } from '../src/main/pickerStore';
+import { builtins, defaults, rankPool, type Batch } from '../src/core/batch';
+import { ME, OTHER, makeApp, makeSnapshot, makeGame } from './helpers';
+let db: AppDatabase | undefined;
+const seed = (a: AppDatabase, id = ME) =>
+  a.importSnapshot(makeSnapshot(id, [makeApp({ appid: 10 })]), { source: 'import' }).profileId;
+afterEach(() => {
+  db?.close();
+  db = undefined;
+});
+describe('抽选数据', () => {
+  it('隔离不同账号，拒绝过期窗口的请求，删除档案同时清理偏好', () => {
+    db = new AppDatabase(':memory:');
+    const a = seed(db);
+    pickerCommand(db, a, { op: 'prefs', value: defaults() });
+    pickerCommand(db, a, {
+      op: 'personal',
+      ids: [10],
+      value: { mult: 2, until: 1000 },
+      patch: { blacklisted: true },
+    });
+    const b = seed(db, OTHER);
+    expect(() => pickerCommand(db!, a, { op: 'load' })).toThrow('账号已切换');
+    expect(pickerCommand(db, b, { op: 'load' })).toEqual({ prefs: null, history: [], personal: {}, recent: {} });
+    db.setActiveProfile(a);
+    expect(pickerCommand(db, a, { op: 'load' })?.personal[10].mult).toBe(2);
+    expect(db.getLibrary(a).games[0].blacklisted).toBe(true);
+    db.deleteProfile(a);
+    expect(db.raw().prepare('SELECT * FROM game_preferences').all()).toEqual([]);
+  });
+  it('历史与冷却区分展示、选择和发起启动', () => {
+    db = new AppDatabase(':memory:');
+    const a = seed(db),
+      p = defaults();
+    const load = () => pickerCommand(db!, a, { op: 'load' })!;
+    const batch: Batch = {
+      key: 'a',
+      at: 10,
+      items: rankPool([makeGame({ appid: 10 })], p, {}, {}, 10).items,
+      count: 1,
+      scene: builtins[0],
+      locks: [],
+      options: p,
+    };
+    pickerCommand(db, a, { op: 'batch', batch, shown: [10] });
+    expect(Object.keys(load().recent[10])).toEqual(['view']);
+    expect(() => pickerCommand(db!, a, { op: 'choose', id: 11, key: 'a' })).toThrow();
+    pickerCommand(db, a, { op: 'choose', id: 10, key: 'a' });
+    pickerCommand(db, a, { op: 'launch', id: 10, key: 'a' });
+    expect(load().history[0]).toMatchObject({ chosen: 10, launched: 10 });
+    expect(load().recent[10].launch).toBeGreaterThan(0);
+    expect(db.getDrawHistory(a)).toHaveLength(0);
+  });
+  it('无效状态写入整批回滚', () => {
+    db = new AppDatabase(':memory:');
+    const a = seed(db);
+    expect(() =>
+      pickerCommand(db!, a, { op: 'personal', ids: [10, 11], value: { mult: 2 }, patch: { completed: true } }),
+    ).toThrow();
+    expect(db.getLibrary(a).games[0].completed).toBe(false);
+    expect(pickerCommand(db, a, { op: 'load' })?.personal).toEqual({});
+  });
+});
+function migration(test: (file: string, id: number) => void) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-schema-'));
+  const file = path.join(dir, 'app.db');
+  try {
+    const d = new AppDatabase(file);
+    const id = seed(d);
+    d.setManualAlias(id, 10, '自定义名');
+    d.drawGame(id, defaults().filters, { fullyRandom: true, cooldown: false, unplayedBonus: false });
+    d.setUserState(id, 10, { completed: true, blacklisted: true });
+    d.raw().exec(
+      'DROP TABLE picker_preferences; DROP TABLE draw_batches; DROP TABLE game_preferences; DROP TABLE picker_events; PRAGMA user_version=2;',
+    );
+    d.close();
+    test(file, id);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+it('v2 → v3 自动备份、旧数据保留、重复打开不会再次迁移', () => {
+  migration((file, id) => {
+    for (let n = 0; n < 2; n++) {
+      const d = new AppDatabase(file);
+      try {
+        expect(d.getLibrary(id).games[0]).toMatchObject({ name: '自定义名', completed: true, blacklisted: true });
+        expect(d.getDrawHistory(id)).toHaveLength(1);
+        expect(pickerCommand(d, id, { op: 'load' })?.recent[10].choose).toBeUndefined();
+        expect(d.raw().pragma('user_version', { simple: true })).toBe(3);
+      } finally {
+        d.close();
+      }
+    }
+    const copies = fs.readdirSync(path.dirname(file)).filter((s) => s.includes('before-v040'));
+    expect(copies).toHaveLength(1);
+    const copy = new Database(path.join(path.dirname(file), copies[0]), { readonly: true });
+    try {
+      expect(copy.pragma('user_version', { simple: true })).toBe(2);
+      expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    } finally {
+      copy.close();
+    }
+  });
+});
+it('升级中途出现表冲突，事务回滚并保留 v2', () => {
+  migration((file) => {
+    const d = new Database(file);
+    d.exec('CREATE TABLE draw_batches (legacy INTEGER)');
+    d.close();
+    expect(() => new AppDatabase(file)).toThrow();
+    const check = new Database(file);
+    try {
+      expect(check.pragma('user_version', { simple: true })).toBe(2);
+      expect(
+        check.prepare("SELECT name FROM sqlite_master WHERE name='picker_preferences'").get(),
+      ).toBeUndefined();
+    } finally {
+      check.close();
+    }
+  });
+});

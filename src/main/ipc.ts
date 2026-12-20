@@ -1,3 +1,4 @@
+import { pickerCommand } from './pickerStore';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
 import fs from 'node:fs';
@@ -319,6 +320,8 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // --------------------------------------------------------------- picker
+  handle(IPC.batchCommand, (id, command) =>
+    pickerCommand(ctx.db,asInt(id,0),command as import('../core/batch').Command));
   handle(IPC.pickerMeta, (): PickerMeta => {
     const active = ctx.db.getActiveProfile();
     if (!active) {

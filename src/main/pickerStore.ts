@@ -1,0 +1,136 @@
+import type Database from 'better-sqlite3';
+import type { AppDatabase } from './db';
+import type { Batch, Command, Personal, PickState, Preferences, Recent } from '../core/batch';
+import { normal, day } from '../core/batch';
+
+export function createPickerTables(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS picker_preferences(
+      profile INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS game_preferences(
+      profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
+      mult REAL NOT NULL, until_sec INTEGER NOT NULL, PRIMARY KEY(profile,appid));
+    CREATE TABLE IF NOT EXISTS draw_batches(
+      profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, key TEXT NOT NULL,
+      at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(profile,key));
+    CREATE INDEX IF NOT EXISTS by_picker_time ON draw_batches(profile,at);
+    CREATE TABLE IF NOT EXISTS picker_events(
+      profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
+      kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(profile,appid,kind));
+  `);
+}
+function encode(x: unknown) {
+  const value = JSON.stringify(x);
+  if (!value || value.length > 256000) throw Error('抽选配置过大');
+  return value;
+}
+export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): PickState | null {
+  if (!profile || app.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
+  const db = app.raw(),
+    now = Math.floor(Date.now() / 1000);
+  const event = (id: number, kind: string) =>
+    db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, now);
+  const parseBatch = (row: { value: string }) => JSON.parse(row.value) as Batch;
+  return db.transaction(() => {
+    switch (cmd.op) {
+      case 'load': {
+        const pref = db.prepare('SELECT value FROM picker_preferences WHERE profile=?').get(profile) as
+          | { value: string }
+          | undefined;
+        const personal: Record<number, Personal> = {},
+          recent: Recent = {};
+        for (const row of db.prepare('SELECT * FROM game_preferences WHERE profile=?').all(profile) as {
+          appid: number;
+          mult: number;
+          until_sec: number;
+        }[])
+          personal[row.appid] = { mult: row.mult, until: row.until_sec };
+        for (const row of app.getRecentDraws(profile, now - 365 * day)) {
+          const r = (recent[row.appid] ??= {});
+          r.view = Math.max(row.drawnAt, r.view ?? 0);
+        }
+        for (const row of db.prepare('SELECT * FROM picker_events WHERE profile=?').all(profile) as {
+          appid: number;
+          kind: 'view' | 'choose' | 'launch';
+          at: number;
+        }[]) {
+          const r = (recent[row.appid] ??= {});
+          r[row.kind] = Math.max(row.at, r[row.kind] ?? 0);
+        }
+        const rows = db
+          .prepare('SELECT value FROM draw_batches WHERE profile=? ORDER BY at DESC,rowid DESC LIMIT 200')
+          .all(profile) as { value: string }[];
+        return {
+          prefs: pref ? (JSON.parse(pref.value) as Preferences) : null,
+          personal,
+          recent,
+          history: rows.map(parseBatch),
+        };
+      }
+      case 'prefs': {
+        const cfg = cmd.value;
+        if (
+          !Number.isInteger(cfg.size) ||
+          cfg.size < 1 ||
+          cfg.size > 10 ||
+          !Array.isArray(cfg.custom) ||
+          !Array.isArray(cfg.filters.tagIds) ||
+          !cfg.factors
+        )
+          throw Error('无效配置');
+        db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
+        break;
+      }
+      case 'personal': {
+        if (!Array.isArray(cmd.ids) || !cmd.ids.every((x) => Number.isInteger(x) && x > 0))
+          throw Error('无效游戏');
+        for (const id of cmd.ids) {
+          const prev = db
+            .prepare('SELECT mult,until_sec AS until FROM game_preferences WHERE profile=? AND appid=?')
+            .get(profile, id) as Personal | undefined;
+          const { mult, until } = { ...(prev ?? normal), ...cmd.value };
+          if (!Number.isFinite(mult) || mult < 0.25 || mult > 5 || !Number.isSafeInteger(until) || until < 0)
+            throw Error('偏好超出范围');
+          if (mult === 1 && until <= now)
+            db.prepare('DELETE FROM game_preferences WHERE profile=? AND appid=?').run(profile, id);
+          else db.prepare('INSERT OR REPLACE INTO game_preferences VALUES(?,?,?,?)').run(profile, id, mult, until);
+          if (cmd.patch) {
+            const { blacklisted, completed } = cmd.patch;
+            app.setUserState(profile, id, { blacklisted, completed });
+          }
+        }
+        break;
+      }
+      case 'batch': {
+        const b = cmd.batch;
+        if (!b.items.length || b.items.length > 10 || !cmd.shown.every((id) => b.items.some((x) => x.id === id)))
+          throw Error('无效批次');
+        db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, now, encode(b));
+        for (const id of cmd.shown) event(id, 'view');
+        break;
+      }
+      case 'started': {
+        if (!Number.isInteger(cmd.id) || cmd.id <= 0) throw Error('无效游戏');
+        event(cmd.id, 'launch');
+        break;
+      }
+      case 'launch':
+      case 'choose': {
+        const row = db
+          .prepare('SELECT value FROM draw_batches WHERE profile=? AND key=?')
+          .get(profile, cmd.key) as { value: string } | undefined;
+        if (!row) throw Error('找不到原批次');
+        const b = parseBatch(row);
+        if (!b.items.some((x) => x.id === cmd.id)) throw Error('该游戏不属于本批');
+        if (cmd.op === 'choose') b.chosen = cmd.id;
+        else b.launched = cmd.id;
+        db.prepare('UPDATE draw_batches SET value=? WHERE profile=? AND key=?').run(encode(b), profile, cmd.key);
+        event(cmd.id, cmd.op);
+        break;
+      }
+      default:
+        throw Error('未知抽选操作');
+    }
+    return null;
+  })();
+}

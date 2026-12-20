@@ -13,7 +13,7 @@ const MAX_COVER_BYTES = 3 * 1024 * 1024;
 const FAIL_COOLDOWN_MS = 5 * 60 * 1000;
 
 export class CoverCache {
-  private failed = new Map<number, number>();
+  private failed = new Map<string, number>();
   private pruning = false;
 
   constructor(
@@ -24,7 +24,7 @@ export class CoverCache {
     fs.mkdirSync(cacheDir, { recursive: true });
   }
 
-  private fileFor(appid: number): string {
+  private fileFor(appid: string): string {
     return path.join(this.cacheDir, `${appid}.jpg`);
   }
 
@@ -41,7 +41,7 @@ export class CoverCache {
     }
   }
 
-  private async readCached(appid: number): Promise<Buffer | null> {
+  private async readCached(appid: string): Promise<Buffer | null> {
     const file = this.fileFor(appid);
     try {
       const stat = await fsp.stat(file);
@@ -54,17 +54,16 @@ export class CoverCache {
     }
   }
 
-  private async fetchRemote(appid: number): Promise<Buffer | null> {
+  private async fetchRemote(appid: number, asset:string): Promise<Buffer | null> {
     for (const buildUrl of REMOTE_HEADER_URLS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
       try {
-        const response = await this.fetchImpl(buildUrl(appid), {
+        const response = await this.fetchImpl(buildUrl(appid).replace('header.jpg',asset+'.jpg'), {
           method: 'GET',
           headers: { Accept: 'image/jpeg,image/*;q=0.8' },
           signal: controller.signal,
         });
-        clearTimeout(timer);
         if (!response.ok) continue;
         const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
         if (contentType && !contentType.includes('image/')) continue;
@@ -72,6 +71,8 @@ export class CoverCache {
         if (buf.length === 0 || buf.length > MAX_COVER_BYTES) continue;
         return buf;
       } catch {
+        // Try the next Steam CDN.
+      } finally {
         clearTimeout(timer);
       }
     }
@@ -117,17 +118,20 @@ export class CoverCache {
 
   /** 处理 steamcover://cover/{appid} 请求。 */
   async handle(request: Request): Promise<Response> {
-    let appid = 0;
+    let appid = 0, asset='header';
     try {
       const url = new URL(request.url);
-      if (url.hostname !== 'cover') return this.notFound();
+      if(url.hostname==='hero')asset='library_hero';
+      else if(url.hostname==='capsule')asset='capsule_616x353';
+      else if (url.hostname !== 'cover') return this.notFound();
       appid = Number(url.pathname.replace(/^\/+/, '').split('/')[0]);
     } catch {
       return this.notFound();
     }
     if (!Number.isInteger(appid) || appid <= 0 || appid > 3_000_000_000) return this.notFound();
 
-    const cached = await this.readCached(appid);
+    const key = asset==='header'?String(appid):asset+'-'+appid;
+    const cached = await this.readCached(key);
     if (cached) {
       return new Response(new Uint8Array(cached), {
         status: 200,
@@ -135,12 +139,12 @@ export class CoverCache {
       });
     }
 
-    const failedAt = this.failed.get(appid);
+    const failedAt = this.failed.get(key);
     if (failedAt && Date.now() - failedAt < FAIL_COOLDOWN_MS) return this.notFound();
 
-    const data = await this.fetchRemote(appid);
+    const data = await this.fetchRemote(appid,asset);
     if (!data) {
-      this.failed.set(appid, Date.now());
+      this.failed.set(key, Date.now());
       if (this.failed.size > 2000) {
         // 防止长期运行时 Map 无限增长
         const cutoff = Date.now() - FAIL_COOLDOWN_MS;
@@ -148,9 +152,9 @@ export class CoverCache {
       }
       return this.notFound();
     }
-    this.failed.delete(appid);
+    this.failed.delete(key);
     try {
-      await fsp.writeFile(this.fileFor(appid), data);
+      await fsp.writeFile(this.fileFor(key), data);
       void this.pruneIfNeeded();
     } catch {
       // 磁盘写入失败时仍返回本次获取到的图片
