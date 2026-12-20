@@ -60,7 +60,12 @@ async function boot() {
   w.on('pageerror', (err) => errors.push(err.message));
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
   assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.0');
-  await app.evaluate(({ shell }) => {
+  await app.evaluate(({ shell, BrowserWindow }) => {
+    // Keep desktop clicks out of the synthetic profile during automated navigation.
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setTitle('Steam Picker — 自动化测试');
+    win.setFocusable(false);
+    win.setPosition(-5000, 0);
     globalThis.testUrls = [];
     shell.openExternal = async (url) => {
       globalThis.testUrls.push(url);
@@ -209,6 +214,18 @@ try {
   await btn('抽选历史').click();
   await btn('恢复本批').click();
   assert.equal((await cards()).length, 5);
+  const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
+  const width = await navWidth();
+  for (const [id, page] of [['library','library'], ['names','name'], ['sync','sync']]) {
+    await w.getByTestId('nav-' + id).click();
+    await w.getByTestId(page + '-page').waitFor();
+    assert.equal(await navWidth(), width);
+    assert.equal(await w.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+    await w.locator('.nav-item.active').evaluate((el) =>
+      Promise.all(el.getAnimations().map((animation) => animation.finished)),
+    );
+    await shot(id);
+  }
   const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561190000000002'));
   assert.ok(other.ok);
   const state = await load();

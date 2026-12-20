@@ -223,7 +223,7 @@ export default function App() {
 
         <div className="sidebar-spacer" />
 
-        <button type="button" className="sidebar-profile" onClick={() => setPage('sync')} title="查看账号档案">
+        <button type="button" className="sidebar-profile" onClick={() => setPage('sync')} title={active ? `账号 ${maskSteamId(active.steamid)} · 最近同步 ${formatDateTime(active.lastSyncedAt)}` : "查看账号档案"} aria-label="查看账号档案">
           {active ? (
             <>
               <div className="sp-head">
