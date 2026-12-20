@@ -210,6 +210,16 @@ function Picker({
         : selectedVisible
           ? selected
           : cards[0]?.id;
+  const warm = p.backdrop === 'dynamic' ? cards.map(x => x.id).join(',') : '';
+  useEffect(() => {
+    if (!warm) return;
+    const images = warm.split(',').map(id => {
+      const img = new Image();
+      img.src = 'steamcover://hero/' + id + '?warm';
+      return img;
+    });
+    return () => images.forEach(img => img.removeAttribute('src'));
+  }, [warm]);
   const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6);
   const included = tabs.some((s) => s.id === scene.id);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

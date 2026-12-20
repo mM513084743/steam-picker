@@ -59,7 +59,7 @@ async function boot() {
   w.setDefaultTimeout(4000);
   w.on('pageerror', (err) => errors.push(err.message));
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
-  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.0');
+  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.1');
   await app.evaluate(({ shell, BrowserWindow }) => {
     // Keep desktop clicks out of the synthetic profile during automated navigation.
     const win = BrowserWindow.getAllWindows()[0];
@@ -85,14 +85,15 @@ try {
       }
   }
   // Synthetic accounts, no access to a user's actual snapshots.
-  await w
-    .getByTestId('snapshot-file-input')
-    .setInputFiles({
-      name: 'sample.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(snapshot('76561190000000001')),
-    });
+  await w.getByTestId('snapshot-file-input').setInputFiles({
+    name: 'sample.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(snapshot('76561190000000001')),
+  });
   await w.getByTestId('snapshot-confirm-import').click();
+  await w.getByTestId('images-later').waitFor();
+  await shot('image-welcome');
+  await w.getByTestId('images-later').click();
   await w.getByTestId('picker-page').waitFor();
   await w.evaluate(() => {
     Math.random = () => 0;
@@ -216,16 +217,37 @@ try {
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
   const width = await navWidth();
-  for (const [id, page] of [['library','library'], ['names','name'], ['sync','sync']]) {
+  for (const [id, page] of [
+    ['library', 'library'],
+    ['names', 'name'],
+    ['sync', 'sync'],
+  ]) {
     await w.getByTestId('nav-' + id).click();
     await w.getByTestId(page + '-page').waitFor();
     assert.equal(await navWidth(), width);
     assert.equal(await w.evaluate(() => document.body.scrollWidth <= innerWidth), true);
-    await w.locator('.nav-item.active').evaluate((el) =>
-      Promise.all(el.getAnimations().map((animation) => animation.finished)),
-    );
+    await w
+      .locator('.nav-item.active')
+      .evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     await shot(id);
   }
+  await app.evaluate(() => {
+    globalThis.fetch = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      return new Response(new Uint8Array([255, 216, 255, 217]), { headers: { 'content-type': 'image/jpeg' } });
+    };
+  });
+  const panel = w.getByTestId('image-settings');
+  await panel.getByText('重试失败').click();
+  await panel.getByText('暂停下载').click();
+  await panel.getByText('继续下载').click();
+  await shot('images');
+  await panel.getByText('下载全部图片').waitFor({ timeout: 12000 });
+  if (await panel.getByText('下载全部图片').isEnabled()) await panel.getByText('下载全部图片').click();
+  await panel.getByText('已全部缓存', { exact: false }).waitFor({ timeout: 12000 });
+  const status = await w.evaluate(() => window.steamPicker.images('status'));
+  assert.deepEqual(status.counts, [18, 18, 18]);
+  await shot('images-done');
   const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561190000000002'));
   assert.ok(other.ok);
   const state = await load();

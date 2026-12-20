@@ -17,6 +17,7 @@ import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
 import { formatDateTime, maskSteamId } from './lib/format';
+import { ImageProvider } from './pages/ImageSync';
 import { LibraryPage } from './pages/LibraryPage';
 import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
@@ -254,6 +255,7 @@ export default function App() {
         </div>
       </aside>
 
+      <ImageProvider library={library} picker={page==='picker'} open={()=>setPage('sync')}>
       <main className="main-area">
         {page === 'picker' &&
           (hasData ? (
@@ -334,6 +336,7 @@ export default function App() {
           />
         )}
       </main>
+      </ImageProvider>
 
       {drawerAppid !== null && library && active && (
         <GameDetailDrawer

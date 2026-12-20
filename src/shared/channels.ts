@@ -10,6 +10,7 @@ export const IPC = {
   backupDatabase: 'app:backup-database',
   fallbackScripts: 'app:fallback-scripts',
   coverStats: 'app:cover-stats',
+  images: 'app:images',
   clearCoverCache: 'app:clear-cover-cache',
 
   switchProfile: 'profile:switch',

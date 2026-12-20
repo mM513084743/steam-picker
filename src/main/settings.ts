@@ -4,7 +4,6 @@ import type { AppDatabase } from './db';
 import type { AppSettings } from '../shared/types';
 
 const DEFAULT_COUNTRY = 'US';
-const DEFAULT_COVER_LIMIT_MB = 150;
 const API_KEY_META = 'apiKeyEncrypted';
 
 export class SettingsService {
@@ -33,18 +32,6 @@ export class SettingsService {
     if (value.length > 500) throw new Error('Steam 目录路径过长');
     if (value) this.db.setMeta('steamRootOverride', value);
     else this.db.deleteMeta('steamRootOverride');
-    return value;
-  }
-
-  getCoverCacheLimitMb(): number {
-    const n = Number(this.db.getMeta('coverCacheLimitMb') ?? '');
-    if (!Number.isFinite(n) || n <= 0) return DEFAULT_COVER_LIMIT_MB;
-    return Math.min(1000, Math.max(20, Math.round(n)));
-  }
-
-  setCoverCacheLimitMb(mb: number): number {
-    const value = Math.min(1000, Math.max(20, Math.round(Number(mb) || DEFAULT_COVER_LIMIT_MB)));
-    this.db.setMeta('coverCacheLimitMb', String(value));
     return value;
   }
 
@@ -104,7 +91,6 @@ export class SettingsService {
       storeCountry: this.getStoreCountry(),
       steamRootOverride: this.getSteamRootOverride(),
       hasApiKey: this.hasStoredApiKey(),
-      coverCacheLimitMb: this.getCoverCacheLimitMb(),
     };
   }
 }

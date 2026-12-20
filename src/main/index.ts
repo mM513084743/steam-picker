@@ -43,6 +43,7 @@ if (!gotLock) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let imageCache: CoverCache | undefined;
 let db: AppDatabase | null = null;
 let steam: SteamSession | null = null;
 
@@ -166,7 +167,8 @@ if (gotLock) {
     const database = db;
     const settings = new SettingsService(database);
     const fetchLike = (input: string, init?: RequestInit) => fetch(input, init);
-    const coverCache = new CoverCache(coversDir, () => settings.getCoverCacheLimitMb() * 1024 * 1024, fetchLike);
+    const coverCache = new CoverCache(coversDir, fetchLike, database);
+    imageCache = coverCache;
 
     // 默认会话：拒绝摄像头/麦克风/通知等一切权限请求（本应用不需要）。
     const defaultSession = session.defaultSession;
@@ -249,6 +251,7 @@ if (gotLock) {
       /* ignore */
     }
     try {
+      imageCache?.close();
       db?.close();
     } catch {
       /* ignore */

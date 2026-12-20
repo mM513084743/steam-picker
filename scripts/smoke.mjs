@@ -286,6 +286,7 @@ async function main() {
   await shot('02-snapshot-preview.png');
   await win.locator('[data-testid="snapshot-confirm-import"]').click();
   await win.locator('[data-testid="picker-page"]').waitFor({ state: 'visible', timeout: 30000 });
+  await win.getByTestId('images-later').click({timeout: 5000}).catch(()=>{});
   await win.locator('[data-testid="unknown-playtime-hint"]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
 
   const lib1 = await win.evaluate(() => window.steamPicker.getLibrary());

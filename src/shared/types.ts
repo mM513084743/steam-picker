@@ -53,7 +53,6 @@ export interface AppSettings {
   storeCountry: string;
   steamRootOverride: string;
   hasApiKey: boolean;
-  coverCacheLimitMb: number;
 }
 
 export interface GameTagView {
@@ -479,7 +478,6 @@ export interface AliasExportResult {
 export interface SettingsPatch {
   storeCountry?: string;
   steamRootOverride?: string;
-  coverCacheLimitMb?: number;
 }
 
 export interface SyncOwnedRequest {

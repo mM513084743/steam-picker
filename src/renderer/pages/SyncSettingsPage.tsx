@@ -1,3 +1,4 @@
+import { ImageSettings } from './ImageSync';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
@@ -26,7 +27,6 @@ import type {
   AliasImportPreview,
   AliasImportResult,
   BootstrapData,
-  CoverCacheStats,
   InstallSummary,
   LibraryResponse,
   OwnedSyncSummary,
@@ -35,7 +35,7 @@ import type {
   TagSyncSummary,
 } from '../../shared/types';
 import { cleanError, getApi } from '../api';
-import { copyText, downloadText, formatBytes, formatDateTime, formatIso, maskSteamId } from '../lib/format';
+import { copyText, downloadText, formatDateTime, formatIso, maskSteamId } from '../lib/format';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
 import { SnapshotImporter } from '../components/SnapshotImporter';
 import { SteamPanel } from '../components/SteamPanel';
@@ -813,7 +813,6 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
-  const [clearing, setClearing] = useState(false);
   const hasProfile = !!boot.activeProfile;
 
   const runSync = async () => {
@@ -840,6 +839,7 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
     }
   };
 
+  const [clearing, setClearing] = useState(false);
   const clearKey = async () => {
     if (clearing) return;
     setClearing(true);
@@ -1136,29 +1136,12 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
   const api = getApi();
   const notify = useToast();
   const [country, setCountry] = useState(boot.settings.storeCountry);
-  const [limit, setLimit] = useState(String(boot.settings.coverCacheLimitMb));
-  const [stats, setStats] = useState<CoverCacheStats | null>(null);
   const [savingCountry, setSavingCountry] = useState(false);
-  const [savingLimit, setSavingLimit] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
 
   useEffect(() => {
     setCountry(boot.settings.storeCountry);
-    setLimit(String(boot.settings.coverCacheLimitMb));
-  }, [boot.settings.storeCountry, boot.settings.coverCacheLimitMb]);
-
-  const loadStats = async () => {
-    try {
-      setStats(await api.getCoverStats());
-    } catch {
-      /* ignore */
-    }
-  };
-
-  useEffect(() => {
-    void loadStats();
-  }, []);
+  }, [boot.settings.storeCountry]);
 
   const saveCountry = async (value: string) => {
     if (savingCountry) return;
@@ -1172,38 +1155,6 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
       notify(cleanError(error), 'error');
     } finally {
       setSavingCountry(false);
-    }
-  };
-
-  const saveLimit = async () => {
-    const parsed = Number(limit);
-    if (!Number.isFinite(parsed) || parsed < 20 || parsed > 1000) {
-      notify('封面缓存上限应在 20–1000 MB 之间', 'error');
-      return;
-    }
-    setSavingLimit(true);
-    try {
-      await api.updateSettings({ coverCacheLimitMb: parsed });
-      notify(`封面缓存上限已设为 ${Math.round(parsed)} MB（超出后自动按最久未使用清理）`, 'success');
-      await onChanged();
-    } catch (error) {
-      notify(cleanError(error), 'error');
-    } finally {
-      setSavingLimit(false);
-    }
-  };
-
-  const clearCovers = async () => {
-    if (clearing) return;
-    setClearing(true);
-    try {
-      const next = await api.clearCoverCache();
-      setStats(next);
-      notify('已清空本机封面缓存（离线时会显示占位图，联网后自动重新缓存）', 'success');
-    } catch (error) {
-      notify(cleanError(error), 'error');
-    } finally {
-      setClearing(false);
     }
   };
 
@@ -1224,7 +1175,7 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
   const countryKnown = COUNTRIES.some(([code]) => code === boot.settings.storeCountry);
 
   return (
-    <Section id="settings" icon={<Settings2 size={18} />} title="设置与数据" subtitle="商店地区、封面缓存与本地数据库。">
+    <Section id="settings" icon={<Settings2 size={18} />} title="设置与数据" subtitle="商店地区与本地数据库。">
       <div className="settings-grid">
         <div className="setting-block">
           <h3>商店地区（Store Country）</h3>
@@ -1248,41 +1199,6 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
               onClick={() => void saveCountry(country)}
             >
               <Save size={14} /> 保存地区
-            </button>
-          </div>
-        </div>
-
-        <div className="setting-block">
-          <h3>封面缓存（steamcover:// 协议）</h3>
-          <div className="muted small">
-            封面从 Steam 官方图片 CDN 获取并缓存在本机用户目录，离线或失败时显示占位图；超出上限时自动删除最久未使用的封面。
-          </div>
-          <div className="row gap-8 wrap align-center">
-            <span className="muted small">当前缓存：</span>
-            <strong data-testid="cover-cache-stats">
-              {stats ? `${stats.files} 个文件 · ${formatBytes(stats.bytes)}` : '读取中…'}
-            </strong>
-          </div>
-          <div className="row gap-8 wrap">
-            <label className="inline-label">
-              上限
-              <input
-                type="number"
-                className="input input-sm"
-                min={20}
-                max={1000}
-                step={10}
-                value={limit}
-                onChange={(event) => setLimit(event.target.value)}
-                style={{ width: 84 }}
-              />
-              MB
-            </label>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={savingLimit} onClick={() => void saveLimit()}>
-              保存上限
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={clearing} onClick={() => void clearCovers()}>
-              {clearing ? '清空中…' : '清空缓存'}
             </button>
           </div>
         </div>
@@ -1335,7 +1251,7 @@ export function SyncSettingsPage({
             <Settings2 size={24} className="text-blue" /> 同步与设置
           </h1>
           <p className="page-sub">
-            管理账号档案、家庭库快照、Steam 登录同步（实验性）、兜底导出脚本、标签与简中名、可选 Web API、安装扫描与本地数据。
+            管理游戏图片缓存、账号档案、家庭库快照、Steam 登录同步（实验性）、兜底导出脚本、标签与简中名、可选 Web API、安装扫描与本地数据。
           </p>
         </div>
       </header>
@@ -1348,6 +1264,7 @@ export function SyncSettingsPage({
       )}
 
       <div className="settings-stack">
+        <ImageSettings />
         <ProfilePanel boot={boot} onSwitchProfile={onSwitchProfile} onDeleteProfile={onDeleteProfile} onSetTrust={onSetTrust} />
         <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
 

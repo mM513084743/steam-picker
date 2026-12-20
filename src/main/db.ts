@@ -327,6 +327,10 @@ export class AppDatabase {
     };
   }
 
+  imageIds(): number[] {
+    return this.db.prepare('SELECT DISTINCT appid FROM games ORDER BY appid').all().map(row => Number((row as {appid:number}).appid));
+  }
+
   listProfiles(): ProfileSummary[] {
     const rows = this.db
       .prepare(

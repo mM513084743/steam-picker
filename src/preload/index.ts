@@ -21,6 +21,7 @@ const api: SteamPickerApi = {
   launchGame: (appid, mode) => ipcRenderer.invoke(IPC.launchGame, appid, mode),
   backupDatabase: () => ipcRenderer.invoke(IPC.backupDatabase),
   getFallbackScripts: () => ipcRenderer.invoke(IPC.fallbackScripts),
+  images: (action, value) => ipcRenderer.invoke(IPC.images, action, value),
   getCoverStats: () => ipcRenderer.invoke(IPC.coverStats),
   clearCoverCache: () => ipcRenderer.invoke(IPC.clearCoverCache),
 

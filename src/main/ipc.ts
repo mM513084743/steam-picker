@@ -239,7 +239,6 @@ export function registerIpc(ctx: AppContext): void {
     const patch = (raw && typeof raw === 'object' ? raw : {}) as SettingsPatch;
     if (typeof patch.storeCountry === 'string') ctx.settings.setStoreCountry(patch.storeCountry);
     if (typeof patch.steamRootOverride === 'string') ctx.settings.setSteamRootOverride(patch.steamRootOverride);
-    if (patch.coverCacheLimitMb !== undefined) ctx.settings.setCoverCacheLimitMb(Number(patch.coverCacheLimitMb));
     return buildBootstrap(ctx);
   });
   handle(IPC.launchGame, async (rawAppid, rawMode): Promise<LaunchGameResult> => {
@@ -272,6 +271,7 @@ export function registerIpc(ctx: AppContext): void {
     }
   });
   handle(IPC.fallbackScripts, () => ctx.getFallbackScripts());
+  handle(IPC.images, (action, value) => ctx.coverCache.command(action as import('../shared/images').ImageAction, typeof value === 'boolean' ? value : undefined));
   handle(IPC.coverStats, async (): Promise<CoverCacheStats> => ctx.coverCache.stats());
   handle(IPC.clearCoverCache, async (): Promise<CoverCacheStats> => {
     await ctx.coverCache.clear();
