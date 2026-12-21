@@ -47,3 +47,6 @@ backups/
 data/
 work-data/
 scripts/p2-*.mjs
+
+/design-reference/
+/.agents/skills/refactoring-ui/
