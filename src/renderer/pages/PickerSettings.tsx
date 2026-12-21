@@ -310,6 +310,13 @@ export function Settings({
               ))}
             </select>
           </Labeled>
+          <Labeled label="整批卡包（标准 / 仪式额外播放）">
+            <select value={p.pack ?? 'forest'} onChange={e=>put({pack:e.target.value as typeof p.pack})}>
+              <option value="forest">暮色森林</option>
+              <option value="prism">棱镜极光</option>
+              <option value="off">关闭卡包</option>
+            </select>
+          </Labeled>
           <Labeled label="抽选音效">
             <input type="checkbox" checked={p.sound} onChange={(e) => put({ sound: e.target.checked })} />
           </Labeled>

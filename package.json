@@ -51,7 +51,8 @@
     "dist:dir": "npm run build && electron-builder --win --dir"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@tanstack/react-virtual": "latest",

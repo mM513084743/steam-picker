@@ -120,6 +120,7 @@ export type Preferences = {
   trigger: 'view' | 'choose' | 'launch';
   days: number;
   motion: number;
+  pack?: 'off' | 'forest' | 'prism';
   sound: boolean;
   backdrop: 'dynamic' | 'plain' | 'fixed';
 };

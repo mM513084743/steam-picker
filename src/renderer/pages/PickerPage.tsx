@@ -1,3 +1,4 @@
+import { PackReveal } from './PackReveal';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
@@ -167,7 +168,7 @@ function Picker({
     [busy, wait] = useState(false),
     pending = useRef(false);
   const [undo, setUndo] = useState<{ msg: string; run: () => void } | null>(null);
-  const [motion, animate] = useState(false),
+  const [motion, animate] = useState<boolean | 'forest' | 'prism'>(false),
     [custom, setCustom] = useState(4);
   const timer = useRef(0),
     motionTimer = useRef(0);
@@ -279,7 +280,7 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, backdrop, custom, ...other } = cfg;
+      const { sound, motion, pack, backdrop, custom, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
@@ -308,10 +309,14 @@ function Picker({
     lock(next);
     setTimeline(timeline.map((x, i) => (i === pos ? { ...x, batch: { ...x.batch, locks: next } } : x)));
   }
-  function reveal() {
+  function reveal(full = false) {
     if (p.sound) ping();
     if (!p.motion || reduced) return;
     clearTimeout(motionTimer.current);
+    if (full && p.motion >= 600 && p.pack !== 'off') {
+      animate(p.pack === 'prism' ? 'prism' : 'forest');
+      return;
+    }
     animate(true);
     motionTimer.current = window.setTimeout(() => animate(false), p.motion);
   }
@@ -360,7 +365,7 @@ function Picker({
     lock(next.locks);
     resetSelection();
     tick(seconds());
-    reveal();
+    reveal(!swap && !remove && !keep.size);
   }
   function choose(id: number) {
     clearTimeout(timer.current);
@@ -579,6 +584,7 @@ function Picker({
   );
   return (
     <div className={'pk-page' + (focus ? ' pk-focus' : '')} data-testid="picker-page">
+      {typeof motion === "string" && <PackReveal skin={motion} slow={p.motion === 1500} finish={animate} />}
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>

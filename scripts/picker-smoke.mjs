@@ -98,8 +98,22 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
+  if (process.env.PICKER_PACK === 'prism') {
+    await btn('抽选偏好').click();
+    await btn('高级设置').click();
+    await w.locator('select:has(option[value="prism"])').selectOption('prism');
+    await btn('保存设置').click();
+    await w.locator('dialog').waitFor({ state: 'hidden' });
+    assert.equal((await load()).prefs.pack, 'prism');
+  }
   await shot('start');
   await btn('开始抽选').click();
+  if (process.env.PICKER_PACK) {
+    await w.locator('.pk-pack[data-ready="true"]').waitFor();
+    await shot(process.env.PICKER_PACK === 'prism' ? 'pack-prism' : 'pack');
+    await w.keyboard.press('Space');
+    await w.locator('.pk-pack').waitFor({state:'detached'});
+  }
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const initial = await cards();
   console.log('initial', initial);
