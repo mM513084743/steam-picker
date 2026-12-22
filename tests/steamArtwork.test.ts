@@ -104,3 +104,41 @@ it('accepts widescreen Steam backgrounds but rejects low-resolution thumbnails',
   expect(await get('hero')).toEqual(frame(1920, 1080));
   expect(fetchImage).not.toHaveBeenCalled();
 });
+
+it('previews exact matches and only deletes the app copy once', async () => {
+  const original = put('1_header.jpg');
+  const b = fs.readFileSync(original);
+  fs.writeFileSync(path.join(app, '1.jpg'), b);
+  fs.writeFileSync(path.join(app, 'capsule_616x353-1.jpg'), b);
+  expect((await cache.command('sync')).files).toBe(2);
+  expect((await cache.command('duplicates')).duplicates).toMatchObject({
+    count: 1,
+    bytes: b.length,
+    kept: 1,
+  });
+  expect((await cache.command('dedupe')).duplicates).toMatchObject({ removed: 1, freed: b.length });
+  expect(fs.readFileSync(original)).toEqual(b);
+  expect(fs.existsSync(path.join(app, 'capsule_616x353-1.jpg'))).toBe(true);
+  expect((await cache.command('dedupe')).duplicates?.removed).toBe(0);
+  expect(await get('cover')).toEqual(b);
+});
+it('rechecks changed and missing Steam sources after preview', async () => {
+  const original = put('1_header.jpg');
+  const second = put('2_header.jpg');
+  for (const id of [1, 2]) fs.writeFileSync(path.join(app, id + '.jpg'), frame(460, 215));
+  expect((await cache.command('duplicates')).duplicates?.count).toBe(2);
+  fs.writeFileSync(original, frame(460, 215, 2));
+  fs.unlinkSync(second);
+  expect((await cache.command('dedupe')).files).toBe(2);
+});
+it('automatic cleanup requires opt in and keeps different and out-of-library files', async () => {
+  put('1_header.jpg');
+  put('2_header.jpg');
+  put('99_header.jpg');
+  for (const id of [1, 2, 99])
+    fs.writeFileSync(path.join(app, id + '.jpg'), id === 2 ? frame(460, 215, 2) : frame(460, 215));
+  expect((await cache.command('scan')).files).toBe(3);
+  await cache.command('autoDedupe', true);
+  expect((await cache.command('sync')).files).toBe(2);
+  expect(fs.existsSync(path.join(app, '1.jpg'))).toBe(false);
+});

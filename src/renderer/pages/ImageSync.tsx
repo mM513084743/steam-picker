@@ -7,7 +7,10 @@ import { formatBytes } from '../lib/format';
 import { useToast } from '../components/Toast';
 import './images.css';
 
-type Control = { s: ImageStatus; send: (a: ImageAction, value?: boolean) => Promise<ImageStatus | undefined> };
+type Control = {
+  s: ImageStatus;
+  send: (a: ImageAction, value?: boolean) => Promise<ImageStatus | undefined>;
+};
 const Context = createContext<Control | null>(null);
 const labels = {
   idle: '空闲',
@@ -62,8 +65,8 @@ export function ImageProvider({
         <Modal title="让游戏图片加载得更快" onClose={later}>
           <div className="image-stack">
             <p>
-              所有档案共 {s.total} 款应用。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需 {mb(0.5)}–
-              {mb(1.5)} MB。下载时可正常抽选。
+              所有档案共 {s.total} 款应用。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
+              {mb(0.5)}–{mb(1.5)} MB。下载时可正常抽选。
             </p>
             <label>
               <input
@@ -91,6 +94,14 @@ export function ImageProvider({
               <input type="checkbox" checked={auto} onChange={(e) => toggle(e.target.checked)} />{' '}
               新增游戏时自动下载图片
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={s.autoDedupe}
+                onChange={(e) => send('autoDedupe', e.target.checked)}
+              />
+              同步或扫描时自动清理与 Steam 完全相同的副本
+            </label>
             <div className="row gap-8">
               <button className="btn btn-primary" onClick={() => send(all ? 'all' : 'demand', auto)}>
                 {all ? '开始下载' : '保存选择'}
@@ -113,7 +124,7 @@ export function ImageProvider({
 
 export function ImageSettings() {
   const ctx = useContext(Context);
-  const [confirm, ask] = useState<'clean' | 'clear'>();
+  const [confirm, ask] = useState<'clean' | 'clear' | 'dedupe'>();
   const [scanning, setScanning] = useState(false);
   const notify = useToast();
   if (!ctx) return null;
@@ -132,7 +143,9 @@ export function ImageSettings() {
           </span>
           <div>
             <h2>游戏图片缓存</h2>
-            <span className="muted small">优先复用 Steam 本地图片，所有档案共用。清理仅影响本软件的缓存。</span>
+            <span className="muted small">
+              优先复用 Steam 本地图片，所有档案共用。清理仅影响本软件的缓存。
+            </span>
           </div>
         </div>
         <strong data-testid="cover-cache-stats">
@@ -234,6 +247,25 @@ export function ImageSettings() {
               </button>
             </>
           )}
+          <button
+            className="btn btn-ghost"
+            disabled={busy || scanning || !s.files}
+            onClick={async () => {
+              setScanning(true);
+              try {
+                await send('duplicates');
+              } finally {
+                setScanning(false);
+              }
+            }}
+          >
+            检查重复图片
+          </button>
+          {!!s.duplicates?.count && (
+            <button className="btn btn-secondary" disabled={busy || scanning} onClick={() => ask('dedupe')}>
+              清理重复图片
+            </button>
+          )}
           <button className="btn btn-ghost" disabled={busy || !s.unused} onClick={() => ask('clean')}>
             清理库外图片 ({s.unused})
           </button>
@@ -252,12 +284,21 @@ export function ImageSettings() {
           </label>
         </div>
       </div>
+      {s.duplicates && (
+        <p role="status">
+          重复 {s.duplicates.count} 张，可释放 {formatBytes(s.duplicates.bytes)}。已清理{' '}
+          {s.duplicates.removed} 张，释放 {formatBytes(s.duplicates.freed)}。保留 {s.duplicates.kept}{' '}
+          张（类型或内容不同、无法核验或正在使用）。
+        </p>
+      )}
       {confirm && (
         <Modal title="确认清理图片" onClose={() => ask(undefined)}>
           <p>
-            {confirm === 'clear'
-              ? '删除本软件的全部图片缓存？Steam 原文件会保留。'
-              : '删除所有档案都不再使用的 ' + s.unused + ' 张图片？'}{' '}
+            {confirm === 'dedupe'
+              ? '重新核对并删除本软件中与 Steam 完全相同的图片副本？Steam 原文件会保留。'
+              : confirm === 'clear'
+                ? '删除本软件的全部图片缓存？Steam 原文件会保留。'
+                : '删除所有档案都不再使用的 ' + s.unused + ' 张图片？'}{' '}
             游戏记录和偏好将保留。
           </p>
           <button

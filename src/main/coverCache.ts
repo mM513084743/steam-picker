@@ -16,6 +16,7 @@ const idOf = (key: string) => Number(key.split('-').pop());
 const valid = (id: number) => Number.isInteger(id) && id > 0 && id <= 3000000000;
 const max = 3 * 1024 * 1024;
 type State = {
+  autoDedupe?: boolean;
   known: number[];
   plan: string[];
   auto: boolean;
@@ -24,7 +25,12 @@ type State = {
   paused: boolean;
   fail: [string, number][];
 };
-type Job = { key: string; priority: number; done: (b: Buffer | null) => void; promise: Promise<Buffer | null> };
+type Job = {
+  key: string;
+  priority: number;
+  done: (b: Buffer | null) => void;
+  promise: Promise<Buffer | null>;
+};
 export class CoverCache {
   private steam: SteamArtwork;
   private state: State = {
@@ -52,6 +58,8 @@ export class CoverCache {
   private bytes = 0;
   private processed = 0;
   private errors = 0;
+  private matches = new Map<string, string>();
+  private report?: ImageStatus['duplicates'];
   private serial = Promise.resolve();
   private closed = false;
   close() {
@@ -336,6 +344,84 @@ export class CoverCache {
     );
     return result;
   }
+  private async compareCopies(remove: boolean, manual: boolean) {
+    const previous = this.matches;
+    const matches = new Map<string, string>();
+    const report = { count: 0, bytes: 0, kept: 0, removed: 0, freed: 0 };
+    const ids = new Set(this.state.known);
+    for (const [key, size] of [...this.sizes]) {
+      if (this.closed) return;
+      if (!ids.has(idOf(key)) || (manual && !previous.has(key))) continue;
+      const file = this.file(key);
+      const source = this.steam.source(key, true);
+      if (!source || source.size !== size || this.tasks.has(key)) {
+        report.kept++;
+        continue;
+      }
+      try {
+        const dir = await fsp.lstat(this.cacheDir);
+        const before = await fsp.lstat(file);
+        const original = await fsp.lstat(source.file);
+        if (
+          !dir.isDirectory() ||
+          !before.isFile() ||
+          before.nlink !== 1 ||
+          before.size !== size ||
+          !original.isFile() ||
+          (original.dev === before.dev && original.ino === before.ino)
+        ) {
+          report.kept++;
+          continue;
+        }
+        const steam = await this.steam.read(key, true);
+        if (!steam || !steam.equals(await fsp.readFile(file))) {
+          report.kept++;
+          continue;
+        }
+        const stamp = [before, original]
+          .map((f) => [f.dev, f.ino, f.size, f.mtimeMs, f.ctimeMs].join('/'))
+          .join('|');
+        if (manual && previous.get(key) !== stamp) {
+          report.kept++;
+          continue;
+        }
+        if (remove) {
+          const unchanged = (a: fs.Stats, b: fs.Stats) =>
+            b.isFile() &&
+            a.dev === b.dev &&
+            a.ino === b.ino &&
+            a.size === b.size &&
+            a.ctimeMs === b.ctimeMs &&
+            a.mtimeMs === b.mtimeMs;
+          if (
+            !unchanged(original, await fsp.lstat(source.file)) ||
+            !unchanged(before, await fsp.lstat(file)) ||
+            this.closed ||
+            this.tasks.has(key) ||
+            this.steam.source(key, true) !== source
+          ) {
+            report.kept++;
+            continue;
+          }
+          await fsp.unlink(file);
+          this.memory.delete(key);
+          this.sizes.delete(key);
+          this.pending.delete(key);
+          this.fail.delete(key);
+          report.removed++;
+          report.freed += size;
+        } else {
+          matches.set(key, stamp);
+          report.count++;
+          report.bytes += size;
+        }
+      } catch {
+        report.kept++;
+      }
+    }
+    this.matches = matches;
+    this.report = report;
+  }
   private async execute(action: ImageAction, value?: boolean) {
     if (this.closed) return this.status();
     const s = this.state;
@@ -346,7 +432,10 @@ export class CoverCache {
       const old = new Set(s.known);
       s.known = this.store?.imageIds().filter(valid) ?? [];
       const added = s.known.filter((id) => !old.has(id));
-      if (!first && (added.length || ['scan', 'all', 'retry'].includes(action))) {
+      if (
+        !first &&
+        ((action === 'sync' && s.autoDedupe) || added.length || ['scan', 'all', 'retry'].includes(action))
+      ) {
         this.steam = new SteamArtwork(this.locateSteam);
         this.memory.clear();
       }
@@ -382,6 +471,23 @@ export class CoverCache {
         else this.begin();
       }
       this.save();
+    }
+    if (action === 'duplicates' && this.loaded) {
+      this.steam = new SteamArtwork(this.locateSteam);
+      await this.steam.scan(s.known);
+      this.memory.clear();
+    }
+    if (action === 'autoDedupe') s.autoDedupe = value === true;
+    if (
+      action === 'duplicates' ||
+      action === 'dedupe' ||
+      (s.autoDedupe && (action === 'sync' || action === 'scan'))
+    ) {
+      await this.compareCopies(action !== 'duplicates', action === 'dedupe');
+    }
+    if (action === 'clear' || action === 'clean') {
+      this.matches.clear();
+      this.report = undefined;
     }
     if (action === 'auto') s.auto = !!value;
     if (action === 'restart') s.restart = !!value;
@@ -480,6 +586,8 @@ export class CoverCache {
       appSlots,
       steamFiles: sources.size,
       steamBytes: [...sources.values()].reduce((a, b) => a + b, 0),
+      autoDedupe: !!s.autoDedupe,
+      duplicates: this.report,
       steamFound: this.steam.available,
       total: s.known.length,
       phase: this.phase,

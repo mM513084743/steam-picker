@@ -1,4 +1,7 @@
 export type ImageAction =
+  | 'duplicates'
+  | 'dedupe'
+  | 'autoDedupe'
   | 'scan'
   | 'sync'
   | 'status'
@@ -14,6 +17,8 @@ export type ImageAction =
   | 'auto'
   | 'restart';
 export interface ImageStatus {
+  autoDedupe: boolean;
+  duplicates?: { count: number; bytes: number; kept: number; removed: number; freed: number };
   steamFound: boolean;
   steamSlots: number;
   appSlots: number;
