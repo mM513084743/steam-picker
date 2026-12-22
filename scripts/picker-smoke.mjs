@@ -230,6 +230,58 @@ try {
   await btn('恢复本批').click();
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
+  if (process.env.PICKER_GROUPS) {
+    await app.evaluate(()=>{
+      globalThis.fetch=async (url)=>{
+        if(String(url).includes('GetTagList')) return Response.json({response:{tags:[{tagid:1,name:'卡牌'},{tagid:2,name:'肉鸽'}]}});
+        if(String(url).includes('GetItems')){
+          const {ids,data_request}=JSON.parse(new URL(url).searchParams.get('input_json'));
+          if(!data_request.include_basic_info)throw Error('missing basic info');
+          return Response.json({response:{store_items:ids.map(({appid})=>({
+            appid,type:0,success:1,visible:true,tagids:appid===383870?[1,2]:[2],
+            basic_info:{developers:[{name:appid===383870?'样例工作室':'其他工作室'}],publishers:[{name:'样例发行'}]}
+          }))}});
+        }
+        return new Response(null,{status:404});
+      };
+    });
+    const sync=await w.evaluate(()=>window.steamPicker.syncTags(true));
+    assert.equal(sync.succeeded,18,JSON.stringify(sync));
+    await w.reload();
+    await w.getByTestId('nav-library').click();
+    await btn('新建分组').click();
+    await w.getByLabel('分组名称').fill('周末玩');
+    await w.getByLabel('搜索组内候选').fill('383870');
+    await btn('全选结果 (1)').click();
+    await w.getByLabel('搜索组内候选').fill('');
+    await shot('groups-manual');
+    await btn('保存分组').click();
+    await w.getByTestId('game-card-383870').click({button:'right'});
+    await w.getByText('管理所属分组',{exact:true}).waitFor();
+    await shot('groups-assign');
+    await btn('保存归属').click();
+    await btn('新建分组').click();
+    await w.getByLabel('分组名称').fill('肉鸽卡牌');
+    await btn('自动归类').click();
+    await btn('＋ 卡牌').click();
+    await btn('＋ 肉鸽').click();
+    await w.getByLabel('规则类型').selectOption('developers');
+    await btn('＋ 样例工作室').click();
+    await w.getByText('匹配预览 · 1 款',{exact:true}).waitFor();
+    assert.ok(await w.locator('.group-editor .view-toggle button').evaluateAll(nodes=>nodes.every(n=>n.scrollHeight<=n.clientHeight)));
+    await shot('groups-editor');
+    await btn('保存分组').click();
+    await btn('编辑规则').waitFor();
+    await shot('groups-library');
+    await w.getByLabel('游戏库分组').selectOption('-1');
+    await w.getByTestId('game-card-383870').waitFor({state:'detached'});
+    await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
+    await btn('删除分组').click();
+    await btn('确认删除').click();
+    await w.getByLabel('游戏库分组').selectOption({label:'肉鸽卡牌 · 1'});
+    await w.getByTestId('game-card-383870').waitFor();
+    await w.getByTestId('nav-picker').click();
+  }
   const width = await navWidth();
   for (const [id, page] of [
     ['library', 'library'],

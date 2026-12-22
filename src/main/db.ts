@@ -1,4 +1,5 @@
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
+import { createGroupTable } from './groups';
 import Database from 'better-sqlite3';
 import { createPickerTables } from './pickerStore';
 import fs from 'node:fs';
@@ -107,6 +108,7 @@ export class AppDatabase {
     this.db.pragma('synchronous = NORMAL');
     try {
       this.migrate();
+      createGroupTable(this.db);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
     }
@@ -706,8 +708,8 @@ export class AppDatabase {
         if (!Number.isInteger(appid) || appid <= 0) continue;
         if (!belongs.get(profileId, appid)) continue;
         const name = (item.name ?? '').trim().slice(0, 300);
-        if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify(item.metadata), syncedAt);
-        else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{}', ?)").run(appid,syncedAt);
+        if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify({developers:[],publishers:[],...item.metadata}), syncedAt);
+        else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{\"developers\":[],\"publishers\":[]}', ?)").run(appid,syncedAt);
         updateGame.run(name, name, item.type, item.visible, syncedAt, syncedAt, profileId, appid);
         updated++;
         delTags.run(appid);
@@ -1728,7 +1730,7 @@ export class AppDatabase {
   getPendingTagAppIds(profileId: number, force: boolean): number[] {
     const sql = force
       ? 'SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 ORDER BY appid'
-      : `SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 AND (tags_synced_at IS NULL OR store_synced_at IS NULL OR store_synced_at < unixepoch() - 604800 OR NOT EXISTS (SELECT 1 FROM store_metadata m WHERE m.appid=games.appid)) ORDER BY appid`;
+      : `SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 AND (tags_synced_at IS NULL OR store_synced_at IS NULL OR store_synced_at < unixepoch() - 604800 OR NOT EXISTS (SELECT 1 FROM store_metadata m WHERE m.appid=games.appid AND json_valid(m.payload) AND json_type(m.payload, '$.developers') IS NOT NULL)) ORDER BY appid`;
     const rows = this.db.prepare(sql).all(profileId) as { appid: number }[];
     return rows.map((r) => Number(r.appid));
   }

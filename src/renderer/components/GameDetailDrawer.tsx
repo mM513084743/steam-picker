@@ -204,6 +204,8 @@ export function GameDetailDrawer({
               <div className="drawer-head">
                 <h2>{game.name}</h2>
                 {game.metadata && <div className="small">
+                  {!!game.metadata.developers?.length && <div>开发商 · {game.metadata.developers.join("、")}</div>}
+                  {!!game.metadata.publishers?.length && <div>发行商 · {game.metadata.publishers.join("、")}</div>}
                   {game.metadata.positive != null && <div>Steam 好评率 {game.metadata.positive}% · {game.metadata.label}（{game.metadata.reviews?.toLocaleString()} 条评价）</div>}
                   {!!game.metadata.features?.length && <div>{game.metadata.features.join(' · ')}</div>}
                   {!!game.metadata.updated && <div className="muted">商店数据更新于 {new Date(game.metadata.updated*1000).toLocaleDateString()}</div>}

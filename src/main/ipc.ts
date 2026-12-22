@@ -1,3 +1,4 @@
+import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
@@ -230,6 +231,11 @@ export function registerIpc(ctx: AppContext): void {
 
   // ------------------------------------------------------------ bootstrap
   handle(IPC.bootstrap, () => buildBootstrap(ctx));
+  handle(IPC.groups,(id,cmd)=>{
+    const profile=ctx.db.getActiveProfile();
+    if(!profile || profile.id!==id)throw Error('档案已切换，请重新打开游戏库');
+    return groupCommand(ctx.db.raw(),profile.id,cmd as import('../core/groups').GroupCommand);
+  });
   handle(IPC.library, (): LibraryResponse | null => {
     const active = ctx.db.getActiveProfile();
     return active ? ctx.db.getLibrary(active.id) : null;

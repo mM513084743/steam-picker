@@ -25,6 +25,11 @@ export interface StoreTagList {
 type Metadata = import('../shared/types').StoreMetadata;
 export function parseMetadata(rec: Record<string, unknown>): Metadata {
   const m: Metadata = {};
+  const info = rec.basic_info as Record<string, unknown> | undefined;
+  for (const field of ['developers','publishers'] as const){
+    const rows=info?.[field];
+    if(Array.isArray(rows))m[field]=[...new Set(rows.flatMap(row=>typeof row?.name==='string' && row.name.trim() ? [String(row.name).trim()] : []))];
+  }
   const r = (rec.reviews as {summary_filtered?: Record<string,unknown>})?.summary_filtered;
   if (r && typeof r.review_count === 'number' && Number.isSafeInteger(r.review_count) && r.review_count > 0 &&
       typeof r.percent_positive === 'number' && r.percent_positive >= 0 && r.percent_positive <= 100) {
@@ -238,7 +243,7 @@ export async function fetchStoreItemsBatch(
   const input = {
     ids: appids.map((appid) => ({ appid })),
     context: { language: opts.language ?? 'schinese', country_code: (opts.countryCode ?? 'US').toUpperCase() },
-    data_request: { include_tag_count: opts.tagCount ?? 20, include_reviews: true, include_categories: true },
+    data_request: { include_tag_count: opts.tagCount ?? 20, include_basic_info: true, include_reviews: true, include_categories: true },
   };
   const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
   const { json } = await fetchJson(fetchImpl, url, { ...opts, label: `GetItems(${appids.length} 个应用)` });

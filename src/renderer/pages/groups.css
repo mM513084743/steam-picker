@@ -1,0 +1,122 @@
+.group-bar,
+.group-line,
+.group-actions,
+.group-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.group-bar {
+  margin: 0 28px 10px;
+  flex-shrink: 0;
+}
+.group-bar > .select {
+  max-width: 270px;
+  min-width: 175px;
+}
+.group-editor {
+  display: grid;
+  gap: 14px;
+}
+.group-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.group-input {
+  min-width: 150px;
+  padding: 9px 12px;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.group-input:focus {
+  outline: 1px solid var(--blue);
+}
+.group-list {
+  max-height: 32vh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.group-list label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.group-list label:hover {
+  background: var(--panel-2);
+}
+.group-list label:has(:checked) {
+  background: #ffc76715;
+  color: var(--blue);
+}
+.group-list label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.group-list input,
+.group-line input {
+  accent-color: var(--blue);
+}
+.group-games {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 60px;
+}
+.group-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue);
+  background: #ffc76716;
+  border: 1px solid #ffc76740;
+  border-radius: 7px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.group-options {
+  max-height: 106px;
+  overflow: auto;
+}
+.group-options button {
+  color: var(--text-2);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.group-chips button:hover {
+  border-color: var(--blue);
+}
+.group-chips:empty {
+  display: none;
+}
+@media (max-width: 780px) {
+  .group-games {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group-bar > span {
+    display: none;
+  }
+}
+
+.group-editor .view-toggle button {
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 14px;
+}
+.group-editor .view-toggle button.active {
+  background: var(--blue);
+  color: var(--bg);
+}
+.group-games label:not(:has(input)) {
+  cursor: default;
+}
+.group-editor .group-line > label {
+  white-space: nowrap;
+}

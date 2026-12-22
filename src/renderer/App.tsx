@@ -277,7 +277,7 @@ export default function App() {
 
         {page === 'library' &&
           (hasData ? (
-            <LibraryPage
+            <LibraryPage key={library!.profile.id}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(appid) => setDrawerAppid(appid)}

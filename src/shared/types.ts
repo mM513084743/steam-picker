@@ -65,6 +65,8 @@ export interface GameTagView {
 export type PlaytimeSource = 'api' | 'family' | 'unknown';
 
 export interface StoreMetadata {
+  developers?: string[];
+  publishers?: string[];
   positive?: number;
   reviews?: number;
   label?: string;

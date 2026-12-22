@@ -15,6 +15,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 const api: SteamPickerApi = {
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),
   getBootstrap: () => ipcRenderer.invoke(IPC.bootstrap),
+  groups: (id,cmd)=>ipcRenderer.invoke(IPC.groups,id,cmd),
   getLibrary: () => ipcRenderer.invoke(IPC.library),
   scanInstall: () => ipcRenderer.invoke(IPC.scanInstall),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),

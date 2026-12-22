@@ -42,6 +42,7 @@ import type {
 export interface SteamPickerApi {
   batchCommand(profileId:number, command:import('../core/batch').Command):Promise<import('../core/batch').PickState|null>;
   getBootstrap(): Promise<BootstrapData>;
+  groups(profileId:number,cmd:import('../core/groups').GroupCommand): Promise<import('../core/groups').Group[]>;
   getLibrary(): Promise<LibraryResponse | null>;
   scanInstall(): Promise<ScanInstallResult>;
   updateSettings(patch: SettingsPatch): Promise<BootstrapData>;

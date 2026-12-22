@@ -1,3 +1,4 @@
+import { useLibraryGroups } from './LibraryGroups';
 import { searchRank } from '../../core/librarySearch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -88,6 +89,7 @@ export function LibraryPage({
   onGoSync: () => void;
 }) {
   void refreshKey;
+  const groups=useLibraryGroups(library);
   const stats = library.stats;
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -100,6 +102,7 @@ export function LibraryPage({
     const q = query.trim().toLowerCase();
     const ranks = new Map<number, number>();
     const list = library.games.filter((g) => {
+      if(groups.members && !groups.members.has(g.appid)) return false;
       if (sourceFilter === 'owned' && !g.ownedByMe) return false;
       if (sourceFilter === 'family' && !g.familyOnly) return false;
       switch (statusFilter) {
@@ -164,7 +167,7 @@ export function LibraryPage({
     }
     if (q) sorted.sort((a,b)=>ranks.get(b.appid)! - ranks.get(a.appid)!);
     return sorted;
-  }, [library.games, query, sourceFilter, statusFilter, sortBy]);
+  }, [library.games, groups.members, query, sourceFilter, statusFilter, sortBy]);
 
   const GAP = 14;
   const H_PAD = 36;
@@ -187,10 +190,11 @@ export function LibraryPage({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [query, sourceFilter, statusFilter, sortBy, viewMode]);
+  }, [groups.selected, query, sourceFilter, statusFilter, sortBy, viewMode]);
 
-  const hasFilter = query.trim() !== '' || sourceFilter !== 'all' || statusFilter !== 'all';
+  const hasFilter = !!groups.selected || query.trim() !== '' || sourceFilter !== 'all' || statusFilter !== 'all';
   const resetFilters = () => {
+    groups.reset();
     setQuery('');
     setSourceFilter('all');
     setStatusFilter('all');
@@ -254,6 +258,7 @@ export function LibraryPage({
         </div>
       )}
 
+      {groups.bar}
       <div className="library-toolbar">
         <div className="search-box grow">
           <Search size={15} />
@@ -341,7 +346,11 @@ export function LibraryPage({
         )}
       </div>
 
-      <div className="library-results" ref={scrollRef} data-testid="library-results">
+      <div className="library-results" onContextMenu={e=>{
+        const button=(e.target as HTMLElement).closest<HTMLElement>('[data-appid]');
+        const game=library.games.find(g=>g.appid===Number(button?.dataset.appid));
+        if(game){e.preventDefault();groups.assign(game)}
+      }} ref={scrollRef} data-testid="library-results">
         {filtered.length === 0 ? (
           <div className="library-empty">
             <Search size={34} />
