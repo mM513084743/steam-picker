@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   emptyGroup,
+  groupName,
   groupFilter,
   type CollectionCommand,
   type CollectionResult,
@@ -112,11 +113,8 @@ function availableName(name: string, groups: Group[], id: number) {
   const used = new Set(groups.filter((g) => g.id !== id).map((g) => g.name.toLowerCase()));
   for (let i = 0; ; i++) {
     const suffix = i === 0 ? '' : i === 1 ? '（Steam）' : '（Steam ' + i + '）';
-    const candidate =
-      name
-        .slice(0, 48 - suffix.length)
-        .replace(/[\uD800-\uDBFF]$/, '')
-        .trimEnd() + suffix;
+    const candidate = groupName(name, suffix);
+
     if (!used.has(candidate.toLowerCase())) return candidate;
   }
 }
@@ -133,6 +131,8 @@ export function applyCollections(
   if (cmd.op === 'preview') return { groups: list(), preview: { revision, rows }, applied: 0, skipped: 0 };
   const byKey = new Map(rows.map((r) => [r.steam.key, r]));
   if (cmd.op === 'import') {
+    if (cmd.revision !== revision)
+      return { groups: list(), preview: { rows, revision, stale: true }, applied: 0, skipped: 0 };
     if (
       !Array.isArray(cmd.keys) ||
       !cmd.keys.length ||
@@ -142,7 +142,6 @@ export function applyCollections(
       (cmd.mode === 'follow' && cmd.conflict === 'merge')
     )
       throw Error('收藏夹选择或导入选项无效，请重新预览');
-    if (cmd.revision !== revision) throw Error('Steam 收藏夹已变化，请重新预览');
   } else if (cmd.op !== 'refresh') throw Error('无效的同步请求');
   return db.transaction(() => {
     const groups = list();
@@ -162,6 +161,14 @@ export function applyCollections(
       applied++;
     };
     if (cmd.op === 'refresh') {
+      // Release old names within the transaction so even cyclic renames work in one pass.
+      // Temporary names exceed the 48-unit limit and cannot collide with a valid group.
+      const release = db.prepare('UPDATE library_groups SET name=? WHERE profile_id=? AND id=?');
+      for (const g of groups) {
+        if (!g.steam || !byKey.has(g.steam.key)) continue;
+        g.name = '_'.repeat(49) + g.id;
+        release.run(g.name, profile, g.id);
+      }
       for (const g of groups) {
         if (!g.steam) continue;
         const row = byKey.get(g.steam.key);
@@ -181,7 +188,7 @@ export function applyCollections(
       const games = cmd.mode === 'copy' ? database.getLibrary(profile).games : [];
       for (const key of new Set(cmd.keys)) {
         const row = byKey.get(key)!;
-        const conflict = groups.find((g) => g.name.toLowerCase() === row.name.toLowerCase());
+        const conflict = groups.find((g) => g.name.toLowerCase() === groupName(row.name).toLowerCase());
         if (
           (cmd.mode === 'follow' && groups.some((g) => g.steam?.key === key)) ||
           (conflict &&

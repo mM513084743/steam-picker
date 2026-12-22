@@ -1,6 +1,6 @@
 import { it, expect, afterEach, beforeEach } from 'vitest';
 import path from 'node:path';
-import { emptyGroup, groupFilter, type CollectionCommand } from '../src/core/groups';
+import { groupName, emptyGroup, groupFilter, type CollectionCommand } from '../src/core/groups';
 import { AppDatabase } from '../src/main/db';
 import { groupCommand } from '../src/main/groups';
 import { collectionPath, parseCollections, applyCollections } from '../src/main/steamCollections';
@@ -29,14 +29,7 @@ const tagged = (appid: number, ids: number[]) =>
 
 it('restricts the local file to the profile account', () => {
   expect(collectionPath('steam', '76561197960265729')).toBe(
-    path.join(
-      'steam',
-      'userdata',
-      '1',
-      'config',
-      'cloudstorage',
-      'cloud-storage-namespace-1.json',
-    ),
+    path.join('steam', 'userdata', '1', 'config', 'cloudstorage', 'cloud-storage-namespace-1.json'),
   );
   for (const value of ['../', '76561197960265728', '99999999999999999'])
     expect(() => collectionPath('steam', value)).toThrow();
@@ -129,8 +122,38 @@ it('copies only visible library members, supports explicit merge and keeps indep
   expect(apply({ op: 'refresh' }, []).groups[2]).toEqual(copy);
 });
 it('rejects stale previews and invalid inputs without side effects', () => {
-  expect(() => apply(follow(), parse(entry('one', 'changed')))).toThrow();
+  const stale = apply(follow(), parse(entry('one', 'changed')));
+  expect(stale.preview?.stale).toBe(true);
+  expect(stale.preview?.rows[0].name).toBe('changed');
   expect(() => apply({ ...follow(), keys: [key, 'bad'] })).toThrow();
   expect(() => apply({ ...follow(), conflict: 'merge' })).toThrow();
   expect(apply({ op: 'preview' }).groups).toEqual([]);
+});
+
+it('swaps linked names in a single refresh without moving membership', () => {
+  const before = apply({ ...follow(), keys: rows.map((r) => r.steam.key) }).groups;
+  const after = apply(
+    { op: 'refresh' },
+    parse(entry('one', '稍后', [10]), entry('two', '周末', [12])),
+  ).groups;
+  expect(after.map((g) => [g.id, g.name, g.members])).toEqual([
+    [before[0].id, '稍后', [10]],
+    [before[1].id, '周末', [12]],
+  ]);
+});
+it('uses the saved name for long-name skip and merge', () => {
+  const input = parse(entry('one', '夜'.repeat(51)));
+  const cmd = {
+    ...follow(),
+    mode: 'copy' as const,
+    revision: apply({ op: 'preview' }, input).preview!.revision,
+  };
+  const first = apply(cmd, input).groups[0];
+  expect(apply({ ...cmd, conflict: 'skip' }, input).skipped).toBe(1);
+  groupCommand(db.raw(), id, { op: 'save', group: { ...first, members: [12] } });
+  expect(apply({ ...cmd, conflict: 'merge' }, input).groups).toEqual([{ ...first, members: [12, 10] }]);
+});
+it('keeps emoji intact at the copy suffix boundary', () => {
+  expect(groupName('a'.repeat(43) + '🎲abc', '（副本）')).toBe('a'.repeat(43) + '（副本）');
+  expect(groupName('a'.repeat(42) + '🎲abc', '（副本）')).toBe('a'.repeat(42) + '🎲（副本）');
 });

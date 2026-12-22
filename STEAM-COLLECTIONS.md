@@ -15,11 +15,11 @@ Codex · develop · 基线 `a2c5662` · v0.5.3 本地体验版
 - 使用当前档案的 SteamID64 换算账号目录，沿用设置中的 Steam 根目录。仅读取本机对应账号的 `userdata/<账号目录>/config/cloudstorage/cloud-storage-namespace-1.json`，无需联网，不写回 Steam。
 - 普通组按 AppID 匹配。动态组支持 v2 纯商店标签的全部或任一匹配，加上手动加入项，再扣除明确移除项。标签来自本地库存，缺少数据时可在「同步与设置」补全商店数据。
 - 空条件、搜索条件或不能完整识别的组合只采用明确加入且未移除的成员。相应提示显示在预览和同步组旁。Steam 客户端尚未落盘的改动需稍后重新同步。
-- 文件不可读或损坏时保留上次结果。源组删除时保留上次的成员和规则，标注来源缺失。同一来源 ID 再次出现会恢复同步，同名新 ID 需要重新选择。预览后源数据改变时应关闭并重新预览。
+- 文件不可读或损坏时保留上次结果。源组删除时保留上次的成员和规则，标注来源缺失。同一来源 ID 再次出现会恢复同步，同名新 ID 需要重新选择。预览后源数据改变时会自动刷新预览并清空勾选，请重新选择后导入。
 
 ## 开发与交接
 
 - `src/main/steamCollections.ts` 管理解析、预览校验和事务。`src/main/groups.ts` 保护只读组。`src/core/groups.ts` 的 `groupFilter` 是分组匹配入口。
 - `src/renderer/pages/LibraryGroups.tsx` 和 `SteamCollections.tsx` 负责交互。后续独立分组页应优先判断 `group.steam`，用 `group.id` 选中本地组。同步组可复制、移除关联，不能直接编辑或批量分配。IPC 的 `collections` 提供 preview、import、refresh，路径由主进程决定。
 - 沿用 `library_groups.config`，未新增表、依赖或素材。回退到上一版本前建议先复制需保留的同步组并删除本地关联。旧版会将同步组当成手动组，编辑可能丢失同步信息。
-- Windows 通过类型检查、20 个测试文件共 155 项、生产构建和解包版桌面验证。测试入口为 `tests/steamCollections.test.ts` 和启用 `PICKER_GROUPS=1` 的 `scripts/picker-smoke.mjs`。桌面测试采用独立模拟目录，覆盖选择导入、独立副本、改名与换成员、再次进入自动同步、来源缺失与删除。真实本机文件只读验证采用内存数据库。其他 Steam 客户端格式及跨设备云同步延迟未实测。
+- Windows 通过类型检查、20 个测试文件共 158 项、生产构建和解包版桌面验证。测试入口为 `tests/steamCollections.test.ts` 和启用 `PICKER_GROUPS=1` 的 `scripts/picker-smoke.mjs`。桌面测试采用独立模拟目录，覆盖选择导入、独立副本、改名与换成员、再次进入自动同步、来源缺失与删除。真实本机文件只读验证采用内存数据库。其他 Steam 客户端格式及跨设备云同步延迟未实测。

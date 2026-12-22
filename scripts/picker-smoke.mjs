@@ -270,10 +270,15 @@ try {
     setCollection('轻松周末',ids[0]);
     await btn('导入 Steam 收藏夹').click();
     await w.getByLabel('暂不导入',{exact:false}).uncheck();
+    setCollection('预览已更新',ids[0]);
+    await btn('导入所选 (1)').click();
+    await w.getByText('预览已更新',{exact:true}).waitFor();
+    assert.ok(await btn('导入所选 (0)').isDisabled());
+    await w.getByLabel('预览已更新',{exact:false}).check();
     await shot('collections-preview');
     await btn('导入所选 (1)').click();
     const selector=w.getByLabel('游戏库分组');
-    await selector.selectOption({label:'轻松周末 · 1'});
+    await selector.selectOption({label:'预览已更新 · 1'});
     await btn('复制为手动组').click();
     await btn('保存分组').click();
     await btn('编辑成员').waitFor();
@@ -289,7 +294,7 @@ try {
     await selector.selectOption({label:'Steam 新组名 · 1 · 来源缺失'});
     await btn('删除分组').click();
     await btn('确认删除').click();
-    await selector.selectOption({label:'轻松周末（副本） · 1'});
+    await selector.selectOption({label:'预览已更新（副本） · 1'});
     await w.getByTestId('game-card-'+ids[0]).waitFor();
     await btn('删除分组').click();
     await btn('确认删除').click();

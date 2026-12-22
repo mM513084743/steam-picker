@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FolderPlus, Pencil, Trash2, X } from 'lucide-react';
 import {
   emptyGroup,
+  groupName,
   groupFilter,
   hasRule,
   normalizeCompany,
@@ -98,6 +99,10 @@ export function useLibraryGroups(library: LibraryResponse) {
       const result = await getApi().collections(id, cmd);
       setGroups(result.groups);
       setPreview(result.preview);
+      if (result.preview?.stale) {
+        notify('Steam 收藏夹已变化，预览已刷新，请重新选择后导入', 'info');
+        return;
+      }
       if (cmd.op === 'import')
         notify('已导入 ' + result.applied + ' 组，跳过 ' + result.skipped + ' 组', 'success');
       if (cmd.op === 'refresh') {
@@ -186,6 +191,7 @@ export function useLibraryGroups(library: LibraryResponse) {
       )}
       {preview && (
         <SteamCollections
+          key={preview.revision}
           preview={preview}
           groups={groups}
           games={games}
@@ -213,7 +219,7 @@ export function useLibraryGroups(library: LibraryResponse) {
                   show({
                     edit: {
                       ...emptyGroup(),
-                      name: active.name.slice(0, 44) + '（副本）',
+                      name: groupName(active.name, '（副本）'),
                       members: [...(index.get(active.id) ?? [])],
                     },
                   })

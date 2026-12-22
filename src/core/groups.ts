@@ -1,5 +1,15 @@
 import type { GameView } from '../shared/types';
 
+export function groupName(name: string, suffix = '') {
+  return (
+    name
+      .trim()
+      .slice(0, 48 - suffix.length)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd() + suffix
+  );
+}
+
 export type SteamSource = {
   key: string;
   kind: 'plain' | 'empty' | 'tags' | 'unsupported';
@@ -22,7 +32,7 @@ export type CollectionCommand =
 export type CollectionRow = Group & { steam: SteamSource };
 export type CollectionResult = {
   groups: Group[];
-  preview?: { rows: CollectionRow[]; revision: string };
+  preview?: { rows: CollectionRow[]; revision: string; stale?: boolean };
   applied: number;
   skipped: number;
 };

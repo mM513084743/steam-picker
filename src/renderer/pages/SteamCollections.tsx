@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { groupFilter, type CollectionCommand, type CollectionResult, type Group } from '../../core/groups';
+import {
+  groupName,
+  groupFilter,
+  type CollectionCommand,
+  type CollectionResult,
+  type Group,
+} from '../../core/groups';
 import type { GameView } from '../../shared/types';
 import { Modal } from '../components/Modal';
 
@@ -35,12 +41,12 @@ export function SteamCollections({
         kind: row.steam.kind,
         count: games.filter(groupFilter(row)).length,
         linked: groups.some((g) => g.steam?.key === row.steam.key),
-        taken: groups.some((g) => g.name.toLowerCase() === row.name.toLowerCase()),
+        taken: groups.some((g) => g.name.toLowerCase() === groupName(row.name).toLowerCase()),
       })),
     [preview, groups, games],
   );
   const eligible = rows.filter((r) => copy || !r.linked).map((r) => r.key);
-  const [keys, setKeys] = useState(eligible);
+  const [keys, setKeys] = useState<string[]>(preview.stale ? [] : eligible);
   return (
     <Modal title="导入 Steam 收藏夹" size="lg" onClose={close}>
       <div className="group-editor">
