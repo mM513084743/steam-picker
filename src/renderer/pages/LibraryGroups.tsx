@@ -13,6 +13,8 @@ import type { GameView, LibraryResponse } from '../../shared/types';
 import { getApi, cleanError } from '../api';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
+import { SteamCollections, sourceLabel } from './SteamCollections';
+import type { CollectionCommand, CollectionResult } from '../../core/groups';
 import './groups.css';
 
 function toggle<T>(items: T[], value: T) {
@@ -30,12 +32,20 @@ export function useLibraryGroups(library: LibraryResponse) {
   const [editor, show] = useState<Editor>();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [preview, setPreview] = useState<CollectionResult['preview']>();
   const notify = useToast();
   useEffect(() => {
     let live = true;
     getApi()
       .groups(id, { op: 'list' })
-      .then((list) => {
+      .then(async (list) => {
+        if (live && list.some((g) => g.steam)) {
+          try {
+            list = (await getApi().collections(id, { op: 'refresh' })).groups;
+          } catch (e) {
+            if (live) notify(cleanError(e) + '，已保留上次同步的分组', 'error');
+          }
+        }
         if (live) {
           setGroups(list);
           setReady(true);
@@ -81,17 +91,42 @@ export function useLibraryGroups(library: LibraryResponse) {
       setBusy(false);
     }
   }
+  async function collections(cmd: CollectionCommand) {
+    if (busy || !ready) return;
+    setBusy(true);
+    try {
+      const result = await getApi().collections(id, cmd);
+      setGroups(result.groups);
+      setPreview(result.preview);
+      if (cmd.op === 'import')
+        notify('已导入 ' + result.applied + ' 组，跳过 ' + result.skipped + ' 组', 'success');
+      if (cmd.op === 'refresh') {
+        const missing = result.groups.filter((g) => g.steam?.missing).length;
+        notify(
+          '已同步 ' + result.applied + ' 组' + (missing ? '，另有 ' + missing + ' 组来源缺失，已保留' : ' '),
+          missing ? 'info' : 'success',
+        );
+      }
+    } catch (e) {
+      notify(cleanError(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
   function assign(game: GameView) {
-    if (!ready) return;
+    if (!ready || busy) return;
     show({
       game,
-      ids: groups.filter((g) => g.mode === 'manual' && g.members.includes(game.appid)).map((g) => g.id),
+      ids: groups
+        .filter((g) => !g.steam && g.mode === 'manual' && g.members.includes(game.appid))
+        .map((g) => g.id),
     });
   }
   const close = () => {
     if (!busy) show(undefined);
   };
-  const manual = groups.filter((g) => g.mode === 'manual');
+  const manual = groups.filter((g) => !g.steam && g.mode === 'manual');
+  const linked = groups.filter((g) => g.steam);
   const bar = (
     <div className="group-bar">
       <select
@@ -105,7 +140,7 @@ export function useLibraryGroups(library: LibraryResponse) {
         {(['manual', 'auto'] as const).map((mode) => (
           <optgroup key={mode} label={mode === 'manual' ? '手动分组' : '自动分组'}>
             {groups
-              .filter((g) => g.mode === mode)
+              .filter((g) => !g.steam && g.mode === mode)
               .map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name} · {index.get(g.id)?.size}
@@ -113,23 +148,88 @@ export function useLibraryGroups(library: LibraryResponse) {
               ))}
           </optgroup>
         ))}
+        {!!linked.length && (
+          <optgroup label="Steam 收藏夹">
+            {linked.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name} · {index.get(g.id)?.size}
+                {g.steam?.missing ? ' · 来源缺失' : ''}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
       <button
         type="button"
         className="btn btn-secondary btn-sm"
-        disabled={!ready}
+        disabled={!ready || busy}
         onClick={() => show({ edit: emptyGroup() })}
       >
         <FolderPlus size={15} />
         新建分组
       </button>
+      <button
+        className="btn btn-secondary btn-sm"
+        disabled={!ready || busy}
+        onClick={() => collections({ op: 'preview' })}
+      >
+        导入 Steam 收藏夹
+      </button>
+      {!!linked.length && (
+        <button
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={() => collections({ op: 'refresh' })}
+        >
+          同步收藏夹
+        </button>
+      )}
+      {preview && (
+        <SteamCollections
+          preview={preview}
+          groups={groups}
+          games={games}
+          busy={busy}
+          close={() => {
+            if (!busy) setPreview(undefined);
+          }}
+          save={collections}
+        />
+      )}
       {active && (
         <>
-          <button className="btn btn-ghost btn-sm" onClick={() => show({ edit: active })}>
-            <Pencil size={14} />
-            {active.mode === 'manual' ? '编辑成员' : '编辑规则'}
-          </button>
+          {active.steam ? (
+            <>
+              <span
+                className="muted small"
+                title={'上次同步 ' + new Date(active.steam.updated).toLocaleString()}
+              >
+                {active.steam.missing ? '来源缺失 · 已保留' : sourceLabel[active.steam.kind]} · 只读
+              </span>
+              <button
+                disabled={busy}
+                className="btn btn-ghost btn-sm"
+                onClick={() =>
+                  show({
+                    edit: {
+                      ...emptyGroup(),
+                      name: active.name.slice(0, 44) + '（副本）',
+                      members: [...(index.get(active.id) ?? [])],
+                    },
+                  })
+                }
+              >
+                复制为手动组
+              </button>
+            </>
+          ) : (
+            <button disabled={busy} className="btn btn-ghost btn-sm" onClick={() => show({ edit: active })}>
+              <Pencil size={14} />
+              {active.mode === 'manual' ? '编辑成员' : '编辑规则'}
+            </button>
+          )}
           <button
+            disabled={busy}
             className="icon-btn"
             aria-label="删除分组"
             title="删除分组"
@@ -164,7 +264,10 @@ export function useLibraryGroups(library: LibraryResponse) {
             />
           ) : 'remove' in editor ? (
             <>
-              <p>删除「{editor.remove.name}」？游戏和其他分组都会保留。</p>
+              <p>
+                {editor.remove.steam ? '停止同步并移除本地分组' : '删除'}「{editor.remove.name}」？
+                {editor.remove.steam ? 'Steam 收藏夹不会改变。' : '游戏和其他分组都会保留。'}
+              </p>
               <div className="group-actions">
                 <button className="btn btn-ghost" onClick={close}>
                   取消
@@ -193,10 +296,10 @@ export function useLibraryGroups(library: LibraryResponse) {
                   </label>
                 ))}
                 {groups
-                  .filter((g) => g.mode === 'auto' && index.get(g.id)?.has(editor.game.appid))
+                  .filter((g) => (g.steam || g.mode === 'auto') && index.get(g.id)?.has(editor.game.appid))
                   .map((g) => (
                     <div key={g.id} className="muted">
-                      {g.name} · 规则自动匹配
+                      {g.name} · {g.steam ? 'Steam 同步' : '规则自动匹配'}
                     </div>
                   ))}
               </div>

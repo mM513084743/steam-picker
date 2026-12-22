@@ -53,13 +53,20 @@ export function groupCommand(db: Database.Database, profile: number, cmd: GroupC
         name: string;
         config: string;
       }[]
-    ).map((r) => validate({ ...JSON.parse(r.config), id: r.id, name: r.name }));
+    ).map((r) => {
+      const raw = JSON.parse(r.config);
+      const group = validate({ ...raw, id: r.id, name: r.name });
+      if (raw.steam) group.steam = raw.steam;
+      return group;
+    });
   if (cmd.op === 'list') return list();
   return db.transaction(() => {
     const groups = list();
     const update = db.prepare('UPDATE library_groups SET name=?,config=? WHERE profile_id=? AND id=?');
     if (cmd.op === 'save') {
       const g = validate(cmd.group);
+      if (cmd.group.steam || groups.some((x) => x.id === g.id && x.steam))
+        throw Error('同步分组只读，请先复制为手动组');
       if (groups.some((x) => x.id !== g.id && x.name.toLowerCase() === g.name.toLowerCase()))
         throw Error('该分组名称已使用');
       if (!g.id)
@@ -74,7 +81,7 @@ export function groupCommand(db: Database.Database, profile: number, cmd: GroupC
         throw Error('分组已不存在');
     } else if (cmd.op === 'assign' && idOk(cmd.appid)) {
       const selected = new Set(ids(cmd.ids));
-      const manual = groups.filter((g) => g.mode === 'manual');
+      const manual = groups.filter((g) => g.mode === 'manual' && !g.steam);
       if ([...selected].some((id) => !manual.some((g) => g.id === id))) throw Error('请选择当前档案的手动组');
       for (const g of manual) {
         if (g.members.includes(cmd.appid) === selected.has(g.id)) continue;

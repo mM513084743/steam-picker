@@ -167,11 +167,11 @@ if (gotLock) {
     const database = db;
     const settings = new SettingsService(database);
     const fetchLike = (input: string, init?: RequestInit) => fetch(input, init);
-    const coverCache = new CoverCache(coversDir, fetchLike, database, undefined, () =>
+    const locateSteam = () =>
       userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1'
         ? path.join(userDataOverride, 'test-steam')
-        : findSteamRoot(settings.getSteamRootOverride()).root,
-    );
+        : findSteamRoot(settings.getSteamRootOverride()).root;
+    const coverCache = new CoverCache(coversDir, fetchLike, database, undefined, locateSteam);
     imageCache = coverCache;
 
     // 默认会话：拒绝摄像头/麦克风/通知等一切权限请求（本应用不需要）。
@@ -204,6 +204,7 @@ if (gotLock) {
     const ctx: AppContext = {
       db: database,
       settings,
+      locateSteam,
       coverCache,
       steam: steamSession,
       tagSyncRunning: false,

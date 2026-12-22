@@ -92,7 +92,7 @@ try {
   await w.getByTestId('snapshot-file-input').setInputFiles({
     name: 'sample.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(snapshot('76561190000000001')),
+    buffer: Buffer.from(snapshot('76561197960265729')),
   });
   await w.getByTestId('snapshot-confirm-import').click();
   await w.getByTestId('images-later').waitFor();
@@ -260,6 +260,40 @@ try {
     assert.equal(sync.succeeded,18,JSON.stringify(sync));
     await w.reload();
     await w.getByTestId('nav-library').click();
+    const folder=path.join(dir,'test-steam','userdata','1','config','cloudstorage');
+    fs.mkdirSync(folder,{recursive:true});
+    const source=path.join(folder,'cloud-storage-namespace-1.json');
+    const setCollection=(name,appid)=>fs.writeFileSync(source,JSON.stringify(name?[
+      ['user-collections.test',{value:JSON.stringify({id:'test',name,added:[appid],removed:[]})}],
+      ['user-collections.skip',{value:JSON.stringify({id:'skip',name:'暂不导入',added:[ids[1]],removed:[]})}]
+    ]:[]));
+    setCollection('轻松周末',ids[0]);
+    await btn('导入 Steam 收藏夹').click();
+    await w.getByLabel('暂不导入',{exact:false}).uncheck();
+    await shot('collections-preview');
+    await btn('导入所选 (1)').click();
+    const selector=w.getByLabel('游戏库分组');
+    await selector.selectOption({label:'轻松周末 · 1'});
+    await btn('复制为手动组').click();
+    await btn('保存分组').click();
+    await btn('编辑成员').waitFor();
+    setCollection('Steam 新组名',ids[1]);
+    await btn('同步收藏夹').click();
+    await selector.selectOption({label:'Steam 新组名 · 1'});
+    await w.getByTestId('game-card-'+ids[1]).waitFor();
+    await w.getByTestId('game-card-'+ids[0]).waitFor({state:'detached'});
+    await shot('collections-linked');
+    setCollection();
+    await w.getByTestId('nav-picker').click();
+    await w.getByTestId('nav-library').click();
+    await selector.selectOption({label:'Steam 新组名 · 1 · 来源缺失'});
+    await btn('删除分组').click();
+    await btn('确认删除').click();
+    await selector.selectOption({label:'轻松周末（副本） · 1'});
+    await w.getByTestId('game-card-'+ids[0]).waitFor();
+    await btn('删除分组').click();
+    await btn('确认删除').click();
+    assert.equal(fs.readFileSync(source,'utf8'),'[]');
     await btn('新建分组').click();
     await w.getByLabel('分组名称').fill('周末玩');
     await w.getByLabel('搜索组内候选').fill('383870');
@@ -337,7 +371,7 @@ try {
   const status = await w.evaluate(() => window.steamPicker.images('status'));
   assert.deepEqual(status.counts, [18, 18, 18, 18]);
   await shot('images-done');
-  const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561190000000002'));
+  const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561197960265730'));
   assert.ok(other.ok);
   const state = await load();
   assert.equal(state.prefs, null);

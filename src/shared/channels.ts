@@ -4,6 +4,7 @@ export const IPC = {
   batchCommand:'picker:command',
   bootstrap: 'app:bootstrap',
   library: 'app:library',
+  collections: 'app:collections',
   groups: 'app:groups',
   scanInstall: 'app:scan-install',
   updateSettings: 'app:update-settings',

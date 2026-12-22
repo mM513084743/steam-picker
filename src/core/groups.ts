@@ -1,6 +1,33 @@
 import type { GameView } from '../shared/types';
 
+export type SteamSource = {
+  key: string;
+  kind: 'plain' | 'empty' | 'tags' | 'unsupported';
+  tags: number[];
+  match: 'any' | 'all';
+  removed: number[];
+  updated: number;
+  missing?: boolean;
+};
+export type CollectionCommand =
+  | { op: 'preview' }
+  | { op: 'refresh' }
+  | {
+      op: 'import';
+      keys: string[];
+      revision: string;
+      mode: 'follow' | 'copy';
+      conflict: 'rename' | 'skip' | 'merge';
+    };
+export type CollectionRow = Group & { steam: SteamSource };
+export type CollectionResult = {
+  groups: Group[];
+  preview?: { rows: CollectionRow[]; revision: string };
+  applied: number;
+  skipped: number;
+};
 export type Group = {
+  steam?: SteamSource;
   id: number;
   name: string;
   mode: 'manual' | 'auto';
@@ -37,7 +64,16 @@ export function hasRule(g: Group) {
 export function groupFilter(group: Group) {
   if (group.mode === 'manual') {
     const ids = new Set(group.members);
-    return (game: GameView) => ids.has(game.appid);
+    const source = group.steam;
+    if (!source) return (game: GameView) => ids.has(game.appid);
+    const removed = new Set(source.removed);
+    return (game: GameView) => {
+      if (removed.has(game.appid)) return false;
+      if (ids.has(game.appid)) return true;
+      if (source.kind !== 'tags' || !source.tags.length) return false;
+      const has = (id: number) => game.tags.some((t) => t.tagid === id);
+      return source.match === 'any' ? source.tags.some(has) : source.tags.every(has);
+    };
   }
   const developers = new Set(group.developers.map(normalizeCompany));
   const publishers = new Set(group.publishers.map(normalizeCompany));

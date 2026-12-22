@@ -1,3 +1,4 @@
+import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
@@ -231,6 +232,13 @@ export function registerIpc(ctx: AppContext): void {
 
   // ------------------------------------------------------------ bootstrap
   handle(IPC.bootstrap, () => buildBootstrap(ctx));
+  handle(IPC.collections, async (id, cmd) => {
+    const profile = requireActiveProfile(ctx);
+    if (id !== profile.id) throw Error('档案已切换，请重新打开游戏库');
+    const rows = await readCollections(ctx.locateSteam(), profile.steamid);
+    if (ctx.db.getActiveProfile()?.id !== id) throw Error('档案已切换，请重新打开游戏库');
+    return applyCollections(ctx.db, id, cmd as import('../core/groups').CollectionCommand, rows);
+  });
   handle(IPC.groups,(id,cmd)=>{
     const profile=ctx.db.getActiveProfile();
     if(!profile || profile.id!==id)throw Error('档案已切换，请重新打开游戏库');

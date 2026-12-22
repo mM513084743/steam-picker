@@ -9,6 +9,7 @@ import type { SteamSession } from './steamSession';
 export interface AppContext {
   db: AppDatabase;
   settings: SettingsService;
+  locateSteam: () => string | null;
   coverCache: CoverCache;
   steam: SteamSession;
   tagSyncRunning: boolean;
