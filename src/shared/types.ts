@@ -64,7 +64,15 @@ export interface GameTagView {
 
 export type PlaytimeSource = 'api' | 'family' | 'unknown';
 
+export interface StoreMetadata {
+  positive?: number;
+  reviews?: number;
+  label?: string;
+  features?: string[];
+  updated?: number;
+}
 export interface GameView {
+  metadata?: StoreMetadata;
   appid: number;
   /** 最终显示名：手动/导入别名 > Steam 简中名 > 家庭网关名 */
   name: string;

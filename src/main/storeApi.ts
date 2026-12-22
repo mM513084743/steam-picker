@@ -22,7 +22,25 @@ export interface StoreTagList {
   versionHash: string | null;
 }
 
+type Metadata = import('../shared/types').StoreMetadata;
+export function parseMetadata(rec: Record<string, unknown>): Metadata {
+  const m: Metadata = {};
+  const r = (rec.reviews as {summary_filtered?: Record<string,unknown>})?.summary_filtered;
+  if (r && typeof r.review_count === 'number' && Number.isSafeInteger(r.review_count) && r.review_count > 0 &&
+      typeof r.percent_positive === 'number' && r.percent_positive >= 0 && r.percent_positive <= 100) {
+    m.positive = r.percent_positive;
+    m.reviews = r.review_count;
+    if (typeof r.review_score_label === 'string') m.label = r.review_score_label;
+  }
+  const cats = rec.categories as Record<string,unknown>;
+  if (cats && typeof cats === 'object' && !Array.isArray(cats)) {
+    const ids = new Set([cats.feature_categoryids,cats.controller_categoryids,cats.supported_player_categoryids].flatMap(v=>Array.isArray(v)?v:[]));
+    m.features = [[30,'创意工坊'],[28,'完全支持手柄'],[18,'部分支持手柄'],[23,'云存档'],[22,'成就'],[1,'多人'],[9,'合作']].filter(([id])=>ids.has(id)).map(([,name])=>String(name));
+  }
+  return m;
+}
 export interface StoreItem {
+  metadata?: Metadata;
   appid: number;
   name: string;
   tagids: number[];
@@ -220,7 +238,7 @@ export async function fetchStoreItemsBatch(
   const input = {
     ids: appids.map((appid) => ({ appid })),
     context: { language: opts.language ?? 'schinese', country_code: (opts.countryCode ?? 'US').toUpperCase() },
-    data_request: { include_tag_count: opts.tagCount ?? 20 },
+    data_request: { include_tag_count: opts.tagCount ?? 20, include_reviews: true, include_categories: true },
   };
   const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
   const { json } = await fetchJson(fetchImpl, url, { ...opts, label: `GetItems(${appids.length} 个应用)` });
@@ -250,7 +268,9 @@ export async function fetchStoreItemsBatch(
         if (Number.isInteger(id) && id >= 0) tagids.push(id);
       }
     }
+    const metadata = parseMetadata(rec);
     items.push({
+      ...(Object.keys(metadata).length ? {metadata} : {}),
       appid,
       name: typeof rec.name === 'string' ? rec.name : '',
       tagids,

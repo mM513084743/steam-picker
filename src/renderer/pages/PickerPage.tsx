@@ -773,7 +773,9 @@ function Picker({
                             </span>
                           </span>
                         </button>
-                        <span className="pk-num">{String(index + 1).padStart(2, '0')}</span>
+                        {(g.metadata?.positive != null || g.metadata?.features?.includes('创意工坊')) && (
+                          <span className="pk-num">{[g.metadata.positive != null ? '好评 '+g.metadata.positive+'%' : '', g.metadata.features?.includes('创意工坊') ? '工坊' : ''].filter(Boolean).join(' · ')}</span>
+                        )}
                         <button
                           className="pk-lock"
                           aria-label={(locked ? '解锁' : '锁定') + g.name}

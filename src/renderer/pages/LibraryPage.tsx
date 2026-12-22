@@ -1,3 +1,4 @@
+import { searchRank } from '../../core/librarySearch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -97,7 +98,7 @@ export function LibraryPage({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const qNum = /^\d+$/.test(q) ? Number(q) : null;
+    const ranks = new Map<number, number>();
     const list = library.games.filter((g) => {
       if (sourceFilter === 'owned' && !g.ownedByMe) return false;
       if (sourceFilter === 'family' && !g.familyOnly) return false;
@@ -136,18 +137,9 @@ export function LibraryPage({
           break;
       }
       if (q) {
-        if (qNum !== null && g.appid === qNum) return true;
-        const haystacks = [
-          g.name,
-          g.nameOriginal,
-          g.nameSchinese ?? '',
-          g.nameFamily ?? '',
-          g.customTags,
-          g.note,
-        ];
-        if (haystacks.some((s) => s.toLowerCase().includes(q))) return true;
-        if (g.tags.some((t) => t.name.toLowerCase().includes(q))) return true;
-        return false;
+        const rank = searchRank(g,q);
+        ranks.set(g.appid, rank);
+        return rank > 0;
       }
       return true;
     });
@@ -170,6 +162,7 @@ export function LibraryPage({
       default:
         sorted.sort(byName);
     }
+    if (q) sorted.sort((a,b)=>ranks.get(b.appid)! - ranks.get(a.appid)!);
     return sorted;
   }, [library.games, query, sourceFilter, statusFilter, sortBy]);
 

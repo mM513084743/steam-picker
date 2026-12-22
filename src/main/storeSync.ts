@@ -18,7 +18,7 @@ export interface StoreSyncDeps {
   profileId: number;
   fetchImpl: FetchLike;
   countryCode: string;
-  /** true 时重新同步全库；false 仅同步尚未成功过的游戏（新增 + 失败） */
+  /** true 时重新同步全库；false 补齐缺失数据并刷新过期记录 */
   force: boolean;
   onProgress?: (progress: TagSyncProgress) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -153,6 +153,7 @@ export async function syncStoreData(deps: StoreSyncDeps): Promise<TagSyncSummary
             appid: item.appid,
             name: item.name,
             tagids: item.tagids,
+            metadata: item.metadata,
             type: item.type,
             visible: item.visible,
           });

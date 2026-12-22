@@ -78,7 +78,25 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
-  const [manualName, setManualName] = useState('');
+  const [picked, setPicked] = useState<Record<number,number>>({});
+  const pickedIds = (queue?.candidates ?? []).filter(c=>c.status==='pending' && picked[c.appid]===c.id).map(c=>c.id);
+  const [drafts, setDrafts] = useState<Record<number,string>>({});
+  const entries = Object.entries(drafts).filter(([,v])=>v.trim());
+  const batchManual = async () => {
+    setBatchBusy(true);
+    const saved = new Set<number>();
+    try {
+      for (const [id,name] of entries) {
+        try {
+          if ((await api.setAlias(Number(id),name.trim())).ok) saved.add(Number(id));
+        } catch { /* Keep failed drafts for retry. */ }
+      }
+      setDrafts(prev=>Object.fromEntries(Object.entries(prev).filter(([id])=>!saved.has(Number(id)))));
+      notify('已保存 '+saved.size+' 条手动译名，未保存 '+(entries.length-saved.size)+' 条',saved.size===entries.length?'success':'error');
+      await load();
+      onChanged();
+    } finally { setBatchBusy(false); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -199,7 +217,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
   };
 
   const saveManual = async (appid: number) => {
-    const name = manualName.trim();
+    const name = drafts[appid]?.trim();
     if (!name) {
       notify('请输入中文名', 'error');
       return;
@@ -207,10 +225,10 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
     setBusyId(appid);
     try {
       const res = await api.setAlias(appid, name);
-      if (!res.ok) notify(res.error ?? '保存失败', 'error');
+      if (!res.ok) return notify(res.error ?? '保存失败', 'error');
       else notify(`已保存手动别名「${name}」`, 'success');
       setEditing(null);
-      setManualName('');
+      setDrafts(prev=>({...prev,[appid]:''}));
       await load();
       onChanged();
     } catch (e) {
@@ -320,6 +338,12 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                 <Square size={14} /> 取消
               </button>
             )}
+            <button type="button" className="btn btn-secondary" disabled={batchBusy || busyId !== null || !pickedIds.length}
+              onClick={()=>void accept(pickedIds)}>批量采用所选（{pickedIds.length}）</button>
+            <button
+              type="button" className="btn btn-secondary" disabled={batchBusy || busyId !== null || !entries.length} onClick={()=>void batchManual()}>
+              批量保存手动译名（{entries.length}）
+            </button>
             <button
               type="button"
               className="btn btn-green"
@@ -438,7 +462,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                       className="btn btn-sm btn-ghost"
                       onClick={() => {
                         setEditing(editing === game.appid ? null : game.appid);
-                        setManualName('');
+
                       }}
                     >
                       <PenLine size={13} /> 手动填名
@@ -460,9 +484,9 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                     <input
                       className="input input-sm"
                       placeholder="输入中文名（保存为手动别名，优先级最高）"
-                      value={manualName}
+                      disabled={batchBusy} value={drafts[game.appid] ?? ''}
                       autoFocus
-                      onChange={(e) => setManualName(e.target.value)}
+                      onChange={(e) => setDrafts({...drafts,[game.appid]:e.target.value})}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') void saveManual(game.appid);
                         if (e.key === 'Escape') setEditing(null);
@@ -473,7 +497,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                       type="button"
                       className="btn btn-sm btn-primary"
                       onClick={() => void saveManual(game.appid)}
-                      disabled={busyId === game.appid}
+                      disabled={batchBusy || busyId === game.appid}
                     >
                       保存
                     </button>
@@ -508,6 +532,8 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                         <div className="row gap-6">
                           {cand.status === 'pending' ? (
                             <>
+                              <label><input type="checkbox" checked={picked[game.appid]===cand.id}
+                                onChange={e=>setPicked({...picked,[game.appid]:e.target.checked?cand.id:0})} /> 选用</label>
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"

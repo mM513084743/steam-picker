@@ -63,6 +63,7 @@ export interface ImportSnapshotResult {
 }
 
 export interface StoreItemUpdate {
+  metadata?: import('../shared/types').StoreMetadata;
   appid: number;
   name: string;
   tagids: number[];
@@ -104,7 +105,11 @@ export class AppDatabase {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     this.db.pragma('synchronous = NORMAL');
-    try { this.migrate(); }
+    try {
+      this.migrate();
+      // Optional, rebuildable cache also needed by existing schema-v3 installations.
+      this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
+    }
     catch (error) { this.db.close(); throw error; }
   }
 
@@ -328,15 +333,15 @@ export class AppDatabase {
   }
 
   imageIds(): number[] {
-    return this.db.prepare('SELECT DISTINCT appid FROM games ORDER BY appid').all().map(row => Number((row as {appid:number}).appid));
+    return this.db.prepare('SELECT DISTINCT appid FROM games WHERE appid <> 480 ORDER BY appid').all().map(row => Number((row as {appid:number}).appid));
   }
 
   listProfiles(): ProfileSummary[] {
     const rows = this.db
       .prepare(
         `SELECT p.*,
-          (SELECT COUNT(*) FROM games g WHERE g.profile_id = p.id) AS game_count,
-          (SELECT COUNT(*) FROM games g WHERE g.profile_id = p.id AND (g.exclude_reason = 0 OR EXISTS (
+          (SELECT COUNT(*) FROM games g WHERE g.appid <> 480 AND g.profile_id = p.id) AS game_count,
+          (SELECT COUNT(*) FROM games g WHERE g.appid <> 480 AND g.profile_id = p.id AND (g.exclude_reason = 0 OR EXISTS (
               SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid AND o.is_me = 1
           ))) AS playable_count
          FROM profiles p ORDER BY p.last_synced_at DESC, p.id DESC`,
@@ -701,6 +706,8 @@ export class AppDatabase {
         if (!Number.isInteger(appid) || appid <= 0) continue;
         if (!belongs.get(profileId, appid)) continue;
         const name = (item.name ?? '').trim().slice(0, 300);
+        if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify(item.metadata), syncedAt);
+        else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{}', ?)").run(appid,syncedAt);
         updateGame.run(name, name, item.type, item.visible, syncedAt, syncedAt, profileId, appid);
         updated++;
         delTags.run(appid);
@@ -888,9 +895,14 @@ export class AppDatabase {
       tagsByApp.set(appid, list);
     }
 
+    const metadata = new Map<number, GameView['metadata']>();
+    for (const row of this.db.prepare('SELECT m.* FROM store_metadata m JOIN games g ON m.appid=g.appid WHERE g.profile_id=? AND length(m.payload)>2').all(profileId) as {appid:number;payload:string;updated:number}[]) {
+      try { metadata.set(row.appid, {...JSON.parse(row.payload),updated:row.updated}); } catch { /* Ignore damaged optional cache. */ }
+    }
     const games: GameView[] = [];
     for (const row of gameRows) {
       const appid = Number(row.appid);
+      if (appid === 480) continue;
       const owners = ownersByApp.get(appid) ?? [];
       const ownedByMe = owners.some((o) => o.isMe);
       const ownerCount = owners.length;
@@ -906,6 +918,7 @@ export class AppDatabase {
       const tags = tagsByApp.get(appid) ?? [];
       const familyOnly = !ownedByMe;
       games.push({
+        metadata: metadata.get(appid),
         appid,
         name: displayName,
         nameOriginal,
@@ -1320,6 +1333,7 @@ export class AppDatabase {
     const out: NameGapGame[] = [];
     for (const row of rows) {
       const appid = Number(row.appid);
+      if (appid === 480) continue;
       const aliasName = row.alias_name === null || row.alias_name === undefined ? '' : String(row.alias_name).trim();
       const nameSchinese = row.name_schinese === null || row.name_schinese === undefined ? null : String(row.name_schinese);
       const nameFamily = row.name_family === null || row.name_family === undefined ? null : String(row.name_family);
@@ -1644,7 +1658,7 @@ export class AppDatabase {
   }
 
   countGames(profileId: number): number {
-    const row = this.db.prepare('SELECT COUNT(*) AS c FROM games WHERE profile_id = ?').get(profileId) as { c: number };
+    const row = this.db.prepare('SELECT COUNT(*) AS c FROM games WHERE appid <> 480 AND profile_id = ?').get(profileId) as { c: number };
     return Number(row.c);
   }
 
@@ -1713,8 +1727,8 @@ export class AppDatabase {
 
   getPendingTagAppIds(profileId: number, force: boolean): number[] {
     const sql = force
-      ? 'SELECT appid FROM games WHERE profile_id = ? ORDER BY appid'
-      : 'SELECT appid FROM games WHERE profile_id = ? AND tags_synced_at IS NULL ORDER BY appid';
+      ? 'SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 ORDER BY appid'
+      : `SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 AND (tags_synced_at IS NULL OR store_synced_at IS NULL OR store_synced_at < unixepoch() - 604800 OR NOT EXISTS (SELECT 1 FROM store_metadata m WHERE m.appid=games.appid)) ORDER BY appid`;
     const rows = this.db.prepare(sql).all(profileId) as { appid: number }[];
     return rows.map((r) => Number(r.appid));
   }

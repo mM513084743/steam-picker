@@ -59,7 +59,7 @@ async function boot() {
   w.setDefaultTimeout(4000);
   w.on('pageerror', (err) => errors.push(err.message));
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
-  assert.equal(await app.evaluate(({ app }) => app.getVersion()), '0.4.2');
+  assert.equal(await app.evaluate(({ app }) => app.getVersion()), createRequire(import.meta.url)('../package.json').version);
   await app.evaluate(({ shell, BrowserWindow }) => {
     // Keep desktop clicks out of the synthetic profile during automated navigation.
     const win = BrowserWindow.getAllWindows()[0];

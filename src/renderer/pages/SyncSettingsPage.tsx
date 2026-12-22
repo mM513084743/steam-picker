@@ -656,7 +656,7 @@ function TagSyncPanel({
       <div className="muted small">
         同步策略：<code>IStoreService/GetTagList</code> 获取简中与英文标签字典（中文名缺失时用英文回退，绝不把英文当官方简中名）；
         <code>IStoreBrowseService/GetItems</code> 按每批 50 个应用、3 并发请求（<code>include_tag_count=20</code>，语言 schinese，商店地区{' '}
-        {boot.settings.storeCountry}），1000 款约 20 批。Steam 接口偶发超时/失败会自动重试，部分失败时保留已成功数据，下次“增量同步”只补未同步项。
+        {boot.settings.storeCountry}），1000 款约 20 批。Steam 接口偶发超时/失败会自动重试，部分失败时保留已成功数据，增量同步会补齐缺失项，并刷新超过 7 天的商店数据，包括好评率、手柄、创意工坊和云存档支持。
       </div>
 
       <div className="row gap-8 wrap">
@@ -668,7 +668,7 @@ function TagSyncPanel({
           onClick={() => void runSync(false)}
         >
           {syncing === 'incremental' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          增量同步（未同步 / 失败项）
+          增量同步（缺失或过期）
         </button>
         <button
           type="button"
