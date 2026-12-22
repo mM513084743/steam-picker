@@ -35,6 +35,57 @@ export function Panel({ title, close, children }: { title: string; close: () => 
     </dialog>
   );
 }
+// The outer article owns geometry. A slow poster must never block interaction.
+export function PosterArt({ game }: { game: GameView }) {
+  const [poster, setPoster] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [fallback, setFallback] = useState(false);
+  const [wide, setWide] = useState<'capsule' | 'cover' | 'missing'>('capsule');
+  const [wideReady, setWideReady] = useState(false);
+  useEffect(() => {
+    if (poster === 'ready') {
+      const release = window.setTimeout(() => setFallback(false), 250);
+      return () => clearTimeout(release);
+    }
+    if (poster !== 'loading') return;
+    const timer = window.setTimeout(() => setFallback(true), 180);
+    return () => clearTimeout(timer);
+  }, [poster]);
+  const wideUrl = 'steamcover://' + wide + '/' + game.appid;
+  return (
+    <span className="pk-art" aria-hidden="true">
+      {!wideReady && poster !== 'ready' && <span className="pk-monogram">{Array.from(game.name)[0]}</span>}
+      {fallback && wide !== 'missing' && (
+        <>
+          {wideReady && <img className="pk-blur" draggable={false} alt="" src={wideUrl} />}
+          <img
+            key={wide}
+            className="pk-wide"
+            alt=""
+            draggable={false}
+            src={wideUrl}
+            style={{ opacity: wideReady ? 1 : 0 }}
+            onLoad={() => setWideReady(true)}
+            onError={() => setWide(wide === 'capsule' ? 'cover' : 'missing')}
+          />
+        </>
+      )}
+      {poster !== 'missing' && (
+        <img
+          className={'pk-poster' + (poster === 'ready' ? ' ready' : '')}
+          alt=""
+          draggable={false}
+          fetchPriority="high"
+          src={'steamcover://poster/' + game.appid}
+          onLoad={() => setPoster('ready')}
+          onError={() => {
+            setPoster('missing');
+            setFallback(true);
+          }}
+        />
+      )}
+    </span>
+  );
+}
 export function Art({ game }: { game: GameView }) {
   const [step, fail] = useState(0);
   return (
@@ -103,7 +154,9 @@ export function Odds({ list, open }: { list: Item[]; open: (id: number) => void 
     );
   return (
     <>
-      <p>下一次抽取的候选共 {list.length} 款。每次抽出后会重新计算剩余概率，综合权重限制在 0.01 到 20 之间。</p>
+      <p>
+        下一次抽取的候选共 {list.length} 款。每次抽出后会重新计算剩余概率，综合权重限制在 0.01 到 20 之间。
+      </p>
       <input type="search" value={q} placeholder="搜索游戏" onChange={(e) => set(e.target.value)} />
       <Labeled label="排序">
         <select value={order} onChange={(e) => sort(e.target.value)}>
@@ -118,7 +171,8 @@ export function Odds({ list, open }: { list: Item[]; open: (id: number) => void 
             {g.name}　{((g.weight / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
           </summary>
           <p>
-            基础 1　{g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join('　') || '无额外倍率'}
+            基础 1　
+            {g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join('　') || '无额外倍率'}
           </p>
           <button onClick={() => open(g.id)}>
             权重 {Number(g.weight.toFixed(4))} · 查看详情 <ChevronRight />
@@ -181,7 +235,12 @@ export function DetailPreference({
     />
   );
 }
-export type Feedback = (id: number, change: Partial<Personal>, patch?: UserStatePatch, skip?: boolean) => void;
+export type Feedback = (
+  id: number,
+  change: Partial<Personal>,
+  patch?: UserStatePatch,
+  skip?: boolean,
+) => void;
 export function FeedbackMenu({
   game,
   personal,
@@ -216,7 +275,12 @@ export function FeedbackMenu({
         </button>
       ))}
       <div className="pk-split">
-        <input aria-label="恢复时间" type="datetime-local" value={date} onChange={(e) => set(e.target.value)} />
+        <input
+          aria-label="恢复时间"
+          type="datetime-local"
+          value={date}
+          onChange={(e) => set(e.target.value)}
+        />
         <button
           disabled={!(Date.parse(date) > Date.now())}
           onClick={() => save(id, { until: Math.floor(Date.parse(date) / 1000) })}

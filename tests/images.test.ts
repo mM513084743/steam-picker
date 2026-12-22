@@ -1,4 +1,5 @@
 import { expect, it, afterEach, vi } from 'vitest';
+import { parseMetadata } from '../src/main/storeApi';
 import { CoverCache } from '../src/main/coverCache';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +10,10 @@ afterEach(() => {
   for (const c of caches.splice(0)) c.close();
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 });
-const ok = () => new Response(new Uint8Array([255, 216, 255, 217]), { headers: { 'content-type': 'image/jpeg' } });
+const ok = () =>
+  new Response(new Uint8Array([255, 216, 255, 192, 0, 11, 8, 3, 132, 2, 88, 1, 1, 17, 0, 255, 217]), {
+    headers: { 'content-type': 'image/jpeg' },
+  });
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function setup(ids: number[], fetch: (url: string) => Promise<Response>, space?: () => Promise<number>) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'images-'));
@@ -37,7 +41,7 @@ async function until(c: CoverCache, phase: string) {
   await vi.waitFor(async () => expect((await c.command('status')).phase).toBe(phase), { timeout: 4000 });
   return c.command('status');
 }
-it('三种图片共享四个下载槽，新增和移除后只处理差量', async () => {
+it('四种图片共享四个下载槽，新增和移除后只处理差量', async () => {
   let calls = 0,
     active = 0,
     peak = 0;
@@ -57,12 +61,12 @@ it('三种图片共享四个下载槽，新增和移除后只处理差量', asyn
   await Promise.all([c.handle(req), c.handle(req)]);
   expect((await until(c, 'idle')).complete).toBe(4);
   expect(peak).toBe(4);
-  expect(calls).toBe(12);
+  expect(calls).toBe(16);
   ids.splice(0, 1, 5);
   await c.command('sync');
-  expect((await until(c, 'idle')).unused).toBe(3);
-  expect((await c.command('clean')).files).toBe(12);
-  expect(calls).toBe(15);
+  expect((await until(c, 'idle')).unused).toBe(4);
+  expect((await c.command('clean')).files).toBe(16);
+  expect(calls).toBe(20);
   c.close();
   const s = await boot().command('sync');
   expect(s.prompt).toBe(false);
@@ -85,7 +89,7 @@ it('暂停和退出保留剩余任务，重启不重新下载已有图片', asyn
   expect((await next.command('sync')).phase).toBe('paused');
   await next.command('resume');
   expect((await until(next, 'idle')).complete).toBe(3);
-  expect(calls).toBe(9);
+  expect(calls).toBe(12);
 });
 it('磁盘空间保护与恢复', async () => {
   let space = 0;
@@ -99,7 +103,7 @@ it('磁盘空间保护与恢复', async () => {
   expect((await until(c, 'space')).files).toBe(0);
   space = 1e9;
   await c.command('resume');
-  expect((await until(c, 'idle')).files).toBe(3);
+  expect((await until(c, 'idle')).files).toBe(4);
 });
 it('官方缺图跨启动冷却，手动重试可恢复', async () => {
   let calls = 0,
@@ -110,11 +114,11 @@ it('官方缺图跨启动冷却，手动重试可恢复', async () => {
   });
   const c = boot();
   await c.command('all');
-  expect((await until(c, 'idle')).missing).toBe(3);
+  expect((await until(c, 'idle')).missing).toBe(4);
   c.close();
   const next = boot();
   await next.command('all');
-  expect(calls).toBe(9);
+  expect(calls).toBe(12);
   missing = false;
   await next.command('retry');
   expect((await until(next, 'idle')).complete).toBe(1);
@@ -130,7 +134,7 @@ it('网络错误后可继续，也可取消', async () => {
   await until(c, 'offline');
   offline = false;
   await c.command('resume');
-  expect((await until(c, 'idle')).files).toBe(9);
+  expect((await until(c, 'idle')).files).toBe(12);
   await c.command('clear');
   await c.command('all');
   expect((await c.command('cancel')).pending).toBe(0);
@@ -165,4 +169,88 @@ it('退出后继续未完成的任务，关闭自动继续时等待手动操作'
     }
     expect((await until(next, 'idle')).complete).toBe(2);
   }
+});
+
+it('uses hashed paths returned by the store and persists the poster for offline reuse', async () => {
+  const hash = 'a'.repeat(40);
+  const { artwork } = parseMetadata({
+    assets: {
+      library_capsule: hash + '/library_600x900_schinese.jpg',
+      main_capsule: hash + '/capsule_616x353.jpg',
+    },
+  });
+  const urls: string[] = [];
+  const { dir } = setup([1], async () => ok());
+  const store = { imageIds: () => [1], setMeta: () => {}, getMeta: () => null, artworkFor: () => artwork };
+  const boot = () => {
+    const c = new CoverCache(
+      dir,
+      async (url) => {
+        urls.push(url);
+        return ok();
+      },
+      store,
+    );
+    caches.push(c);
+    return c;
+  };
+  const cache = boot();
+  const req = new Request('steamcover://poster/1');
+  expect((await cache.handle(req)).ok).toBe(true);
+  await cache.handle(new Request('steamcover://capsule/1'));
+  expect(urls.map((x) => new URL(x).pathname)).toEqual([
+    '/store_item_assets/steam/apps/1/' + hash + '/library_600x900_schinese.jpg',
+    '/store_item_assets/steam/apps/1/' + hash + '/capsule_616x353.jpg',
+  ]);
+  cache.close();
+  const next = boot();
+  expect((await next.command('sync')).counts).toEqual([1, 0, 0, 1]);
+  expect((await next.handle(req)).ok).toBe(true);
+  expect(urls).toHaveLength(2);
+});
+it('rejects untrusted paths and non-portrait JPEG responses', async () => {
+  expect(
+    parseMetadata({
+      assets: {
+        library_capsule: 'https://other.test/library_600x900.jpg',
+        main_capsule: '../capsule_616x353.jpg',
+      },
+    }).artwork?.library_600x900,
+  ).toBeUndefined();
+  const { boot, dir } = setup(
+    [1],
+    async () =>
+      new Response(new Uint8Array([255, 216, 255, 192, 0, 11, 8, 1, 97, 2, 104, 1, 1, 17, 0, 255, 217]), {
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+  );
+  expect((await boot().handle(new Request('steamcover://poster/1'))).ok).toBe(false);
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+it('retries a missing poster immediately when metadata supplies a new path', async () => {
+  const { dir } = setup([1], async () => ok());
+  let filename = 'library_600x900.jpg';
+  const calls: string[] = [];
+  const cache = new CoverCache(
+    dir,
+    async (url) => {
+      calls.push(url);
+      return url.includes('b'.repeat(40)) ? ok() : new Response(null, { status: 404 });
+    },
+    {
+      imageIds: () => [1],
+      getMeta: () => null,
+      setMeta: () => {},
+      artworkFor: () => ({ library_600x900: filename }),
+    },
+  );
+  caches.push(cache);
+  const req = new Request('steamcover://poster/1');
+  expect((await cache.handle(req)).status).toBe(404);
+  expect((await cache.handle(req)).status).toBe(404);
+  expect(calls).toHaveLength(3);
+  filename = 'b'.repeat(40) + '/library_600x900.jpg';
+  expect((await cache.handle(req)).ok).toBe(true);
+  expect(calls).toHaveLength(4);
 });

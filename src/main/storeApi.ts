@@ -1,4 +1,5 @@
 /** Steam 商店公开 Web API：标签字典、GetItems 标签/简中名、可选 GetOwnedGames。 */
+import { artworkPath } from './artworkPaths';
 import type { FetchLike } from '../core/familyGateway';
 
 export class StoreApiError extends Error {
@@ -25,6 +26,11 @@ export interface StoreTagList {
 type Metadata = import('../shared/types').StoreMetadata;
 export function parseMetadata(rec: Record<string, unknown>): Metadata {
   const m: Metadata = {};
+  const assets = rec.assets as Record<string, unknown> | undefined;
+  if (assets) m.artwork = {
+    library_600x900: artworkPath('library_600x900',assets.library_capsule) ?? artworkPath('library_600x900',assets.library_capsule_2x),
+    capsule_616x353: artworkPath('capsule_616x353',assets.main_capsule),
+  };
   const info = rec.basic_info as Record<string, unknown> | undefined;
   for (const field of ['developers','publishers'] as const){
     const rows=info?.[field];
@@ -243,7 +249,7 @@ export async function fetchStoreItemsBatch(
   const input = {
     ids: appids.map((appid) => ({ appid })),
     context: { language: opts.language ?? 'schinese', country_code: (opts.countryCode ?? 'US').toUpperCase() },
-    data_request: { include_tag_count: opts.tagCount ?? 20, include_basic_info: true, include_reviews: true, include_categories: true },
+    data_request: { include_tag_count: opts.tagCount ?? 20, include_assets: true, include_basic_info: true, include_reviews: true, include_categories: true },
   };
   const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
   const { json } = await fetchJson(fetchImpl, url, { ...opts, label: `GetItems(${appids.length} 个应用)` });

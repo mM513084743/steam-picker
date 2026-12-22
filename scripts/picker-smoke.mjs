@@ -84,6 +84,10 @@ try {
         );
       }
   }
+  if (process.env.PICKER_POSTERS) {
+    for (const id of ids.slice(1)) fs.copyFileSync(
+      path.join(process.env.PICKER_POSTERS,id+'.jpg'),path.join(covers,'library_600x900-'+id+'.jpg'));
+  }
   // Synthetic accounts, no access to a user's actual snapshots.
   await w.getByTestId('snapshot-file-input').setInputFiles({
     name: 'sample.json',
@@ -121,15 +125,16 @@ try {
   if (process.env.PICKER_IMAGES)
     await w.waitForFunction(() => document.querySelector('.pk-fade').style.opacity === '1');
   if (process.env.PICKER_IMAGES) {
-    await w.waitForFunction(
-      () =>
-        document.querySelectorAll('.pk-art img').length === 3 &&
-        [...document.querySelectorAll('.pk-art img')].every((i) => i.naturalWidth === 616),
-    );
+    await w.waitForFunction(count => document.querySelectorAll('.pk-poster.ready').length === count &&
+      [...document.querySelectorAll('.pk-art:not(:has(.pk-poster)) .pk-wide')].filter(i=>i.naturalWidth===616).length === 3-count,
+      process.env.PICKER_POSTERS ? 2 : 0);
+    await w.waitForTimeout(250);
     await w.locator('.toast').first().waitFor({ state: 'hidden', timeout: 9000 });
   } else {
     await w.waitForFunction(() => document.querySelectorAll('.pk-art>span').length === 3);
   }
+  const verifySize = () => w.evaluate(()=>[...document.querySelectorAll('.pk-cards article')].every(c=>Math.abs(c.offsetWidth*1.5-c.offsetHeight)<2));
+  assert.ok(await verifySize());
   await shot('result');
   await w.locator('.pk-lock').first().click();
   await btn('换其余 2 款').click();
@@ -141,7 +146,7 @@ try {
   assert.deepEqual(await cards(), initial);
   await btn('下一批').click();
   assert.deepEqual(await cards(), changed);
-  await w.locator('.pk-foot button:nth-child(2)').nth(1).click();
+  await w.locator('.pk-foot button:first-child').nth(1).click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const single = await cards();
   assert.equal(single[2], changed[2]);
@@ -164,6 +169,11 @@ try {
   await btn('筛选').click();
   await shot('filter');
   await w.keyboard.press('Escape');
+  await btn('单款').click();
+  await btn('开始抽选').click();
+  await w.locator('.pk-cards.one:not(.revealing)').waitFor();
+  assert.ok(await verifySize());
+  await shot('one');
   await btn('五选一').click();
   await btn('开始抽选').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
@@ -176,6 +186,7 @@ try {
       [...document.querySelectorAll('.pk-foot')].every((x) => x.scrollWidth <= x.clientWidth + 1),
     ),
   );
+  assert.ok(await verifySize());
   await shot('small');
   await btn('抽选偏好').click();
   await btn('高级设置').click();
@@ -300,7 +311,7 @@ try {
   await app.evaluate(() => {
     globalThis.fetch = async () => {
       await new Promise((resolve) => setTimeout(resolve, 180));
-      return new Response(new Uint8Array([255, 216, 255, 217]), { headers: { 'content-type': 'image/jpeg' } });
+      return new Response(new Uint8Array([255,216,255,192,0,11,8,3,132,2,88,1,1,17,0,255,217]), { headers: { 'content-type': 'image/jpeg' } });
     };
   });
   const panel = w.getByTestId('image-settings');
@@ -324,7 +335,7 @@ try {
   if (await panel.getByText('下载缺失图片').isEnabled()) await panel.getByText('下载缺失图片').click();
   await panel.getByText('已全部缓存', { exact: false }).waitFor({ timeout: 12000 });
   const status = await w.evaluate(() => window.steamPicker.images('status'));
-  assert.deepEqual(status.counts, [18, 18, 18]);
+  assert.deepEqual(status.counts, [18, 18, 18, 18]);
   await shot('images-done');
   const other = await w.evaluate((t) => window.steamPicker.importSnapshot(t), snapshot('76561190000000002'));
   assert.ok(other.ok);

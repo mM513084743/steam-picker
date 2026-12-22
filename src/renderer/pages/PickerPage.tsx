@@ -43,7 +43,7 @@ import { formatDateTime, formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
 import { importLegacy } from './pickerLegacy';
 import { Settings } from './PickerSettings';
-import { Art, Skyline, Panel, Odds, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
+import { Art, PosterArt, Skyline, Panel, Odds, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
 import './picker.css';
 
 const titles = {
@@ -753,7 +753,7 @@ function Picker({
                         onFocus={() => light(id)}
                       >
                         <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
-                          <Art key={id} game={g} />
+                          <PosterArt key={id} game={g} />
                           <span className="pk-info">
                             <strong title={g.name}>{g.name}</strong>
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
@@ -786,16 +786,6 @@ function Picker({
                           {locked ? <Lock /> : <LockOpen />}
                         </button>
                         <div className="pk-foot">
-                          <button onClick={() => choose(id)}>
-                            {chosen ? (
-                              <>
-                                <Check />
-                                已选中
-                              </>
-                            ) : (
-                              '选这款'
-                            )}
-                          </button>
                           <button
                             title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '本轮已看完'}
                             disabled={locked || !remaining.length || busy}

@@ -1,11 +1,12 @@
-import { SteamArtwork } from './steamArtwork';
+import { artworkPath } from './artworkPaths';
+import { SteamArtwork, validPoster, checkArtworkFile } from './steamArtwork';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { FetchLike } from '../core/familyGateway';
 import type { ImageStatus, ImageAction } from '../shared/images';
 
-const kinds = ['capsule_616x353', 'library_hero', 'header'];
+const kinds = ['capsule_616x353', 'library_hero', 'header', 'library_600x900'];
 const cdns = [
   'shared.fastly.steamstatic.com/store_item_assets',
   'cdn.cloudflare.steamstatic.com',
@@ -24,6 +25,7 @@ type State = {
   asked: boolean;
   paused: boolean;
   fail: [string, number][];
+  failedAssets?: Record<string, string>;
 };
 type Job = {
   key: string;
@@ -83,6 +85,7 @@ export class CoverCache {
       getMeta(k: string): string | null;
       setMeta(k: string, v: string): void;
       imageIds(): number[];
+      artworkFor?(id: number): import('../shared/types').StoreMetadata['artwork'];
     },
     private space = async () => {
       const s = await fsp.statfs(cacheDir);
@@ -127,7 +130,7 @@ export class CoverCache {
   }
   private async scan() {
     const names = (await fsp.readdir(this.cacheDir)).filter((n) =>
-      /^(library_hero-|capsule_616x353-)?\d+\.jpg$/.test(n),
+      /^(library_hero-|library_600x900-|capsule_616x353-)?\d+\.jpg$/.test(n),
     );
     for (let i = 0; i < names.length; i += 32)
       await Promise.all(
@@ -135,7 +138,13 @@ export class CoverCache {
           const k = n.slice(0, -4);
           try {
             const s = await fsp.lstat(this.file(k));
-            if (s.isFile() && s.size && s.size <= max) this.sizes.set(k, s.size);
+            if (!s.isFile() || !s.size || s.size > max) return;
+            if (
+              k.startsWith('library_600x900-') &&
+              !(await checkArtworkFile(this.file(k), s.size, false, true))
+            )
+              return;
+            this.sizes.set(k, s.size);
           } catch {}
         }),
       );
@@ -161,7 +170,7 @@ export class CoverCache {
     }
     try {
       const b = await fsp.readFile(this.file(k));
-      if (b.length && b.length <= max) {
+      if (b.length && b.length <= max && (!k.startsWith('library_600x900-') || validPoster(b))) {
         this.sizes.set(k, b.length);
         this.remember(k, b);
         return b;
@@ -175,16 +184,32 @@ export class CoverCache {
     }
     return null;
   }
+  private asset(k: string) {
+    const kind = k.split('-')[0];
+    if (kind !== 'library_600x900' && kind !== 'capsule_616x353') return;
+    return artworkPath(kind, this.store?.artworkFor?.(idOf(k))?.[kind]);
+  }
+  // A fresh GetItems result can reveal a new path during a previous 404 cooldown.
+  private refreshFailure(k: string) {
+    if (this.fail.has(k) && this.asset(k) !== this.state.failedAssets?.[k]) {
+      this.fail.delete(k);
+      if (this.state.failedAssets) delete this.state.failedAssets[k];
+    }
+  }
   private async download(k: string) {
     const id = idOf(k),
       kind = k.includes('-') ? k.split('-')[0] : 'header';
+    const custom = this.asset(k);
+    const paths = [...new Set([custom ?? kind + '.jpg', kind + '.jpg'])];
     let absent = true;
     const first = this.preferred;
-    for (const host of [first, ...cdns.filter((x) => x !== first)]) {
+    const hosts = [first, ...cdns.filter((x) => x !== first)];
+    const attempts = paths.flatMap((filename) => hosts.map((host) => ({ filename, host })));
+    for (const { filename, host } of attempts) {
       const controller = new AbortController();
       const t = setTimeout(() => controller.abort(), 6000);
       try {
-        const r = await this.fetchImpl('https://' + host + '/steam/apps/' + id + '/' + kind + '.jpg', {
+        const r = await this.fetchImpl('https://' + host + '/steam/apps/' + id + '/' + filename, {
           signal: controller.signal,
         });
         if (r.status === 404) continue;
@@ -197,9 +222,11 @@ export class CoverCache {
           continue;
         const b = Buffer.from(await r.arrayBuffer());
         if (!b.length || b.length > max || b[0] !== 255 || b[1] !== 216) continue;
+        if (kind === 'library_600x900' && !validPoster(b)) continue;
         if (this.preferred === first) this.preferred = host;
         this.errors = 0;
         this.fail.delete(k);
+        if (this.state.failedAssets) delete this.state.failedAssets[k];
         try {
           if ((await this.space()) < 512 * 1024 * 1024 + max) {
             this.stop('space');
@@ -220,6 +247,8 @@ export class CoverCache {
         clearTimeout(t);
       }
     }
+    if (custom) (this.state.failedAssets ??= {})[k] = custom;
+    else if (this.state.failedAssets) delete this.state.failedAssets[k];
     this.fail.set(k, Date.now() + (absent ? 7 * 86400000 : 60000));
     if (absent) this.errors = 0;
     else if (++this.errors >= 4 && this.phase === 'running') this.stop('offline');
@@ -271,6 +300,7 @@ export class CoverCache {
   private async run(j: Job) {
     const k = j.key;
     let b = await this.local(k);
+    if (!b) this.refreshFailure(k);
     if (!b && !this.closed && (this.fail.get(k) ?? 0) <= Date.now()) {
       if (!j.priority && this.phase !== 'running') return null;
       b = await this.download(k);
@@ -282,13 +312,15 @@ export class CoverCache {
     const u = new URL(req.url),
       id = Number(u.pathname.slice(1));
     const kind =
-      u.hostname === 'hero'
-        ? kinds[1]
-        : u.hostname === 'capsule'
-          ? kinds[0]
-          : u.hostname === 'cover'
-            ? kinds[2]
-            : '';
+      u.hostname === 'poster'
+        ? kinds[3]
+        : u.hostname === 'hero'
+          ? kinds[1]
+          : u.hostname === 'capsule'
+            ? kinds[0]
+            : u.hostname === 'cover'
+              ? kinds[2]
+              : '';
     const b =
       kind && valid(id)
         ? ((await this.local(keyOf(id, kind))) ??
@@ -508,6 +540,7 @@ export class CoverCache {
         const keep = new Set(this.store?.imageIds() ?? s.known);
         if (action === 'clear') {
           this.fail.clear();
+          this.state.failedAssets = {};
           this.memory.clear();
         }
         for (const k of [...this.sizes.keys()]) {
@@ -521,6 +554,7 @@ export class CoverCache {
       }
     }
     if (action === 'all' || action === 'retry') {
+      for (const key of this.fail.keys()) this.refreshFailure(key);
       const all = s.known.flatMap((id) => kinds.map((t) => keyOf(id, t)));
       s.plan = all.filter((k) => !this.available(k) && (action === 'all' || this.fail.has(k)));
       for (const k of s.plan)
@@ -536,7 +570,7 @@ export class CoverCache {
   }
   private status(): ImageStatus {
     const s = this.state,
-      counts = [0, 0, 0],
+      counts = kinds.map(() => 0),
       keep = new Set(s.known);
     let complete = 0,
       failed = 0,
@@ -567,7 +601,7 @@ export class CoverCache {
           else failed++;
         }
       });
-      if (n === 3) complete++;
+      if (n === kinds.length) complete++;
     }
     const elapsed = Math.max(1, (Date.now() - this.started) / 1000);
     const pending =

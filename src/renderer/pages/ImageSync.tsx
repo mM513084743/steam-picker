@@ -57,7 +57,7 @@ export function ImageProvider({
     return () => clearInterval(id);
   }, [s?.phase]);
   const later = () => send('later');
-  const mb = (factor: number) => Math.ceil((((s?.total ?? 0) * 3 - (s ? sum(s) : 0)) * factor) / 3);
+  const mb = (perImage: number) => s ? Math.ceil((s.total * s.counts.length - sum(s)) * perImage) : 0;
   return (
     <Context.Provider value={s ? { s, send } : null}>
       {children}
@@ -66,7 +66,7 @@ export function ImageProvider({
           <div className="image-stack">
             <p>
               所有档案共 {s.total} 款应用。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
-              {mb(0.5)}–{mb(1.5)} MB。下载时可正常抽选。
+              {mb(0.12)}–{mb(0.45)} MB。下载时可正常抽选。
             </p>
             <label>
               <input
@@ -130,7 +130,7 @@ export function ImageSettings() {
   if (!ctx) return null;
   const { s, send } = ctx;
   const n = sum(s),
-    total = s.total * 3;
+    total = s.total * s.counts.length;
   const busy = s.phase !== 'idle',
     running = s.phase === 'running';
   const eta = Math.ceil(s.eta);
@@ -164,7 +164,7 @@ export function ImageSettings() {
         </div>
         <progress aria-label="已缓存图片" value={n} max={total || 1} />
         <div className="image-line muted small">
-          {['抽选封面', '游戏背景', '游戏库横图'].map((t, i) => (
+          {['横版封面', '游戏背景', '游戏库横图', '竖版海报'].map((t, i) => (
             <span key={t}>
               {t}　{s.counts[i]} / {s.total}
             </span>

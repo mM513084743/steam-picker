@@ -334,6 +334,10 @@ export class AppDatabase {
     };
   }
 
+  artworkFor(appid: number): import('../shared/types').StoreMetadata['artwork'] {
+    const row = this.db.prepare('SELECT payload FROM store_metadata WHERE appid=?').get(appid) as {payload:string}|undefined;
+    try { return row && JSON.parse(row.payload).artwork; } catch { return undefined; }
+  }
   imageIds(): number[] {
     return this.db.prepare('SELECT DISTINCT appid FROM games WHERE appid <> 480 ORDER BY appid').all().map(row => Number((row as {appid:number}).appid));
   }
@@ -708,8 +712,8 @@ export class AppDatabase {
         if (!Number.isInteger(appid) || appid <= 0) continue;
         if (!belongs.get(profileId, appid)) continue;
         const name = (item.name ?? '').trim().slice(0, 300);
-        if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify({developers:[],publishers:[],...item.metadata}), syncedAt);
-        else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{\"developers\":[],\"publishers\":[]}', ?)").run(appid,syncedAt);
+        if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify({developers:[],publishers:[],artwork:{},...item.metadata}), syncedAt);
+        else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{\"developers\":[],\"publishers\":[],\"artwork\":{}}', ?)").run(appid,syncedAt);
         updateGame.run(name, name, item.type, item.visible, syncedAt, syncedAt, profileId, appid);
         updated++;
         delTags.run(appid);
@@ -1730,7 +1734,7 @@ export class AppDatabase {
   getPendingTagAppIds(profileId: number, force: boolean): number[] {
     const sql = force
       ? 'SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 ORDER BY appid'
-      : `SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 AND (tags_synced_at IS NULL OR store_synced_at IS NULL OR store_synced_at < unixepoch() - 604800 OR NOT EXISTS (SELECT 1 FROM store_metadata m WHERE m.appid=games.appid AND json_valid(m.payload) AND json_type(m.payload, '$.developers') IS NOT NULL)) ORDER BY appid`;
+      : `SELECT appid FROM games WHERE profile_id = ? AND appid <> 480 AND (tags_synced_at IS NULL OR store_synced_at IS NULL OR store_synced_at < unixepoch() - 604800 OR NOT EXISTS (SELECT 1 FROM store_metadata m WHERE m.appid=games.appid AND json_valid(m.payload) AND json_type(m.payload, '$.developers') IS NOT NULL AND json_type(m.payload, '$.artwork') IS NOT NULL)) ORDER BY appid`;
     const rows = this.db.prepare(sql).all(profileId) as { appid: number }[];
     return rows.map((r) => Number(r.appid));
   }

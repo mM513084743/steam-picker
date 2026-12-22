@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 type Entry = { file: string; size: number; rank: number; mtime: number };
-const pattern = /^(header|library_header|library_hero|capsule_616x353)(_schinese)?\.jpg$/i;
+const pattern = /^(header|library_header|library_hero|library_600x900|capsule_616x353)(_schinese)?\.jpg$/i;
 const limit = 8 * 1024 * 1024;
 
 // Read JPEG frame dimensions without decoding thousands of full-size backgrounds.
@@ -15,15 +15,35 @@ function dimensions(b: Buffer) {
     if (i + 8 > b.length || marker === 218) return;
     const length = b.readUInt16BE(i);
     if (length < 2) return;
-    if ([192, 193, 194].includes(marker) && length >= 8) return [b.readUInt16BE(i + 5), b.readUInt16BE(i + 3)];
+    if ([192, 193, 194].includes(marker) && length >= 8)
+      return [b.readUInt16BE(i + 5), b.readUInt16BE(i + 3)];
     i += length;
   }
 }
-function suitable(b: Buffer, hero: boolean) {
+function suitable(b: Buffer, hero: boolean, poster = false) {
   const [w, h] = dimensions(b) ?? [0, 0];
+  if (poster) return w >= 300 && h >= 450 && Math.abs(w / h - 2 / 3) < 0.02;
   return hero
     ? w >= 960 && h >= 300 && w / h >= 1.7 && w / h <= 4
     : w >= 400 && h >= 180 && w / h >= 1.5 && w / h <= 2.6;
+}
+export function validPoster(b: Buffer) {
+  return b.length >= 16 && b.readUInt16BE(b.length - 2) === 0xffd9 && suitable(b, false, true);
+}
+// Index large collections without reading every poster into memory.
+export async function checkArtworkFile(file: string, size: number, hero: boolean, poster: boolean) {
+  if (size < 16) return false;
+  const fd = await fs.open(file, 'r');
+  try {
+    const header = Buffer.alloc(Math.min(size, 8192));
+    const { bytesRead } = await fd.read(header, 0, header.length, 0);
+    if (!suitable(header.subarray(0, bytesRead), hero, poster)) return false;
+    const end = Buffer.alloc(2);
+    await fd.read(end, 0, 2, size - 2);
+    return end.readUInt16BE(0) === 0xffd9;
+  } finally {
+    await fd.close();
+  }
 }
 async function list(dir: string) {
   try {
@@ -97,23 +117,14 @@ export class SteamArtwork {
     const match = pattern.exec(name.replace(/^\d+_/, ''));
     if (!match) return;
     const kind = match[1].toLowerCase(),
-      hero = kind === 'library_hero';
+      hero = kind === 'library_hero',
+      poster = kind === 'library_600x900';
     const file = path.join(dir, name);
     try {
       const stat = await fs.lstat(file);
       if (!stat.isFile() || stat.size < 16 || stat.size > limit) return;
-      const fd = await fs.open(file, 'r');
-      try {
-        const header = Buffer.alloc(Math.min(stat.size, 8192));
-        const { bytesRead } = await fd.read(header, 0, header.length, 0);
-        if (!suitable(header.subarray(0, bytesRead), hero)) return;
-        const end = Buffer.alloc(2);
-        await fd.read(end, 0, 2, stat.size - 2);
-        if (end.readUInt16BE(0) !== 0xffd9) return;
-      } finally {
-        await fd.close();
-      }
-      const key = hero || kind === 'capsule_616x353' ? kind + '-' + id : String(id);
+      if (!(await checkArtworkFile(file, stat.size, hero, poster))) return;
+      const key = hero || poster || kind === 'capsule_616x353' ? kind + '-' + id : String(id);
       const rank = (match[2] ? 2 : 0) + (kind === 'header' ? 1 : 0);
       const prev = this.entries.get(key);
       if (!prev || prev.rank < rank || (prev.rank === rank && prev.mtime < stat.mtimeMs))
@@ -138,7 +149,7 @@ export class SteamArtwork {
         if (
           b.length >= 16 &&
           b.readUInt16BE(b.length - 2) === 0xffd9 &&
-          suitable(b, key.startsWith('library_hero-'))
+          suitable(b, key.startsWith('library_hero-'), key.startsWith('library_600x900-'))
         )
           return b;
       }

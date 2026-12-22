@@ -42,10 +42,12 @@ afterEach(() => {
 });
 it('legacy, app folders and hash folders reuse headers without copying or double counting', async () => {
   put('1_header.jpg');
+  put('1_library_600x900.jpg', frame(600, 900));
+  put('2/library_600x900.jpg', frame(600, 900));
   put('1/' + hash + '/library_hero.jpg', frame(1920, 620));
   put('2/library_header.jpg');
   const status = await cache.command('sync');
-  expect(status).toMatchObject({ steamFiles: 3, steamSlots: 5, counts: [2, 1, 2], files: 0, complete: 1 });
+  expect(status).toMatchObject({ steamFiles: 5, steamSlots: 7, counts: [2, 1, 2, 2], files: 0, complete: 1 });
   expect(await get('capsule')).toEqual(frame(460, 215));
   expect(await get('hero')).toEqual(frame(1920, 620));
   expect(fs.readdirSync(app)).toEqual([]);
@@ -100,7 +102,7 @@ it('accepts widescreen Steam backgrounds but rejects low-resolution thumbnails',
   put('2/library_hero.jpg', frame(1280, 720));
   put('1/header.jpg', frame(160, 75));
   put('2/header.jpg', frame(460, 181));
-  expect((await cache.command('sync')).counts).toEqual([1, 2, 1]);
+  expect((await cache.command('sync')).counts).toEqual([1, 2, 1, 0]);
   expect(await get('hero')).toEqual(frame(1920, 1080));
   expect(fetchImage).not.toHaveBeenCalled();
 });
@@ -141,4 +143,23 @@ it('automatic cleanup requires opt in and keeps different and out-of-library fil
   await cache.command('autoDedupe', true);
   expect((await cache.command('sync')).files).toBe(2);
   expect(fs.existsSync(path.join(app, '1.jpg'))).toBe(false);
+});
+
+it('prefers localized portrait over generic and cached copies without using it as a landscape', async () => {
+  put('1_library_600x900.jpg', frame(600, 900));
+  put('1/' + hash + '/library_600x900_schinese.jpg', frame(600, 900, 3));
+  put('2/library_600x900.jpg', frame(616, 353));
+  fs.writeFileSync(path.join(app, 'library_600x900-1.jpg'), frame(600, 900, 2));
+  expect((await cache.command('sync')).counts).toEqual([0, 0, 0, 1]);
+  expect(await get('poster')).toEqual(frame(600, 900, 3));
+  expect((await cache.command('duplicates')).duplicates?.count).toBe(0);
+  expect(fetchImage).not.toHaveBeenCalled();
+});
+it('deduplicates portrait copies and keeps the Steam poster readable', async () => {
+  const poster = frame(600, 900);
+  put('1/library_600x900.jpg', poster);
+  fs.writeFileSync(path.join(app, 'library_600x900-1.jpg'), poster);
+  expect((await cache.command('duplicates')).duplicates?.count).toBe(1);
+  expect((await cache.command('dedupe')).files).toBe(0);
+  expect(await get('poster')).toEqual(poster);
 });
