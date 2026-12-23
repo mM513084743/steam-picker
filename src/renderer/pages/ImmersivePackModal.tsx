@@ -1,58 +1,62 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Download, Play, X } from 'lucide-react';
 import type { GameView } from '../../shared/types';
 import { BUNDLE_MAP, THEME_BUNDLES, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 
 interface Props {
   initialTheme: ThemeBundle;
+  batchKey: string;
   games: GameView[];
   sound: boolean;
+  canDrawAgain: boolean;
+  onDrawAgain: () => void;
+  onLaunchGame?: (appid: number) => void;
+  onOpenDetail?: (appid: number) => void;
   onClose: () => void;
 }
 
 function mapGameToPrismCard(g: GameView, index: number) {
   const pos = g.metadata?.positive ?? 0;
   const rev = g.metadata?.reviews ?? 0;
-  let rarity: 'secret' | 'ultra' | 'holo' | 'rare' | 'common' = 'rare';
+  let rarity: 'secret' | 'ultra' | 'holo' | 'rare' = 'rare';
   if (pos >= 95 && rev >= 50000) rarity = 'secret';
   else if (pos >= 90 || index === 0) rarity = 'ultra';
   else if (pos >= 80 || index === 1) rarity = 'holo';
-  const accent =
-    rarity === 'secret'
-      ? '#f5be5b'
-      : rarity === 'ultra'
-        ? '#c084fc'
-        : rarity === 'holo'
-          ? '#67e8f9'
-          : '#94a3b8';
   return {
     id: `steam-${g.appid}`,
-    number: String(index + 1).padStart(2, '0'),
+    appid: g.appid,
+    installed: g.installed,
+    serial: String(index + 1).padStart(2, '0'),
     rarity,
-    foil: rarity === 'secret' ? 'prism' : rarity === 'ultra' ? 'gold' : 'silver',
+    rarityLabel: { secret: 'UR', ultra: 'SSR', holo: 'SR', rare: 'R' }[rarity],
     name: g.name,
-    subtitle: g.nameOriginal !== g.name ? g.nameOriginal : `APP ${g.appid}`,
     tag: g.tags[0]?.name || (g.installed ? '已安装' : 'Steam 游戏'),
     fullArtImage: `steamcover://poster/${g.appid}`,
-    accent,
-    bgA: '#131922',
-    bgB: '#0c1017',
-    summary: g.metadata?.description || g.tags.slice(0, 3).map((t) => t.name).join(' · ') || 'Steam 精选抽选游戏',
-    stats: [
-      { k: '好评', v: pos ? `${pos}%` : '—' },
-      { k: '状态', v: g.installed ? '已安装' : '未安装' },
-    ],
+    trait: [g.installed ? '已安装' : '未安装', ...g.tags.slice(0, 2).map((t) => t.name)].join(' · '),
   };
 }
 
-export function ImmersivePackModal({ initialTheme, games, sound, onClose }: Props) {
+export function ImmersivePackModal({
+  initialTheme,
+  batchKey,
+  games,
+  sound,
+  canDrawAgain,
+  onDrawAgain,
+  onLaunchGame,
+  onOpenDetail,
+  onClose,
+}: Props) {
   const [theme, setTheme] = useState<ThemeBundle>(initialTheme);
+  const [zoomedAppid, setZoomedAppid] = useState<number | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
-  const cardPayloads = useMemo(
-    () => games.slice(0, 5).map((g, i) => mapGameToPrismCard(g, i)),
-    [games],
+  const cardPayloads = useMemo(() => games.map(mapGameToPrismCard), [games]);
+  const zoomedGame = useMemo(
+    () => (zoomedAppid ? games.find((g) => g.appid === zoomedAppid) ?? null : null),
+    [games, zoomedAppid],
   );
 
   const iframeSrc = useMemo(
@@ -60,43 +64,67 @@ export function ImmersivePackModal({ initialTheme, games, sound, onClose }: Prop
     [initialTheme, sound],
   );
 
-  const pushCardsToFrame = () => {
-    const win = frameRef.current?.contentWindow;
-    if (!win || !cardPayloads.length) return;
-    win.postMessage({ type: 'prism-set-cards', cards: cardPayloads }, '*');
-    win.postMessage({ type: 'prism-set-sound', enabled: sound }, '*');
-  };
+  useEffect(() => {
+    setZoomedAppid(null);
+    frameRef.current?.contentWindow?.postMessage(
+      { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
+    );
+  }, [batchKey, cardPayloads, canDrawAgain]);
 
   useEffect(() => {
     document.body.classList.add('is-immersive-open');
     soundEngine.stopAllChannels();
+    return () => { document.body.classList.remove('is-immersive-open'); };
+  }, []);
+
+  useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (!e.data || typeof e.data !== 'object') return;
+      if (e.source !== frameRef.current?.contentWindow || !e.data || typeof e.data !== 'object') return;
       if (e.data.type === 'prism-ready') {
-        pushCardsToFrame();
+        frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme }, '*');
+        frameRef.current?.contentWindow?.postMessage(
+          { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
+        );
+        frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-sound', enabled: sound }, '*');
       } else if (e.data.type === 'prism-close') {
         onClose();
+      } else if (e.data.type === 'prism-draw-again' && e.data.batchKey === batchKey && canDrawAgain) {
+        onDrawAgain();
+      } else if (e.data.type === 'prism-zoom-change' && e.data.batchKey === batchKey) {
+        const nextId = typeof e.data.appid === 'number' ? e.data.appid : null;
+        setZoomedAppid(nextId);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (zoomedAppid) {
+          setZoomedAppid(null);
+          frameRef.current?.contentWindow?.postMessage({ type: 'prism-clear-zoom' }, '*');
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('message', onMsg);
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.classList.remove('is-immersive-open');
       window.removeEventListener('message', onMsg);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, cardPayloads, sound]);
+  }, [onClose, onDrawAgain, batchKey, cardPayloads, canDrawAgain, sound, theme, zoomedAppid]);
 
   const handleSwitch = (next: ThemeBundle) => {
+    if (next === theme) return;
     setTheme(next);
+    setZoomedAppid(null);
     soundEngine.playUiClick(next);
     frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme: next }, '*');
+  };
+
+  const handleClearZoom = () => {
+    setZoomedAppid(null);
+    frameRef.current?.contentWindow?.postMessage({ type: 'prism-clear-zoom' }, '*');
   };
 
   return createPortal(
@@ -106,7 +134,6 @@ export function ImmersivePackModal({ initialTheme, games, sound, onClose }: Prop
         className="pk-immersive-frame"
         src={iframeSrc}
         title="Steam Picker 沉浸式物理撕包"
-        onLoad={pushCardsToFrame}
       />
       <div className="pk-immersive-bar">
         <span className="pk-immersive-tag">沉浸撕包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
@@ -126,6 +153,43 @@ export function ImmersivePackModal({ initialTheme, games, sound, onClose }: Prop
           退出沉浸 · 返回选卡 (Esc)
         </button>
       </div>
+      {zoomedGame && (
+        <div className="pk-immersive-zoom-bar" role="region" aria-label="当前检视游戏操作">
+          <span className="pk-immersive-zoom-title" title={zoomedGame.name}>
+            {zoomedGame.name}
+          </span>
+          {onLaunchGame && (
+            <button
+              type="button"
+              className="pk-immersive-launch-btn"
+              onClick={() => onLaunchGame(zoomedGame.appid)}
+            >
+              {zoomedGame.installed ? <Play size={14} /> : <Download size={14} />}
+              {zoomedGame.installed ? '启动游戏' : '安装游戏'}
+            </button>
+          )}
+          {onOpenDetail && (
+            <button
+              type="button"
+              className="pk-immersive-sec-btn"
+              onClick={() => {
+                onClose();
+                onOpenDetail(zoomedGame.appid);
+              }}
+            >
+              详情
+            </button>
+          )}
+          <button
+            type="button"
+            className="pk-immersive-dismiss-btn"
+            aria-label="收回检视"
+            onClick={handleClearZoom}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>,
     document.body,
   );

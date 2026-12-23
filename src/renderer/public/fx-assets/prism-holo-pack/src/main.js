@@ -96,6 +96,7 @@ let requestedThemeKey = urlParams.get('theme') || '';
 const isEmbedMode = urlParams.get('embed') === '1';
 if (isEmbedMode) {
   document.documentElement.dataset.embed = '1';
+  document.documentElement.dataset.packPending = '1';
 }
 
 const sound = createSoundController();
@@ -128,6 +129,7 @@ try {
 if (isEmbedMode) {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (zoomedCard) return;
       window.parent?.postMessage({ type: 'prism-close' }, '*');
     }
   });
@@ -146,24 +148,38 @@ function switchPackTheme(themeKey) {
   enterFreshPack();
 }
 
-let liveSteamCards = null;
+let liveSteamCards = [];
+let liveBatchKey = '';
+let canDrawAgain = false;
 
 window.addEventListener('message', (e) => {
+  if (!isEmbedMode || e.source !== window.parent) return;
   const data = e.data;
   if (!data || typeof data !== 'object') return;
-  if (data.type === 'prism-set-cards' && Array.isArray(data.cards) && data.cards.length > 0) {
+  if (data.type === 'prism-set-cards' && typeof data.batchKey === 'string' && Array.isArray(data.cards) && data.cards.length) {
+    canDrawAgain = data.canDrawAgain;
+    againBtn.disabled = !canDrawAgain;
+    if (liveBatchKey === data.batchKey) return;
+    liveBatchKey = data.batchKey;
     liveSteamCards = data.cards;
+    delete document.documentElement.dataset.packPending;
+    // The first pack must be initialized only after the parent has supplied its results.
+    switchPackTheme(requestedThemeKey);
+    grabZone.setAttribute('aria-label', `卡包内有 ${liveSteamCards.length} 款游戏，点击或拖动拆包`);
+    if (openedByKeyboard) grabZone.focus();
   } else if (data.type === 'prism-set-theme' && typeof data.theme === 'string') {
-    switchPackTheme(data.theme);
+    requestedThemeKey = data.theme;
+    if (liveBatchKey) switchPackTheme(data.theme);
   } else if (data.type === 'prism-set-sound') {
     const wantMuted = !data.enabled;
     if (sound.isMuted !== wantMuted) {
       sound.toggleMute();
       muteBtn.setAttribute('aria-pressed', String(sound.isMuted));
     }
+  } else if (data.type === 'prism-clear-zoom') {
+    zoomedCard = null;
   }
 });
-try { window.parent?.postMessage({ type: 'prism-ready' }, '*'); } catch {}
 themeModeBtn.addEventListener('click', () => {
   sound.call('click');
   const current = document.documentElement.dataset.studioLight;
@@ -279,8 +295,7 @@ function rollRarityByWeights(weights) {
 }
 
 function generatePackRoll({ forceGod = false } = {}) {
-  const isGodPack = forceGod || Math.random() < 0.08;
-  const hitPity = binderState.pitySinceUltra >= PITY_THRESHOLD - 1;
+  const isGodPack = !isEmbedMode && (forceGod || Math.random() < 0.08);
   const usedIds = new Set();
 
   const pickFromRarity = (rarity) => {
@@ -292,9 +307,8 @@ function generatePackRoll({ forceGod = false } = {}) {
   };
 
   let defs = [];
-  if (Array.isArray(liveSteamCards) && liveSteamCards.length > 0) {
-    // Use REAL Steam games drawn by formal PickerPage (1~5 cards)
-    defs = liveSteamCards.slice(0, 5);
+  if (isEmbedMode) {
+    defs = liveSteamCards;
   } else {
     const poolCopy = [...CARD_POOL].sort(() => Math.random() - 0.5);
     defs = isGodPack
@@ -305,7 +319,7 @@ function generatePackRoll({ forceGod = false } = {}) {
 
   // Put highest rarity card in the center slot when 3 cards are drawn
   let rest = defs;
-  if (defs.length === 3) {
+  if (!isEmbedMode && defs.length === 3) {
     const sorted = [...defs].sort((a, b) => (RARITY_META[a.rarity]?.rank ?? 1) - (RARITY_META[b.rarity]?.rank ?? 1));
     const topCard = sorted.pop();
     rest = [sorted[0], topCard, sorted[1]].filter(Boolean);
@@ -643,6 +657,16 @@ let stripFlight = null;
 let jetAnchorFrozen = { y: 0, rx: 0, ry: 0, rz: 0, sq: 0 };
 let cards = [];
 let zoomedCard = null;
+let lastNotifiedZoomAppid = null;
+let lastNotifiedZoomBatch = '';
+function notifyZoomState() {
+  if (!isEmbedMode) return;
+  const appid = zoomedCard && zoomedCard.revealed ? Number(zoomedCard.def?.appid) || null : null;
+  if (appid === lastNotifiedZoomAppid && liveBatchKey === lastNotifiedZoomBatch) return;
+  lastNotifiedZoomAppid = appid;
+  lastNotifiedZoomBatch = liveBatchKey;
+  window.parent?.postMessage({ type: 'prism-zoom-change', batchKey: liveBatchKey, appid }, '*');
+}
 let showcaseCard = null;
 let confettiBits = [];
 let sparkParticles = [];
@@ -1210,6 +1234,10 @@ function splitBilingualName(rawName) {
   return { cn: rawName || '', en: (rawName || '').toUpperCase() };
 }
 
+function escapeCardText(text) {
+  return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
 function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) {
   const edges = '<i class="card-edge"></i><i class="card-edge"></i><i class="card-edge"></i>';
   const back = buildCardBackMarkup();
@@ -1229,9 +1257,9 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `${newHtml}${stampHtml}` +
         `<span class="bl-pip bl-pip-tl"><b>${cardDef.rarityLabel}</b><i>${bMeta.suit}</i></span>` +
         `<span class="bl-pip bl-pip-br"><b>${cardDef.rarityLabel}</b><i>${bMeta.suit}</i></span>` +
-        `<div class="bl-art-frame"><img class="card-full-art" src="${cardDef.fullArtImage}" alt="${cardDef.name}"></div>` +
+        `<div class="bl-art-frame"><img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}"></div>` +
         `<div class="bl-ribbon">` +
-        `<strong class="bl-title">${cn}</strong>` +
+        `<strong class="bl-title">${escapeCardText(cn)}</strong>` +
         `<div class="bl-chips"><span class="bl-chip-mult">${bMeta.mult}</span><span class="bl-chip-ed">${bMeta.chip}</span></div>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1246,7 +1274,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<div class="card-face face-endfield">` +
         `${newHtml}${stampHtml}` +
         `<div class="ef-art-wrap">` +
-        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${cardDef.name}">` +
+        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<span class="ef-vert-steam">STEAM</span>` +
         `<div class="ef-right-rail"><span class="ef-rail-badge">${cardDef.rarityLabel}</span><span class="ef-rail-chev">»<br>»<br>»</span></div>` +
         `</div>` +
@@ -1255,8 +1283,8 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<i class="ef-foot-scrim" aria-hidden="true"></i>` +
         `<i class="ef-orbit-rings" aria-hidden="true"></i>` +
         `${MINI_STEAM_SVG}` +
-        `<div class="ef-foot-head"><strong class="ef-en-title">${en}</strong><span class="ef-cn-sub">${cn}</span></div>` +
-        `<p class="ef-trait">${cardDef.trait || ''}</p>` +
+        `<div class="ef-foot-head"><strong class="ef-en-title">${escapeCardText(en)}</strong><span class="ef-cn-sub">${escapeCardText(cn)}</span></div>` +
+        `<p class="ef-trait">${escapeCardText(cardDef.trait || '')}</p>` +
         `<div class="ef-foot-meta"><span>NO. ${cardDef.serial}</span><span class="ef-pass-stamp">STEAM PASS // ${serialNum}</span></div>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1276,12 +1304,12 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<span class="rh-code">X-${serialNum}</span>` +
         `</div>` +
         `<div class="rh-window">` +
-        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${cardDef.name}">` +
+        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<i class="rh-reticle" aria-hidden="true"></i>` +
         `</div>` +
         `<div class="rh-foot">` +
-        `<div class="rh-title-row"><strong class="rh-title">${cn}</strong><span class="rh-tier">${cardDef.rarityLabel}</span></div>` +
-        `<p class="rh-sub">${en} · ${cardDef.trait || ''}</p>` +
+        `<div class="rh-title-row"><strong class="rh-title">${escapeCardText(cn)}</strong><span class="rh-tier">${cardDef.rarityLabel}</span></div>` +
+        `<p class="rh-sub">${escapeCardText(en)} · ${escapeCardText(cardDef.trait || '')}</p>` +
         `<div class="rh-meta"><span>FILE ${cardDef.serial}</span><span class="rh-clear">CLEARANCE OK</span></div>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1295,10 +1323,10 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         back +
         `<div class="card-face face-apple">` +
         `${newHtml}${stampHtml}` +
-        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${cardDef.name}">` +
+        `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<div class="ap-island"><i class="ap-orb"></i><span>SPATIAL · ${cardDef.rarityLabel}</span></div>` +
         `<div class="ap-glass-dock">` +
-        `<div class="ap-dock-top"><strong class="ap-title">${cn}</strong><span class="ap-badge">${cardDef.rarityMark}</span></div>` +
+        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark}</span></div>` +
         `<p class="ap-trait">${cardDef.trait || en}</p>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1309,7 +1337,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
     return (
       edges +
       back +
-      `<div class="card-face face-collector">${newHtml}${stampHtml}<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${cardDef.name}">` +
+      `<div class="card-face face-collector">${newHtml}${stampHtml}<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
       `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i></div>`
     );
   }
@@ -1324,10 +1352,10 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
     `<i class="foil-glare"></i>` +
     `<div class="card-plaque">` +
     `<div class="card-head-row">` +
-    `<b class="card-title">${cardDef.name}</b>` +
-    `<span class="card-tag">${cardDef.tag}</span>` +
+    `<b class="card-title">${escapeCardText(cardDef.name)}</b>` +
+    `<span class="card-tag">${escapeCardText(cardDef.tag)}</span>` +
     `</div>` +
-    `<p class="card-trait">${cardDef.trait || ''}</p>` +
+    `<p class="card-trait">${escapeCardText(cardDef.trait || '')}</p>` +
     `<div class="card-foot-row">` +
     `<span class="card-serial">NO. ${cardDef.serial}</span>` +
     `<span class="card-rarity"><i class="rarity-gems">${cardDef.rarityMark}</i> ${cardDef.rarityLabel}</span>` +
@@ -1343,6 +1371,25 @@ function computeFanLayoutForSlot(slot, total, baseW) {
   const offsetIdx = slot - (total - 1) / 2;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+
+  if (isEmbedMode && (total > 5 || vh > vw * 1.15)) {
+    const columns = Math.min(vh > vw * 1.15 ? 2 : 5, total);
+    const rows = Math.ceil(total / columns);
+    const row = Math.floor(slot / columns);
+    const rowSize = Math.min(columns, total - row * columns);
+    const gap = 10;
+    const cardWidth = Math.min(baseW, (vw - 40 - gap * (columns - 1)) / columns,
+      (vh - 136 - gap * (rows - 1)) / (rows * 1.5));
+    return {
+      x: (slot % columns - (rowSize - 1) / 2) * (cardWidth + gap),
+      y: (row - (rows - 1) / 2) * (cardWidth * 1.5 + gap),
+      z: 0,
+      rz: 0,
+      s: Math.max(1, cardWidth) / baseW,
+    };
+  }
+
+  if (total === 1) return { x: 0, y: 0, z: 0, rz: 0, s: Math.min(1, (vh - 136) / (baseW * 1.5)) };
 
   if (vh > vw * 1.15) {
     const targetW = Math.min((vw - 34) / 2, (vh - 170) / 2.72 / 1.5, baseW);
@@ -1422,7 +1469,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
 
   const { def, foilVariant } = cardObj;
   const rank = RARITY_META[def.rarity].rank;
-  const isNew = recordCardUnlock(def, foilVariant);
+  const isNew = !isEmbedMode && recordCardUnlock(def, foilVariant);
 
   if (isNew && cardObj.newBadgeEl) {
     cardObj.newBadgeEl.hidden = false;
@@ -1469,6 +1516,7 @@ function spawnPackCards() {
     const { def, foilVariant } = entry;
     const meta = RARITY_META[def.rarity];
     const el = document.createElement('div');
+    el.dataset.cardId = def.id;
     el.className = `card rarity-${def.rarity} unrevealed${foilVariant ? ` variant-${foilVariant.key}` : ''}`;
     el.style.setProperty('--card-frame-bg', def.frameBg);
     el.style.setProperty('--card-plaque-bg', def.plaqueBg || 'rgba(20, 20, 28, 0.92)');
@@ -1967,6 +2015,14 @@ function autoCompleteTear(responseSec) {
   tearState.xAngle.to = -rand(20, 44);
 }
 
+function recordDemoPack() {
+  binderState.packsOpened += 1;
+  binderState.pitySinceUltra = currentPackRoll.maxRank >= 4 ? 0 : binderState.pitySinceUltra + 1;
+  luckArmed = false;
+  saveBinderState();
+  updateHud();
+}
+
 function triggerVesselCardHandoff(projectedCards = null) {
   stageState = 'spread';
   openedAtSec = clockSec;
@@ -1976,16 +2032,8 @@ function triggerVesselCardHandoff(projectedCards = null) {
   packAura.classList.remove('active', 'god-mode');
   grabZone.disabled = true;
 
-  // 结算开包计数与保底进度
-  binderState.packsOpened += 1;
-  if (currentPackRoll.maxRank >= 4) {
-    binderState.pitySinceUltra = 0;
-  } else {
-    binderState.pitySinceUltra += 1;
-  }
-  luckArmed = false;
-  saveBinderState();
-  updateHud();
+  // The collectible demo tracks its own progress; Steam batches are recorded by the parent.
+  if (!isEmbedMode) recordDemoPack();
 
   scene.classList.add('flat');
   if (currentPackRoll.isGodPack) {
@@ -2115,16 +2163,8 @@ function triggerPackBurst() {
   shakeBtn.hidden = true;
   packAura.classList.remove('active', 'god-mode');
 
-  // 结算开包计数与保底进度
-  binderState.packsOpened += 1;
-  if (currentPackRoll.maxRank >= 4) {
-    binderState.pitySinceUltra = 0;
-  } else {
-    binderState.pitySinceUltra += 1;
-  }
-  luckArmed = false;
-  saveBinderState();
-  updateHud();
+  // The collectible demo tracks its own progress; Steam batches are recorded by the parent.
+  if (!isEmbedMode) recordDemoPack();
 
   tearState.p.x = tearState.p.to = 1;
   updateTearClips(1);
@@ -2397,6 +2437,10 @@ window.addEventListener('keydown', (e) => {
 againBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   sound.call('click');
+  if (isEmbedMode) {
+    if (canDrawAgain) window.parent.postMessage({ type: 'prism-draw-again', batchKey: liveBatchKey }, '*');
+    return;
+  }
   for (const c of cards) c.el.remove();
   cards = [];
   zoomedCard = null;
@@ -2880,9 +2924,16 @@ function tick(nowMs) {
     return true;
   });
 
+  notifyZoomState();
   requestAnimationFrame(tick);
 }
 
 measureStage();
-enterFreshPack();
+if (isEmbedMode) {
+  grabZone.disabled = true;
+  stageState = 'waiting';
+  window.parent.postMessage({ type: 'prism-ready' }, '*');
+} else {
+  enterFreshPack();
+}
 requestAnimationFrame(tick);

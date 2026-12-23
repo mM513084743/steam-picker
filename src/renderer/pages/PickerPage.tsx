@@ -192,8 +192,9 @@ function Picker({
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
     [revealPhase, setRevealPhase] = useState<'idle' | 'emerging' | 'fanning'>('idle'),
     [flippedIds, setFlippedIds] = useState<number[]>([]),
-    [immersiveOpen, setImmersiveOpen] = useState(false),
+    [immersivePack, setImmersivePack] = useState<{ key: string; games: GameView[] }>(),
     [custom, setCustom] = useState(4);
+  const immersiveClosed = useRef(false);
   const flipTimers = useRef<number[]>([]);
   const activeTheme = resolveActiveTheme(p.pack);
   const revealSpeed = Math.min(2, Math.max(0.25, p.revealSpeed ?? 0.85));
@@ -523,7 +524,7 @@ function Picker({
     animate(true);
     motionTimer.current = window.setTimeout(() => animate(false), Math.round(p.motion / revealSpeed));
   }
-  async function draw(swap = 0, restart = false, remove = false) {
+  async function draw(swap = 0, restart = false, remove = false, presentation: 'normal' | 'immersive' = 'normal') {
     if (!remove) setUndo(null);
     const keep = new Set(
       restart ? [] : swap ? cards.map((x) => x.id).filter((id) => id !== swap) : activeLocks,
@@ -570,7 +571,13 @@ function Picker({
     go(updated.length - 1);
     resetSelection();
     tick(seconds());
-    reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
+    if (presentation === 'immersive') {
+      if (!immersiveClosed.current) {
+        setImmersivePack({ key: next.key, games: next.items.map(({ id }) => byId.get(id)!) });
+      }
+    } else {
+      reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
+    }
   }
   function choose(id: number) {
     clearTimeout(timer.current);
@@ -606,17 +613,22 @@ function Picker({
       ),
     }));
   }
+  function launchGameById(id: number, targetBatchKey = batch?.key) {
+    const game = byId.get(id);
+    if (!game) return;
+    void run(async () => {
+      const result = await api.launchGame(id, game.installed ? 'run' : 'install');
+      if (!result.ok) throw Error(result.error || '无法调用 Steam');
+      if (game.installed && targetBatchKey) {
+        await write({ op: 'launch', id, key: targetBatchKey });
+        record('launch', id);
+      }
+      notify(game.installed ? '已向 Steam 发送启动请求' : '已向 Steam 发送安装请求', 'success');
+    });
+  }
   function launch() {
     if (!batch || !selectedVisible) return;
-    void run(async () => {
-      const result = await api.launchGame(selected, picked.installed ? 'run' : 'install');
-      if (!result.ok) throw Error(result.error || '无法调用 Steam');
-      if (picked.installed) {
-        await write({ op: 'launch', id: selected, key: batch.key });
-        record('launch');
-      }
-      notify(picked.installed ? '已向 Steam 发送启动请求' : '已向 Steam 发送安装请求', 'success');
-    });
+    launchGameById(selected, batch.key);
   }
   function assignGroup(groupId: number) {
     const ids = (store.groups ?? [])
@@ -741,6 +753,19 @@ function Picker({
       notify('已恢复该批次，移除或暂停推荐的游戏会隐藏');
     });
   }
+  const canDrawImmersive = !busy && !allLocked && !motion && revealPhase === 'idle' && !!pool.items.length;
+  function drawImmersive() {
+    if (!canDrawImmersive || pending.current) return;
+    immersiveClosed.current = false;
+    soundEngine.playUiClick(activeTheme);
+    void run(() => draw(0, !remaining.length, false, 'immersive'));
+  }
+  const immersiveButton = (
+    <button type="button" className="pk-immersive-btn" disabled={!canDrawImmersive} onClick={drawImmersive}>
+      <Sparkles />
+      沉浸撕包
+    </button>
+  );
   const button = () => {
     if (motion || revealPhase !== 'idle') {
       animate(false);
@@ -759,7 +784,7 @@ function Picker({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
-        tab || immersiveOpen || document.querySelector('dialog[open], .pk-appearance:popover-open') ||
+        tab || immersivePack || document.querySelector('dialog[open], .pk-appearance:popover-open') ||
         busy ||
         e.repeat ||
         e.altKey ||
@@ -870,16 +895,20 @@ function Picker({
           finish={handlePackFinish}
         />
       )}
-      {immersiveOpen && (
+      {immersivePack && (
         <ImmersivePackModal
           initialTheme={activeTheme}
-          games={
-            cards.length
-              ? cards.map((c) => byId.get(c.id)!).filter(Boolean)
-              : remaining.slice(0, 3).map((c) => byId.get(c.id)!).filter(Boolean)
-          }
+          batchKey={immersivePack.key}
+          games={immersivePack.games}
           sound={p.sound}
-          onClose={() => setImmersiveOpen(false)}
+          canDrawAgain={canDrawImmersive}
+          onDrawAgain={drawImmersive}
+          onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
+          onOpenDetail={(id) => detail(id)}
+          onClose={() => {
+            immersiveClosed.current = true;
+            setImmersivePack(undefined);
+          }}
         />
       )}
       <Skyline id={bg} mode={p.backdrop} />
@@ -1079,7 +1108,10 @@ function Picker({
                         尚无标签，去同步以启用情景偏好 <ChevronRight />
                       </button>
                     )}
-                    {primary(remaining.length ? '开始抽选' : '新一轮抽选', <Shuffle />)}
+                    <div className="pk-actions">
+                      {primary(remaining.length ? '开始抽选' : '新一轮抽选', <Shuffle />)}
+                      {immersiveButton}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -1382,17 +1414,7 @@ function Picker({
                   <div className="pk-actions">
                     <button disabled={pos < 1} onClick={() => visit(pos - 1)}><ChevronLeft />上一批</button>
                     {primary(label, selectedVisible ? <Check /> : allLocked ? <Dices /> : <Shuffle />)}
-                    <button
-                      type="button"
-                      className="pk-immersive-btn"
-                      onClick={() => {
-                        soundEngine.playUiClick(activeTheme);
-                        setImmersiveOpen(true);
-                      }}
-                    >
-                      <Sparkles />
-                      沉浸撕包
-                    </button>
+                    {immersiveButton}
                     <button disabled={pos >= timeline.length - 1} onClick={() => visit(pos + 1)}><ChevronRight />下一批</button>
                     {selectedVisible ? (
                       <button className="pk-outline" onClick={() => choose(selected)}>
