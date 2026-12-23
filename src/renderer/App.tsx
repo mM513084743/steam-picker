@@ -1,3 +1,5 @@
+import { mergeMetadata } from '../shared/ratings';
+import type { Insight } from '../shared/types';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Dices,
@@ -13,7 +15,7 @@ import {
 import type { BootstrapData, LibraryResponse, NameQueueSummary } from '../shared/types';
 import { cleanError, getApi } from './api';
 import { FallbackScriptsCard } from './components/FallbackScriptsCard';
-import {Showcase,type DetailContext} from './components/Showcase';
+import {RatingContext,Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
@@ -32,6 +34,17 @@ export default function App() {
   const notify = useToast();
   const [boot, setBoot] = useState<BootstrapData | null>(null);
   const [library, setLibrary] = useState<LibraryResponse | null>(null);
+  const profileId = library?.profile.id;
+  const acceptRating = useCallback((id: number, data: Insight) => {
+    setLibrary(prev => {
+      if (!prev || prev.profile.id !== profileId) return prev;
+      const game = prev.games.find(g => g.appid === id);
+      if (!game) return prev;
+      const metadata = mergeMetadata(game.metadata, data);
+      if (metadata === game.metadata) return prev;
+      return { ...prev, games: prev.games.map(g => g === game ? { ...g, metadata } : g) };
+    });
+  }, [profileId]);
   const [origin,setOrigin]=useState<{profile:number;id:number}>();
   const [page, setPage] = useState<Page>('picker');
   const [loading, setLoading] = useState(true);
@@ -192,6 +205,7 @@ export default function App() {
   ];
 
   return (
+    <RatingContext.Provider value={acceptRating}>
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
@@ -362,5 +376,6 @@ export default function App() {
         </Modal>
       )}
     </div>
+    </RatingContext.Provider>
   );
 }

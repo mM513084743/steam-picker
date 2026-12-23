@@ -466,6 +466,7 @@ function Picker({
     void run(async () => {
       const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
       setStore((s) => ({ ...s, groups }));
+      window.dispatchEvent(new CustomEvent('picker-groups-changed', { detail: { profile, groups } }));
       if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
       notify('已更新所属分组');
     });

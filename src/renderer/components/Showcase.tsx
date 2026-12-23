@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { mergeMetadata } from '../../shared/ratings';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { GameView, Insight, InsightKind, BadgeMode } from '../../shared/types';
 import { getApi } from '../api';
 import { formatPlaytime, formatDate } from '../lib/format';
@@ -18,9 +19,15 @@ export type DetailContext = {
   compare?: boolean;
   pick?: (id: number) => void;
 };
+export const RatingContext = createContext<(id: number, data: Insight) => void>(() => {});
 function useInsight(id: number, kind: InsightKind, enabled = true) {
   const [value, set] = useState<{ key: string; data: Insight }>();
   const key = id + kind;
+  const accept = useContext(RatingContext);
+  useEffect(() => {
+    if (enabled && kind === 'total' && value?.key === key && value.data.metadata)
+      accept(id, value.data);
+  }, [accept, enabled, id, key, kind, value]);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -61,7 +68,7 @@ export function RatingBadge({
   const v = useInsight(
     game.appid,
     kind,
-    mode !== 'index' && mode !== 'hidden' && (mode !== 'total' || game.metadata?.positive == null),
+    mode !== 'index' && mode !== 'hidden' && (mode !== 'total' || !!game.metadata?.insightUpdatedMs || game.metadata?.positive == null),
   );
   const m = game.metadata?.positive != null ? game.metadata : v?.metadata;
   if (mode === 'hidden') return null;
@@ -100,7 +107,7 @@ function Compare({
   common: Set<number>;
   reasons: string[];
 }) {
-  const total = useInsight(game.appid, 'total', game.metadata?.positive == null);
+  const total = useInsight(game.appid, 'total', !!game.metadata?.insightUpdatedMs || game.metadata?.positive == null);
   const mc = useInsight(game.appid, 'mc');
   return (
     <button aria-pressed={current} onClick={open}>
@@ -156,14 +163,8 @@ export function Showcase({
   };
   const info = useInsight(id, 'mc'),
     recent = useInsight(id, 'recent'),
-    total = useInsight(id, 'total', !game?.metadata?.description || game.metadata.positive == null);
-  const m = { ...game?.metadata, ...total?.metadata };
-  // Keep summary and comparison on the same inventory snapshot.
-  if (game?.metadata?.positive != null) {
-    m.positive=game.metadata.positive;
-    m.reviews=game.metadata.reviews;
-    m.label=game.metadata.label;
-  }
+    total = useInsight(id, 'total', !!game?.metadata?.insightUpdatedMs || !game?.metadata?.description || game.metadata.positive == null);
+  const m = mergeMetadata(game?.metadata, total) ?? {};
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -275,6 +276,7 @@ export function Showcase({
                 <small>
                   {m.label}
                   {count(m.reviews)}
+                  {m.updated && ' · ' + formatDate(m.updated)}
                 </small>
               </div>
               <div>

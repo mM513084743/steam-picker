@@ -71,6 +71,7 @@ export interface Insight {
  released?:string; chinese?:boolean; screenshots?:string[]; updated?:number; stale?:boolean;
 }
 export interface StoreMetadata {
+  insightUpdatedMs?: number;
   zhPositive?:number;
   zhCount?:number;
   description?:string;

@@ -143,6 +143,12 @@ try {
   assert.ok(await verifySize());
   await w.locator('.pk-num').filter({hasText:'好评 92%'}).first().waitFor();
   await shot('result');
+  const beforeFilter = await cards();
+  await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
+  await w.getByLabel('最低好评率').selectOption('90');
+  await w.locator('.pk-apply small').filter({hasText:/符合 [1-9]/}).waitFor();
+  await w.keyboard.press('Escape');
+  assert.deepEqual(await cards(),beforeFilter);
   await app.evaluate(()=>{globalThis.fetch=async (url)=>{
     const u=new URL(url);
     if(u.pathname.includes('appdetails')){
@@ -375,6 +381,15 @@ try {
     await w.getByLabel('游戏库分组').selectOption('-1');
     await w.getByTestId('game-card-383870').waitFor({state:'detached'});
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
+    await btn('从本组抽取').click();
+    await btn('开始抽选').click();
+    await w.locator('.pk-cards:not(.revealing)').waitFor();
+    await w.locator('[aria-label^="更多操作"]').first().click();
+    await w.getByText('管理手动分组',{exact:true}).click();
+    await w.getByLabel('周末玩',{exact:true}).click();
+    await w.locator('dialog').waitFor({state:'hidden'});
+    await btn('返回游戏库').click();
+    assert.equal(await w.getByLabel('游戏库分组').locator('option:checked').textContent(),'周末玩 · 0');
     await btn('删除分组').click();
     await btn('确认删除').click();
     await w.getByLabel('游戏库分组').selectOption({label:'肉鸽卡牌 · 1'});

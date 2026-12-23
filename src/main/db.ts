@@ -1,3 +1,4 @@
+import { mergeMetadata } from '../shared/ratings';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
 import { createGroupTable } from './groups';
 import Database from 'better-sqlite3';
@@ -110,6 +111,7 @@ export class AppDatabase {
       this.migrate();
       createGroupTable(this.db);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
+      this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
     }
     catch (error) { this.db.close(); throw error; }
@@ -904,6 +906,13 @@ export class AppDatabase {
     const metadata = new Map<number, GameView['metadata']>();
     for (const row of this.db.prepare('SELECT m.* FROM store_metadata m JOIN games g ON m.appid=g.appid WHERE g.profile_id=? AND length(m.payload)>2').all(profileId) as {appid:number;payload:string;updated:number}[]) {
       try { metadata.set(row.appid, {...JSON.parse(row.payload),updated:row.updated}); } catch { /* Ignore damaged optional cache. */ }
+    }
+    for (const row of this.db.prepare(
+      "SELECT i.appid,i.payload,i.updated FROM game_insights i JOIN games g ON i.appid=g.appid WHERE g.profile_id=? AND i.kind='total'"
+    ).all(profileId) as {appid:number;payload:string;updated:number}[]) {
+      try {
+        metadata.set(row.appid, mergeMetadata(metadata.get(row.appid), {...JSON.parse(row.payload),updated:row.updated}));
+      } catch { /* Ignore damaged optional cache. */ }
     }
     const games: GameView[] = [];
     for (const row of gameRows) {

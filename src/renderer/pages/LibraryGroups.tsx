@@ -37,6 +37,14 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
   const notify = useToast();
   useEffect(() => {
     let live = true;
+    const receive = (event: Event) => {
+      const { profile, groups } = (event as CustomEvent<{profile: number; groups: Group[]}>).detail;
+      if (profile !== id) return;
+      live = false; // An older initial list must not overwrite this assignment.
+      setGroups(groups);
+      setReady(true);
+    };
+    window.addEventListener('picker-groups-changed', receive);
     getApi()
       .groups(id, { op: 'list' })
       .then(async (list) => {
@@ -56,6 +64,7 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
         if (live) notify(cleanError(e), 'error');
       });
     return () => {
+      window.removeEventListener('picker-groups-changed', receive);
       live = false;
     };
   }, [id, notify]);

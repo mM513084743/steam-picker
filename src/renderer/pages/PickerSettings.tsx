@@ -204,7 +204,7 @@ export function Settings({
               ))}
             </div>
           </details>
-          <Labeled label="最低好评率 · 库存同步数据">
+          <Labeled label="最低好评率 · Steam 总体">
             <select value={p.minScore ?? 0} onChange={(e) => put({ minScore: Number(e.target.value) })}>
               {[0, 60, 70, 80, 85, 90, 95].map((n) => (
                 <option key={n} value={n}>

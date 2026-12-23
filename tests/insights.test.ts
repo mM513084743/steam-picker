@@ -3,7 +3,9 @@ import Database from 'better-sqlite3';
 import { createInsights, parseDetails, recentSummary } from '../src/main/insights';
 import { parseMetadata } from '../src/main/storeApi';
 import { rankPool, defaults } from '../src/core/batch';
-import { makeGame } from './helpers';
+import { AppDatabase } from '../src/main/db';
+import { mergeMetadata } from '../src/shared/ratings';
+import { ME, makeSnapshot, makeApp, makeGame } from './helpers';
 it('requires explicit recent window, validates percentages and counts', () => {
   expect(recentSummary('98% of the 7,202 user reviews in the last 30 days are positive')).toEqual({
     recent: 98,
@@ -68,4 +70,28 @@ it('ratings are neutral by default, optional weighting respects equal draw', () 
   expect(pool({ scoreBonus: true })[1].weight).toBeGreaterThan(pool({})[1].weight);
   expect(pool({ scoreBonus: true, equal: true })[1].weight).toBe(1);
   expect(pool({ minScore: 90 }).map((x) => x.id)).toEqual([2]);
+});
+
+it('keeps inventory ratings together even when filling a missing description', () => {
+  const base = {positive: 81, reviews: 400, updated: 123};
+  const live = {updated: 456000, metadata: {description:'intro', positive:96, reviews:200, zhPositive:99, zhCount:80}};
+  expect(mergeMetadata(base, live)).toEqual({...base, description:'intro'});
+  const first = mergeMetadata(undefined, live);
+  expect(first?.updated).toBe(456);
+  const next = mergeMetadata(first, {updated:457000, metadata:{positive:90}});
+  expect(next?.zhPositive).toBeUndefined();
+  expect(next?.reviews).toBeUndefined();
+  expect(mergeMetadata(next, live)).toBe(next);
+});
+it('uses cached total insights for eligibility and score bonus after reload', async () => {
+  const db = new AppDatabase(':memory:');
+  try {
+    const id = db.importSnapshot(makeSnapshot(ME,[makeApp({appid:22})]),{source:'import'}).profileId;
+    const load = createInsights(db.raw(),async()=>({metadata:{positive:96,reviews:1234}}));
+    await load(id,22,'total',true);
+    const games = db.getLibrary(id).games;
+    const rank = (scoreBonus:boolean) => rankPool(games,{...defaults(),equal:false,minScore:90,scoreBonus},{},{},1800000000).items;
+    expect(rank(true)).toHaveLength(1);
+    expect(rank(true)[0]!.weight).toBeGreaterThan(rank(false)[0]!.weight);
+  } finally { db.close(); }
 });
