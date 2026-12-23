@@ -40,6 +40,11 @@ function snapshot(steamid) {
 let app, w;
 const errors = [];
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
+const setSizeMode = async (name, size) => {
+  const compact = w.getByLabel('抽选数量', {exact:true});
+  if (await compact.isVisible()) await compact.selectOption(String(size));
+  else await btn(name).click();
+};
 const shot = async (name) => w.screenshot({ scale: 'css', path: path.join(output, name + '.png') });
 const cards = () => w.locator('.pk-info strong').allTextContents();
 const load = () =>
@@ -192,11 +197,20 @@ try {
   await badge.selectOption('total');
   await w.keyboard.press('Escape');
   await w.locator('.pk-pick').first().click();
+  await btn('换其余 2 款').waitFor();
+  assert.equal((await load()).history[0].locks.length, 1);
+  assert.equal(await btn('上一批').isDisabled(), true);
   await btn('换其余 2 款').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const changed = await cards();
   assert.equal(initial[0], changed[0]);
   assert.notEqual(initial[1], changed[1]);
+  await btn('抽选历史').click();
+  await btn('跳至本批').click();
+  assert.deepEqual(await cards(), initial);
+  assert.equal(await w.locator('.pk-pick').first().getAttribute('aria-pressed'), 'true');
+  await btn('下一批').click();
+  assert.equal(await btn('下一批').isDisabled(), true);
   await btn('上一批').click();
   assert.deepEqual(await cards(), initial);
   await btn('下一批').click();
@@ -224,16 +238,89 @@ try {
   await btn('筛选').click();
   await shot('filter');
   await w.keyboard.press('Escape');
-  await btn('单款').click();
+  await setSizeMode('单款',1);
   await btn('开始抽选').click();
   await w.locator('.pk-cards.one:not(.revealing)').waitFor();
   assert.ok(await verifySize());
   await shot('one');
-  await btn('五选一').click();
+  await w.locator('.pk-pick').first().focus();
+  await w.keyboard.press('Space');
+  await w.locator('.pk-pick[aria-pressed="true"]').waitFor();
+  await w.keyboard.press('Enter');
+  await w.locator('.pk-pick[aria-pressed="false"]').waitFor();
+  await w.keyboard.press('Enter');
+  await w.locator('.pk-pick[aria-pressed="true"]').waitFor();
+  await w.keyboard.press('Enter');
+  await w.locator('.pk-pick[aria-pressed="false"]').waitFor();
+  assert.equal(await w.getByText('点击卡片锁定，换一批时保留').count(), 0);
+  await w.locator('.pk-pick').first().hover();
+  await w.locator('.pk-confirm-card').first().click();
+  await w.locator('.pk-final').waitFor();
+  await btn('返回本批').click();
+  await btn('取消选择').click();
+  await setSizeMode('五选一',5);
   await btn('开始抽选').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 5);
   await shot('five');
+  if (process.env.PICKER_LAYOUT) {
+    const original = await cards();
+    const layout = async name => {
+      await w.waitForTimeout(450);
+      const metrics = await w.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const tiles = [...document.querySelectorAll('.pk-cards article')].map(el => el.getBoundingClientRect());
+        const actions = rect('.pk-actions');
+        return {
+          size: [innerWidth, innerHeight],
+          tile: [tiles[0].width, tiles[0].height],
+          overlap: tiles.some((t,i) => t.bottom > actions.top + 1 || t.left < 0 || t.right > innerWidth ||
+            tiles.slice(i+1).some(b => Math.min(t.right,b.right)-Math.max(t.left,b.left)>1 &&
+            Math.min(t.bottom,b.bottom)-Math.max(t.top,b.top)>1)),
+          overflow: document.querySelector('.pk-main').scrollHeight > document.querySelector('.pk-main').clientHeight + 1 ||
+            document.body.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight ||
+            rect('.pk-main footer').bottom > innerHeight + 1 || actions.bottom > innerHeight + 1,
+        };
+      });
+      console.log(name, JSON.stringify(metrics));
+      await shot(name);
+      assert.ok(!metrics.overlap && !metrics.overflow, name);
+    };
+    const resize = (width,height) => app.evaluate(({BrowserWindow}, size) =>
+      BrowserWindow.getAllWindows()[0].setSize(...size),[width,height]);
+    await resize(1280,760);
+    await w.mouse.move(5,5);
+    await btn('外观').click();
+    await shot('appearance');
+    const perf = w.getByLabel('低性能模式');
+    await perf.check();
+    await w.locator('html[data-perf="low"]').waitFor();
+    await w.keyboard.press('Escape');
+    await layout('low');
+    await btn('外观').click();
+    await perf.uncheck();
+    await w.locator('html[data-perf="normal"]').waitFor();
+    await w.keyboard.press('Escape');
+    for(const theme of ['balatro','endfield','rhine','apple','prism','forest']){
+      await btn('外观').click();
+      await w.locator('.pk-theme-bar button').nth(['forest','prism','balatro','endfield','rhine','apple'].indexOf(theme)).click();
+      await w.locator('html[data-theme="'+theme+'"]').waitFor();
+      await w.waitForTimeout(950);
+      if(await w.locator('.pk-appearance:popover-open').count()) await w.keyboard.press('Escape');
+      await layout('theme-'+theme);
+      assert.deepEqual(await cards(),original);
+    }
+    await btn('沉浸撕包').click();
+    await w.locator('.pk-immersive-overlay').waitFor();
+    await w.keyboard.press('Escape');
+    await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
+    for (const height of [721,720,680]) {
+      await resize(1080,height);
+      await layout('compact-'+height);
+    }
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+    await layout('minimum-window');
+  }
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1120, 720));
   await w.waitForTimeout(350);
   assert.ok(
@@ -262,16 +349,24 @@ try {
   await btn('调整筛选').click();
   await btn('重置筛选和情景').click();
   await btn('应用筛选').click();
-  await btn('自定义').click();
+  await setSizeMode('自定义',0);
   await btn('10 款').click();
   await btn('应用数量').click();
   await btn('开始抽选').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 10);
+  if (process.env.PICKER_LAYOUT) {
+    await shot('ten');
+    assert.ok(await w.evaluate(() => {
+      const el = document.querySelector('.pk-main');
+      return el.scrollHeight <= el.clientHeight + 1 && [...document.querySelectorAll('.pk-cards article')]
+        .every(t => t.getBoundingClientRect().bottom < document.querySelector('.pk-actions').getBoundingClientRect().top);
+    }));
+  }
   await btn('抽剩余 8 款').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 8);
-  await btn('五选一').click();
+  await setSizeMode('五选一',5);
   await btn('开始抽选').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   await btn('抽选偏好').click();

@@ -886,7 +886,7 @@ function Picker({
                       aria-pressed={activeTheme === b.key}
                       title={`${b.label} 主题与卡包`}
                       onClick={(e) => {
-                        if (activeTheme === b.key) return;
+                        if (activeTheme === b.key && p.pack !== 'off') return;
                         settleAllCards();
                         soundEngine.playUiClick(b.key);
                         runThemeRipple(b.key, e.currentTarget, () => apply({ ...p, pack: b.key }), reduced);
@@ -948,7 +948,7 @@ function Picker({
           </div>
         ) : (
           <>
-              <>
+              <div className="pk-controls">
                 <div className="pk-tabs">
                   {p.plans?.map(({ name, ...plan }) => (
                     <button
@@ -976,6 +976,14 @@ function Picker({
                   </button>
                 </div>
                 <div className="pk-tools">
+                  <select className="pk-compact-size" aria-label="抽选数量" value={p.size}
+                    onChange={e => Number(e.target.value) ? switchMode(Number(e.target.value)) : open('size')}>
+                    <option value="1">单款</option>
+                    <option value="3">三选一</option>
+                    <option value="5">五选一</option>
+                    {![1,3,5].includes(p.size) && <option value={p.size}>{p.size} 款</option>}
+                    <option value="0">自定义</option>
+                  </select>
                   <div className="pk-modes">
                     {[1, 3, 5, 0].map((n, i) => (
                       <button
@@ -1024,7 +1032,7 @@ function Picker({
                     </button>
                   </div>
                 </div>
-              </>
+              </div>
             {!cards.length ? (
               <div className="pk-empty">
                 {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
@@ -1095,9 +1103,10 @@ function Picker({
               </div>
             ) : (
               <>
+                <div className="pk-stage">
                 <div
                   className={
-                    'pk-cards ' +
+                    'pk-cards ' + (cards.length > 5 ? 'two-rows ' : '') +
                     (cards.length === 1 ? 'one' : cards.length > 3 ? 'many' : '') +
                     (motion || revealPhase !== 'idle' ? ' revealing' : '') +
                     (revealPhase === 'emerging' ? ' is-emerging-stage' : '') +
@@ -1194,7 +1203,7 @@ function Picker({
                             }}
                           />
                           <div className="pk-card-edge" aria-hidden="true" />
-                          <div className="pk-card-front">
+                          <div className="pk-card-front" inert={isBackShown}>
                             <div className="pk-foil-sheen" aria-hidden="true" />
                             <button className="pk-pick" onClick={() => toggle(id)} aria-pressed={locked} aria-label={g.name + (locked ? "，点击解锁" : "，点击锁定")}>
                               <PosterArt key={id} game={g} />
@@ -1351,6 +1360,7 @@ function Picker({
                       </article>
                     );
                   })}
+                </div>
                 </div>
                 <div className="pk-decision">
                   <div className="pk-actions">

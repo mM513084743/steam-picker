@@ -1908,3 +1908,55 @@ html[data-perf='low'] .pk-cards:not(.revealing) article:focus-within {
   transform: translateY(-2px);
   transition-duration: 100ms;
 }
+
+/* Fit the grid to the space left by the actual toolbar and decision row. */
+.app-shell .sidebar {
+  width: 76px;
+  flex-basis: 76px;
+  padding: 16px 5px;
+  gap: 12px;
+}
+.app-shell .sidebar .nav-item { font-size: 11px; padding: 8px 0; gap: 4px; min-height: 56px; }
+.app-shell .sidebar .nav-badge { right: -3px; top: -2px; font-size: 10px; }
+body[data-theme] .app-shell .sidebar .nav-item.active {
+  background: color-mix(in srgb, var(--v56-accent-primary) 15%, transparent);
+  color: var(--text);
+}
+.pk-controls { flex: none; min-width: 0; }
+.pk-compact-size { display: none; }
+.pk-stage { container-type: size; flex: 1; min-height: 0; display: grid; align-items: center; }
+.pk-stage .pk-cards {
+  --card-height: min(430px, 100cqh - 22px);
+  --card-width: calc(var(--card-height) / 1.5);
+  grid-template-columns: repeat(var(--cols), minmax(0, var(--card-width))) !important;
+  gap: 14px;
+  padding: 0;
+}
+.pk-stage .pk-cards.two-rows { --card-height: calc((100cqh - 38px) / 2); }
+body[data-theme='endfield'] .pk-stage .pk-cards { --card-width: calc(var(--card-height) / 2); }
+.pk-stage + .pk-decision { flex: none; margin-top: 8px; }
+.pk-decision .pk-actions { margin-top: 0; }
+.pk-stage .pk-cards article:focus-within { outline: 2px solid var(--v56-accent-primary); outline-offset: 2px; }
+.pk-stage .pk-cards article[data-locked=true] .pk-lock::after { content: '已锁定'; font-size: 10px; }
+.pk-stage .pk-cards article[data-locked=true] .pk-confirm-card { top: 52px; right: 10px; }
+.pk-stage .pk-cards article:not(:hover):not(:focus-within) .pk-foot button { pointer-events: none; }
+@container (max-width: 205px) {
+  .pk-stage .pk-cards article .pk-confirm-card { top: 42px; right: 8px; }
+  .pk-stage .pk-cards article[data-locked=true] .pk-lock::after { display: none; }
+}
+@container (max-width: 157px) {
+  .pk-stage .pk-cards article .pk-foot button { padding: 3px; font-size: 11px; gap: 0; }
+  .pk-stage .pk-cards article .pk-foot button:first-child svg { display: none; }
+  .pk-stage .pk-cards article .pk-info strong { font-size: 13px; -webkit-line-clamp: 1; }
+  .pk-stage .pk-cards article .pk-confirm-card { top: 37px; right: 6px; padding: 2px 5px !important; }
+}
+@media (max-height: 720px) {
+  .pk-controls { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+  .pk-controls .pk-tabs { flex: 1; min-width: 0; margin: 0; gap: 12px; }
+  .pk-controls .pk-tabs button { font-size: 13px; }
+  .pk-controls .pk-tools { margin: 0; gap: 6px; }
+  .pk-controls .pk-toolbar { gap: 4px; }
+  .pk-controls .pk-toolbar button { padding: 5px 7px; font-size: 12px; }
+  .pk-controls .pk-modes { display: none; }
+  .pk-controls .pk-compact-size { display: block; width: auto; padding: 5px; }
+}
