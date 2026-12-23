@@ -1961,7 +1961,7 @@ body[data-theme='endfield'] .pk-stage .pk-cards { --card-width: calc(var(--card-
 }
 
 body[data-theme='endfield'] .app-shell .sidebar .nav-item.active { color: var(--v56-accent-primary); }
-.pk-stage .pk-cards article:not(:hover):not(:focus-within) .pk-info > span { display: none; }
+.pk-stage .pk-cards article:not(:hover):not(:focus-within) .pk-info > span:not(.pk-support-row) { display: none; }
 .pk-stage .pk-cards article .pk-foot { visibility: hidden; }
 .pk-stage .pk-cards:not(.revealing) article:is(:hover,:focus-within) .pk-foot { visibility: visible; }
 .pk-stage .pk-cards article .pk-lock { display: inline-flex; gap: 3px; }
