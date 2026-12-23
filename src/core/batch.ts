@@ -165,7 +165,9 @@ export type Preferences = {
   trigger: 'view' | 'choose' | 'launch';
   days: number;
   motion: number;
-  pack?: 'off' | 'forest' | 'prism';
+  pack?: 'off' | 'forest' | 'prism' | 'balatro' | 'endfield' | 'rhine' | 'apple';
+  revealSpeed?: number;
+  foilMode?: 'vivid' | 'soft';
   sound: boolean;
   backdrop: 'dynamic' | 'plain' | 'fixed';
 };

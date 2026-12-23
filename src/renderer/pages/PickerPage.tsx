@@ -1,5 +1,10 @@
 import { PackReveal } from './PackReveal';
+import { ImmersivePackModal } from './ImmersivePackModal';
+import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
+import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
+import { soundEngine } from '../fx/soundEngine.js';
+import { runThemeRipple } from '../fx/themeRipple.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
@@ -20,6 +25,7 @@ import {
   Settings2,
   Shuffle,
   SlidersHorizontal,
+  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
@@ -182,8 +188,12 @@ function Picker({
     [busy, wait] = useState(false),
     pending = useRef(false);
   const [undo, setUndo] = useState<{ msg: string; run: () => void } | null>(null);
-  const [motion, animate] = useState<boolean | 'forest' | 'prism'>(false),
+  const [motion, animate] = useState<boolean | ThemeBundle>(false),
+    [immersiveOpen, setImmersiveOpen] = useState(false),
     [custom, setCustom] = useState(4);
+  const activeTheme = resolveActiveTheme(p.pack);
+  const revealSpeed = Math.min(2, Math.max(0.25, p.revealSpeed ?? 0.85));
+  const foilMode = p.foilMode ?? 'vivid';
   const timer = useRef(0),
     motionTimer = useRef(0);
   const frame = timeline[pos],
@@ -261,6 +271,43 @@ function Picker({
   const included = tabs.some((s) => s.id === scene.id);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
+    document.body.dataset.theme = activeTheme;
+    document.body.dataset.foil = foilMode;
+    soundEngine.setEnabled(p.sound);
+    soundEngine.setTheme(activeTheme);
+  }, [activeTheme, foilMode, p.sound]);
+  useEffect(() => {
+    if (activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
+    const mounted: Array<{ destroy?: () => void }> = [];
+    ['.pk-theme-bar', '.pk-modes'].forEach((sel) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el || el.classList.contains('liquid-glass')) return;
+      try {
+        mounted.push(
+          new window.LiquidGlass!(el, {
+            radius: 'auto',
+            refraction: 20,
+            edgeWidth: 16,
+            blur: 6,
+            saturate: 1.5,
+            brightness: 1.05,
+            chromatic: 0.016,
+            draggable: false,
+          }),
+        );
+      } catch {
+        /* Liquid glass is progressive enhancement */
+      }
+    });
+    return () => {
+      mounted.forEach((inst) => {
+        try {
+          inst.destroy?.();
+        } catch {}
+      });
+    };
+  }, [activeTheme]);
+  useEffect(() => {
     const id = window.setInterval(() => tick(seconds()), 15000);
     return () => {
       clearInterval(id);
@@ -316,7 +363,7 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, pack, backdrop, custom, plans, badge, ...other } = cfg;
+      const { sound, motion, pack, revealSpeed: _rs, foilMode: _fm, backdrop, custom, plans, badge, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
@@ -350,15 +397,21 @@ function Picker({
     setTimeline(timeline.map((x, i) => (i === pos ? { ...x, batch: { ...x.batch, locks: next } } : x)));
   }
   function reveal(full = false) {
-    if (p.sound) ping();
+    if (p.sound) {
+      soundEngine.setEnabled(true);
+      soundEngine.setTheme(activeTheme);
+      if (!full || p.motion < 600 || p.pack === 'off') {
+        soundEngine.playThemeStage(activeTheme, 'reveal');
+      }
+    }
     if (!p.motion || reduced) return;
     clearTimeout(motionTimer.current);
     if (full && p.motion >= 600 && p.pack !== 'off') {
-      animate(p.pack === 'prism' ? 'prism' : 'forest');
+      animate(activeTheme);
       return;
     }
     animate(true);
-    motionTimer.current = window.setTimeout(() => animate(false), p.motion);
+    motionTimer.current = window.setTimeout(() => animate(false), Math.round(p.motion / revealSpeed));
   }
   async function draw(swap = 0, restart = false, remove = false) {
     if (!remove) setUndo(null);
@@ -685,7 +738,28 @@ function Picker({
   );
   return (
     <div className={'pk-page' + (focus ? ' pk-focus' : '')} data-testid="picker-page">
-      {typeof motion === 'string' && <PackReveal skin={motion} slow={p.motion === 1500} finish={animate} />}
+      {typeof motion === 'string' && (
+        <PackReveal
+          skin={motion}
+          slow={p.motion === 1500}
+          speed={revealSpeed}
+          sound={p.sound}
+          finish={animate}
+        />
+      )}
+      {immersiveOpen && (
+        <ImmersivePackModal
+          initialTheme={activeTheme}
+          games={
+            cards.length
+              ? cards.map((c) => byId.get(c.id)!).filter(Boolean)
+              : remaining.slice(0, 3).map((c) => byId.get(c.id)!).filter(Boolean)
+          }
+          sound={p.sound}
+          onThemeChange={(nextTheme) => apply({ ...p, pack: nextTheme })}
+          onClose={() => setImmersiveOpen(false)}
+        />
+      )}
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>
@@ -693,6 +767,23 @@ function Picker({
           <div className="pk-toolbar">
             {!focus && (
               <>
+                <div className="pk-theme-bar" role="group" aria-label="主题套装">
+                  {THEME_BUNDLES.map((b) => (
+                    <button
+                      key={b.key}
+                      type="button"
+                      aria-pressed={activeTheme === b.key}
+                      title={`${b.label} 主题与卡包`}
+                      onClick={(e) => {
+                        if (activeTheme === b.key) return;
+                        soundEngine.playUiClick(b.key);
+                        runThemeRipple(b.key, e.currentTarget, () => apply({ ...p, pack: b.key }), reduced);
+                      }}
+                    >
+                      {b.shortLabel}
+                    </button>
+                  ))}
+                </div>
                 <label className="pk-badge">
                   角标{' '}
                   <select
@@ -905,21 +996,31 @@ function Picker({
                     (cards.length === 1 ? 'one' : cards.length > 3 ? 'many' : '') +
                     (motion ? ' revealing' : '')
                   }
-                  style={{ '--cols': Math.min(5, cards.length), '--speed': p.motion + 'ms' } as CSSProperties}
+                  style={
+                    {
+                      '--cols': Math.min(5, cards.length),
+                      '--speed': Math.round(p.motion / revealSpeed) + 'ms',
+                    } as CSSProperties
+                  }
                 >
                   {cards.map((item, index) => {
                     const id = item.id,
                       g = byId.get(id)!,
                       locked = activeLocks.includes(id),
-                      chosen = selected === id;
+                      chosen = selected === id,
+                      pos = g.metadata?.positive ?? 0,
+                      rarity = pos >= 94 || index === 0 ? 'UR' : pos >= 82 || index === 1 ? 'SSR' : 'SR',
+                      isEndfieldPass = activeTheme === 'endfield';
                     return (
                       <article
                         key={batch.key + id}
                         className={chosen ? 'picked' : ''}
                         data-testid="pick-card"
                         data-appid={id}
+                        data-rarity={rarity}
+                        data-pass={isEndfieldPass ? '1' : '0'}
                         style={
-                          { '--delay': (index * p.motion * 0.36) / cards.length + 'ms' } as CSSProperties
+                          { '--delay': (index * (p.motion / revealSpeed) * 0.36) / cards.length + 'ms' } as CSSProperties
                         }
                         onMouseEnter={() => {
                           clearTimeout(timer.current);
@@ -934,6 +1035,7 @@ function Picker({
                       >
                         <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
                           <PosterArt key={id} game={g} />
+                          {isEndfieldPass && <EndfieldPassCanvas game={g} index={index} />}
                           <span className="pk-info">
                             <strong title={g.name}>{g.name}</strong>
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
@@ -1087,6 +1189,17 @@ function Picker({
                 <div className="pk-decision">
                   <div className="pk-actions">
                     {primary(label, selectedVisible ? <Check /> : allLocked ? <Dices /> : <Shuffle />)}
+                    <button
+                      type="button"
+                      className="pk-immersive-btn"
+                      onClick={() => {
+                        soundEngine.playUiClick(activeTheme);
+                        setImmersiveOpen(true);
+                      }}
+                    >
+                      <Sparkles />
+                      沉浸撕包
+                    </button>
                     {selectedVisible ? (
                       <button className="pk-outline" onClick={() => choose(selected)}>
                         取消选择

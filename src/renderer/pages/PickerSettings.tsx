@@ -479,15 +479,38 @@ export function Settings({
               ))}
             </select>
           </Labeled>
-          <Labeled label="整批卡包（标准 / 仪式额外播放）">
+          <Labeled label="主题套装与卡包（标准 / 仪式播放）">
             <select
               value={p.pack ?? 'forest'}
               onChange={(e) => put({ pack: e.target.value as typeof p.pack })}
             >
-              <option value="forest">暮色森林</option>
-              <option value="prism">棱镜极光</option>
-              <option value="off">关闭卡包</option>
+              <option value="forest">暮色森林 · 金箔卡包</option>
+              <option value="prism">棱镜极光 · 极光箔包</option>
+              <option value="balatro">小丑牌 · 像素扑克与 CRT</option>
+              <option value="endfield">终末地 · 工业通行证与装甲门</option>
+              <option value="rhine">莱茵生命 · 光学档案盒</option>
+              <option value="apple">苹果流体 · 空间液态玻璃</option>
+              <option value="off">关闭卡包动画</option>
             </select>
+          </Labeled>
+          <Labeled label="出卡与开包速度">
+            <input
+              aria-label="出卡与开包速度"
+              type="range"
+              min="0.25"
+              max="2"
+              step="0.05"
+              value={p.revealSpeed ?? 0.85}
+              onChange={(e) => put({ revealSpeed: e.target.valueAsNumber })}
+            />
+            <b>{(p.revealSpeed ?? 0.85).toFixed(2)}×</b>
+          </Labeled>
+          <Labeled label="稀有度光效强度">
+            <Select
+              value={p.foilMode ?? 'vivid'}
+              options={{ vivid: '炫目稀有（明显外框光环）', soft: '柔和稀有（克制不刺眼）' }}
+              onChange={(foilMode) => put({ foilMode })}
+            />
           </Labeled>
           <Labeled label="抽选音效">
             <input type="checkbox" checked={p.sound} onChange={(e) => put({ sound: e.target.checked })} />

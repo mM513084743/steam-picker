@@ -5,12 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: steamcover: https://*.steamstatic.com https://*.akamaihd.net; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: steamcover: https://*.steamstatic.com https://*.akamaihd.net; font-src 'self' data:; media-src 'self' blob: data:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Steam 游戏抽选器</title>
   </head>
   <body>
     <div id="root"></div>
+    <script src="./fx-assets/arknights-pass/codes.js"></script>
+    <script src="./fx-assets/arknights-pass/presets.js"></script>
+    <script src="./fx-assets/arknights-pass/renderer.js"></script>
+    <script src="./fx-assets/liquid-glass/liquid-glass.js"></script>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>
