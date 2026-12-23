@@ -273,6 +273,10 @@ function Picker({
   useEffect(() => {
     document.body.dataset.theme = activeTheme;
     document.body.dataset.foil = foilMode;
+    try {
+      localStorage.setItem('steam-picker.theme', activeTheme);
+      localStorage.setItem('steam-picker.foil', foilMode);
+    } catch {}
     soundEngine.setEnabled(p.sound);
     soundEngine.setTheme(activeTheme);
   }, [activeTheme, foilMode, p.sound]);

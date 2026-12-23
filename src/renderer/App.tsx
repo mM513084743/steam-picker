@@ -26,6 +26,7 @@ import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
 import { PickerPage } from './pages/PickerPage';
 import { SyncSettingsPage } from './pages/SyncSettingsPage';
+import { resolveActiveTheme } from './fx/themeBundles';
 
 type Page = 'picker' | 'library' | 'names' | 'sync';
 
@@ -55,6 +56,18 @@ export default function App() {
   const [drawerAppid, setDrawerAppid] = useState<number | null>(null);
   const [scriptsOpen, setScriptsOpen] = useState(false);
   const [nameSummary, setNameSummary] = useState<NameQueueSummary | null>(null);
+
+  useEffect(() => {
+    try {
+      const cachedTheme = localStorage.getItem('steam-picker.theme');
+      const cachedFoil = localStorage.getItem('steam-picker.foil');
+      document.body.dataset.theme = resolveActiveTheme(cachedTheme as Parameters<typeof resolveActiveTheme>[0]);
+      document.body.dataset.foil = cachedFoil === 'soft' ? 'soft' : 'vivid';
+    } catch {
+      document.body.dataset.theme = 'forest';
+      document.body.dataset.foil = 'vivid';
+    }
+  }, []);
 
   const refreshAll = useCallback(async () => {
     let hasActiveProfile = false;

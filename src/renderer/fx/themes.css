@@ -1,5 +1,8 @@
 /* ==========================================================================
-   Steam Picker · Unified 6-Theme Style Bundles + Foil Aura + Immersive Stage
+   Steam Picker · Full App-Wide 6-Theme Design System
+   Applies cohesively across EVERY page & overlay:
+     Picker, Library, Groups, NameFix, Sync/Settings, Sidebar, Modals,
+     Drawers, Showcase Detail, Panels, Toasts, and Scrollbars.
    Themes: forest | prism | balatro | endfield | rhine | apple
    License-clean assets only (CC0 / OFL / MIT / original vector).
    ========================================================================== */
@@ -12,7 +15,10 @@
   font-display: swap;
 }
 
-/* ---------- Theme Switcher Bar (compact, sits cleanly inside PickerPage) ---------- */
+/* ==========================================================================
+   1. SHARED THEME CONTROLS, RARITY HALOS, RIPPLE & IMMERSIVE STAGE
+   ========================================================================== */
+
 .pk-theme-bar {
   display: inline-flex;
   align-items: center;
@@ -56,24 +62,24 @@
   background: rgba(246, 187, 86, 0.24) !important;
 }
 
-/* ---------- Vivid vs Soft Rarity Outer Halo Aura (strictly deferred until landing!) ---------- */
+/* Vivid vs Soft Rarity Outer Halo Aura (strictly deferred until landing!) */
 .pk-cards:not(.revealing) article[data-rarity='UR'] {
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.48),
+    0 12px 32px rgba(0, 0, 0, 0.46),
     0 0 0 1.5px rgba(246, 187, 86, 0.72),
-    0 0 26px -4px rgba(246, 187, 86, 0.48);
+    0 0 26px -4px rgba(246, 187, 86, 0.46);
 }
 
 .pk-cards:not(.revealing) article[data-rarity='SSR'] {
   box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.44),
+    0 10px 28px rgba(0, 0, 0, 0.42),
     0 0 0 1.5px rgba(167, 139, 250, 0.65),
-    0 0 22px -5px rgba(167, 139, 250, 0.42);
+    0 0 22px -5px rgba(167, 139, 250, 0.4);
 }
 
 .pk-cards:not(.revealing) article[data-rarity='SR'] {
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.4),
+    0 10px 24px rgba(0, 0, 0, 0.38),
     0 0 0 1px rgba(96, 165, 250, 0.52),
     0 0 16px -6px rgba(96, 165, 250, 0.34);
 }
@@ -82,407 +88,11 @@ body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='UR'],
 body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='SSR'],
 body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='SR'] {
   box-shadow:
-    0 8px 26px rgba(0, 0, 0, 0.36),
+    0 8px 24px rgba(0, 0, 0, 0.3),
     0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
-/* ---------- 1. PRISM AURORA (棱镜极光) ---------- */
-body[data-theme='prism'] .pk-page {
-  --gold: #67e8f9;
-  background: radial-gradient(1200px 620px at 80% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
-              radial-gradient(900px 520px at 10% 110%, rgba(168, 85, 247, 0.14), transparent 60%),
-              #0b101c;
-}
-
-body[data-theme='prism'] .pk-cards:not(.revealing) article[data-rarity='UR'] {
-  box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.54),
-    0 0 0 1.5px rgba(103, 232, 249, 0.78),
-    0 0 28px -4px rgba(103, 232, 249, 0.46),
-    0 0 42px -12px rgba(192, 132, 252, 0.38);
-}
-
-/* ---------- 2. BALATRO PIXEL + CRT SCANLINE LAYER (小丑牌) ---------- */
-body[data-theme='balatro'],
-body[data-theme='balatro'] .pk-page {
-  --gold: #ffd15c;
-  font-family: 'BalatroPixel', 'Microsoft YaHei UI', monospace;
-}
-
-body[data-theme='balatro'] .app-shell,
-body[data-theme='balatro'] .pk-page {
-  background:
-    radial-gradient(circle at 50% 42%, rgba(36, 98, 72, 0.65), rgba(14, 34, 27, 0.96) 72%),
-    #0f241c;
-}
-
-body[data-theme='balatro'] .sidebar {
-  background: #1a2125;
-  border-right: 3px solid #f7f4ec;
-}
-
-body[data-theme='balatro'] .pk-cards article {
-  border-radius: 6px;
-  border: 3px solid #f7f4ec;
-  box-shadow: 0 8px 0 #14191c, 0 16px 32px rgba(0, 0, 0, 0.56);
-  image-rendering: auto;
-}
-
-/* Pure-CSS CRT Cathode-Ray Tube Overlay on Balatro Cards */
-body[data-theme='balatro'] .pk-cards article::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  border-radius: inherit;
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) 0px,
-      rgba(0, 0, 0, 0) 2px,
-      rgba(0, 0, 0, 0.24) 2px,
-      rgba(0, 0, 0, 0.24) 3px
-    ),
-    repeating-linear-gradient(
-      to right,
-      rgba(255, 64, 64, 0.045) 0px,
-      rgba(64, 255, 110, 0.04) 1px,
-      rgba(64, 140, 255, 0.045) 2px,
-      transparent 3px
-    ),
-    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0) 54%, rgba(6, 10, 14, 0.44) 100%);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
-body[data-theme='balatro'] .pk-info strong {
-  text-shadow:
-    -1.2px 0 rgba(255, 62, 78, 0.72),
-    1.2px 0 rgba(56, 224, 255, 0.72),
-    0 2px 0 #14191c;
-}
-
-body[data-theme='balatro'] .pk-theme-bar,
-body[data-theme='balatro'] .pk-modes,
-body[data-theme='balatro'] .pk-primary,
-body[data-theme='balatro'] .pk-outline {
-  border-radius: 4px !important;
-  border: 2px solid #f7f4ec !important;
-  box-shadow: 0 3px 0 #14191c;
-}
-
-body[data-theme='balatro'] .pk-primary {
-  background: #d93832 !important;
-  color: #fff6d8 !important;
-}
-
-body[data-theme='balatro'] .pk-theme-bar button[aria-pressed='true'] {
-  background: #d93832 !important;
-  color: #ffd15c !important;
-}
-
-/* ---------- 3. ENDFIELD INDUSTRIAL PASS (终末地) ---------- */
-body[data-theme='endfield']::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  z-index: 200;
-  background: linear-gradient(90deg, #ff3cf7 0 33.3%, #fffa00 33.3% 66.6%, #00f0b5 66.6% 100%);
-  pointer-events: none;
-}
-
-body[data-theme='endfield'] .app-shell {
-  background: #f5f2e6;
-}
-
-body[data-theme='endfield'] .sidebar {
-  background: #141518;
-  border-right: 2px solid #161616;
-}
-
-body[data-theme='endfield'] .pk-page {
-  --gold: #fffa00;
-  --ink: #161616;
-  --quiet: #4e4f54;
-  --rule: rgba(22, 22, 22, 0.18);
-  background: #f5f2e6;
-  color: #161616;
-  color-scheme: light;
-}
-
-body[data-theme='endfield'] .pk-sky {
-  opacity: 0.14;
-}
-
-body[data-theme='endfield'] .pk-page button:hover {
-  background-color: rgba(22, 22, 22, 0.08);
-}
-
-body[data-theme='endfield'] .pk-tabs button {
-  color: #424348;
-}
-
-body[data-theme='endfield'] .pk-tabs button[aria-pressed='true'] {
-  color: #161616;
-}
-
-body[data-theme='endfield'] .pk-tabs button[aria-pressed='true']:after {
-  background: #161616;
-}
-
-body[data-theme='endfield'] .pk-modes,
-body[data-theme='endfield'] .pk-theme-bar {
-  border-radius: 0;
-  background: #ebe8dc;
-  border: 1.5px solid #161616;
-}
-
-body[data-theme='endfield'] .pk-modes button,
-body[data-theme='endfield'] .pk-theme-bar button {
-  border-radius: 0 !important;
-  color: #2b2c30;
-}
-
-body[data-theme='endfield'] .pk-modes button[aria-pressed='true'],
-body[data-theme='endfield'] .pk-theme-bar button[aria-pressed='true'] {
-  background: #fffa00 !important;
-  color: #161616 !important;
-  box-shadow: inset 0 0 0 1px #161616;
-}
-
-body[data-theme='endfield'] .pk-primary {
-  border-radius: 0 !important;
-  background: #161616 !important;
-  color: #fffa00 !important;
-  border: 1.5px solid #161616 !important;
-}
-
-body[data-theme='endfield'] .pk-outline,
-body[data-theme='endfield'] .pk-immersive-btn {
-  border-radius: 0 !important;
-  background: #ffffff !important;
-  color: #161616 !important;
-  border: 1.5px solid #161616 !important;
-}
-
-body[data-theme='endfield'] .pk-cards article {
-  border-radius: 0;
-  border: 2px solid #161616;
-  background: #161616;
-  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.22);
-}
-
-body[data-theme='endfield'] .pk-cards:not(.revealing) article.picked {
-  outline: 3px solid #fffa00;
-  outline-offset: 2px;
-  box-shadow: 0 14px 28px rgba(22, 22, 22, 0.28), 0 0 0 2px #161616;
-}
-
-body[data-theme='endfield'] .pk-endfield-pass {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-  object-position: center top;
-  z-index: 1;
-  pointer-events: none;
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-num,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-lock,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot {
-  z-index: 4;
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info {
-  z-index: 3;
-  padding-top: 14%;
-  background: linear-gradient(transparent, rgba(14, 16, 20, 0.34) 48%, rgba(14, 16, 20, 0.84) 100%);
-  color: #ffffff;
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info strong,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info small,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info > span {
-  color: #ffffff;
-}
-
-body[data-theme='endfield'] .pk-foot button {
-  color: #ffffff;
-}
-
-/* Light theme select & footer contrast fixes (Endfield + Rhine Lab) */
-body[data-theme='endfield'] .pk-badge select,
-body[data-theme='rhine'] .pk-badge select {
-  background: #ffffff;
-  color: #161616;
-  border: 1px solid rgba(22, 22, 22, 0.28);
-}
-
-body[data-theme='endfield'] .pk-badge select {
-  border-radius: 0;
-  border-color: #161616;
-}
-
-body[data-theme='endfield'] .pk-main footer,
-body[data-theme='endfield'] .pk-main footer button,
-body[data-theme='rhine'] .pk-main footer,
-body[data-theme='rhine'] .pk-main footer button {
-  color: #4a4640;
-}
-
-/* ---------- 4. RHINE LAB OPTICAL ARCHIVE (莱茵生命) ---------- */
-body[data-theme='rhine'] .app-shell {
-  background: #f5f2ed;
-}
-
-body[data-theme='rhine'] .sidebar {
-  background: #ece8e2;
-  border-right: 1px solid rgba(31, 29, 27, 0.14);
-  color: #1f1d1b;
-}
-
-body[data-theme='rhine'] .sidebar .nav-item {
-  color: rgba(31, 29, 27, 0.72);
-}
-
-body[data-theme='rhine'] .sidebar .nav-item:hover,
-body[data-theme='rhine'] .sidebar .nav-item.active {
-  color: #1f1d1b;
-  background: rgba(224, 138, 60, 0.16);
-  border-color: rgba(224, 138, 60, 0.45);
-}
-
-body[data-theme='rhine'] .sidebar-profile {
-  background: rgba(255, 255, 255, 0.75);
-  border-color: rgba(31, 29, 27, 0.15);
-  color: #1f1d1b;
-}
-
-body[data-theme='rhine'] .sidebar .sp-id,
-body[data-theme='rhine'] .sidebar .brand-name {
-  color: #1f1d1b;
-}
-
-body[data-theme='rhine'] .sidebar .sp-head,
-body[data-theme='rhine'] .sidebar .sp-meta,
-body[data-theme='rhine'] .sidebar .brand-sub {
-  color: rgba(31, 29, 27, 0.62);
-}
-
-body[data-theme='rhine'] .pk-page {
-  --gold: #e08a3c;
-  --ink: #1f1d1b;
-  --quiet: #635f59;
-  --rule: rgba(31, 29, 27, 0.14);
-  background:
-    radial-gradient(900px 520px at 85% 0%, rgba(224, 138, 60, 0.12), transparent 60%),
-    #f6f3ee;
-  color: #1f1d1b;
-  color-scheme: light;
-}
-
-body[data-theme='rhine'] .pk-sky {
-  opacity: 0.12;
-}
-
-body[data-theme='rhine'] .pk-tabs button {
-  color: #5e5a54;
-}
-
-body[data-theme='rhine'] .pk-tabs button[aria-pressed='true'] {
-  color: #1f1d1b;
-}
-
-body[data-theme='rhine'] .pk-modes,
-body[data-theme='rhine'] .pk-theme-bar {
-  background: rgba(255, 253, 250, 0.84);
-  border: 1px solid rgba(31, 29, 27, 0.16);
-}
-
-body[data-theme='rhine'] .pk-modes button,
-body[data-theme='rhine'] .pk-theme-bar button {
-  color: #4f4b46;
-}
-
-body[data-theme='rhine'] .pk-modes button[aria-pressed='true'],
-body[data-theme='rhine'] .pk-theme-bar button[aria-pressed='true'] {
-  background: #1f1d1b !important;
-  color: #faf7f3 !important;
-}
-
-body[data-theme='rhine'] .pk-primary {
-  background: #1f1d1b !important;
-  color: #faf7f3 !important;
-}
-
-body[data-theme='rhine'] .pk-outline,
-body[data-theme='rhine'] .pk-immersive-btn {
-  background: rgba(255, 255, 255, 0.78) !important;
-  color: #1f1d1b !important;
-  border: 1px solid rgba(31, 29, 27, 0.22) !important;
-}
-
-body[data-theme='rhine'] .pk-cards article {
-  border-radius: 8px;
-  border: 1.5px solid rgba(31, 29, 27, 0.22);
-  box-shadow:
-    inset -4px 0 0 #e08a3c,
-    0 14px 34px rgba(45, 36, 28, 0.16);
-}
-
-body[data-theme='rhine'] .pk-info {
-  background: linear-gradient(transparent, rgba(250, 247, 243, 0.76) 44%, rgba(250, 247, 243, 0.94) 84%);
-  color: #1f1d1b;
-  text-shadow: none;
-}
-
-body[data-theme='rhine'] .pk-info small,
-body[data-theme='rhine'] .pk-info > span {
-  color: #4a4640;
-}
-
-body[data-theme='rhine'] .pk-foot button {
-  color: #1f1d1b;
-}
-
-/* ---------- 5. APPLE FLUID LIQUID GLASS (苹果流体) ---------- */
-body[data-theme='apple'] .pk-page {
-  --gold: #7dd3fc;
-  background:
-    radial-gradient(960px 580px at 18% 8%, rgba(56, 189, 248, 0.22), transparent 58%),
-    radial-gradient(880px 540px at 84% 92%, rgba(192, 132, 252, 0.2), transparent 58%),
-    #0e1320;
-}
-
-body[data-theme='apple'] .pk-cards article {
-  border-radius: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-top-color: rgba(255, 255, 255, 0.52);
-  box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
-}
-
-body[data-theme='apple'] .pk-theme-bar,
-body[data-theme='apple'] .pk-modes {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(20px) saturate(160%);
-}
-
-body[data-theme='apple'] .pk-theme-bar button,
-body[data-theme='apple'] .pk-modes button {
-  border-radius: 999px !important;
-}
-
-/* ---------- Theme Ripple Click Transition (clean, zero lingering dot!) ---------- */
+/* Theme Ripple Click Transition (clean pulse, zero lingering dot!) */
 .theme-ripple-wave {
   position: fixed;
   left: var(--rx, 50vw);
@@ -499,20 +109,12 @@ body[data-theme='apple'] .pk-modes button {
 }
 
 @keyframes pkThemeRipple {
-  0% {
-    opacity: 0.72;
-    transform: translate(-50%, -50%) scale(0.4);
-  }
-  70% {
-    opacity: 0.28;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(78);
-  }
+  0% { opacity: 0.72; transform: translate(-50%, -50%) scale(0.4); }
+  70% { opacity: 0.28; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(78); }
 }
 
-/* ---------- Pack Reveal HUD ---------- */
+/* Pack Reveal HUD */
 .pk-pack .pk-pack-hint {
   position: absolute;
   bottom: calc(6% + 52px);
@@ -533,7 +135,7 @@ body[data-theme='apple'] .pk-modes button {
   cursor: grab;
 }
 
-/* ---------- Full-Screen Immersive Pack Overlay (prism-holo-pack MIT) ---------- */
+/* Full-Screen Immersive Pack Overlay (prism-holo-pack MIT) */
 .pk-immersive-overlay {
   position: fixed;
   inset: 0;
@@ -579,10 +181,7 @@ body[data-theme='apple'] .pk-modes button {
   backdrop-filter: blur(12px);
 }
 
-.pk-immersive-tag {
-  padding: 6px 14px;
-  letter-spacing: 0.04em;
-}
+.pk-immersive-tag { padding: 6px 14px; letter-spacing: 0.04em; }
 
 .pk-immersive-switcher {
   display: inline-flex;
@@ -614,17 +213,741 @@ body[data-theme='apple'] .pk-modes button {
   box-shadow: inset 0 0 0 1px rgba(245, 190, 91, 0.55);
 }
 
-.pk-immersive-exit {
-  padding: 7px 15px;
-  cursor: pointer;
-}
+.pk-immersive-exit { padding: 7px 15px; cursor: pointer; }
+.pk-immersive-exit:hover { background: rgba(255, 255, 255, 0.18); }
 
-.pk-immersive-exit:hover {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-/* Suspend parent page GPU work while full-screen immersive pack is active */
 body.is-immersive-open .app-shell {
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+/* ==========================================================================
+   2. UNIVERSAL APP-WIDE SURFACE BINDING (Applies to ALL non-forest themes!)
+   Binds every page (Library, Names, Sync, Modals, Drawers, Showcase, Sidebar)
+   to each theme's semantic tokens so zero dark/mismatched patches remain.
+   ========================================================================== */
+
+body[data-theme]:not([data-theme='forest']) {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .app-shell {
+  background: var(--t-app-bg, var(--bg));
+}
+
+body[data-theme]:not([data-theme='forest']) .app-shell .sidebar {
+  background: var(--t-sidebar, var(--bg-2));
+  border-right: 1px solid var(--line);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .brand-logo {
+  background: var(--t-brand-bg, var(--blue));
+  color: var(--t-accent-ink, #141414);
+  box-shadow: var(--t-brand-shadow, none);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .brand-name { color: var(--text); }
+body[data-theme]:not([data-theme='forest']) .brand-sub,
+body[data-theme]:not([data-theme='forest']) .sidebar-foot { color: var(--muted); }
+
+body[data-theme]:not([data-theme='forest']) .nav-item {
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .nav-item:hover {
+  background: var(--t-hover, var(--panel-2));
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .nav-item.active {
+  background: var(--t-nav-active, var(--panel-2));
+  border-color: var(--t-nav-active-border, var(--blue));
+  color: var(--t-nav-active-ink, var(--text));
+}
+
+body[data-theme]:not([data-theme='forest']) .nav-item.active svg {
+  color: var(--t-nav-active-icon, var(--blue));
+}
+
+body[data-theme]:not([data-theme='forest']) .app-shell .nav-badge {
+  background: var(--t-badge-bg, var(--panel-3));
+  color: var(--t-badge-ink, var(--blue));
+}
+
+body[data-theme]:not([data-theme='forest']) .sidebar-profile {
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .sidebar-profile:hover {
+  background: var(--panel-2);
+  border-color: var(--blue);
+}
+
+body[data-theme]:not([data-theme='forest']) .sp-head,
+body[data-theme]:not([data-theme='forest']) .sp-meta { color: var(--muted); }
+body[data-theme]:not([data-theme='forest']) .sp-id { color: var(--text); }
+
+/* Global Cards, Panels, Inputs, Buttons, Tables, Modals, Drawers, Toasts */
+body[data-theme]:not([data-theme='forest']) .card,
+body[data-theme]:not([data-theme='forest']) .feature-card,
+body[data-theme]:not([data-theme='forest']) .profile-card,
+body[data-theme]:not([data-theme='forest']) .setting-block,
+body[data-theme]:not([data-theme='forest']) .summary-box,
+body[data-theme]:not([data-theme='forest']) .preview-box,
+body[data-theme]:not([data-theme='forest']) .progress-box,
+body[data-theme]:not([data-theme='forest']) .steam-status,
+body[data-theme]:not([data-theme='forest']) .drop-zone,
+body[data-theme]:not([data-theme='forest']) .alert,
+body[data-theme]:not([data-theme='forest']) .ls-item,
+body[data-theme]:not([data-theme='forest']) .game-card,
+body[data-theme]:not([data-theme='forest']) .game-row,
+body[data-theme]:not([data-theme='forest']) .name-cand,
+body[data-theme]:not([data-theme='forest']) .alias-row,
+body[data-theme]:not([data-theme='forest']) .coverage-item,
+body[data-theme]:not([data-theme='forest']) .library-tr,
+body[data-theme]:not([data-theme='forest']) .stat-box,
+body[data-theme]:not([data-theme='forest']) .summary-grid > div {
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .game-row:hover,
+body[data-theme]:not([data-theme='forest']) .game-card:hover {
+  background: var(--panel-2);
+  border-color: var(--blue);
+}
+
+body[data-theme]:not([data-theme='forest']) .section-head,
+body[data-theme]:not([data-theme='forest']) .info-pill,
+body[data-theme]:not([data-theme='forest']) .chip,
+body[data-theme]:not([data-theme='forest']) .db-path,
+body[data-theme]:not([data-theme='forest']) .script-preview,
+body[data-theme]:not([data-theme='forest']) .progress-track,
+body[data-theme]:not([data-theme='forest']) .game-card-cover,
+body[data-theme]:not([data-theme='forest']) .cover {
+  background: var(--bg-2);
+  border-color: var(--line);
+  color: var(--text-2);
+}
+
+body[data-theme]:not([data-theme='forest']) .input,
+body[data-theme]:not([data-theme='forest']) .select,
+body[data-theme]:not([data-theme='forest']) .textarea,
+body[data-theme]:not([data-theme='forest']) .alias-textarea,
+body[data-theme]:not([data-theme='forest']) .search-box,
+body[data-theme]:not([data-theme='forest']) .group-input,
+body[data-theme]:not([data-theme='forest']) .segmented,
+body[data-theme]:not([data-theme='forest']) .view-toggle {
+  background: var(--t-input, var(--bg-2));
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .segmented-item,
+body[data-theme]:not([data-theme='forest']) .view-toggle button {
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .segmented-item.active,
+body[data-theme]:not([data-theme='forest']) .view-toggle button.active {
+  background: var(--t-seg-active, var(--panel-3));
+  color: var(--t-seg-ink, var(--text));
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+body[data-theme]:not([data-theme='forest']) .btn-primary,
+body[data-theme]:not([data-theme='forest']) .pk-primary {
+  background: var(--t-btn-primary, var(--blue));
+  color: var(--t-accent-ink, #141414);
+  border-color: var(--t-btn-primary-border, var(--blue));
+  border-radius: var(--radius-sm);
+  box-shadow: var(--t-btn-shadow, none);
+}
+
+body[data-theme]:not([data-theme='forest']) .btn-secondary {
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .btn-secondary:hover:not(:disabled) {
+  background: var(--panel-3);
+  border-color: var(--blue);
+}
+
+body[data-theme]:not([data-theme='forest']) .modal-panel,
+body[data-theme]:not([data-theme='forest']) .drawer,
+body[data-theme]:not([data-theme='forest']) .toast,
+body[data-theme]:not([data-theme='forest']) .pk-panel,
+body[data-theme]:not([data-theme='forest']) .pk-sheet header,
+body[data-theme]:not([data-theme='forest']) .pk-apply,
+body[data-theme]:not([data-theme='forest']) .pk-feature,
+body[data-theme]:not([data-theme='forest']) .pk-undo {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  border-radius: var(--radius);
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-panel :is(input, select),
+body[data-theme]:not([data-theme='forest']) .pk-badge select {
+  background: var(--t-input, var(--bg-2));
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .drawer-hero {
+  background: var(--bg-2);
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-cards.many + .pk-decision {
+  background: linear-gradient(transparent, var(--bg) 22%);
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-page {
+  --gold: var(--blue);
+  --ink: var(--text);
+  --quiet: var(--muted);
+  --rule: var(--line);
+  background: var(--t-app-bg, var(--bg));
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-tabs button { color: var(--muted); }
+body[data-theme]:not([data-theme='forest']) .pk-tabs button:hover,
+body[data-theme]:not([data-theme='forest']) .pk-tabs button[aria-pressed='true'] { color: var(--text); }
+
+body[data-theme]:not([data-theme='forest']) .pk-modes,
+body[data-theme]:not([data-theme='forest']) .pk-theme-bar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-modes button,
+body[data-theme]:not([data-theme='forest']) .pk-theme-bar button {
+  color: var(--text-2);
+  border-radius: var(--radius-sm) !important;
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-modes button[aria-pressed='true'],
+body[data-theme]:not([data-theme='forest']) .pk-theme-bar button[aria-pressed='true'] {
+  background: var(--t-btn-primary, var(--blue)) !important;
+  color: var(--t-accent-ink, #141414) !important;
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-outline,
+body[data-theme]:not([data-theme='forest']) .pk-immersive-btn {
+  background: var(--panel-2) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-outline:hover,
+body[data-theme]:not([data-theme='forest']) .pk-immersive-btn:hover {
+  border-color: var(--blue) !important;
+}
+
+body[data-theme]:not([data-theme='forest']) .pk-main footer,
+body[data-theme]:not([data-theme='forest']) .pk-main footer button {
+  color: var(--muted);
+}
+
+body[data-theme]:not([data-theme='forest']) code {
+  background: var(--panel-2);
+  color: var(--blue);
+}
+
+body[data-theme]:not([data-theme='forest']) ::-webkit-scrollbar-thumb {
+  background: var(--line);
+}
+
+/* Showcase Immersive Detail Dialog matches active theme */
+body[data-theme]:not([data-theme='forest']) dialog.showcase.modal-overlay {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body[data-theme]:not([data-theme='forest']) .sc-body button,
+body[data-theme]:not([data-theme='forest']) .sc-body a {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .sc-layout aside .sc-primary {
+  background: var(--t-btn-primary, var(--blue));
+  color: var(--t-accent-ink, #141414);
+}
+
+body[data-theme]:not([data-theme='forest']) .sc-scores div,
+body[data-theme]:not([data-theme='forest']) .sc-tags span {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+body[data-theme]:not([data-theme='forest']) .sc-scores b { color: var(--blue); }
+body[data-theme]:not([data-theme='forest']) .sc-body p { color: var(--text-2); }
+body[data-theme]:not([data-theme='forest']) .sc-body small { color: var(--muted); }
+body[data-theme]:not([data-theme='forest']) .sc-body .sc-reasons {
+  color: var(--blue);
+  border-left-color: var(--blue);
+}
+
+/* ==========================================================================
+   3. THEME 1: PRISM AURORA (棱镜极光 — Deep Cobalt + Cyan/Violet Polarization)
+   ========================================================================== */
+body[data-theme='prism'] {
+  --bg: #0b101c;
+  --bg-2: #111829;
+  --panel: #161f33;
+  --panel-2: #1e2a45;
+  --panel-3: #273658;
+  --line: rgba(125, 211, 252, 0.22);
+  --line-soft: rgba(125, 211, 252, 0.14);
+  --text: #eef6ff;
+  --text-2: #c6d8f0;
+  --muted: #8ea6c7;
+  --dim: #7088ab;
+  --blue: #67e8f9;
+  --blue-strong: #38bdf8;
+  --t-accent-ink: #071420;
+  --t-sidebar: linear-gradient(180deg, #0d1424 0%, #090e1a 100%);
+  --t-app-bg:
+    radial-gradient(1100px 560px at 82% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
+    radial-gradient(880px 520px at 8% 110%, rgba(192, 132, 252, 0.16), transparent 60%),
+    #0b101c;
+  --t-brand-bg: linear-gradient(135deg, #67e8f9, #a78bfa);
+  --t-nav-active: linear-gradient(90deg, rgba(103, 232, 249, 0.22), rgba(192, 132, 252, 0.08));
+  --t-nav-active-border: rgba(103, 232, 249, 0.45);
+  --t-btn-primary: linear-gradient(135deg, #67e8f9, #38bdf8);
+  color-scheme: dark;
+}
+
+body[data-theme='prism'] .pk-cards:not(.revealing) article[data-rarity='UR'] {
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.54),
+    0 0 0 1.5px rgba(103, 232, 249, 0.78),
+    0 0 28px -4px rgba(103, 232, 249, 0.46),
+    0 0 42px -12px rgba(192, 132, 252, 0.38);
+}
+
+/* ==========================================================================
+   4. THEME 2: BALATRO PIXEL + CRT (小丑牌 — Full App Pixel Poker Felt + CRT)
+   ========================================================================== */
+body[data-theme='balatro'] {
+  --bg: #0f241c;
+  --bg-2: #142e24;
+  --panel: #1d272c;
+  --panel-2: #27343b;
+  --panel-3: #33434c;
+  --line: #f7f4ec;
+  --line-soft: rgba(247, 244, 236, 0.45);
+  --text: #fffaf0;
+  --text-2: #e8e2d2;
+  --muted: #b7c2bc;
+  --dim: #8ea098;
+  --blue: #ffd15c;
+  --blue-strong: #ffbe3b;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --t-accent-ink: #fff6d8;
+  --t-sidebar: #182024;
+  --t-app-bg:
+    radial-gradient(circle at 50% 42%, rgba(36, 98, 72, 0.68), rgba(14, 34, 27, 0.96) 72%),
+    #0f241c;
+  --t-input: #141b1f;
+  --t-brand-bg: #d93832;
+  --t-nav-active: #d93832;
+  --t-nav-active-border: #f7f4ec;
+  --t-nav-active-ink: #ffd15c;
+  --t-nav-active-icon: #ffd15c;
+  --t-btn-primary: #d93832;
+  --t-btn-primary-border: #f7f4ec;
+  --t-btn-shadow: 0 3px 0 #14191c;
+  --t-seg-active: #d93832;
+  --t-seg-ink: #ffd15c;
+  font-family: 'BalatroPixel', 'Microsoft YaHei UI', monospace;
+  color-scheme: dark;
+}
+
+body[data-theme='balatro'] .app-shell .sidebar {
+  border-right: 3px solid #f7f4ec;
+}
+
+body[data-theme='balatro'] .card,
+body[data-theme='balatro'] .game-card,
+body[data-theme='balatro'] .modal-panel,
+body[data-theme='balatro'] .drawer,
+body[data-theme='balatro'] .pk-panel,
+body[data-theme='balatro'] .pk-modes,
+body[data-theme='balatro'] .pk-theme-bar,
+body[data-theme='balatro'] .btn-primary,
+body[data-theme='balatro'] .btn-secondary,
+body[data-theme='balatro'] .pk-primary,
+body[data-theme='balatro'] .pk-outline,
+body[data-theme='balatro'] .pk-immersive-btn {
+  border: 2px solid #f7f4ec !important;
+  box-shadow: 0 3px 0 #14191c;
+}
+
+body[data-theme='balatro'] .pk-cards article {
+  border-radius: 6px;
+  border: 3px solid #f7f4ec;
+  box-shadow: 0 8px 0 #14191c, 0 16px 32px rgba(0, 0, 0, 0.56);
+}
+
+/* Pure-CSS CRT Cathode-Ray Tube Overlay on Balatro Cards */
+body[data-theme='balatro'] .pk-cards article::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.24) 2px,
+      rgba(0, 0, 0, 0.24) 3px
+    ),
+    repeating-linear-gradient(
+      to right,
+      rgba(255, 64, 64, 0.045) 0px,
+      rgba(64, 255, 110, 0.04) 1px,
+      rgba(64, 140, 255, 0.045) 2px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0) 54%, rgba(6, 10, 14, 0.44) 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+body[data-theme='balatro'] .pk-info strong {
+  text-shadow:
+    -1.2px 0 rgba(255, 62, 78, 0.72),
+    1.2px 0 rgba(56, 224, 255, 0.72),
+    0 2px 0 #14191c;
+}
+
+/* ==========================================================================
+   5. THEME 3: ENDFIELD INDUSTRIAL (终末地 — Full App Light Ivory + #fffa00 + 0px)
+   ========================================================================== */
+body[data-theme='endfield']::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 200;
+  background: linear-gradient(90deg, #ff3cf7 0 33.3%, #fffa00 33.3% 66.6%, #00f0b5 66.6% 100%);
+  pointer-events: none;
+}
+
+body[data-theme='endfield'] {
+  --bg: #f5f2e6;
+  --bg-2: #eae6d7;
+  --panel: #fbfaf4;
+  --panel-2: #efece0;
+  --panel-3: #e3dfd1;
+  --line: #161616;
+  --line-soft: rgba(22, 22, 22, 0.24);
+  --text: #161616;
+  --text-2: #2d2e32;
+  --muted: #54555b;
+  --dim: #73747a;
+  --blue: #161616;
+  --blue-strong: #161616;
+  --green: #147a46;
+  --amber: #a86400;
+  --red: #c62828;
+  --radius: 0px;
+  --radius-sm: 0px;
+  --t-accent-ink: #161616;
+  --t-sidebar: #161616;
+  --t-app-bg: #f5f2e6;
+  --t-input: #ffffff;
+  --t-brand-bg: #fffa00;
+  --t-nav-active: #fffa00;
+  --t-nav-active-border: #fffa00;
+  --t-nav-active-ink: #161616;
+  --t-nav-active-icon: #161616;
+  --t-badge-bg: #fffa00;
+  --t-badge-ink: #161616;
+  --t-btn-primary: #fffa00;
+  --t-btn-primary-border: #161616;
+  --t-btn-shadow: 2px 2px 0 #161616;
+  --t-seg-active: #fffa00;
+  --t-seg-ink: #161616;
+  --t-hover: rgba(255, 250, 0, 0.14);
+  color-scheme: light;
+}
+
+/* Endfield dark industrial carbon rail (high-contrast white/yellow on black rail) */
+body[data-theme='endfield'] .app-shell .sidebar {
+  border-right: 2px solid #161616;
+  color: #f4f4f0;
+}
+body[data-theme='endfield'] .sidebar .brand-name,
+body[data-theme='endfield'] .sidebar .sp-id { color: #ffffff; }
+body[data-theme='endfield'] .sidebar .brand-sub,
+body[data-theme='endfield'] .sidebar .sp-head,
+body[data-theme='endfield'] .sidebar .sp-meta,
+body[data-theme='endfield'] .sidebar .sidebar-foot { color: rgba(244, 244, 240, 0.62); }
+body[data-theme='endfield'] .sidebar .nav-item { color: rgba(244, 244, 240, 0.78); }
+body[data-theme='endfield'] .sidebar .nav-item:hover { color: #fffa00; background: rgba(255, 250, 0, 0.12); }
+body[data-theme='endfield'] .sidebar .nav-item.active { color: #161616; background: #fffa00; }
+body[data-theme='endfield'] .sidebar .sidebar-profile {
+  background: #222327;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #f4f4f0;
+}
+
+body[data-theme='endfield'] .pk-sky { opacity: 0.1; }
+body[data-theme='endfield'] .pk-tabs button[aria-pressed='true']:after { background: #161616; }
+
+body[data-theme='endfield'] .pk-primary {
+  background: #161616 !important;
+  color: #fffa00 !important;
+  border: 1.5px solid #161616 !important;
+}
+
+body[data-theme='endfield'] .pk-cards article {
+  border-radius: 0;
+  border: 2px solid #161616;
+  background: #eae6d7;
+  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.18);
+}
+
+body[data-theme='endfield'] .pk-cards:not(.revealing) article.picked {
+  outline: 3px solid #fffa00;
+  outline-offset: 2px;
+  box-shadow: 0 14px 28px rgba(22, 22, 22, 0.26), 0 0 0 2px #161616;
+}
+
+/* Endfield Pass Card: ZERO muddy black bottom block — let the blurred dynamic cover + Steam watermark shine! */
+body[data-theme='endfield'] .pk-endfield-pass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center top;
+  z-index: 1;
+  pointer-events: none;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-num,
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-lock,
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot {
+  z-index: 4;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info {
+  z-index: 3;
+  padding: 10% 6% 48px;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(24, 26, 30, 0.16) 46%,
+    rgba(24, 26, 30, 0.42) 100%
+  );
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.62);
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info strong,
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info small,
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info > span {
+  color: #ffffff;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot {
+  border-top: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(245, 242, 230, 0.9);
+  inset: auto 0 0;
+  padding: 0 6%;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot button {
+  color: #161616;
+  font-weight: 700;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot button:hover {
+  background: #fffa00;
+  color: #161616;
+}
+
+/* Light-theme readable badges across Library/Names/Sync in Endfield & Rhine */
+body[data-theme='endfield'] .badge-owned,
+body[data-theme='rhine'] .badge-owned {
+  background: rgba(224, 138, 60, 0.16);
+  color: #9a4f0a;
+  border-color: rgba(224, 138, 60, 0.4);
+}
+body[data-theme='endfield'] .badge-installed,
+body[data-theme='rhine'] .badge-installed,
+body[data-theme='endfield'] .badge-ok,
+body[data-theme='rhine'] .badge-ok {
+  background: rgba(20, 122, 70, 0.14);
+  color: #146c3e;
+  border-color: rgba(20, 122, 70, 0.36);
+}
+body[data-theme='endfield'] .badge-family,
+body[data-theme='rhine'] .badge-family {
+  background: rgba(124, 58, 237, 0.12);
+  color: #5b21b6;
+  border-color: rgba(124, 58, 237, 0.32);
+}
+body[data-theme='endfield'] .badge-dim,
+body[data-theme='rhine'] .badge-dim {
+  background: rgba(31, 29, 27, 0.08);
+  color: #4a4640;
+  border-color: rgba(31, 29, 27, 0.18);
+}
+
+/* ==========================================================================
+   6. THEME 4: RHINE LAB OPTICAL ARCHIVE (莱茵生命 — Full App Warm Alabaster)
+   ========================================================================== */
+body[data-theme='rhine'] {
+  --bg: #f6f3ee;
+  --bg-2: #ece8e1;
+  --panel: rgba(255, 253, 250, 0.88);
+  --panel-2: #f1ede6;
+  --panel-3: #e7e2d9;
+  --line: rgba(31, 29, 27, 0.16);
+  --line-soft: rgba(31, 29, 27, 0.11);
+  --text: #1f1d1b;
+  --text-2: #413d38;
+  --muted: #68635c;
+  --dim: #8a847c;
+  --blue: #d97a29;
+  --blue-strong: #c86d1f;
+  --green: #1f7a4c;
+  --amber: #b86814;
+  --red: #c63939;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --t-accent-ink: #faf7f3;
+  --t-sidebar: #ede9e2;
+  --t-app-bg:
+    radial-gradient(960px 540px at 85% 0%, rgba(224, 138, 60, 0.11), transparent 60%),
+    #f6f3ee;
+  --t-input: #ffffff;
+  --t-brand-bg: #1f1d1b;
+  --t-nav-active: rgba(224, 138, 60, 0.16);
+  --t-nav-active-border: rgba(224, 138, 60, 0.45);
+  --t-nav-active-ink: #1f1d1b;
+  --t-nav-active-icon: #d97a29;
+  --t-badge-bg: rgba(31, 29, 27, 0.1);
+  --t-badge-ink: #1f1d1b;
+  --t-btn-primary: #1f1d1b;
+  --t-btn-primary-border: #1f1d1b;
+  --t-seg-active: #1f1d1b;
+  --t-seg-ink: #faf7f3;
+  --t-hover: rgba(31, 29, 27, 0.06);
+  color-scheme: light;
+}
+
+body[data-theme='rhine'] .pk-sky { opacity: 0.1; }
+
+body[data-theme='rhine'] .pk-cards article {
+  border-radius: 8px;
+  border: 1.5px solid rgba(31, 29, 27, 0.2);
+  box-shadow:
+    inset -4px 0 0 #e08a3c,
+    0 14px 34px rgba(45, 36, 28, 0.14);
+}
+
+body[data-theme='rhine'] .pk-info {
+  background: linear-gradient(transparent, rgba(250, 247, 243, 0.76) 44%, rgba(250, 247, 243, 0.94) 84%);
+  color: #1f1d1b;
+  text-shadow: none;
+}
+
+body[data-theme='rhine'] .pk-info small,
+body[data-theme='rhine'] .pk-info > span { color: #4a4640; }
+body[data-theme='rhine'] .pk-foot button { color: #1f1d1b; }
+
+/* ==========================================================================
+   7. THEME 5: APPLE FLUID LIQUID GLASS (苹果流体 — Full App Spatial Glass)
+   ========================================================================== */
+body[data-theme='apple'] {
+  --bg: #0d1220;
+  --bg-2: rgba(20, 27, 46, 0.72);
+  --panel: rgba(26, 35, 58, 0.64);
+  --panel-2: rgba(38, 50, 82, 0.72);
+  --panel-3: rgba(52, 68, 108, 0.78);
+  --line: rgba(255, 255, 255, 0.2);
+  --line-soft: rgba(255, 255, 255, 0.13);
+  --text: #f5f9ff;
+  --text-2: #d2e0f5;
+  --muted: #98aecf;
+  --dim: #7389ab;
+  --blue: #7dd3fc;
+  --blue-strong: #38bdf8;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --t-accent-ink: #071624;
+  --t-sidebar: rgba(16, 22, 38, 0.76);
+  --t-app-bg:
+    radial-gradient(960px 580px at 18% 8%, rgba(56, 189, 248, 0.24), transparent 58%),
+    radial-gradient(880px 540px at 84% 92%, rgba(192, 132, 252, 0.22), transparent 58%),
+    #0d1220;
+  --t-input: rgba(14, 20, 36, 0.66);
+  --t-brand-bg: linear-gradient(135deg, #7dd3fc, #c084fc);
+  --t-nav-active: rgba(125, 211, 252, 0.2);
+  --t-nav-active-border: rgba(125, 211, 252, 0.48);
+  --t-btn-primary: linear-gradient(135deg, #7dd3fc, #60a5fa);
+  --t-seg-active: rgba(125, 211, 252, 0.24);
+  --t-seg-ink: #e0f6ff;
+  color-scheme: dark;
+}
+
+body[data-theme='apple'] .app-shell .sidebar,
+body[data-theme='apple'] .card,
+body[data-theme='apple'] .game-card,
+body[data-theme='apple'] .modal-panel,
+body[data-theme='apple'] .drawer,
+body[data-theme='apple'] .pk-panel,
+body[data-theme='apple'] .pk-theme-bar,
+body[data-theme='apple'] .pk-modes {
+  backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 36px rgba(0, 0, 0, 0.32);
+}
+
+body[data-theme='apple'] .pk-cards article {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.52);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+body[data-theme='apple'] .pk-theme-bar,
+body[data-theme='apple'] .pk-modes,
+body[data-theme='apple'] .pk-theme-bar button,
+body[data-theme='apple'] .pk-modes button {
+  border-radius: 999px !important;
 }
