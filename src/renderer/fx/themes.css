@@ -1134,8 +1134,8 @@ body[data-theme='endfield'] .pk-sky { opacity: 0.1; }
 body[data-theme='endfield'] .pk-tabs button[aria-pressed='true']:after { background: #161616; }
 
 body[data-theme='endfield'] .pk-primary {
-  background: #161616 !important;
-  color: #fffa00 !important;
+  background: var(--v56-accent-bg) !important;
+  color: var(--v56-accent-ink) !important;
   border: 1.5px solid #161616 !important;
 }
 
@@ -1182,7 +1182,6 @@ body[data-theme='endfield'] .pk-endfield-pass {
 /* Pure Arknights Pass surface: hide rectangular PosterArt + wide-card overlays so die-cut notch stays transparent! */
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-art,
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-num,
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foil-sheen {
   display: none !important;
 }
@@ -1796,7 +1795,7 @@ body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-confirm-card {
   gap: 10px;
 }
 
-.pk-decision .pk-primary {
+body[data-theme] .pk-decision .pk-primary {
   min-width: 148px;
   min-height: 42px;
   background: var(--v56-accent-bg) !important;
@@ -1959,4 +1958,17 @@ body[data-theme='endfield'] .pk-stage .pk-cards { --card-width: calc(var(--card-
   .pk-controls .pk-toolbar button { padding: 5px 7px; font-size: 12px; }
   .pk-controls .pk-modes { display: none; }
   .pk-controls .pk-compact-size { display: block; width: auto; padding: 5px; }
+}
+
+body[data-theme='endfield'] .app-shell .sidebar .nav-item.active { color: var(--v56-accent-primary); }
+.pk-stage .pk-cards article:not(:hover):not(:focus-within) .pk-info > span { display: none; }
+.pk-stage .pk-cards article .pk-foot { visibility: hidden; }
+.pk-stage .pk-cards:not(.revealing) article:is(:hover,:focus-within) .pk-foot { visibility: visible; }
+.pk-stage .pk-cards article .pk-lock { display: inline-flex; gap: 3px; }
+.pk-stage .pk-cards article[data-locked=true] .pk-confirm-card { right: 8px; }
+@container (max-width: 157px) {
+  .pk-stage .pk-cards article[data-locked=true] .pk-confirm-card { top: 38px; }
+  .pk-stage .pk-cards article .pk-foot { padding-inline: 2px; }
+  .pk-stage .pk-cards article .pk-foot button:first-child { font-size: 0; }
+  .pk-stage .pk-cards article .pk-foot button:first-child svg { display: inline; width: 14px; }
 }

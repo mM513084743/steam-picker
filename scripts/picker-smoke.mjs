@@ -215,11 +215,13 @@ try {
   assert.deepEqual(await cards(), initial);
   await btn('下一批').click();
   assert.deepEqual(await cards(), changed);
+  await w.locator('.pk-cards article').nth(1).hover();
   await w.locator('.pk-foot button:first-child').nth(1).click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const single = await cards();
   assert.equal(single[2], changed[2]);
   assert.notEqual(single[1], changed[1]);
+  await w.locator('.pk-cards article').nth(1).hover();
   await w.locator('.pk-foot button:last-child').nth(1).click();
   await w.getByText('7 天内不推荐', { exact: false }).first().click();
   await btn('撤销').click();
@@ -308,6 +310,11 @@ try {
       await w.waitForTimeout(950);
       if(await w.locator('.pk-appearance:popover-open').count()) await w.keyboard.press('Escape');
       await layout('theme-'+theme);
+      if (theme === 'endfield') {
+        assert.equal(await w.locator('.pk-num').first().isVisible(), true);
+        const ink = await w.getByTestId('draw-btn').evaluate(el=>getComputedStyle(el).color);
+        assert.equal(ink,'rgb(20, 21, 23)');
+      }
       assert.deepEqual(await cards(),original);
     }
     await btn('沉浸撕包').click();
@@ -376,6 +383,7 @@ try {
   await w.getByTestId('candidate-count').click();
   await w.locator('dialog details').first().click();
   await w.keyboard.press('Escape');
+  await w.locator('.pk-cards article').first().hover();
   await w.locator('.pk-foot button:last-child').first().click();
   await w.getByText('永久排除（加入黑名单）').click();
   await btn('撤销').click();
@@ -485,6 +493,7 @@ try {
     await btn('从本组抽取').click();
     await btn('开始抽选').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
+    await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
     await w.getByText('管理手动分组',{exact:true}).click();
     await w.getByLabel('周末玩',{exact:true}).click();
@@ -518,7 +527,9 @@ try {
     await btn('清理库存').click();
     await btn('开始抽选').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
+    await w.locator('.pk-cards article').first().hover();
     await w.locator('.pk-lock').first().click();
+    await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
     await btn('此情景不再抽').click();
     await btn('恢复本情景全部排除项').waitFor();

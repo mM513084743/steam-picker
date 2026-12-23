@@ -421,6 +421,7 @@ function Picker({
     }
   }
   function resetSelection() {
+    settleAllCards();
     finish(false);
     select(0);
     light(0);
@@ -462,7 +463,6 @@ function Picker({
   function visit(index: number) {
     if (pending.current) return;
     if (index < 0 || index >= timeline.length) return;
-    settleAllCards();
     setUndo(null);
     resetSelection();
     go(index);
@@ -1332,6 +1332,7 @@ function Picker({
                         <button className="pk-confirm-card" aria-label={'就玩这个 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这个</button>
                         <div className="pk-foot" onClick={e => e.stopPropagation()}>
                           <button
+                            aria-label={"换一个 " + g.name}
                             title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '本轮已看完'}
                             disabled={locked || !remaining.length || busy}
                             onClick={() => void run(() => draw(id))}

@@ -24,9 +24,7 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
         ink: '#111827',
       };
 
-    const pos = game.metadata?.positive;
     const statusLine = [
-      pos ? `好评 ${pos}%` : null,
       game.installed ? '已安装' : '未安装',
       game.ownedByMe ? '自有' : '共享',
     ]
