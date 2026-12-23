@@ -59,17 +59,19 @@ export default function App() {
 
   useEffect(() => {
     try {
-      const cachedTheme = localStorage.getItem('steam-picker.theme');
-      const cachedFoil = localStorage.getItem('steam-picker.foil');
+      const cachedTheme = localStorage.getItem('steam-picker.theme.' + profileId);
+      const cachedFoil = localStorage.getItem('steam-picker.foil.' + profileId);
       document.body.dataset.theme = resolveActiveTheme(cachedTheme as Parameters<typeof resolveActiveTheme>[0]);
       document.documentElement.dataset.theme = document.body.dataset.theme;
-      document.documentElement.dataset.perf = localStorage.getItem('steam-picker.perf') === 'low' ? 'low' : 'normal';
+      document.documentElement.dataset.perf = localStorage.getItem('steam-picker.perf.' + profileId) === 'low' ? 'low' : 'normal';
       document.body.dataset.foil = cachedFoil === 'soft' ? 'soft' : 'vivid';
     } catch {
+      document.documentElement.dataset.perf = 'normal';
+      document.documentElement.dataset.theme = 'forest';
       document.body.dataset.theme = 'forest';
       document.body.dataset.foil = 'vivid';
     }
-  }, []);
+  }, [profileId]);
 
   const refreshAll = useCallback(async () => {
     let hasActiveProfile = false;

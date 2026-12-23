@@ -265,6 +265,14 @@ try {
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 5);
   await shot('five');
+  await w.locator('.pk-pick').evaluateAll(nodes => {
+    nodes[0].click();
+    nodes[1].click();
+  });
+  await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
+  assert.equal((await load()).history[0].locks.length, 2);
+  await btn('全部解锁').click();
+  await w.locator('.pk-pick[aria-pressed=true]').waitFor({state:'detached'});
   if (process.env.PICKER_LAYOUT) {
     const original = await cards();
     const layout = async name => {
@@ -363,6 +371,8 @@ try {
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 10);
   if (process.env.PICKER_LAYOUT) {
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+    await w.waitForTimeout(350);
     await shot('ten');
     assert.ok(await w.evaluate(() => {
       const el = document.querySelector('.pk-main');

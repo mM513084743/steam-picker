@@ -176,6 +176,7 @@ function Picker({
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
+  const lockQueue = useRef<number[] | null>(null);
   const [lockUses, setLockUses] = useState(() => lockCount(profile));
   const [roundSeen, markSeen] = useState<number[]>([]);
   const [timeline, setTimeline] = useState<(string | null)[]>([]),
@@ -280,13 +281,13 @@ function Picker({
     document.body.dataset.theme = activeTheme;
     document.body.dataset.foil = foilMode;
     try {
-      localStorage.setItem('steam-picker.perf', document.documentElement.dataset.perf);
-      localStorage.setItem('steam-picker.theme', activeTheme);
-      localStorage.setItem('steam-picker.foil', foilMode);
+      localStorage.setItem('steam-picker.perf.' + profile, document.documentElement.dataset.perf);
+      localStorage.setItem('steam-picker.theme.' + profile, activeTheme);
+      localStorage.setItem('steam-picker.foil.' + profile, foilMode);
     } catch {}
     soundEngine.setEnabled(p.sound);
     soundEngine.setTheme(activeTheme);
-  }, [activeTheme, foilMode, p.sound, p.lowPerf]);
+  }, [activeTheme, foilMode, p.sound, p.lowPerf, profile]);
   useEffect(() => {
     if (p.lowPerf || activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
     const mounted: Array<{ destroy?: () => void }> = [];
@@ -468,18 +469,32 @@ function Picker({
     go(index);
   }
   function toggle(id: number) {
-    const next = !id
-      ? []
-      : activeLocks.includes(id)
-        ? activeLocks.filter((x) => x !== id)
-        : [...activeLocks, id];
     if (!batch || motion || revealPhase !== 'idle') return;
+    if (lockQueue.current) {
+      lockQueue.current.push(id);
+      return;
+    }
     void run(async () => {
-      await write({ op: 'locks', key: batch.key, ids: next });
-      setStore(s => ({ ...s, history: s.history.map(h => h.key === batch.key ? { ...h, locks: next } : h) }));
-      if (id && next.includes(id) && lockUses < 3) {
-        setLockUses(lockUses + 1);
-        try { localStorage.setItem('picker.locks.' + profile, String(lockUses + 1)); } catch { /* session only */ }
+      const queue = [id];
+      lockQueue.current = queue;
+      let current = activeLocks;
+      let uses = lockUses;
+      try {
+        // Each click builds on the last confirmed write, even before React renders it.
+        while (queue.length) {
+          const targetId = queue.shift()!;
+          const next = !targetId ? [] : current.includes(targetId)
+            ? current.filter(x => x !== targetId) : [...current, targetId];
+          await write({ op: 'locks', key: batch.key, ids: next });
+          current = next;
+          setStore(s => ({ ...s, history: s.history.map(h => h.key === batch.key ? { ...h, locks: next } : h) }));
+          if (targetId && next.includes(targetId) && uses < 3) {
+            setLockUses(++uses);
+            try { localStorage.setItem('picker.locks.' + profile, String(uses)); } catch { /* session only */ }
+          }
+        }
+      } finally {
+        lockQueue.current = null;
       }
     });
   }
