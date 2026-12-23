@@ -2352,10 +2352,12 @@ html[data-pack-theme="rhine"] .tear-guide {
 }
 html[data-pack-theme="rhine"] .card-back {
   background:
-    radial-gradient(circle at 50% 44%, rgba(224, 138, 60, 0.22) 0%, transparent 56%),
-    linear-gradient(160deg, rgba(252, 249, 245, 0.94), rgba(228, 220, 212, 0.92)) !important;
+    radial-gradient(circle at 50% 44%, rgba(224, 138, 60, 0.92) 0 5px, transparent 6px),
+    radial-gradient(circle at 50% 44%, transparent 26px, rgba(31, 29, 27, 0.24) 27px, rgba(31, 29, 27, 0.24) 29px, transparent 30px),
+    radial-gradient(circle at 50% 44%, transparent 50px, rgba(224, 138, 60, 0.78) 51px, rgba(224, 138, 60, 0.78) 54px, transparent 55px),
+    linear-gradient(160deg, rgba(252, 249, 245, 0.98), rgba(232, 226, 218, 0.96)) !important;
   border: 1.5px solid rgba(31, 29, 27, 0.28) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 16px 34px rgba(31, 29, 27, 0.16) !important;
+  box-shadow: inset -5px 0 0 #e08a3c, inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 16px 34px rgba(31, 29, 27, 0.16) !important;
 }
 html[data-pack-theme="rhine"] .card-back-crest {
   border-color: rgba(224, 138, 60, 0.7) !important;
@@ -3088,4 +3090,11 @@ html[data-vessel-opening="1"] .utility-cluster {
 .card,
 .console-dock {
   contain: layout style;
+}
+
+/* Game results in the embedded stage come from the main picker. */
+html[data-embed="1"] :is(#binderBtn, #pityBadge, #luckBtn, .console-sep),
+html[data-pack-pending="1"] :is(#pack, #shakeBtn),
+html[data-embed="1"] .console-dock:not(:has(#actionDock button:not([hidden]))) {
+  display: none;
 }

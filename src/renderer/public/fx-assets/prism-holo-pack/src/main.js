@@ -440,9 +440,8 @@ const preloadedImages = [
   'assets/brand/stage-optical-light.webp',
   '../balatro-cc0/card-back-red-pixel.png',
   '../endfield/endfield-sealed-back.svg',
-  MASCOT_CONFIG.image,
   ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.character?.image].filter(Boolean)),
-].map((src) => {
+].filter(Boolean).map((src) => {
   const img = new Image();
   img.src = src;
   img.decode?.().catch(() => {});
@@ -2412,6 +2411,16 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (
+    (e.key === 'Enter' || e.key === ' ') &&
+    document.documentElement.dataset.vessel3d === '1' &&
+    (stageState === 'idle' || stageState === 'enter') &&
+    vessel3d?.isReady()
+  ) {
+    e.preventDefault();
+    vessel3d.triggerOpen();
+    return;
+  }
   if (e.key === 'Escape') {
     if (!binderModal.hidden) {
       closeBinder();

@@ -34,7 +34,7 @@ export const RARITY_META = {
 };
 
 export const MASCOT_CONFIG = {
-  image: 'assets/characters/mascot.png',
+  image: '',
   eyeLeft: { x: 37.5, y: 45.5, size: 7.4 },
   eyeRight: { x: 54.5, y: 44.5, size: 7.4 },
   mouth: { x: 46.2, y: 52.5, width: 7.2 },
