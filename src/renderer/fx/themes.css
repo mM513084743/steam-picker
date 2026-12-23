@@ -222,6 +222,354 @@ body.is-immersive-open .app-shell {
 }
 
 /* ==========================================================================
+   1B. 3D CARD-BACK-FIRST EMERGE, THEME CARD BACKS, RHINE 3D THICKNESS & FOIL TILT
+   ========================================================================== */
+.pk-pack.is-releasing {
+  background: transparent !important;
+  pointer-events: none;
+  transition: background 320ms ease;
+}
+
+.pk-cards {
+  perspective: 1450px;
+}
+
+/* Disable legacy 2D opacity/transform entrance during true 3D pack-emerge + card-back flip */
+.pk-cards.is-emerging-stage article,
+.pk-cards.is-fanning-stage article {
+  animation: none !important;
+}
+
+/* Allow 3D flip volume without clipping rotated card back or Rhine thickness edge */
+.pk-cards article {
+  overflow: visible !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  transform-style: preserve-3d;
+}
+
+.pk-card-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+  transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1) var(--stagger, 0ms);
+  will-change: transform;
+}
+
+/* Stacked back-facing inside the opened pack mouth before fanning out */
+.pk-cards article.is-emerging .pk-card-3d {
+  opacity: 0;
+  transform: translate3d(var(--emerge-dx, 0px), -12px, -90px) scale(0.76) rotateY(180deg);
+  transition: none;
+}
+
+/* Back-facing fanned state: shows each theme's bespoke card back! */
+.pk-cards article.is-back-facing:not(.is-emerging) .pk-card-3d {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
+}
+
+/* Settled front face + pointer-reactive 3D rim tilt */
+.pk-cards:not(.revealing) article.is-tilting .pk-card-3d {
+  transition: transform 90ms ease-out;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+
+.pk-card-front,
+.pk-card-back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.pk-card-front {
+  background: #1a1c21;
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.36),
+    0 0 0 1px rgba(255, 255, 255, 0.16);
+  transform: rotateY(0deg);
+}
+
+.pk-card-back {
+  transform: rotateY(180deg);
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.pk-card-back::after {
+  content: '点击翻开';
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 16, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* 3D Slab Edge Thickness (prominent 10px optical glass dossier slab for Rhine Lab!) */
+.pk-card-edge {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -3px;
+  width: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(148, 163, 184, 0.3));
+  transform: rotateY(90deg) translateZ(3px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body[data-theme='rhine'] .pk-card-edge {
+  width: 11px;
+  right: -5.5px;
+  background: linear-gradient(180deg, #faf7f3 0%, #e08a3c 48%, #e4ddd4 100%);
+  border: 1px solid rgba(31, 29, 27, 0.22);
+  transform: rotateY(90deg) translateZ(5.5px);
+  opacity: 1;
+}
+
+body[data-theme='rhine'] .pk-card-front {
+  transform: translateZ(5px);
+}
+
+body[data-theme='rhine'] .pk-card-back {
+  transform: rotateY(180deg) translateZ(5px);
+}
+
+/* Interactive Holographic Foil Sheen Overlay (follows mouse --mx/--my) */
+.pk-foil-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    circle 210px at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.24),
+    rgba(246, 187, 86, 0.14) 38%,
+    rgba(103, 232, 249, 0.08) 62%,
+    transparent 76%
+  );
+}
+
+.pk-cards:not(.revealing) article:hover .pk-foil-sheen {
+  opacity: 0.72;
+}
+
+body[data-foil='soft'] .pk-cards:not(.revealing) article:hover .pk-foil-sheen {
+  opacity: 0.26;
+}
+
+/* Re-target Rarity Halos, Picked Ring, and Theme Card Borders onto .pk-card-front */
+.pk-cards:not(.revealing) article[data-rarity='UR'] .pk-card-front {
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.46),
+    0 0 0 1.5px rgba(246, 187, 86, 0.78),
+    0 0 28px -4px rgba(246, 187, 86, 0.52);
+}
+.pk-cards:not(.revealing) article[data-rarity='SSR'] .pk-card-front {
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 0 0 1.5px rgba(167, 139, 250, 0.72),
+    0 0 22px -5px rgba(167, 139, 250, 0.44);
+}
+.pk-cards:not(.revealing) article[data-rarity='SR'] .pk-card-front {
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.38),
+    0 0 0 1px rgba(96, 165, 250, 0.58),
+    0 0 16px -6px rgba(96, 165, 250, 0.36);
+}
+body[data-foil='soft'] .pk-cards:not(.revealing) article .pk-card-front {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.pk-cards:not(.revealing) article.picked {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.pk-cards:not(.revealing) article.picked .pk-card-front {
+  outline: 2.5px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.52),
+    0 0 0 1px var(--gold),
+    0 0 30px -4px var(--gold);
+}
+
+/* ---------- 6 BESPOKE THEME CARD BACKS (100% License-Clean!) ---------- */
+
+/* 1. Dusk Forest */
+body[data-theme='forest'] .pk-card-back,
+body:not([data-theme]) .pk-card-back {
+  background: #0d1518 url('/fx-assets/card-back-forest.svg') center / 100% 100% no-repeat;
+  border: 2px solid rgba(245, 190, 91, 0.8);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.58);
+}
+
+/* 2. Prism Aurora */
+body[data-theme='prism'] .pk-card-back {
+  background: #0b1120 url('/fx-assets/card-back-prism.svg') center / 100% 100% no-repeat;
+  border: 2px solid rgba(103, 232, 249, 0.85);
+  box-shadow: 0 20px 44px rgba(24, 92, 152, 0.48), inset 0 0 22px rgba(192, 132, 252, 0.28);
+}
+body[data-theme='prism'] .pk-card-back::after {
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.6);
+}
+
+/* 3. Balatro Pixel Poker Back (CC0) + Front Frame & CRT */
+body[data-theme='balatro'] .pk-card-back {
+  background: #8e1b1a url('/fx-assets/balatro-cc0/card-back-red-pixel.png') center / cover no-repeat;
+  border: 4px solid #f7f4ec;
+  border-radius: 6px;
+  box-shadow: 0 8px 0 #14191c, 0 18px 34px rgba(0, 0, 0, 0.58);
+  image-rendering: pixelated;
+}
+body[data-theme='balatro'] .pk-card-back::after {
+  content: 'CLICK';
+  border-radius: 2px;
+  background: #14191c;
+  color: #ffd15c;
+  border: 2px solid #ffd15c;
+}
+body[data-theme='balatro'] .pk-card-front {
+  border-radius: 6px;
+  border: 3px solid #f7f4ec;
+  box-shadow: 0 8px 0 #14191c, 0 16px 32px rgba(0, 0, 0, 0.56);
+}
+body[data-theme='balatro'] .pk-cards article::after {
+  display: none;
+}
+body[data-theme='balatro'] .pk-card-front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.24) 2px,
+      rgba(0, 0, 0, 0.24) 3px
+    ),
+    repeating-linear-gradient(
+      to right,
+      rgba(255, 64, 64, 0.045) 0px,
+      rgba(64, 255, 110, 0.04) 1px,
+      rgba(64, 140, 255, 0.045) 2px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0) 54%, rgba(6, 10, 14, 0.44) 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* 4. Endfield Sealed Industrial Pass Back (100% pure-code 1:2 SVG, ZERO PSD!) */
+body[data-theme='endfield'] .pk-card-back {
+  background: #e9e9e5 url('/fx-assets/endfield/endfield-sealed-back.svg') center / cover no-repeat;
+  border: 2px solid #161616;
+  border-radius: 0;
+  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.22);
+}
+body[data-theme='endfield'] .pk-card-back::before {
+  content: '// SEALED';
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 4px 9px;
+  background: #fffa00;
+  color: #161616;
+  font: 800 11px / 1 Consolas, monospace;
+  letter-spacing: 0.14em;
+  box-shadow: 2px 2px 0 #161616;
+}
+body[data-theme='endfield'] .pk-card-back::after {
+  content: '点击解封';
+  border-radius: 0;
+  background: #161616;
+  color: #fffa00;
+  border: 1.5px solid #fffa00;
+}
+body[data-theme='endfield'] .pk-card-front {
+  border-radius: 0;
+  border: 2px solid #161616;
+  background: #eae6d7;
+  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.18);
+}
+
+/* 5. Rhine Lab Optical Glass Archive Back */
+body[data-theme='rhine'] .pk-card-back {
+  background:
+    radial-gradient(circle at 50% 44%, transparent 32px, rgba(31, 29, 27, 0.22) 33px, rgba(31, 29, 27, 0.22) 35px, transparent 36px),
+    radial-gradient(circle at 50% 44%, transparent 62px, rgba(224, 138, 60, 0.72) 63px, rgba(224, 138, 60, 0.72) 66px, transparent 67px),
+    radial-gradient(circle at 50% 44%, rgba(224, 138, 60, 0.85) 0 6px, transparent 7px),
+    linear-gradient(160deg, #faf7f3 0%, #eae5e1 100%);
+  border: 1.5px solid rgba(31, 29, 27, 0.24);
+  box-shadow: inset -6px 0 0 #e08a3c, 0 18px 40px rgba(45, 36, 28, 0.16);
+  border-radius: 8px;
+}
+body[data-theme='rhine'] .pk-card-back::before {
+  content: 'RHINE LAB · ARCHIVE';
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  font: 700 10px / 1 Consolas, monospace;
+  letter-spacing: 0.14em;
+  color: rgba(31, 29, 27, 0.62);
+}
+body[data-theme='rhine'] .pk-card-back::after {
+  content: '解密档案';
+  border-radius: 4px;
+  background: #1f1d1b;
+  color: #faf7f4;
+  border: none;
+}
+body[data-theme='rhine'] .pk-card-front {
+  border-radius: 8px;
+  border: 1.5px solid rgba(31, 29, 27, 0.2);
+  box-shadow: inset -4px 0 0 #e08a3c, 0 14px 34px rgba(45, 36, 28, 0.14);
+}
+
+/* 6. Apple Fluid Spatial Glass Back */
+body[data-theme='apple'] .pk-card-back {
+  background:
+    radial-gradient(circle at 28% 18%, rgba(56, 189, 248, 0.42), transparent 56%),
+    radial-gradient(circle at 76% 82%, rgba(192, 132, 252, 0.3), transparent 58%),
+    linear-gradient(155deg, #252e42 0%, #141926 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.56);
+  border-radius: 22px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+body[data-theme='apple'] .pk-card-back::after {
+  content: '轻触展开';
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #f5f9ff;
+}
+body[data-theme='apple'] .pk-card-front {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.52);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+/* ==========================================================================
    2. UNIVERSAL APP-WIDE SURFACE BINDING (Applies to ALL non-forest themes!)
    Binds every page (Library, Names, Sync, Modals, Drawers, Showcase, Sidebar)
    to each theme's semantic tokens so zero dark/mismatched patches remain.

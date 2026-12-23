@@ -5,7 +5,7 @@ import { badges, RatingBadge, type DetailContext } from '../components/Showcase'
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 import { runThemeRipple } from '../fx/themeRipple.js';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -189,8 +189,11 @@ function Picker({
     pending = useRef(false);
   const [undo, setUndo] = useState<{ msg: string; run: () => void } | null>(null);
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
+    [revealPhase, setRevealPhase] = useState<'idle' | 'emerging' | 'fanning'>('idle'),
+    [flippedIds, setFlippedIds] = useState<number[]>([]),
     [immersiveOpen, setImmersiveOpen] = useState(false),
     [custom, setCustom] = useState(4);
+  const flipTimers = useRef<number[]>([]);
   const activeTheme = resolveActiveTheme(p.pack);
   const revealSpeed = Math.min(2, Math.max(0.25, p.revealSpeed ?? 0.85));
   const foilMode = p.foilMode ?? 'vivid';
@@ -311,14 +314,79 @@ function Picker({
       });
     };
   }, [activeTheme]);
+  const clearFlipTimers = useCallback(() => {
+    flipTimers.current.forEach((id) => window.clearTimeout(id));
+    flipTimers.current = [];
+  }, []);
+
+  const settleAllCards = useCallback(() => {
+    clearFlipTimers();
+    setRevealPhase('idle');
+    setFlippedIds([]);
+  }, [clearFlipTimers]);
+
+  const startCardFanAndFlip = useCallback(
+    (cardIds: number[]) => {
+      clearFlipTimers();
+      if (!cardIds.length || reduced || !p.motion) {
+        setRevealPhase('idle');
+        setFlippedIds([]);
+        return;
+      }
+      setRevealPhase('fanning');
+      setFlippedIds([]);
+      const cardInv = 1 / Math.max(0.25, revealSpeed);
+      const motionScale = p.motion < 600 ? 0.28 : 1;
+      const baseHold = Math.round(560 * cardInv * motionScale);
+      const rawStep = Math.round(210 * cardInv * motionScale);
+      const maxSpan = Math.round(760 * motionScale);
+      const stepDelay =
+        cardIds.length > 1 ? Math.min(rawStep, Math.round(maxSpan / (cardIds.length - 1))) : 0;
+      const settleTail = Math.round(420 * cardInv * motionScale);
+      cardIds.forEach((cid, idx) => {
+        const tid = window.setTimeout(() => {
+          setFlippedIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+          if (p.sound) soundEngine.playCardFlip(activeTheme);
+          if (idx === cardIds.length - 1) {
+            const doneTid = window.setTimeout(() => {
+              setRevealPhase('idle');
+              setFlippedIds([]);
+            }, settleTail);
+            flipTimers.current.push(doneTid);
+          }
+        }, baseHold + idx * stepDelay);
+        flipTimers.current.push(tid);
+      });
+    },
+    [activeTheme, clearFlipTimers, p.motion, p.sound, reduced, revealSpeed],
+  );
+
+  const cardsRef = useRef<number[]>([]);
+  cardsRef.current = cards.map((c) => c.id);
+
+  const handlePackEmerge = useCallback(() => {
+    startCardFanAndFlip(cardsRef.current);
+  }, [startCardFanAndFlip]);
+
+  const handlePackFinish = useCallback(
+    (skipped?: boolean) => {
+      animate(false);
+      if (skipped) {
+        settleAllCards();
+      }
+    },
+    [settleAllCards],
+  );
+
   useEffect(() => {
     const id = window.setInterval(() => tick(seconds()), 15000);
     return () => {
       clearInterval(id);
       clearTimeout(timer.current);
       clearTimeout(motionTimer.current);
+      clearFlipTimers();
     };
-  }, []);
+  }, [clearFlipTimers]);
   useEffect(() => {
     if (!undo) return;
     const id = window.setTimeout(() => setUndo(null), 8000);
@@ -349,6 +417,7 @@ function Picker({
     select(0);
     light(0);
     animate(false);
+    settleAllCards();
     clearTimeout(timer.current);
     open(null);
   }
@@ -400,7 +469,7 @@ function Picker({
     lock(next);
     setTimeline(timeline.map((x, i) => (i === pos ? { ...x, batch: { ...x.batch, locks: next } } : x)));
   }
-  function reveal(full = false) {
+  function reveal(full = false, nextIds: number[] = []) {
     if (p.sound) {
       soundEngine.setEnabled(true);
       soundEngine.setTheme(activeTheme);
@@ -410,8 +479,16 @@ function Picker({
     }
     if (!p.motion || reduced) return;
     clearTimeout(motionTimer.current);
+    clearFlipTimers();
     if (full && p.motion >= 600 && p.pack !== 'off') {
+      // Hold cards stacked back-facing behind the pack until onEmerge launches them outward!
+      setRevealPhase('emerging');
+      setFlippedIds([]);
       animate(activeTheme);
+      return;
+    }
+    if (full && nextIds.length) {
+      startCardFanAndFlip(nextIds);
       return;
     }
     animate(true);
@@ -464,7 +541,7 @@ function Picker({
     lock(next.locks);
     resetSelection();
     tick(seconds());
-    reveal(!swap && !remove && !keep.size);
+    reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
   }
   function choose(id: number) {
     clearTimeout(timer.current);
@@ -634,7 +711,11 @@ function Picker({
     });
   }
   const button = () => {
-    if (motion) return animate(false);
+    if (motion || revealPhase !== 'idle') {
+      animate(false);
+      settleAllCards();
+      return;
+    }
     if (final && selectedVisible) return launch();
     if (selectedVisible) return confirm();
     if (allLocked) return decide();
@@ -748,7 +829,8 @@ function Picker({
           slow={p.motion === 1500}
           speed={revealSpeed}
           sound={p.sound}
-          finish={animate}
+          onEmerge={handlePackEmerge}
+          finish={handlePackFinish}
         />
       )}
       {immersiveOpen && (
@@ -998,7 +1080,9 @@ function Picker({
                   className={
                     'pk-cards ' +
                     (cards.length === 1 ? 'one' : cards.length > 3 ? 'many' : '') +
-                    (motion ? ' revealing' : '')
+                    (motion || revealPhase !== 'idle' ? ' revealing' : '') +
+                    (revealPhase === 'emerging' ? ' is-emerging-stage' : '') +
+                    (revealPhase === 'fanning' ? ' is-fanning-stage' : '')
                   }
                   style={
                     {
@@ -1014,33 +1098,80 @@ function Picker({
                       chosen = selected === id,
                       pos = g.metadata?.positive ?? 0,
                       rarity = pos >= 94 || index === 0 ? 'UR' : pos >= 82 || index === 1 ? 'SSR' : 'SR',
-                      isEndfieldPass = activeTheme === 'endfield';
+                      isEndfieldPass = activeTheme === 'endfield',
+                      isBackShown =
+                        revealPhase === 'emerging' ||
+                        (revealPhase === 'fanning' && !flippedIds.includes(id)),
+                      midIdx = (cards.length - 1) / 2,
+                      emergeDx = `${((midIdx - index) * 108).toFixed(1)}%`;
                     return (
                       <article
                         key={batch.key + id}
-                        className={chosen ? 'picked' : ''}
+                        className={
+                          (chosen ? 'picked' : '') +
+                          (revealPhase === 'emerging' ? ' is-emerging' : '') +
+                          (isBackShown ? ' is-back-facing' : '') +
+                          (revealPhase === 'fanning' && flippedIds.includes(id) ? ' is-just-flipped' : '')
+                        }
                         data-testid="pick-card"
                         data-appid={id}
                         data-rarity={rarity}
                         data-pass={isEndfieldPass ? '1' : '0'}
                         style={
-                          { '--delay': (index * (p.motion / revealSpeed) * 0.36) / cards.length + 'ms' } as CSSProperties
+                          {
+                            '--delay': (index * (p.motion / revealSpeed) * 0.36) / cards.length + 'ms',
+                            '--stagger': `${index * 70}ms`,
+                            '--emerge-dx': emergeDx,
+                          } as CSSProperties
                         }
+                        onPointerMove={(e) => {
+                          if (reduced || revealPhase !== 'idle' || motion) return;
+                          const el = e.currentTarget;
+                          const r = el.getBoundingClientRect();
+                          const px = (e.clientX - r.left) / Math.max(1, r.width);
+                          const py = (e.clientY - r.top) / Math.max(1, r.height);
+                          const maxDeg = activeTheme === 'balatro' ? 9 : 6;
+                          el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+                          el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+                          el.style.setProperty('--ry', `${((px - 0.5) * maxDeg * 2).toFixed(2)}deg`);
+                          el.style.setProperty('--rx', `${((0.5 - py) * maxDeg * 2).toFixed(2)}deg`);
+                          el.classList.add('is-tilting');
+                        }}
+                        onPointerLeave={(e) => {
+                          const el = e.currentTarget;
+                          el.classList.remove('is-tilting');
+                          el.style.setProperty('--rx', '0deg');
+                          el.style.setProperty('--ry', '0deg');
+                          clearTimeout(timer.current);
+                        }}
                         onMouseEnter={() => {
                           clearTimeout(timer.current);
                           timer.current = window.setTimeout(() => light(id), 300);
                         }}
-                        onMouseLeave={() => clearTimeout(timer.current)}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           more(id);
                         }}
                         onFocus={() => light(id)}
                       >
-                        <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
-                          <PosterArt key={id} game={g} />
-                          {isEndfieldPass && <EndfieldPassCanvas game={g} index={index} />}
-                          <span className="pk-info">
+                        <div className="pk-card-3d">
+                          <div
+                            className="pk-card-back"
+                            aria-hidden={!isBackShown}
+                            onClick={() => {
+                              if (revealPhase === 'fanning' && !flippedIds.includes(id)) {
+                                setFlippedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                                if (p.sound) soundEngine.playCardFlip(activeTheme);
+                              }
+                            }}
+                          />
+                          <div className="pk-card-edge" aria-hidden="true" />
+                          <div className="pk-card-front">
+                            <div className="pk-foil-sheen" aria-hidden="true" />
+                            <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
+                              <PosterArt key={id} game={g} />
+                              {isEndfieldPass && <EndfieldPassCanvas game={g} index={index} />}
+                              <span className="pk-info">
                             <strong title={g.name}>{g.name}</strong>
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
                               <Monitor />
@@ -1185,6 +1316,8 @@ function Picker({
                             <MoreHorizontal />
                             <span>更多</span>
                           </button>
+                        </div>
+                          </div>
                         </div>
                       </article>
                     );

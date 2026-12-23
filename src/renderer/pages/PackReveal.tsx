@@ -31,12 +31,14 @@ async function createRevealScene(
 export function PackReveal({
   skin,
   finish,
+  onEmerge,
   slow,
   speed = 0.85,
   sound = false,
 }: {
   skin: ThemeBundle;
-  finish: (v: false) => void;
+  finish: (skipped?: boolean) => void;
+  onEmerge?: () => void;
   slow: boolean;
   speed?: number;
   sound?: boolean;
@@ -63,9 +65,16 @@ export function PackReveal({
     let triggeredGate = false;
     let sfxOpen = false;
     let sfxReveal = false;
+    let emerged = false;
 
     const hardTimeout = window.setTimeout(() => {
-      if (!closed && !isManualGate) finish(false);
+      if (!closed && !isManualGate) {
+        if (!emerged) {
+          emerged = true;
+          onEmerge?.();
+        }
+        finish(false);
+      }
     }, 5600);
 
     let dragX: number | undefined;
@@ -140,6 +149,11 @@ export function PackReveal({
             sfxOpen = true;
             soundEngine.playThemeStage(skin, 'open');
           }
+          if (!emerged && postT >= emergeAt) {
+            emerged = true;
+            el.classList.add('is-releasing');
+            onEmerge?.();
+          }
           if (!sfxReveal && postT >= emergeAt + 0.05) {
             sfxReveal = true;
             soundEngine.playThemeStage(skin, 'reveal');
@@ -169,30 +183,30 @@ export function PackReveal({
       clearTimeout(hardTimeout);
       cancelAnimationFrame(rafId);
       el.onpointermove = el.onpointerdown = el.onpointerup = null;
-      el.classList.remove('is-manual-gate');
+      el.classList.remove('is-manual-gate', 'is-releasing');
       if (el.open) el.close();
       scene?.dispose();
     };
-  }, [skin, finish, slow, speed, sound]);
+  }, [skin, finish, onEmerge, slow, speed, sound]);
 
   return (
     <dialog
       ref={dialog}
       aria-label="开启卡包"
       className="pk-pack"
-      onCancel={() => finish(false)}
+      onCancel={() => finish(true)}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === ' ' || e.key === 'Escape') {
           e.preventDefault();
-          finish(false);
+          finish(true);
         }
       }}
     >
       <canvas />
       <canvas />
       <div className="pk-pack-hint">{meta.hint}</div>
-      <button type="button" onClick={() => finish(false)}>
+      <button type="button" onClick={() => finish(true)}>
         跳过动画 · 空格
       </button>
     </dialog>
