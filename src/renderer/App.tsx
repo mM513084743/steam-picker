@@ -260,7 +260,7 @@ export default function App() {
       <main className="main-area">
         {page === 'picker' &&
           (hasData ? (
-            <PickerPage key={library!.profile.id}
+            <PickerPage key={library!.profile.id+'-'+(origin?.id??'home')}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
               back={origin?.profile===library!.profile.id?()=>{setPage('library');setOrigin(undefined)}:undefined}
               library={library!}

@@ -138,19 +138,19 @@ export function Skyline({ id, mode }: { id?: number; mode: Preferences['backdrop
     </div>
   );
 }
-export function Odds({ list, open }: { list: Item[]; open: (id: number) => void }) {
+export function Odds({ list, open }: { list: (Item & {chance:number})[]; open: (id: number) => void }) {
   const [q, set] = useState(''),
     [order, sort] = useState('high'),
     [limit, more] = useState(60);
-  const total = list.reduce((a, b) => a + b.weight, 0);
+  const total = list.reduce((a, b) => a + b.chance, 0);
   const result = list
     .filter((x) => x.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) =>
       order === 'name'
         ? a.name.localeCompare(b.name, 'zh')
         : order === 'high'
-          ? b.weight - a.weight
-          : a.weight - b.weight,
+          ? b.chance - a.chance
+          : a.chance - b.chance,
     );
   return (
     <>
@@ -168,14 +168,14 @@ export function Odds({ list, open }: { list: Item[]; open: (id: number) => void 
       {result.slice(0, limit).map((g) => (
         <details key={g.id}>
           <summary>
-            {g.name}　{((g.weight / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
+            {g.name}　{((g.chance / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
           </summary>
           <p>
             基础 1　
             {g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join('　') || '无额外倍率'}
           </p>
           <button onClick={() => open(g.id)}>
-            权重 {Number(g.weight.toFixed(4))} · 查看详情 <ChevronRight />
+            基础权重 {Number(g.weight.toFixed(4))} · 查看详情 <ChevronRight />
           </button>
         </details>
       ))}

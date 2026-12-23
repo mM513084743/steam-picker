@@ -330,6 +330,7 @@ try {
     await btn('确认删除').click();
     await w.getByLabel('游戏库分组').selectOption({label:'肉鸽卡牌 · 1'});
     await w.getByTestId('game-card-383870').waitFor();
+    const savedScope=(await load()).prefs.scope;
     await btn('从本组抽取').click();
     await btn('返回游戏库').waitFor();
     assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
@@ -341,6 +342,19 @@ try {
     await btn('固定当前组合，应用后保存').click();
     await btn('应用筛选').click();
     await btn('周末清库').waitFor();
+    assert.deepEqual((await load()).prefs.scope,savedScope);
+    assert.equal((await load()).prefs.plans[0].scope.include.length,1);
+    await btn('清理库存').click();
+    await btn('开始抽选').click();
+    await w.locator('.pk-cards:not(.revealing)').waitFor();
+    await w.locator('.pk-lock').first().click();
+    await w.locator('[aria-label^="更多操作"]').first().click();
+    await btn('此情景不再抽').click();
+    await btn('恢复本情景全部排除项').waitFor();
+    assert.deepEqual(await cards(),[]);
+    assert.deepEqual((await load()).prefs.scope,savedScope);
+    await btn('恢复本情景全部排除项').click();
+    await w.locator('.candidate-num').filter({hasText:'1'}).waitFor();
     await btn('返回游戏库').click();
     assert.equal(await w.getByLabel('游戏库分组').locator('option:checked').textContent(),'肉鸽卡牌 · 1');
     await w.getByTestId('nav-picker').click();

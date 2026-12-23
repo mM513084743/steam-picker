@@ -108,8 +108,6 @@ export function PickerPage(props: Props) {
             .batchCommand(profile, { op: 'prefs', value: state.prefs })
             .catch((e) => toast(cleanError(e), 'error'));
         }
-        if (props.origin)
-          state.prefs = { ...state.prefs, scope: { include: [props.origin], exclude: [], all: false } };
         setData({ state, meta });
       })
       .catch((e) => {
@@ -141,6 +139,7 @@ export function PickerPage(props: Props) {
   );
 }
 function Picker({
+  origin,
   back,
   library,
   initial,
@@ -153,10 +152,18 @@ function Picker({
   const api = getApi(),
     notify = useToast(),
     profile = library.profile.id;
-  const [store, setStore] = useState(initial);
+  // Direct draws own their scope for this session. Plans still capture the displayed scope.
+  const [store, setStore] = useState<PickState>(() =>
+    origin
+      ? { ...initial, prefs: { ...initial.prefs!, scope: { include: [origin], exclude: [], all: false } } }
+      : initial,
+  );
   useEffect(() => {
-    setStore(initial);
-  }, [initial]);
+    setStore((prev) =>
+      origin ? { ...initial, prefs: { ...initial.prefs!, scope: prev.prefs?.scope } } : initial,
+    );
+  }, [initial, origin]);
+  const persistent = (prefs: Preferences) => (origin ? { ...prefs, scope: initial.prefs?.scope } : prefs);
   const p = store.prefs!,
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
@@ -186,6 +193,7 @@ function Picker({
     const g = byId.get(id);
     return (
       !!g &&
+      (p.equal || p.votes?.[scene.id]?.[id] !== -1) &&
       !skips.includes(id) &&
       g.playable &&
       !g.blacklisted &&
@@ -306,12 +314,12 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, pack, backdrop, custom, plans, votes, ...other } = cfg;
+      const { sound, motion, pack, backdrop, custom, plans, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
     void run(async () => {
-      await write({ op: 'prefs', value });
+      await write({ op: 'prefs', value: persistent(value) });
       setStore((s) => ({ ...s, prefs: value }));
       if (restart) reset();
       else open(null);
@@ -454,10 +462,14 @@ function Picker({
     else delete ratings[menu];
     const prefs = { ...p, votes: { ...p.votes, [scene.id]: ratings } };
     void run(async () => {
-      await write({ op: 'prefs', value: prefs });
+      await write({ op: 'prefs', value: persistent(prefs) });
       setStore((state) => ({ ...state, prefs }));
       open(null);
-      notify('已更新「' + scene.name + '」偏好，下次抽取生效');
+      if (value === -1) {
+        lock(locks.filter((id) => id !== menu));
+        await draw(menu, false, true);
+        notify('已从「' + scene.name + '」排除，可在筛选中恢复');
+      } else notify('已更新「' + scene.name + '」偏好，下次抽取生效');
     });
   }
   function detail(id: number) {
@@ -532,7 +544,7 @@ function Picker({
       }
     }
     void run(async () => {
-      await write({ op: 'prefs', value: config });
+      await write({ op: 'prefs', value: persistent(config) });
       setStore((s) => ({ ...s, prefs: config }));
       resetSelection();
       lock(h.locks);
@@ -780,6 +792,12 @@ function Picker({
                       ? '准备好挑一款游戏了吗？'
                       : '本批已没有可选游戏'}
                 </h2>
+                {pool.missingTags > 0 && (
+                  <button onClick={onGoSync}>
+                    {pool.missingTags} 款缺少标签 ·{' '}
+                    {p.strength === 'exact' ? '精准模式已排除' : '已纳入探索候选'} · 去同步
+                  </button>
+                )}
                 {pool.items.length ? (
                   <>
                     <p>
@@ -806,6 +824,21 @@ function Picker({
                       {scene.description}
                     </p>
 
+                    {pool.rejected > 0 && (
+                      <>
+                        <p>当前情景的个人反馈排除了 {pool.rejected} 款游戏。</p>
+                        <button
+                          onClick={() => {
+                            const ratings = { ...p.votes?.[scene.id] };
+                            for (const id of Object.keys(ratings))
+                              if (ratings[Number(id)] === -1) delete ratings[Number(id)];
+                            apply({ ...p, votes: { ...p.votes, [scene.id]: ratings } });
+                          }}
+                        >
+                          恢复本情景全部排除项
+                        </button>
+                      </>
+                    )}
                     {primary('调整筛选', <SlidersHorizontal />)}
                     <div>{relaxations()}</div>
                     <div>
@@ -857,8 +890,8 @@ function Picker({
                             </small>
                             <span
                               title={
-                                '本次权重 ' +
-                                item.weight.toFixed(2) +
+                                '基础权重 ' +
+                                Number(item.weight.toFixed(4)) +
                                 ' · ' +
                                 item.parts.map(([key, m]) => key + ' ×' + m.toFixed(2)).join(' · ')
                               }
@@ -1038,7 +1071,7 @@ function Picker({
             </>
           )}
           {tab === 'odds' && (
-            <Odds list={remaining.map((item, i) => ({ ...item, weight: odds[i] }))} open={detail} />
+            <Odds list={remaining.map((item, i) => ({ ...item, chance: odds[i] }))} open={detail} />
           )}
           {tab === 'manage' && (
             <Manage

@@ -271,10 +271,12 @@ export function rankPool(
     !p.equal &&
     builtins.includes(s) &&
     s.rules.length > 0 &&
-    evaluation.candidates.some((g) => g.tags.length);
+    (p.strength === 'exact' || evaluation.candidates.some((g) => g.tags.length));
   const shares =
     p.strength === 'exact' ? [0, 15, 85] : p.strength === 'explore' ? [25, 40, 35] : [10, 30, 60];
   const items: Item[] = [];
+  let missingTags = 0,
+    rejected = 0;
   let snoozed = 0,
     blocked = 0;
   const noDraws = new Set<number>();
@@ -313,7 +315,10 @@ export function rankPool(
       if (n > 1) reasons.push(label);
     }
     const vote = p.votes?.[s.id]?.[id];
-    if (!p.equal && vote === -1) continue;
+    if (!p.equal && vote === -1) {
+      rejected++;
+      continue;
+    }
     let tier: number | undefined;
     if (!p.equal) {
       if (f.play === 'unplayed' && fresh) reasons.push('符合未玩筛选');
@@ -339,6 +344,12 @@ export function rankPool(
         if (s.id === 'relax' && tags.has('模拟') && (tags.has('自动化') || tags.has('资源管理'))) score -= 32;
         if (s.id === 'relax' && tags.has('类魂系列')) score -= 55;
         if (positive.length >= 2) score += 12;
+        if (!g.tags.length && vote !== 1) {
+          missingTags++;
+          if (p.strength === 'exact') continue;
+          score = 35;
+          reasons.unshift('暂无标签 · 探索候选');
+        }
         if (vote === 1) score = 100;
         if (score < 35) continue;
         tier = score >= 80 ? 2 : score >= 60 ? 1 : 0;
@@ -405,7 +416,15 @@ export function rankPool(
       reasons: [...new Set(reasons)].filter((r) => tier === undefined || !r.startsWith('符合「')).slice(0, 2),
     });
   }
-  return { items, snoozed, blocked, base: evaluation.basePool, unknown: evaluation.unknownPlaytimeExcluded };
+  return {
+    items,
+    missingTags,
+    rejected,
+    snoozed,
+    blocked,
+    base: evaluation.basePool,
+    unknown: evaluation.unknownPlaytimeExcluded,
+  };
 }
 
 // A slot belongs to the locked game, including when the last batch is short.

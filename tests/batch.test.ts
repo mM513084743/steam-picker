@@ -132,6 +132,19 @@ describe('动态权重', () => {
 describe('情景组合', () => {
   const tagged = (appid: number, ...names: string[]) =>
     makeGame({ appid, tags: names.map((name, i) => ({ tagid: i + 1, rank: i + 1, name, weight: 1 })) });
+  it('缺少标签时均衡和探索保留候选，精准排除，个人反馈仍可明确推荐', () => {
+    const mixed = [tagged(1, '放松'), tagged(2), tagged(3)];
+    for (const strength of ['balanced', 'explore'] as const) {
+      const result = rankPool(mixed, { ...p, strength, votes: { relax: { 1: -1 } } }, {}, {}, now);
+      expect(result.rejected).toBe(1);
+      expect(result.missingTags).toBe(2);
+      expect(result.items.map((x) => x.tier)).toEqual([0, 0]);
+    }
+    const strict = rankPool(mixed, { ...p, strength: 'exact', votes: { relax: { 3: 1 } } }, {}, {}, now);
+    expect(strict.items.map((x) => x.id)).toEqual([1, 3]);
+    expect(strict.missingTags).toBe(1);
+    expect(rankPool(mixed.slice(1), { ...p, strength: 'exact' }, {}, {}, now).items).toHaveLength(0);
+  });
   const catalog = [
     tagged(1, '放松', '休闲'),
     tagged(2, '放松'),
