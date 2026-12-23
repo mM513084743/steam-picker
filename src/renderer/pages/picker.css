@@ -1,6 +1,3 @@
-.app-shell:has(.pk-focus) .sidebar {
-  display: none;
-}
 .pk-page {
   --gold: #f6bb56;
   --ink: #f8f8f8;
@@ -638,14 +635,6 @@
 }
 .pk-apply .pk-primary {
   min-width: 142px;
-}
-.pk-focus .pk-main {
-  display: flex;
-  flex-direction: column;
-  justify-content: safe center;
-}
-.pk-focus .pk-main header {
-  margin-bottom: 32px;
 }
 @keyframes pk-fade {
   from {

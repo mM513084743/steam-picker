@@ -31,7 +31,15 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
     now = Math.floor(Date.now() / 1000);
   const event = (id: number, kind: string) =>
     db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, now);
-  const parseBatch = (row: { value: string }) => JSON.parse(row.value) as Batch;
+  function withoutFocus<T extends object>(value: T) {
+    const { focus, focusMode, ...rest } = value as T & { focus?: boolean; focusMode?: boolean };
+    return rest as T;
+  }
+  const parseBatch = (row: { value: string }) => {
+    const batch = JSON.parse(row.value) as Batch;
+    batch.options = withoutFocus(batch.options);
+    return batch;
+  };
   return db.transaction(() => {
     switch (cmd.op) {
       case 'load': {
@@ -63,14 +71,14 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           .all(profile) as { value: string }[];
         return {
           groups: groupCommand(db,profile,{op:'list'}),
-          prefs: pref ? (JSON.parse(pref.value) as Preferences) : null,
+          prefs: pref ? withoutFocus(JSON.parse(pref.value) as Preferences) : null,
           personal,
           recent,
           history: rows.map(parseBatch),
         };
       }
       case 'prefs': {
-        const cfg = cmd.value;
+        const cfg = withoutFocus(cmd.value);
         if (
           !Number.isInteger(cfg.size) ||
           cfg.size < 1 ||
@@ -116,6 +124,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         event(cmd.id, 'launch');
         break;
       }
+      case 'locks':
       case 'launch':
       case 'choose': {
         const row = db
@@ -123,11 +132,17 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           .get(profile, cmd.key) as { value: string } | undefined;
         if (!row) throw Error('找不到原批次');
         const b = parseBatch(row);
-        if (!b.items.some((x) => x.id === cmd.id)) throw Error('该游戏不属于本批');
-        if (cmd.op === 'choose') b.chosen = cmd.id;
-        else b.launched = cmd.id;
+        if (cmd.op === 'locks') {
+          if (!Array.isArray(cmd.ids) || cmd.ids.length > b.items.length ||
+              !cmd.ids.every(id => b.items.some(item => item.id === id))) throw Error('无效锁定');
+          b.locks = [...new Set(cmd.ids)];
+        } else {
+          if (!b.items.some((x) => x.id === cmd.id)) throw Error('该游戏不属于本批');
+          if (cmd.op === 'choose') b.chosen = cmd.id;
+          else b.launched = cmd.id;
+          event(cmd.id, cmd.op);
+        }
         db.prepare('UPDATE draw_batches SET value=? WHERE profile=? AND key=?').run(encode(b), profile, cmd.key);
-        event(cmd.id, cmd.op);
         break;
       }
       default:

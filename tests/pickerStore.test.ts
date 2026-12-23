@@ -34,6 +34,14 @@ describe('抽选数据', () => {
     db.deleteProfile(a);
     expect(db.raw().prepare('SELECT * FROM game_preferences').all()).toEqual([]);
   });
+  it('旧版专注配置可忽略，保留主题和角标', () => {
+    db = new AppDatabase(':memory:');
+    const id = seed(db);
+    const prefs = { ...defaults(), pack: 'rhine', badge: 'index' };
+    db.raw().prepare('INSERT INTO picker_preferences VALUES(?,?)')
+      .run(id, JSON.stringify({ ...prefs, focus: true, focusMode: true }));
+    expect(pickerCommand(db, id, { op: 'load' })?.prefs).toEqual(prefs);
+  });
   it('历史与冷却区分展示、选择和发起启动', () => {
     db = new AppDatabase(':memory:');
     const a = seed(db),
@@ -49,6 +57,9 @@ describe('抽选数据', () => {
       options: p,
     };
     pickerCommand(db, a, { op: 'batch', batch, shown: [10] });
+    pickerCommand(db, a, { op: 'locks', key: 'a', ids: [10] });
+    expect(() => pickerCommand(db!, a, { op: 'locks', key: 'a', ids: [11] })).toThrow();
+    expect(load().history[0].locks).toEqual([10]);
     expect(Object.keys(load().recent[10])).toEqual(['view']);
     expect(() => pickerCommand(db!, a, { op: 'choose', id: 11, key: 'a' })).toThrow();
     pickerCommand(db, a, { op: 'choose', id: 10, key: 'a' });

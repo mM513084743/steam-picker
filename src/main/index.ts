@@ -62,10 +62,10 @@ function emitToMain(channel: string, payload: unknown): void {
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1120,
-    minHeight: 720,
+    width: 1280,
+    height: 760,
+    minWidth: 1080,
+    minHeight: 680,
     show: false,
     backgroundColor: '#0a121b',
     title: 'Steam 游戏抽选器',

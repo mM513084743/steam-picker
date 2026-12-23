@@ -531,6 +531,7 @@ export function Settings({
                 filters: p.filters,
                 scene: p.scene,
                 badge: p.badge,
+                lowPerf: p.lowPerf,
                 minScore: p.minScore,
                 plans: p.plans,
                 votes: p.votes,

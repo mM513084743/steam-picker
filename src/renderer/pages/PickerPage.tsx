@@ -16,8 +16,6 @@ import {
   History,
   Lock,
   LockOpen,
-  Maximize,
-  Minimize,
   Monitor,
   MoreHorizontal,
   Play,
@@ -61,7 +59,7 @@ const titles = {
   scenes: '情景管理',
   odds: '首抽概率',
   feedback: '更多操作',
-  manage: '推荐管理',
+  manage: '抽选偏好',
   size: '自定义抽选数量',
   help: '键盘快捷键',
 };
@@ -76,7 +74,10 @@ type Props = {
   onSetPlaytimeTrusted: (trusted: boolean) => void;
   onChanged: () => void;
 };
-type Frame = { batch: Batch };
+function lockCount(profile: number) {
+  try { return Math.min(3, Math.max(0, Number(localStorage.getItem('picker.locks.' + profile)) || 0)); }
+  catch { return 0; }
+}
 const seconds = () => Math.floor(Date.now() / 1000);
 const noIds: number[] = [];
 let audio: AudioContext | undefined;
@@ -174,12 +175,11 @@ function Picker({
   const p = store.prefs!,
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
-    [menu, target] = useState(0),
-    [focus, zoom] = useState(false);
+    [menu, target] = useState(0);
+  const [lockUses, setLockUses] = useState(() => lockCount(profile));
   const [roundSeen, markSeen] = useState<number[]>([]);
-  const [timeline, setTimeline] = useState<Frame[]>([]),
-    [pos, go] = useState(-1),
-    [locks, lock] = useState<number[]>([]);
+  const [timeline, setTimeline] = useState<(string | null)[]>([]),
+    [pos, go] = useState(-1);
   const [skips, skipIds] = useState<number[]>([]);
   const [selected, select] = useState(0),
     [final, finish] = useState(false),
@@ -199,9 +199,10 @@ function Picker({
   const foilMode = p.foilMode ?? 'vivid';
   const timer = useRef(0),
     motionTimer = useRef(0);
-  const frame = timeline[pos],
-    batch = frame?.batch,
-    seen = frame ? roundSeen : noIds;
+  // Only batch keys belong to this round. A null entry marks an exhausted replacement.
+  const batch = store.history.find(h => h.key === timeline[pos]);
+  const locks = batch?.locks ?? noIds;
+  const seen = pos >= 0 ? roundSeen : noIds;
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
   const safe = (id: number) => {
     const g = byId.get(id);
@@ -272,19 +273,22 @@ function Picker({
         )
       : [];
   const included = tabs.some((s) => s.id === scene.id);
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = !!p.lowPerf || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme;
+    document.documentElement.dataset.perf = p.lowPerf ? 'low' : 'normal';
     document.body.dataset.theme = activeTheme;
     document.body.dataset.foil = foilMode;
     try {
+      localStorage.setItem('steam-picker.perf', document.documentElement.dataset.perf);
       localStorage.setItem('steam-picker.theme', activeTheme);
       localStorage.setItem('steam-picker.foil', foilMode);
     } catch {}
     soundEngine.setEnabled(p.sound);
     soundEngine.setTheme(activeTheme);
-  }, [activeTheme, foilMode, p.sound]);
+  }, [activeTheme, foilMode, p.sound, p.lowPerf]);
   useEffect(() => {
-    if (activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
+    if (p.lowPerf || activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
     const mounted: Array<{ destroy?: () => void }> = [];
     ['.pk-theme-bar', '.pk-modes'].forEach((sel) => {
       const el = document.querySelector<HTMLElement>(sel);
@@ -313,7 +317,7 @@ function Picker({
         } catch {}
       });
     };
-  }, [activeTheme]);
+  }, [activeTheme, p.lowPerf]);
   const clearFlipTimers = useCallback(() => {
     flipTimers.current.forEach((id) => window.clearTimeout(id));
     flipTimers.current = [];
@@ -431,7 +435,6 @@ function Picker({
     markSeen([]);
     setTimeline([]);
     go(-1);
-    lock([]);
     setUndo(null);
   }
   function apply(value: Preferences) {
@@ -440,7 +443,7 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, pack, revealSpeed: _rs, foilMode: _fm, backdrop, custom, plans, badge, ...other } = cfg;
+      const { lowPerf, sound, motion, pack, revealSpeed: _rs, foilMode: _fm, backdrop, custom, plans, badge, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
@@ -458,11 +461,11 @@ function Picker({
   }
   function visit(index: number) {
     if (pending.current) return;
-    if (!timeline[index]) return;
+    if (index < 0 || index >= timeline.length) return;
+    settleAllCards();
     setUndo(null);
     resetSelection();
     go(index);
-    lock(timeline[index].batch.locks);
   }
   function toggle(id: number) {
     const next = !id
@@ -470,8 +473,15 @@ function Picker({
       : activeLocks.includes(id)
         ? activeLocks.filter((x) => x !== id)
         : [...activeLocks, id];
-    lock(next);
-    setTimeline(timeline.map((x, i) => (i === pos ? { ...x, batch: { ...x.batch, locks: next } } : x)));
+    if (!batch || motion || revealPhase !== 'idle') return;
+    void run(async () => {
+      await write({ op: 'locks', key: batch.key, ids: next });
+      setStore(s => ({ ...s, history: s.history.map(h => h.key === batch.key ? { ...h, locks: next } : h) }));
+      if (id && next.includes(id) && lockUses < 3) {
+        setLockUses(lockUses + 1);
+        try { localStorage.setItem('picker.locks.' + profile, String(lockUses + 1)); } catch { /* session only */ }
+      }
+    });
   }
   function reveal(full = false, nextIds: number[] = []) {
     if (p.sound) {
@@ -514,13 +524,12 @@ function Picker({
       return;
     }
     if (!items.length) {
-      setTimeline((t) => [...t.slice(0, pos + 1), { batch: { ...batch, items: [], locks: [] } }]);
+      setTimeline((t) => [...t.slice(0, pos + 1), null]);
       go(pos + 1);
-      lock([]);
       resetSelection();
       return;
     }
-    const { custom, plans, votes, badge, ...options } = p;
+    const { custom, plans, votes, badge, lowPerf, ...options } = p;
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
@@ -539,10 +548,11 @@ function Picker({
     if (restart) skipIds([]);
     const viewed = [...(restart ? [] : seen), ...shown];
     markSeen(viewed);
-    const updated = [...(restart ? [] : timeline.slice(0, pos + 1)), { batch: next }].slice(-100);
+    const retained = new Set(store.history.slice(0, 199).map(h => h.key));
+    const previous = restart ? [] : timeline.slice(0, pos + 1).filter(key => key === null || retained.has(key));
+    const updated = [...previous, next.key].slice(-200);
     setTimeline(updated);
     go(updated.length - 1);
-    lock(next.locks);
     resetSelection();
     tick(seconds());
     reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
@@ -561,7 +571,7 @@ function Picker({
     }
   }
   function confirm(id = selected) {
-    if (!cards.some((x) => x.id === id)) return;
+    if (!batch || !cards.some((x) => x.id === id)) return;
     setUndo(null);
     void run(async () => {
       await write({ op: 'choose', id, key: batch.key });
@@ -571,6 +581,7 @@ function Picker({
     });
   }
   function record(kind: 'choose' | 'launch', id = selected) {
+    if (!batch) return;
     const at = seconds();
     setStore((s) => ({
       ...s,
@@ -581,7 +592,7 @@ function Picker({
     }));
   }
   function launch() {
-    if (!selectedVisible) return;
+    if (!batch || !selectedVisible) return;
     void run(async () => {
       const result = await api.launchGame(selected, picked.installed ? 'run' : 'install');
       if (!result.ok) throw Error(result.error || '无法调用 Steam');
@@ -623,7 +634,6 @@ function Picker({
       setStore((state) => ({ ...state, prefs }));
       open(null);
       if (value === -1) {
-        lock(locks.filter((id) => id !== menu));
         await draw(menu, false, true);
         notify('已从「' + scene.name + '」排除，可在筛选中恢复');
       } else notify('已更新「' + scene.name + '」偏好，下次抽取生效');
@@ -665,7 +675,6 @@ function Picker({
               markSeen(seen);
               setTimeline(timeline);
               go(pos);
-              lock(locks);
               select(selected);
               finish(final);
             }
@@ -676,6 +685,8 @@ function Picker({
   };
   function restore(h: Batch) {
     setUndo(null);
+    const index = timeline.indexOf(h.key);
+    if (index >= 0) return visit(index);
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
     const config = {
       ...p,
@@ -686,6 +697,8 @@ function Picker({
       strength: undefined,
       diverse: undefined,
       ...h.options,
+      pack: p.pack, sound: p.sound, badge: p.badge, lowPerf: p.lowPerf,
+      foilMode: p.foilMode, revealSpeed: p.revealSpeed, backdrop: p.backdrop, motion: p.motion,
       scene: h.scene.id,
     };
     if (!builtins.some((s) => s.id === h.scene.id)) {
@@ -706,10 +719,9 @@ function Picker({
       await write({ op: 'prefs', value: persistent(config) });
       setStore((s) => ({ ...s, prefs: config }));
       resetSelection();
-      lock(h.locks);
       skipIds([]);
       markSeen(h.items.map((x) => x.id));
-      setTimeline([{ batch: h }]);
+      setTimeline([h.key]);
       go(0);
       notify('已恢复该批次，移除或暂停推荐的游戏会隐藏');
     });
@@ -722,7 +734,7 @@ function Picker({
     }
     if (final && selectedVisible) return launch();
     if (selectedVisible) return confirm();
-    if (allLocked) return decide();
+    if (allLocked) return cards.length === 1 ? confirm(cards[0].id) : decide();
     if (!pool.items.length) {
       open('filters');
       return;
@@ -732,7 +744,7 @@ function Picker({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
-        tab ||
+        tab || immersiveOpen || document.querySelector('dialog[open], .pk-appearance:popover-open') ||
         busy ||
         e.repeat ||
         e.altKey ||
@@ -747,7 +759,6 @@ function Picker({
           settleAllCards();
         } else if (final) finish(false);
         else if (selected) select(0);
-        else zoom(false);
         return;
       }
       if (e.ctrlKey) {
@@ -757,7 +768,6 @@ function Picker({
         }
         return;
       }
-      if (e.key.toLowerCase() === 'f') zoom(!focus);
       if (final) return;
       if (e.code === 'Space') {
         if ((e.target as HTMLElement)?.matches('button:focus-visible')) return;
@@ -815,7 +825,7 @@ function Picker({
       : selectedVisible
       ? '就玩这个'
       : allLocked
-        ? '帮我决定'
+        ? cards.length === 1 ? '就玩这个' : '帮我决定'
         : !pool.items.length
           ? '调整筛选'
           : !remaining.length
@@ -834,7 +844,7 @@ function Picker({
     </button>
   );
   return (
-    <div className={'pk-page' + (focus ? ' pk-focus' : '')} data-testid="picker-page">
+    <div className="pk-page" data-testid="picker-page">
       {typeof motion === 'string' && (
         <PackReveal
           skin={motion}
@@ -862,13 +872,16 @@ function Picker({
         <header>
           <h1>{final && selectedVisible ? '就玩这款' : '今天玩什么？'}</h1>
           <div className="pk-toolbar">
-            {!focus && (
-              <>
+            <button type="button" popoverTarget="picker-appearance" aria-label="外观">
+              {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
+            </button>
+            <div id="picker-appearance" popover="auto" className="pk-appearance">
                 <div className="pk-theme-bar" role="group" aria-label="主题套装">
                   {THEME_BUNDLES.map((b) => (
                     <button
                       key={b.key}
                       type="button"
+                      disabled={busy}
                       aria-pressed={activeTheme === b.key}
                       title={`${b.label} 主题与卡包`}
                       onClick={(e) => {
@@ -897,20 +910,13 @@ function Picker({
                     ))}
                   </select>
                 </label>
-                <button onClick={() => open('history')}>
-                  <History />
-                  抽选历史
-                </button>
-                <button onClick={() => open('weights')}>
-                  <Settings2 />
-                  抽选偏好
-                </button>
-              </>
-            )}
-            <button onClick={() => zoom(!focus)}>
-              {focus ? <Minimize /> : <Maximize />}
-              {focus ? '退出专注' : '专注模式'}
-            </button>
+                <label>抽卡音效<input type="checkbox" disabled={busy} checked={p.sound}
+                  onChange={e => apply({ ...p, sound: e.target.checked })} /></label>
+                <label>低性能模式<input type="checkbox" disabled={busy} checked={!!p.lowPerf}
+                  onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
+            </div>
+            <button onClick={() => open('weights')}><Settings2 />抽选偏好</button>
+            <button onClick={() => open('history')}><History />抽选历史</button>
           </div>
         </header>
         {final && selectedVisible ? (
@@ -918,7 +924,7 @@ function Picker({
             <div className="pk-feature">
               <Art key={selected} game={picked} />
               <div>
-                <small>{batch.scene.name}　/　本次选择</small>
+                <small>{batch?.scene.name}　/　本次选择</small>
                 <h2>{picked.name}</h2>
                 <p>{picked.nameOriginal !== picked.name ? picked.nameOriginal : ''}</p>
                 <p>
@@ -941,7 +947,6 @@ function Picker({
           </div>
         ) : (
           <>
-            {!focus && (
               <>
                 <div className="pk-tabs">
                   {p.plans?.map(({ name, ...plan }) => (
@@ -1019,9 +1024,10 @@ function Picker({
                   </div>
                 </div>
               </>
-            )}
             {!cards.length ? (
               <div className="pk-empty">
+                {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
+                {pos < timeline.length - 1 && <button onClick={() => visit(pos + 1)}>下一批</button>}
                 <Dices size={48} />
                 <h2>
                   {!pool.items.length
@@ -1118,13 +1124,14 @@ function Picker({
                       emergeDx = activeTheme === 'rhine' ? '0px' : `${((midIdx - index) * 108).toFixed(1)}%`;
                     return (
                       <article
-                        key={batch.key + id}
+                        key={id}
                         className={
                           (chosen ? 'picked' : '') +
                           (revealPhase === 'emerging' ? ' is-emerging' : '') +
                           (isBackShown ? ' is-back-facing' : '') +
                           (revealPhase === 'fanning' && flippedIds.includes(id) ? ' is-just-flipped' : '')
                         }
+                        data-locked={locked}
                         data-testid="pick-card"
                         data-appid={id}
                         data-rarity={rarity}
@@ -1188,7 +1195,7 @@ function Picker({
                           <div className="pk-card-edge" aria-hidden="true" />
                           <div className="pk-card-front">
                             <div className="pk-foil-sheen" aria-hidden="true" />
-                            <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
+                            <button className="pk-pick" onClick={() => toggle(id)} aria-pressed={locked} aria-label={g.name + (locked ? "，点击解锁" : "，点击锁定")}>
                               <PosterArt key={id} game={g} />
                               {isEndfieldPass && <EndfieldPassCanvas game={g} index={index} />}
                               <span className="pk-info">
@@ -1301,7 +1308,7 @@ function Picker({
                           game={g}
                           index={index}
                           mode={p.badge ?? 'total'}
-                          choose={() => choose(id)}
+                          choose={() => toggle(id)}
                         />
                         <button
                           className="pk-lock"
@@ -1312,7 +1319,8 @@ function Picker({
                         >
                           {locked ? <Lock /> : <LockOpen />}
                         </button>
-                        <div className="pk-foot">
+                        <button className="pk-confirm-card" aria-label={'就玩这个 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这个</button>
+                        <div className="pk-foot" onClick={e => e.stopPropagation()}>
                           <button
                             title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '本轮已看完'}
                             disabled={locked || !remaining.length || busy}
@@ -1345,6 +1353,7 @@ function Picker({
                 </div>
                 <div className="pk-decision">
                   <div className="pk-actions">
+                    <button disabled={pos < 1} onClick={() => visit(pos - 1)}><ChevronLeft />上一批</button>
                     {primary(label, selectedVisible ? <Check /> : allLocked ? <Dices /> : <Shuffle />)}
                     <button
                       type="button"
@@ -1357,6 +1366,7 @@ function Picker({
                       <Sparkles />
                       沉浸撕包
                     </button>
+                    <button disabled={pos >= timeline.length - 1} onClick={() => visit(pos + 1)}><ChevronRight />下一批</button>
                     {selectedVisible ? (
                       <button className="pk-outline" onClick={() => choose(selected)}>
                         取消选择
@@ -1380,32 +1390,19 @@ function Picker({
                         ? '本轮已看完，重开将清除锁定'
                         : activeLocks.length
                           ? '已锁定 ' + activeLocks.length + ' 款，换批时保留'
-                          : '点击卡片选中，锁定后换批保留'}
+                          : lockUses < 3 ? '点击卡片锁定，换一批时保留' : ''}
                   </p>
                 </div>
               </>
             )}
-            {!focus && (
               <footer>
                 <div>
-                  <button disabled={pos < 1} onClick={() => visit(pos - 1)}>
-                    <ChevronLeft />
-                    上一批
-                  </button>
-                  <button disabled={pos >= timeline.length - 1} onClick={() => visit(pos + 1)}>
-                    <ChevronRight />
-                    下一批
-                  </button>
-                </div>
-                <div>
-                  <button onClick={() => open('manage')}>推荐管理</button>
                   <button onClick={() => open('help')}>快捷键</button>
                 </div>
                 <span title="候选数指本轮尚未展示、下一次可抽的游戏数">
                   本轮看过 {seen.length} / {total} 款　·　剩余 {remaining.length} 款
                 </span>
               </footer>
-            )}
           </>
         )}
       </main>
@@ -1423,13 +1420,20 @@ function Picker({
       )}
       {tab && (
         <Panel
-          key={tab}
+          key={tab === 'manage' ? 'weights' : tab}
           title={tab === 'feedback' && menuGame ? menuGame.name : titles[tab]}
           close={() => open(null)}
         >
-          {['weights', 'filters', 'scenes'].includes(tab) && (
+          {(tab === 'weights' || tab === 'manage') && (
+            <div className="pk-tags" role="group" aria-label="偏好分类">
+              <button aria-pressed={tab === 'weights'} onClick={() => open('weights')}>抽选权重偏好</button>
+              <button aria-pressed={tab === 'manage'} onClick={() => open('manage')}>排除/推荐管理</button>
+            </div>
+          )}
+          {['weights', 'manage', 'filters', 'scenes'].includes(tab) && (
+            <div hidden={tab === 'manage'}>
             <Settings
-              tab={tab}
+              tab={tab === "manage" ? "weights" : tab}
               initial={p}
               store={store}
               games={library.games}
@@ -1439,6 +1443,7 @@ function Picker({
               onSync={onGoSync}
               onTrust={() => onSetPlaytimeTrusted(!meta.playtimeTrusted)}
             />
+            </div>
           )}
           {tab === 'size' && (
             <>
@@ -1567,7 +1572,7 @@ function Picker({
           )}
           {tab === 'history' && (
             <>
-              <p>最近 200 批 · 恢复会载入该批的抽选偏好，不会重复记入冷却。</p>
+              <p>最近 200 批 · 本轮可直接跳转，恢复其他批次会载入当时的抽选条件。</p>
               {!store.history.length && !meta.history.length && <p>还没有抽选记录。</p>}
               {store.history.map((h) => (
                 <div className="pk-rule" key={h.key}>
@@ -1588,7 +1593,7 @@ function Picker({
                     ))}
                   </div>
                   <button className="pk-outline" onClick={() => restore(h)}>
-                    恢复本批
+                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" : "恢复本批"}
                   </button>
                 </div>
               ))}
@@ -1612,8 +1617,7 @@ function Picker({
               '1–9、0　选择卡片，0 代表第十款',
               'R　帮我决定',
               '← / →　上一批 / 下一批',
-              'F　切换专注模式',
-              'Esc　关闭面板、返回或退出专注',
+              'Esc　关闭面板或返回',
               'Ctrl + Z　8 秒内撤销反馈',
             ].map((t) => <p key={t}>{t}</p>)}
         </Panel>

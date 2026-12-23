@@ -46,9 +46,6 @@
   cursor: pointer;
   z-index: 3;
 }
-.app-shell:has(.pk-focus) .image-hint {
-  display: none;
-}
 
 .image-sources {
   display: grid;

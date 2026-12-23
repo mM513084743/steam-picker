@@ -62,6 +62,8 @@ export default function App() {
       const cachedTheme = localStorage.getItem('steam-picker.theme');
       const cachedFoil = localStorage.getItem('steam-picker.foil');
       document.body.dataset.theme = resolveActiveTheme(cachedTheme as Parameters<typeof resolveActiveTheme>[0]);
+      document.documentElement.dataset.theme = document.body.dataset.theme;
+      document.documentElement.dataset.perf = localStorage.getItem('steam-picker.perf') === 'low' ? 'low' : 'normal';
       document.body.dataset.foil = cachedFoil === 'soft' ? 'soft' : 'vivid';
     } catch {
       document.body.dataset.theme = 'forest';

@@ -158,6 +158,7 @@ try {
     if(u.pathname.startsWith('/app/'))return new Response('91% of the 523 user reviews in the last 30 days are positive');
     return new Response(null,{status:404});
   }});
+  await btn('外观').click();
   const badge=w.getByLabel('卡牌角标');
   for(const [mode,expected] of [['index','01'],['mc','MC 81'],['recent','30天 91%']]){
     await badge.selectOption(mode);
@@ -168,6 +169,7 @@ try {
   assert.deepEqual(await cards(),initial);
   await badge.selectOption('mc');
   await w.locator('.pk-num').filter({hasText:'MC 81'}).first().waitFor();
+  await w.keyboard.press('Escape');
   await btn('对比候选').click();
   await w.getByText('测试简介',{exact:true}).waitFor();
   assert.equal(await w.locator('.sc-compare button').count(),3);
@@ -186,8 +188,10 @@ try {
   await w.keyboard.press('Escape');
   await w.locator('dialog').waitFor({state:'hidden'});
   assert.equal((await load()).prefs.badge,'mc');
+  await btn('外观').click();
   await badge.selectOption('total');
-  await w.locator('.pk-lock').first().click();
+  await w.keyboard.press('Escape');
+  await w.locator('.pk-pick').first().click();
   await btn('换其余 2 款').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const changed = await cards();
@@ -270,8 +274,10 @@ try {
   await btn('五选一').click();
   await btn('开始抽选').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
-  await btn('专注模式').click();
-  await btn('退出专注').click();
+  await btn('抽选偏好').click();
+  await btn('排除/推荐管理').click();
+  await btn('抽选权重偏好').click();
+  await w.keyboard.press('Escape');
   await w.getByTestId('candidate-count').click();
   await w.locator('dialog details').first().click();
   await w.keyboard.press('Escape');
