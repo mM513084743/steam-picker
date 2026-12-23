@@ -1115,7 +1115,7 @@ function Picker({
                         revealPhase === 'emerging' ||
                         (revealPhase === 'fanning' && !flippedIds.includes(id)),
                       midIdx = (cards.length - 1) / 2,
-                      emergeDx = `${((midIdx - index) * 108).toFixed(1)}%`;
+                      emergeDx = activeTheme === 'rhine' ? '0px' : `${((midIdx - index) * 108).toFixed(1)}%`;
                     return (
                       <article
                         key={batch.key + id}

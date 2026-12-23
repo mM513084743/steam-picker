@@ -266,16 +266,23 @@ body.is-immersive-open .app-shell {
   will-change: transform;
 }
 
-/* Stacked back-facing inside the opened pack mouth before fanning out */
+/* Stacked back-facing inside the opened pack mouth before fanning out (never use opacity<1 on preserve-3d!) */
 .pk-cards article.is-emerging .pk-card-3d {
-  opacity: 0;
+  visibility: hidden;
   transform: translate3d(var(--emerge-dx, 0px), -12px, -90px) scale(0.76) rotateY(180deg);
+  transition: none;
+}
+
+/* Rhine Lab: 3D optical archive slabs dock 1:1 onto live slots, so real backs take over in-place with zero jump */
+body[data-theme='rhine'] .pk-cards article.is-emerging .pk-card-3d {
+  visibility: hidden;
+  transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
   transition: none;
 }
 
 /* Back-facing fanned state: shows each theme's bespoke card back! */
 .pk-cards article.is-back-facing:not(.is-emerging) .pk-card-3d {
-  opacity: 1;
+  visibility: visible;
   transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
 }
 
@@ -344,6 +351,23 @@ body[data-theme='rhine'] .pk-card-edge {
   border: 1px solid rgba(31, 29, 27, 0.22);
   transform: rotateY(90deg) translateZ(5.5px);
   opacity: 1;
+}
+
+/* Match PackReveal studio backdrop to Rhine warm alabaster instead of dark purple */
+body[data-theme='rhine'] .pk-pack {
+  background: radial-gradient(ellipse at 50% 42%, #faf7f3, #eae5e1 76%);
+}
+
+body[data-theme='rhine'] .pk-pack .pk-pack-hint {
+  background: rgba(250, 247, 243, 0.92);
+  border-color: rgba(31, 29, 27, 0.22);
+  color: #1f1d1b;
+}
+
+body[data-theme='rhine'] .pk-pack > button {
+  background: #1f1d1b;
+  color: #faf7f3;
+  border-color: rgba(31, 29, 27, 0.35);
 }
 
 body[data-theme='rhine'] .pk-card-front {

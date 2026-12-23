@@ -164,7 +164,7 @@ export function PackReveal({
           }
           try {
             scene.frame(t, effectiveDelay);
-            const fadeDur = 0.32;
+            const fadeDur = Math.min(0.32, Math.max(0.16, durationAfter - emergeAt));
             const remain = effectiveDelay + durationAfter - t;
             el.style.opacity = String(Math.max(0, Math.min(1, remain / fadeDur)));
             rafId = requestAnimationFrame(frame);
