@@ -24,16 +24,31 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
         ink: '#111827',
       };
 
+    const pos = game.metadata?.positive;
+    const statusLine = [
+      pos ? `好评 ${pos}%` : null,
+      game.installed ? '已安装' : '未安装',
+      game.ownedByMe ? '自有' : '共享',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const hasDistinctOrig = Boolean(game.nameOriginal && game.nameOriginal !== game.name);
+    const divisionLine =
+      game.tags
+        .slice(0, 2)
+        .map((t) => t.name)
+        .join(' / ') || `APP ${game.appid}`;
+
     const passState = {
       theme,
       custom: {},
       steamMode: true,
       brandVertical: 'STEAM',
-      charName: ' ',
-      codename: ' ',
-      division: ' ',
+      charName: hasDistinctOrig ? game.name : game.tags[0]?.name || (game.installed ? '已安装' : '未安装'),
+      codename: (hasDistinctOrig ? game.nameOriginal : game.name) || `APP ${game.appid}`,
+      division: divisionLine,
       serial: String(index + 1).padStart(3, '0'),
-      quote: '',
+      quote: statusLine,
       qrText: `https://store.steampowered.com/app/${game.appid}/`,
       emblem: 'steam',
       showContour: true,

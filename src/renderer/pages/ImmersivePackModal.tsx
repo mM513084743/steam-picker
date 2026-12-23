@@ -8,7 +8,6 @@ interface Props {
   initialTheme: ThemeBundle;
   games: GameView[];
   sound: boolean;
-  onThemeChange: (theme: ThemeBundle) => void;
   onClose: () => void;
 }
 
@@ -47,7 +46,7 @@ function mapGameToPrismCard(g: GameView, index: number) {
   };
 }
 
-export function ImmersivePackModal({ initialTheme, games, sound, onThemeChange, onClose }: Props) {
+export function ImmersivePackModal({ initialTheme, games, sound, onClose }: Props) {
   const [theme, setTheme] = useState<ThemeBundle>(initialTheme);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
@@ -96,7 +95,6 @@ export function ImmersivePackModal({ initialTheme, games, sound, onThemeChange, 
 
   const handleSwitch = (next: ThemeBundle) => {
     setTheme(next);
-    onThemeChange(next);
     soundEngine.playUiClick(next);
     frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme: next }, '*');
   };

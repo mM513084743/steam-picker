@@ -230,6 +230,13 @@ body.is-immersive-open .app-shell {
   transition: background 320ms ease;
 }
 
+.pk-pack.is-releasing .pk-pack-hint,
+.pk-pack.is-releasing > button {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
 .pk-cards {
   perspective: 1450px;
 }
@@ -480,21 +487,33 @@ body[data-theme='balatro'] .pk-card-front::after {
 }
 
 /* 4. Endfield Sealed Industrial Pass Back (100% pure-code 1:2 SVG, ZERO PSD!) */
+body[data-theme='endfield'] .pk-cards {
+  grid-template-columns: repeat(var(--cols), minmax(0, clamp(184px, calc((100vh - 350px) / 2), 232px)));
+  gap: clamp(18px, 2.4vw, 32px);
+}
+body[data-theme='endfield'] .pk-cards.many {
+  grid-template-columns: repeat(var(--cols), minmax(0, clamp(150px, calc((100vh - 350px) / 2), 192px)));
+  gap: 14px;
+}
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] {
+  aspect-ratio: 1 / 2 !important;
+  border-radius: 0;
+}
 body[data-theme='endfield'] .pk-card-back {
-  background: #e9e9e5 url('/fx-assets/endfield/endfield-sealed-back.svg') center / cover no-repeat;
+  background: #e9e9e5 url('/fx-assets/endfield/endfield-sealed-back.svg') center / 100% 100% no-repeat;
   border: 2px solid #161616;
   border-radius: 0;
-  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.22);
+  box-shadow: 0 16px 32px rgba(22, 22, 22, 0.2);
 }
 body[data-theme='endfield'] .pk-card-back::before {
   content: '// SEALED';
   position: absolute;
-  top: 14px;
-  left: 14px;
-  padding: 4px 9px;
+  top: 12px;
+  left: 12px;
+  padding: 4px 8px;
   background: #fffa00;
   color: #161616;
-  font: 800 11px / 1 Consolas, monospace;
+  font: 800 10.5px / 1 Consolas, monospace;
   letter-spacing: 0.14em;
   box-shadow: 2px 2px 0 #161616;
 }
@@ -507,9 +526,9 @@ body[data-theme='endfield'] .pk-card-back::after {
 }
 body[data-theme='endfield'] .pk-card-front {
   border-radius: 0;
-  border: 2px solid #161616;
-  background: #eae6d7;
-  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.18);
+  border: none;
+  background: transparent;
+  box-shadow: 0 16px 32px rgba(22, 22, 22, 0.18);
 }
 
 /* 5. Rhine Lab Optical Glass Archive Back */
@@ -1078,67 +1097,99 @@ body[data-theme='endfield'] .pk-primary {
   border: 1.5px solid #161616 !important;
 }
 
-body[data-theme='endfield'] .pk-cards article {
-  border-radius: 0;
-  border: 2px solid #161616;
-  background: #eae6d7;
-  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.18);
+/* Endfield 1:2 Arknights Pass Card (Validated Prototype Layout — Separate from Wide Immersive Pack!) */
+body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1'].picked::before {
+  content: '已选中';
+  position: absolute;
+  top: -22px;
+  right: 0;
+  z-index: 6;
+  padding: 3px 8px;
+  background: #fffa00;
+  color: #161616;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  pointer-events: none;
 }
 
-body[data-theme='endfield'] .pk-cards:not(.revealing) article.picked {
+body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1'].picked .pk-card-front {
   outline: 3px solid #fffa00;
   outline-offset: 2px;
-  box-shadow: 0 14px 28px rgba(22, 22, 22, 0.26), 0 0 0 2px #161616;
+  box-shadow:
+    0 20px 40px rgba(22, 22, 22, 0.28),
+    0 0 0 1.5px #161616;
 }
 
-/* Endfield Pass Card: ZERO muddy black bottom block — let the blurred dynamic cover + Steam watermark shine! */
 body[data-theme='endfield'] .pk-endfield-pass {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: cover;
-  object-position: center top;
+  object-fit: fill;
   z-index: 1;
   pointer-events: none;
 }
 
+/* Pure Arknights Pass surface: hide wide-card HTML overlays so native 1:2 pass shines */
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info,
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-num,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-lock,
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foil-sheen {
+  display: none !important;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-lock {
+  z-index: 4;
+  top: 8px;
+  right: 8px;
+  border-radius: 0;
+  background: rgba(22, 22, 22, 0.84);
+  color: #f4f4f0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-lock[aria-pressed='true'] {
+  background: #fffa00;
+  color: #161616;
+  border-color: #161616;
+}
+
+/* Keep formal app actions (换一个/详情/更多) cleanly accessible on hover/selected without covering resting pass */
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot {
   z-index: 4;
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info {
-  z-index: 3;
-  padding: 10% 6% 48px;
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(24, 26, 30, 0.16) 46%,
-    rgba(24, 26, 30, 0.42) 100%
-  );
-  color: #ffffff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.62);
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info strong,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info small,
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-info > span {
-  color: #ffffff;
-}
-
-body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot {
-  border-top: 1px solid rgba(255, 255, 255, 0.34);
-  background: rgba(245, 242, 230, 0.9);
   inset: auto 0 0;
-  padding: 0 6%;
+  padding: 2px 4px;
+  gap: 2px;
+  border-top: 1.5px solid #161616;
+  background: rgba(245, 242, 230, 0.96);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1']:hover .pk-foot,
+body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1']:focus-within .pk-foot,
+body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1'].picked .pk-foot {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot button {
   color: #161616;
+  font-size: 11px;
   font-weight: 700;
+  padding: 4px 5px;
+  min-height: 28px;
+  gap: 3px;
+  border-radius: 0;
+}
+
+body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot button svg {
+  width: 13px;
+  height: 13px;
 }
 
 body[data-theme='endfield'] .pk-cards article[data-pass='1'] .pk-foot button:hover {

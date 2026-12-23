@@ -335,6 +335,10 @@ function Picker({
       }
       setRevealPhase('fanning');
       setFlippedIds([]);
+      // Endfield standard pack keeps 1:2 sealed passes face-down until manually clicked (or skipped via button/Space)
+      if (activeTheme === 'endfield' && p.motion >= 600) {
+        return;
+      }
       const cardInv = 1 / Math.max(0.25, revealSpeed);
       const motionScale = p.motion < 600 ? 0.28 : 1;
       const baseHold = Math.round(560 * cardInv * motionScale);
@@ -738,8 +742,10 @@ function Picker({
       )
         return;
       if (e.key === 'Escape') {
-        if (motion) animate(false);
-        else if (final) finish(false);
+        if (motion || revealPhase !== 'idle') {
+          animate(false);
+          settleAllCards();
+        } else if (final) finish(false);
         else if (selected) select(0);
         else zoom(false);
         return;
@@ -756,8 +762,10 @@ function Picker({
       if (e.code === 'Space') {
         if ((e.target as HTMLElement)?.matches('button:focus-visible')) return;
         e.preventDefault();
-        if (motion) animate(false);
-        else if (!allLocked && pool.items.length) void run(() => draw(0, !remaining.length));
+        if (motion || revealPhase !== 'idle') {
+          animate(false);
+          settleAllCards();
+        } else if (!allLocked && pool.items.length) void run(() => draw(0, !remaining.length));
       }
       if (e.key === 'ArrowLeft') visit(pos - 1);
       if (e.key === 'ArrowRight') visit(pos + 1);
@@ -800,7 +808,11 @@ function Picker({
   };
   const label = motion
     ? '跳过动画'
-    : selectedVisible
+    : revealPhase !== 'idle'
+      ? activeTheme === 'endfield'
+        ? '全部解封'
+        : '跳过动画'
+      : selectedVisible
       ? '就玩这个'
       : allLocked
         ? '帮我决定'
@@ -842,7 +854,6 @@ function Picker({
               : remaining.slice(0, 3).map((c) => byId.get(c.id)!).filter(Boolean)
           }
           sound={p.sound}
-          onThemeChange={(nextTheme) => apply({ ...p, pack: nextTheme })}
           onClose={() => setImmersiveOpen(false)}
         />
       )}
@@ -862,6 +873,7 @@ function Picker({
                       title={`${b.label} 主题与卡包`}
                       onClick={(e) => {
                         if (activeTheme === b.key) return;
+                        settleAllCards();
                         soundEngine.playUiClick(b.key);
                         runThemeRipple(b.key, e.currentTarget, () => apply({ ...p, pack: b.key }), reduced);
                       }}
@@ -1160,8 +1172,16 @@ function Picker({
                             aria-hidden={!isBackShown}
                             onClick={() => {
                               if (revealPhase === 'fanning' && !flippedIds.includes(id)) {
-                                setFlippedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                                const nextFlipped = flippedIds.includes(id) ? flippedIds : [...flippedIds, id];
+                                setFlippedIds(nextFlipped);
                                 if (p.sound) soundEngine.playCardFlip(activeTheme);
+                                if (nextFlipped.length >= cards.length) {
+                                  const settleTid = window.setTimeout(() => {
+                                    setRevealPhase('idle');
+                                    setFlippedIds([]);
+                                  }, 420);
+                                  flipTimers.current.push(settleTid);
+                                }
                               }
                             }}
                           />
