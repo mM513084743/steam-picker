@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AppDatabase } from './db';
+import {groupCommand} from './groups';
 import type { Batch, Command, Personal, PickState, Preferences, Recent } from '../core/batch';
 import { normal, day } from '../core/batch';
 
@@ -61,6 +62,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           .prepare('SELECT value FROM draw_batches WHERE profile=? ORDER BY at DESC,rowid DESC LIMIT 200')
           .all(profile) as { value: string }[];
         return {
+          groups: groupCommand(db,profile,{op:'list'}),
           prefs: pref ? (JSON.parse(pref.value) as Preferences) : null,
           personal,
           recent,

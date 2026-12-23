@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
+import { emptyGroup } from '../src/core/groups';
+import { drawWeights, day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
 import { makeGame } from './helpers';
 const now = 1800000000;
 const games = Array.from({ length: 20 }, (_, i) => makeGame({ appid: i + 1, installed: i % 2 === 0 }));
@@ -125,5 +126,68 @@ describe('动态权重', () => {
     const time = performance.now();
     expect(sample(pool.items, 10, [], new Set()).items).toHaveLength(10);
     console.log('5000 款，候选计算与抽样毫秒', time - start, performance.now() - time);
+  });
+});
+
+describe('情景组合', () => {
+  const tagged = (appid: number, ...names: string[]) =>
+    makeGame({ appid, tags: names.map((name, i) => ({ tagid: i + 1, rank: i + 1, name, weight: 1 })) });
+  const catalog = [
+    tagged(1, '放松', '休闲'),
+    tagged(2, '放松'),
+    tagged(3, '休闲'),
+    tagged(4, '休闲'),
+    tagged(5, '休闲', '困难'),
+  ];
+  const p = { ...defaults(), scene: 'relax' };
+  it('个人反馈仅用于当前情景，完全随机忽略反馈', () => {
+    const votes = { relax: { 1: -1, 5: 1 } };
+    const pool = rankPool(catalog, { ...p, votes }, {}, {}, now).items;
+    expect(pool.map((x) => x.id)).toEqual([2, 3, 4, 5]);
+    expect(pool.at(-1)?.tier).toBe(2);
+    expect(rankPool(catalog, { ...defaults(), votes }, {}, {}, now).items).toHaveLength(5);
+    expect(rankPool(catalog, { ...p, equal: true, votes }, {}, {}, now).items).toHaveLength(5);
+  });
+  it('按层分配概率，候选数量不会稀释高匹配层', () => {
+    const pool = rankPool(catalog, p, {}, {}, now).items;
+    expect(pool.map((g) => g.tier)).toEqual([2, 1, 0, 0]);
+    expect(drawWeights(pool)).toEqual([60, 30, 5, 5]);
+    expect(sample(pool, 5, [], new Set(), () => 0).shown).toEqual([1, 2, 3, 4]);
+    expect(rankPool(catalog, { ...p, strength: 'exact' }, {}, {}, now).items).toHaveLength(2);
+  });
+  it('完全随机忽略分层和多样性', () => {
+    const pool = rankPool(catalog, { ...p, equal: true }, {}, {}, now).items;
+    expect(drawWeights(pool, [pool[0]])).toEqual([1, 1, 1, 1, 1]);
+  });
+  it('任一、全部、排除和已删除范围', () => {
+    const groups = [[1, 2], [2, 3], [3]].map((members, i) => ({ ...emptyGroup(), id: i + 1, members }));
+    const ids = (include: number[], all = false, exclude: number[] = []) =>
+      rankPool(games, { ...defaults(), scope: { include, all, exclude } }, {}, {}, now, groups).items.map(
+        (x) => x.id,
+      );
+    expect(ids([1, 2])).toEqual([1, 2, 3]);
+    expect(ids([1, 2], true)).toEqual([2]);
+    expect(ids([1, 2], false, [3])).toEqual([1, 2]);
+    expect(ids([99])).toEqual([]);
+  });
+  it('已锁定的相似卡降低同批概率', () => {
+    const pool = rankPool(
+      [tagged(1, 'a', 'b'), tagged(2, 'a', 'b'), tagged(3, 'a')],
+      defaults(),
+      {},
+      {},
+      now,
+    ).items;
+    expect(drawWeights(pool.slice(1), [pool[0]])).toEqual([0.75, 1.5]);
+  });
+  it('清库存不奖励时长未知的游戏', () => {
+    const pool = rankPool(
+      [games[0], makeGame({ appid: 8, playtimeSource: 'unknown' })],
+      { ...defaults(), goal: 'stock' },
+      {},
+      {},
+      now,
+    ).items;
+    expect(pool.map((x) => x.weight)).toEqual([3, 1]);
   });
 });

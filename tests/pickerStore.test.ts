@@ -27,7 +27,7 @@ describe('抽选数据', () => {
     });
     const b = seed(db, OTHER);
     expect(() => pickerCommand(db!, a, { op: 'load' })).toThrow('账号已切换');
-    expect(pickerCommand(db, b, { op: 'load' })).toEqual({ prefs: null, history: [], personal: {}, recent: {} });
+    expect(pickerCommand(db, b, { op: 'load' })).toEqual({ groups:[],prefs: null, history: [], personal: {}, recent: {} });
     db.setActiveProfile(a);
     expect(pickerCommand(db, a, { op: 'load' })?.personal[10].mult).toBe(2);
     expect(db.getLibrary(a).games[0].blacklisted).toBe(true);

@@ -31,6 +31,7 @@ export default function App() {
   const notify = useToast();
   const [boot, setBoot] = useState<BootstrapData | null>(null);
   const [library, setLibrary] = useState<LibraryResponse | null>(null);
+  const [origin,setOrigin]=useState<{profile:number;id:number}>();
   const [page, setPage] = useState<Page>('picker');
   const [loading, setLoading] = useState(true);
   const [fatal, setFatal] = useState('');
@@ -207,7 +208,7 @@ export default function App() {
               type="button"
               className={`nav-item ${page === item.id ? 'active' : ''}`}
               data-testid={`nav-${item.id}`}
-              onClick={() => setPage(item.id)}
+              onClick={() => {setOrigin(undefined);setPage(item.id)}}
               title={item.hint}
             >
               {item.icon}
@@ -260,6 +261,8 @@ export default function App() {
         {page === 'picker' &&
           (hasData ? (
             <PickerPage key={library!.profile.id}
+              origin={origin?.profile===library!.profile.id?origin?.id:undefined}
+              back={origin?.profile===library!.profile.id?()=>{setPage('library');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(appid) => setDrawerAppid(appid)}
@@ -275,14 +278,15 @@ export default function App() {
             />
           ))}
 
-        {page === 'library' &&
+        {(page === 'library'||(page==='picker'&&origin?.profile===library?.profile.id&&!!origin)) &&
           (hasData ? (
-            <LibraryPage key={library!.profile.id}
+            <div style={{display:page==='library'?'contents':'none'}}><LibraryPage key={library!.profile.id}
+              onDrawGroup={id=>{setOrigin({profile:library!.profile.id,id});setPage('picker')}}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(appid) => setDrawerAppid(appid)}
               onGoSync={() => setPage('sync')}
-            />
+            /></div>
           ) : (
             <div className="page-scroll">
               <div className="empty-state">

@@ -155,7 +155,7 @@ export function Odds({ list, open }: { list: Item[]; open: (id: number) => void 
   return (
     <>
       <p>
-        下一次抽取的候选共 {list.length} 款。每次抽出后会重新计算剩余概率，综合权重限制在 0.01 到 20 之间。
+        下一次抽取的候选共 {list.length} 款。概率已计入情景分层和锁定卡牌。每抽出一款，剩余概率会重新计算。
       </p>
       <input type="search" value={q} placeholder="搜索游戏" onChange={(e) => set(e.target.value)} />
       <Labeled label="排序">

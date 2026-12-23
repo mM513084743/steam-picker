@@ -23,7 +23,7 @@ function toggle<T>(items: T[], value: T) {
 }
 type Editor = { edit: Group } | { remove: Group } | { game: GameView; ids: number[] };
 
-export function useLibraryGroups(library: LibraryResponse) {
+export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number)=>void) {
   const {
     games,
     profile: { id },
@@ -204,6 +204,7 @@ export function useLibraryGroups(library: LibraryResponse) {
       )}
       {active && (
         <>
+          <button className="btn btn-primary btn-sm" disabled={busy||!index.get(active.id)?.size} onClick={()=>onDrawGroup(active.id)}>从本组抽取</button>
           {active.steam ? (
             <>
               <span

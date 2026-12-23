@@ -81,15 +81,15 @@ export function LibraryPage({
   library,
   refreshKey,
   onOpenGame,
-  onGoSync,
+  onGoSync,onDrawGroup,
 }: {
   library: LibraryResponse;
   refreshKey: number;
   onOpenGame: (appid: number) => void;
-  onGoSync: () => void;
+  onGoSync: () => void;onDrawGroup:(id:number)=>void;
 }) {
   void refreshKey;
-  const groups=useLibraryGroups(library);
+  const groups=useLibraryGroups(library,onDrawGroup);
   const stats = library.stats;
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');

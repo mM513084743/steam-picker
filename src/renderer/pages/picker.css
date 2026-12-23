@@ -746,3 +746,9 @@
   padding: 10px 22px;
   cursor: pointer;
 }
+
+.pk-group-list {max-height:24vh;overflow:auto}
+.pk-toolbar {flex-wrap:wrap;justify-content:flex-end}
+.pk-toolbar .pk-scope {max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.pk-tabs {overflow-x:auto;scrollbar-width:thin}
+.pk-tabs button {flex-shrink:0;white-space:nowrap}

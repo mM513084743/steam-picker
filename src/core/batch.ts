@@ -1,6 +1,17 @@
 import type { GameView, PickerFilters, UserStatePatch } from '../shared/types';
 import { evaluateCandidates, computeWeight } from './picker';
 
+import { groupFilter, type Group } from './groups';
+export const goals = {
+  any: '随缘',
+  stock: '清理库存',
+  new: '尝试新游',
+  rediscover: '挖掘遗珠',
+  return: '重温旧作',
+  continue: '继续游玩',
+};
+export type Scope = { include: number[]; exclude: number[]; all: boolean };
+export type Plan = Pick<Preferences, 'scene' | 'time' | 'goal' | 'scope' | 'filters'> & { name: string };
 export const day = 86400;
 export const emptyFilters: PickerFilters = {
   mode: 'and',
@@ -45,7 +56,10 @@ function scene(
     size: 0,
     require: [],
     forbid: [],
-    rules: [...boost.map((tag, i): Rule => [tag, i === 0 ? 2 : 1.5]), ...avoid.map((tag): Rule => [tag, 0.4])],
+    rules: [
+      ...boost.map((tag, i): Rule => [tag, i === 0 ? 2 : 1.5]),
+      ...avoid.map((tag): Rule => [tag, 0.4]),
+    ],
     ...extra,
   };
 }
@@ -77,6 +91,22 @@ export const builtins = [
     ['回合制', '放置'],
   ),
   scene('brain', '动动脑筋', '🧠', '解谜、策略与管理', ['策略', '解谜', '管理', '自动化', '回合制策略']),
+  scene('explore', '自由探索', '🌍', '探索世界和发现秘密', ['探索', '开放世界', '沙盒', '步行模拟']),
+  scene('build', '建造经营', '🛠', '规划、建造与经营', [
+    '建造',
+    '城市营造',
+    '管理',
+    '自动化',
+    '基地建设',
+    '资源管理',
+  ]),
+  scene('round', '再来一局', '🃏', '单局循环和重复挑战', [
+    '类 Rogue',
+    '轻度 Rogue',
+    '牌组构建',
+    '卡牌游戏',
+    '街机',
+  ]),
   scene('rediscover', '挖掘遗珠', '💎', '偏爱短时体验、长期未玩的游戏', [], [], { kind: 'rediscover' }),
   scene('coop', '朋友联机', '👥', '优先合作与多人，请在商店确认联机支持', [
     '在线合作',
@@ -86,13 +116,19 @@ export const builtins = [
     '本地多人',
   ]),
   scene('ready', '即开即玩', '⚡', '限定已安装的可玩游戏', [], [], { installed: true }),
-  scene('hard', '挑战自我', '🏔', '高难度、低容错与类魂', ['困难', '类魂系列', '低容错', '永久死亡', '精确平台']),
+  scene('hard', '挑战自我', '🏔', '高难度、低容错与类魂', [
+    '困难',
+    '类魂系列',
+    '低容错',
+    '永久死亡',
+    '精确平台',
+  ]),
 ];
 export const timeTags: Record<string, string[]> = {
   不限: [],
-  '15 分钟': ['街机', '休闲', '放置'],
+  '15 分钟': ['街机', '休闲', '放置', '短篇', '益智'],
   '30 分钟': ['类 Rogue', '轻度 Rogue', '卡牌游戏', '竞速'],
-  '1 小时': ['动作', '模拟', '独立'],
+  '1 小时': ['动作', '模拟', '平台游戏', '解谜'],
   '2 小时': ['剧情丰富', '冒险', '角色扮演'],
   '3 小时以上': ['大型战略', '开放世界', '策略'],
 };
@@ -109,6 +145,12 @@ export const scales = {
 } as const;
 export type Factor = keyof typeof scales;
 export type Preferences = {
+  votes?: Record<string, Record<number, number>>;
+  goal?: keyof typeof goals;
+  scope?: Scope;
+  plans?: Plan[];
+  strength?: 'exact' | 'balanced' | 'explore';
+  diverse?: boolean;
   filters: PickerFilters;
   scene: string;
   custom: Scenario[];
@@ -132,7 +174,17 @@ export function defaults(): Preferences {
     size: 3,
     equal: false,
     time: '不限',
-    factors: { fresh: 1.5, installed: 1, old: 1, stale: 1, short: 1, owned: 1, family: 1, recent: 1, cool: 0.2 },
+    factors: {
+      fresh: 1.5,
+      installed: 1,
+      old: 1,
+      stale: 1,
+      short: 1,
+      owned: 1,
+      family: 1,
+      recent: 1,
+      cool: 0.2,
+    },
     cooling: 'reduce',
     trigger: 'choose',
     days: 7,
@@ -145,6 +197,9 @@ export type Personal = { mult: number; until: number };
 export type EventKind = 'view' | 'choose' | 'launch';
 export type Recent = Record<number, Partial<Record<EventKind, number>>>;
 export interface Item {
+  tier?: number;
+  share?: number;
+  signature?: number[];
   id: number;
   name: string;
   weight: number;
@@ -155,7 +210,7 @@ export interface Batch {
   key: string;
   at: number;
   scene: Scenario;
-  options: Omit<Preferences, 'custom'>;
+  options: Omit<Preferences, 'custom' | 'plans' | 'votes'>;
   count: number;
   items: Item[];
   locks: number[];
@@ -163,6 +218,7 @@ export interface Batch {
   launched?: number;
 }
 export type PickState = {
+  groups?: Group[];
   prefs: Preferences | null;
   personal: Record<number, Personal>;
   recent: Recent;
@@ -194,11 +250,30 @@ export function rankPool(
   personal: PickState['personal'],
   recent: Recent,
   now: number,
+  groups: Group[] = [],
 ) {
   const s = currentScene(p),
     f = p.filters,
     w = p.factors;
-  const evaluation = evaluateCandidates(games, f, now);
+  const scope = p.scope;
+  const tests = new Map(groups.map((g) => [g.id, groupFilter(g)]));
+  const scoped = scope
+    ? games.filter((game) => {
+        const match = (id: number) => tests.get(id)?.(game) ?? false;
+        return (
+          !scope.exclude.some(match) &&
+          (!scope.include.length || (scope.all ? scope.include.every(match) : scope.include.some(match)))
+        );
+      })
+    : games;
+  const evaluation = evaluateCandidates(scoped, f, now);
+  const themed =
+    !p.equal &&
+    builtins.includes(s) &&
+    s.rules.length > 0 &&
+    evaluation.candidates.some((g) => g.tags.length);
+  const shares =
+    p.strength === 'exact' ? [0, 15, 85] : p.strength === 'explore' ? [25, 40, 35] : [10, 30, 60];
   const items: Item[] = [];
   let snoozed = 0,
     blocked = 0;
@@ -237,6 +312,9 @@ export function rankPool(
       parts.push([label, n]);
       if (n > 1) reasons.push(label);
     }
+    const vote = p.votes?.[s.id]?.[id];
+    if (!p.equal && vote === -1) continue;
+    let tier: number | undefined;
     if (!p.equal) {
       if (f.play === 'unplayed' && fresh) reasons.push('符合未玩筛选');
       const tagsWeight = computeWeight(
@@ -249,10 +327,46 @@ export function rankPool(
       let factor = 1;
       const hits = s.rules.filter(([tag]) => tags.has(tag));
       for (const [, mult] of hits) factor *= clamp(mult, 0.1, 4);
-      if (s.kind === 'stock' && fresh) factor *= old ? 3 : 2;
-      if (s.kind === 'rediscover') factor *= stale && short ? 3 : stale || short ? 2 : 1;
+      if (themed) {
+        let score = 0;
+        const positive: string[] = [];
+        for (const [name, mult] of hits) {
+          const rank = g.tags.find((t) => t.name === name)!.rank;
+          const relevance = rank <= 3 ? 1 : rank <= 10 ? 0.8 : 0.55;
+          if (mult > 1) positive.push(name);
+          score += relevance * (mult < 1 ? -52 : mult === 2 ? 65 : 42);
+        }
+        if (s.id === 'relax' && tags.has('模拟') && (tags.has('自动化') || tags.has('资源管理'))) score -= 32;
+        if (s.id === 'relax' && tags.has('类魂系列')) score -= 55;
+        if (positive.length >= 2) score += 12;
+        if (vote === 1) score = 100;
+        if (score < 35) continue;
+        tier = score >= 80 ? 2 : score >= 60 ? 1 : 0;
+        if (!shares[tier]) continue;
+        if (positive.length) reasons.unshift(positive.slice(0, 2).join('、'));
+      }
+      if (vote === 1) {
+        factor = Math.max(2, factor);
+        reasons.unshift('你标记为符合此情景');
+      }
+      const goal = p.goal && p.goal !== 'any' ? p.goal : s.kind;
+      if (goal === 'stock' && fresh) add(old ? '入库满一年未玩' : '尚未游玩', old ? 3 : 2);
+      if (goal === 'rediscover' && stale && short) add('试玩不足两小时，已搁置 90 天', 3);
+      if (
+        goal === 'new' &&
+        fresh &&
+        g.rtTimeAcquired &&
+        g.rtTimeAcquired > 0 &&
+        now - g.rtTimeAcquired <= 30 * day
+      )
+        add('近 30 天入库未玩', 3);
+      if (goal === 'return' && stale && known && g.playtimeMinutes! >= 600)
+        add('玩过 10 小时以上，久未启动', 3);
+      if (goal === 'continue' && elapsed !== null && elapsed >= 0 && elapsed < 14 && !g.completed)
+        add('近两周玩过', 3);
       add('符合「' + s.name + '」偏好', clamp(factor, 0.1, 4));
-      if (timeTags[p.time]?.some((t) => tags.has(t))) add('符合时间偏好', 1.3);
+      const timeMatch = g.tags.find((t) => timeTags[p.time]?.includes(t.name));
+      if (timeMatch) add(p.time + '偏好 · ' + timeMatch.name, timeMatch.rank <= 3 ? 1.5 : 1.2);
       const apply = (key: Factor, label: string) => add(label, clamp(w[key], scales[key][1], scales[key][2]));
       if (fresh) apply('fresh', '尚未游玩');
       if (fresh && old) apply('old', '入库满一年未玩');
@@ -285,13 +399,32 @@ export function rankPool(
         20,
       ),
       parts,
-      reasons: reasons.slice(0, 2),
+      tier,
+      share: tier === undefined ? undefined : shares[tier],
+      signature: !p.equal && p.diverse !== false ? g.tags.slice(0, 4).map((t) => t.tagid) : undefined,
+      reasons: [...new Set(reasons)].filter((r) => tier === undefined || !r.startsWith('符合「')).slice(0, 2),
     });
   }
   return { items, snoozed, blocked, base: evaluation.basePool, unknown: evaluation.unknownPlaytimeExcluded };
 }
 
 // A slot belongs to the locked game, including when the last batch is short.
+// Recompute after every draw so exhausted tiers transfer their share.
+export function drawWeights(pool: Item[], held: Item[] = []) {
+  const sums = [0, 0, 0];
+  const weights = pool.map((item) => {
+    const similar =
+      item.signature?.length &&
+      held.some((h) => (h.signature?.filter((t) => item.signature!.includes(t)).length ?? 0) >= 2);
+    const w = item.weight * (similar ? 0.5 : 1);
+    if (item.tier !== undefined) sums[item.tier] += w;
+    return w;
+  });
+  return weights.map((w, i) => {
+    const x = pool[i];
+    return x.tier === undefined ? w : (w * x.share!) / sums[x.tier];
+  });
+}
 export function sample(pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random) {
   const held = new Set(previous.filter((x) => keep.has(x.id)).map((x) => x.id));
   const left = pool.filter((x) => !held.has(x.id));
@@ -304,8 +437,9 @@ export function sample(pool: Item[], size: number, previous: Item[], keep: Set<n
       continue;
     }
     if (!left.length) continue;
-    let n = clamp(rng(), 0, 0.999999999999) * left.reduce((a, x) => a + x.weight, 0);
-    let k = left.findIndex((x) => (n -= x.weight) < 0);
+    const weights = drawWeights(left, [...previous.filter((x) => held.has(x.id)), ...items]);
+    let n = clamp(rng(), 0, 0.999999999999) * weights.reduce((a, b) => a + b, 0);
+    let k = weights.findIndex((w) => (n -= w) < 0);
     if (k < 0) k = left.length - 1;
     const [game] = left.splice(k, 1);
     items.push(game);

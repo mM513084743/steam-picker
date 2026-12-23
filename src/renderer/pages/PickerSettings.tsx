@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Copy, Star, Trash2 } from 'lucide-react';
 import {
+  goals,
   builtins,
   currentScene,
   defaults,
@@ -74,7 +75,7 @@ export function Settings({
   const adjust = (k: Factor, n: number) => put({ factors: { ...p.factors, [k]: n } });
   const preview = useMemo(() => {
     const config = editing ? { ...p, scene: 'preview', custom: [{ ...editing, id: 'preview' }] } : p;
-    return rankPool(games, config, store.personal, store.recent, now);
+    return rankPool(games, config, store.personal, store.recent, now, store.groups);
   }, [p, games, store, now, editing]);
   const chosenTags = new Set([...f.tagIds, ...f.excludeTagIds]);
   const available = meta.tags.filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -87,16 +88,115 @@ export function Settings({
     const arr = p.custom.filter((a) => a.id !== s.id);
     const idx = p.custom.findIndex((a) => a.id === s.id);
     if (!remove) arr.splice(idx < 0 ? arr.length : Math.max(0, idx + move), 0, s);
-    put({ custom: arr, scene: remove && s.id === p.scene ? 'any' : p.scene });
+    put({
+      custom: arr,
+      plans: remove ? p.plans?.filter((plan) => plan.scene !== s.id) : p.plans,
+      scene: remove && s.id === p.scene ? 'any' : p.scene,
+    });
   };
-  const reset = () => put({ filters: emptyFilters, time: '不限', scene: 'any' });
+  const [title, setTitle] = useState('');
+  const scope = p.scope ?? { include: [], exclude: [], all: false };
+  const ids = [...scope.include, ...scope.exclude];
+  const reset = () =>
+    put({ filters: emptyFilters, time: '不限', scene: 'any', scope: undefined, goal: 'any' });
   return (
     <>
       {tab === 'filters' && (
         <>
-          <p>
-            当前情景 · {active.name}　{active.description}
-          </p>
+          <div className="pk-tags">
+            {[...builtins, ...p.custom].map((s) => (
+              <button
+                className={p.scene === s.id ? 'marked' : ''}
+                key={s.id}
+                onClick={() => put({ scene: s.id })}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <p>{active.description}</p>
+          {!!Object.keys(p.votes?.[p.scene] ?? {}).length && (
+            <details>
+              <summary>本情景的个人反馈</summary>
+              {Object.entries(p.votes![p.scene]).map(([id, v]) => (
+                <div className="pk-split" key={id}>
+                  <span>
+                    {games.find((g) => g.appid === Number(id))?.name ?? id} · {v === 1 ? '很符合' : '不再抽'}
+                  </span>
+                  <button
+                    onClick={() => {
+                      const next = { ...p.votes![p.scene] };
+                      delete next[Number(id)];
+                      put({ votes: { ...p.votes, [p.scene]: next } });
+                    }}
+                  >
+                    恢复默认
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
+          <Labeled label="游玩目标">
+            <select
+              disabled={p.equal}
+              value={p.goal || 'any'}
+              onChange={(e) => put({ goal: e.target.value as Preferences['goal'] })}
+            >
+              {Object.entries(goals).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Labeled>
+          <details open={ids.length > 0 || undefined}>
+            <summary>抽选范围 · {ids.length ? ids.length + ' 个分组' : '全部库存'}</summary>
+            <div className="pk-tags">
+              {[false, true].map((all) => (
+                <button
+                  key={String(all)}
+                  className={scope.all === all ? 'marked' : ''}
+                  onClick={() => put({ scope: { ...scope, all } })}
+                >
+                  {all ? '同时满足' : '满足任一'}
+                </button>
+              ))}
+            </div>
+            <p>排除优先，重复游戏只计一次。未选择包含组时从全库抽取。</p>
+            {ids.some((id) => !store.groups?.some((g) => g.id === id)) && (
+              <button onClick={() => put({ scope: undefined })}>分组已删除 · 清空范围</button>
+            )}
+            {!store.groups?.length && <p>先在游戏库新建分组或导入 Steam 收藏夹。</p>}
+            <div className="pk-group-list">
+              {store.groups?.map((g) => (
+                <Labeled key={g.id} label={g.name}>
+                  <select
+                    value={
+                      scope.include.includes(g.id)
+                        ? 'include'
+                        : scope.exclude.includes(g.id)
+                          ? 'exclude'
+                          : 'none'
+                    }
+                    onChange={(e) => {
+                      const next = {
+                        ...scope,
+                        include: scope.include.filter((id) => id !== g.id),
+                        exclude: scope.exclude.filter((id) => id !== g.id),
+                      };
+                      if (e.target.value === 'include' || e.target.value === 'exclude')
+                        next[e.target.value].push(g.id);
+                      put({ scope: next });
+                    }}
+                  >
+                    <option value="none">不限</option>
+                    <option value="include">包含</option>
+                    <option value="exclude">排除</option>
+                  </select>
+                </Labeled>
+              ))}
+            </div>
+          </details>
           <Labeled label="游戏来源">
             <Select
               value={f.source}
@@ -133,6 +233,36 @@ export function Settings({
             </select>
           </Labeled>
           <p>根据常见标签调整偏好，不能保证单局时长。</p>
+          <details>
+            <summary>首页快捷组合 · {(p.plans ?? []).length}/4</summary>
+            {(p.plans ?? []).map((plan) => (
+              <div className="pk-split" key={plan.name}>
+                <span>{plan.name}</span>
+                <button onClick={() => put({ plans: p.plans?.filter((a) => a !== plan) })}>移除</button>
+              </div>
+            ))}
+            <input
+              type="search"
+              maxLength={10}
+              placeholder="例如 下班半小时"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <button
+              disabled={
+                !title.trim() || (p.plans?.length ?? 0) >= 4 || p.plans?.some((x) => x.name === title.trim())
+              }
+              onClick={() => {
+                const { scene, time, scope, filters, goal } = p;
+                put({
+                  plans: [...(p.plans ?? []), { name: title.trim(), scene, time, scope, filters, goal }],
+                });
+                setTitle('');
+              }}
+            >
+              固定当前组合，应用后保存
+            </button>
+          </details>
           <details>
             <summary>兼容旧版预设和时长设置</summary>
             {meta.presets.map((t) => (
@@ -193,7 +323,9 @@ export function Settings({
                     onClick={() =>
                       filter({
                         tagIds: inc || exc ? f.tagIds.filter((i) => i !== id) : [...f.tagIds, id],
-                        excludeTagIds: inc ? [...f.excludeTagIds, id] : f.excludeTagIds.filter((i) => i !== id),
+                        excludeTagIds: inc
+                          ? [...f.excludeTagIds, id]
+                          : f.excludeTagIds.filter((i) => i !== id),
                       })
                     }
                   >
@@ -221,6 +353,20 @@ export function Settings({
             <p>忽略偏好倍率。硬性条件、禁止推荐与本轮去重仍生效。</p>
           ) : (
             <>
+              <Labeled label="情景匹配">
+                <Select
+                  value={p.strength ?? 'balanced'}
+                  options={{ exact: '精准推荐', balanced: '均衡推荐', explore: '探索惊喜' }}
+                  onChange={(strength) => put({ strength })}
+                />
+              </Labeled>
+              <Labeled label="同批优先不同类型">
+                <input
+                  type="checkbox"
+                  checked={p.diverse !== false}
+                  onChange={(e) => put({ diverse: e.target.checked })}
+                />
+              </Labeled>
               <div className="pk-split">
                 <h3>推荐偏好</h3>
                 <button onClick={() => advancedMode(!advanced)}>{advanced ? '简单设置' : '高级设置'}</button>
@@ -311,7 +457,10 @@ export function Settings({
             </select>
           </Labeled>
           <Labeled label="整批卡包（标准 / 仪式额外播放）">
-            <select value={p.pack ?? 'forest'} onChange={e=>put({pack:e.target.value as typeof p.pack})}>
+            <select
+              value={p.pack ?? 'forest'}
+              onChange={(e) => put({ pack: e.target.value as typeof p.pack })}
+            >
               <option value="forest">暮色森林</option>
               <option value="prism">棱镜极光</option>
               <option value="off">关闭卡包</option>
@@ -329,7 +478,17 @@ export function Settings({
           </Labeled>
           <button
             onClick={() =>
-              set({ ...defaults(), custom: p.custom, size: p.size, filters: p.filters, scene: p.scene })
+              set({
+                ...defaults(),
+                custom: p.custom,
+                size: p.size,
+                filters: p.filters,
+                scene: p.scene,
+                plans: p.plans,
+                votes: p.votes,
+                scope: p.scope,
+                goal: p.goal,
+              })
             }
           >
             恢复默认偏好
@@ -341,7 +500,9 @@ export function Settings({
           <button
             className="pk-outline"
             type="button"
-            onClick={() => edit({ ...builtins[0], id: crypto.randomUUID(), name: '', icon: '★', description: '' })}
+            onClick={() =>
+              edit({ ...builtins[0], id: crypto.randomUUID(), name: '', icon: '★', description: '' })
+            }
           >
             ＋ 新建情景
           </button>
@@ -419,7 +580,11 @@ export function Settings({
             />
           </Labeled>
           <Labeled label="必须未游玩">
-            <input type="checkbox" checked={editing.fresh} onChange={(e) => update({ fresh: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={editing.fresh}
+              onChange={(e) => update({ fresh: e.target.checked })}
+            />
           </Labeled>
           {editing.kind && (
             <button onClick={() => update({ kind: undefined })}>
@@ -438,45 +603,49 @@ export function Settings({
             {meta.tags
               .filter(
                 (t) =>
-                  ![...editing.require, ...editing.forbid, ...editing.rules.map((a) => a[0])].includes(t.name),
+                  ![...editing.require, ...editing.forbid, ...editing.rules.map((a) => a[0])].includes(
+                    t.name,
+                  ),
               )
               .map((t) => (
                 <option key={t.tagid}>{t.name}</option>
               ))}
           </select>
-          {[...new Set([...editing.require, ...editing.forbid, ...editing.rules.map((a) => a[0])])].map((tag) => {
-            const v = editing.require.includes(tag)
-              ? 'must'
-              : editing.forbid.includes(tag)
-                ? 'no'
-                : String(editing.rules.find((x) => x[0] === tag)?.[1]);
-            return (
-              <Labeled key={tag} label={tag}>
-                <select
-                  value={v}
-                  onChange={(e) => {
-                    const value = e.target.value,
-                      require = editing.require.filter((t) => t !== tag),
-                      forbid = editing.forbid.filter((t) => t !== tag),
-                      rules = editing.rules.filter((a) => a[0] !== tag);
-                    if (value === 'must') require.push(tag);
-                    else if (value === 'no') forbid.push(tag);
-                    else if (+value) rules.push([tag, +value]);
-                    update({ require, forbid, rules });
-                  }}
-                >
-                  <option value="must">必须包含</option>
-                  <option value="no">完全排除</option>
-                  {[0.1, 0.25, 0.4, 0.5, 0.75, 1.3, 1.5, 2, 3, 4].map((n) => (
-                    <option key={n} value={n}>
-                      {n > 1 ? '优先' : '避免'} ×{n}
-                    </option>
-                  ))}
-                  <option value="0">移除规则</option>
-                </select>
-              </Labeled>
-            );
-          })}
+          {[...new Set([...editing.require, ...editing.forbid, ...editing.rules.map((a) => a[0])])].map(
+            (tag) => {
+              const v = editing.require.includes(tag)
+                ? 'must'
+                : editing.forbid.includes(tag)
+                  ? 'no'
+                  : String(editing.rules.find((x) => x[0] === tag)?.[1]);
+              return (
+                <Labeled key={tag} label={tag}>
+                  <select
+                    value={v}
+                    onChange={(e) => {
+                      const value = e.target.value,
+                        require = editing.require.filter((t) => t !== tag),
+                        forbid = editing.forbid.filter((t) => t !== tag),
+                        rules = editing.rules.filter((a) => a[0] !== tag);
+                      if (value === 'must') require.push(tag);
+                      else if (value === 'no') forbid.push(tag);
+                      else if (+value) rules.push([tag, +value]);
+                      update({ require, forbid, rules });
+                    }}
+                  >
+                    <option value="must">必须包含</option>
+                    <option value="no">完全排除</option>
+                    {[0.1, 0.25, 0.4, 0.5, 0.75, 1.3, 1.5, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n > 1 ? '优先' : '避免'} ×{n}
+                      </option>
+                    ))}
+                    <option value="0">移除规则</option>
+                  </select>
+                </Labeled>
+              );
+            },
+          )}
           <button onClick={() => edit(null)}>取消编辑</button>
         </>
       )}

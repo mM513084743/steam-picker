@@ -201,7 +201,7 @@ try {
   await w.locator('dialog').waitFor({ state: 'hidden' });
   assert.equal((await load()).prefs.custom[0].name, '测试周末');
   await btn('筛选').click();
-  await w.locator('dialog select').first().selectOption('family');
+  await w.getByLabel('游戏来源').selectOption('family');
   await btn('应用筛选').click();
   await w.getByText('没有符合条件的游戏').waitFor();
   await btn('调整筛选').click();
@@ -330,6 +330,19 @@ try {
     await btn('确认删除').click();
     await w.getByLabel('游戏库分组').selectOption({label:'肉鸽卡牌 · 1'});
     await w.getByTestId('game-card-383870').waitFor();
+    await btn('从本组抽取').click();
+    await btn('返回游戏库').waitFor();
+    assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
+    await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
+    await w.getByLabel('游玩目标').selectOption('stock');
+    await shot('scene-settings');
+    await w.getByText('首页快捷组合',{exact:false}).click();
+    await w.getByPlaceholder('例如 下班半小时').fill('周末清库');
+    await btn('固定当前组合，应用后保存').click();
+    await btn('应用筛选').click();
+    await btn('周末清库').waitFor();
+    await btn('返回游戏库').click();
+    assert.equal(await w.getByLabel('游戏库分组').locator('option:checked').textContent(),'肉鸽卡牌 · 1');
     await w.getByTestId('nav-picker').click();
   }
   const width = await navWidth();

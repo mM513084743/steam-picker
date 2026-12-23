@@ -29,6 +29,7 @@ import {
   emptyFilters,
   normal,
   rankPool,
+  drawWeights,
   sample,
   type Batch,
   type Command,
@@ -59,6 +60,8 @@ const titles = {
 };
 type Tab = keyof typeof titles;
 type Props = {
+  origin?: number;
+  back?: () => void;
   library: LibraryResponse;
   refreshKey: number;
   onOpenGame: (id: number) => void;
@@ -105,6 +108,8 @@ export function PickerPage(props: Props) {
             .batchCommand(profile, { op: 'prefs', value: state.prefs })
             .catch((e) => toast(cleanError(e), 'error'));
         }
+        if (props.origin)
+          state.prefs = { ...state.prefs, scope: { include: [props.origin], exclude: [], all: false } };
         setData({ state, meta });
       })
       .catch((e) => {
@@ -136,6 +141,7 @@ export function PickerPage(props: Props) {
   );
 }
 function Picker({
+  back,
   library,
   initial,
   meta,
@@ -192,8 +198,8 @@ function Picker({
     selectedVisible = !!picked && cards.some((x) => x.id === selected);
   const activeLocks = locks.filter((id) => cards.some((x) => x.id === id));
   const pool = useMemo(
-    () => rankPool(library.games, p, store.personal, store.recent, now),
-    [library.games, p, store.personal, store.recent, now],
+    () => rankPool(library.games, p, store.personal, store.recent, now, store.groups),
+    [library.games, p, store.personal, store.recent, now, store.groups],
   );
   const remaining = useMemo(() => {
     const ids = new Set(seen);
@@ -211,17 +217,37 @@ function Picker({
         : selectedVisible
           ? selected
           : cards[0]?.id;
-  const warm = p.backdrop === 'dynamic' ? cards.map(x => x.id).join(',') : '';
+  const warm = p.backdrop === 'dynamic' ? cards.map((x) => x.id).join(',') : '';
   useEffect(() => {
     if (!warm) return;
-    const images = warm.split(',').map(id => {
+    const images = warm.split(',').map((id) => {
       const img = new Image();
       img.src = 'steamcover://hero/' + id + '?warm';
       return img;
     });
-    return () => images.forEach(img => img.removeAttribute('src'));
+    return () => images.forEach((img) => img.removeAttribute('src'));
   }, [warm]);
-  const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6);
+  const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6 - (p.plans?.length ?? 0));
+  const range = [...(p.scope?.include ?? []), ...(p.scope?.exclude ?? [])];
+  const filterCount =
+    p.filters.tagIds.length +
+    p.filters.excludeTagIds.length +
+    [
+      p.time !== '不限',
+      p.goal && p.goal !== 'any',
+      p.filters.source !== 'all',
+      p.filters.install !== 'all',
+      p.filters.play !== 'all',
+      p.filters.includeCompleted,
+      range.length,
+    ].filter(Boolean).length;
+  const odds =
+    tab === 'odds'
+      ? drawWeights(
+          remaining,
+          cards.filter((c) => activeLocks.includes(c.id)),
+        )
+      : [];
   const included = tabs.some((s) => s.id === scene.id);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
@@ -280,7 +306,7 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, pack, backdrop, custom, ...other } = cfg;
+      const { sound, motion, pack, backdrop, custom, plans, votes, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
@@ -305,7 +331,11 @@ function Picker({
     lock(timeline[index].batch.locks);
   }
   function toggle(id: number) {
-    const next = !id ? [] : activeLocks.includes(id) ? activeLocks.filter((x) => x !== id) : [...activeLocks, id];
+    const next = !id
+      ? []
+      : activeLocks.includes(id)
+        ? activeLocks.filter((x) => x !== id)
+        : [...activeLocks, id];
     lock(next);
     setTimeline(timeline.map((x, i) => (i === pos ? { ...x, batch: { ...x.batch, locks: next } } : x)));
   }
@@ -322,7 +352,9 @@ function Picker({
   }
   async function draw(swap = 0, restart = false, remove = false) {
     if (!remove) setUndo(null);
-    const keep = new Set(restart ? [] : swap ? cards.map((x) => x.id).filter((id) => id !== swap) : activeLocks);
+    const keep = new Set(
+      restart ? [] : swap ? cards.map((x) => x.id).filter((id) => id !== swap) : activeLocks,
+    );
     const { items, shown, count } = sample(
       restart ? pool.items : remaining,
       swap ? cards.length : p.size,
@@ -340,7 +372,7 @@ function Picker({
       resetSelection();
       return;
     }
-    const { custom, ...options } = p;
+    const { custom, plans, votes, ...options } = p;
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
@@ -416,6 +448,18 @@ function Picker({
     target(id);
     open('feedback');
   }
+  function rate(value: number) {
+    const ratings = { ...p.votes?.[scene.id] };
+    if (value) ratings[menu] = value;
+    else delete ratings[menu];
+    const prefs = { ...p, votes: { ...p.votes, [scene.id]: ratings } };
+    void run(async () => {
+      await write({ op: 'prefs', value: prefs });
+      setStore((state) => ({ ...state, prefs }));
+      open(null);
+      notify('已更新「' + scene.name + '」偏好，下次抽取生效');
+    });
+  }
   function detail(id: number) {
     open(null);
     onOpenGame(id);
@@ -464,12 +508,25 @@ function Picker({
   function restore(h: Batch) {
     setUndo(null);
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
-    const config = { ...p, ...h.options, scene: h.scene.id };
+    const config = {
+      ...p,
+      scope: undefined,
+      goal: 'any' as const,
+      strength: undefined,
+      diverse: undefined,
+      ...h.options,
+      scene: h.scene.id,
+    };
     if (!builtins.some((s) => s.id === h.scene.id)) {
       // Keep any current edit to the scenario, restore a separate copy if needed.
       const original = p.custom.find((s) => s.id === h.scene.id);
       if (!original || JSON.stringify(h.scene) !== JSON.stringify(original)) {
-        const copy = { ...h.scene, id: crypto.randomUUID(), name: h.scene.name + '（历史）', favorite: false };
+        const copy = {
+          ...h.scene,
+          id: crypto.randomUUID(),
+          name: h.scene.name + '（历史）',
+          favorite: false,
+        };
         config.custom = [...p.custom, copy];
         config.scene = copy.id;
       }
@@ -548,10 +605,13 @@ function Picker({
       ['不限游玩状态', { ...p, filters: { ...p.filters, play: 'all' } }],
       ['放宽标签', { ...p, filters: { ...p.filters, tagIds: [], excludeTagIds: [] } }],
       ['自由抽选', { ...p, scene: 'any' }],
-      ['重置筛选', { ...p, scene: 'any', filters: emptyFilters }],
+      [
+        '重置筛选',
+        { ...p, scene: 'any', filters: emptyFilters, scope: undefined, goal: 'any', time: '不限' },
+      ],
     ];
     return options.map(([label, v]) => {
-      const n = rankPool(library.games, v, store.personal, store.recent, now).items.length;
+      const n = rankPool(library.games, v, store.personal, store.recent, now, store.groups).items.length;
       return n ? (
         <button key={label} onClick={() => apply(v)}>
           {label} · 可抽 {n} 款
@@ -584,7 +644,7 @@ function Picker({
   );
   return (
     <div className={'pk-page' + (focus ? ' pk-focus' : '')} data-testid="picker-page">
-      {typeof motion === "string" && <PackReveal skin={motion} slow={p.motion === 1500} finish={animate} />}
+      {typeof motion === 'string' && <PackReveal skin={motion} slow={p.motion === 1500} finish={animate} />}
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>
@@ -624,7 +684,10 @@ function Picker({
               </div>
             </div>
             <div className="pk-actions">
-              {primary(picked.installed ? '启动游戏' : '安装游戏', picked.installed ? <Play /> : <Download />)}
+              {primary(
+                picked.installed ? '启动游戏' : '安装游戏',
+                picked.installed ? <Play /> : <Download />,
+              )}
               <button className="pk-outline" onClick={() => detail(selected)}>
                 查看详情
               </button>
@@ -636,6 +699,14 @@ function Picker({
             {!focus && (
               <>
                 <div className="pk-tabs">
+                  {p.plans?.map(({ name, ...plan }) => (
+                    <button
+                      key={'plan' + name}
+                      onClick={() => apply({ ...p, scope: undefined, goal: 'any', ...plan })}
+                    >
+                      {name}
+                    </button>
+                  ))}
                   {tabs.map((s) => (
                     <button
                       aria-pressed={s.id === p.scene}
@@ -661,20 +732,39 @@ function Picker({
                         aria-pressed={n ? p.size === n : ![1, 3, 5].includes(p.size)}
                         onClick={() => (n ? switchMode(n) : open('size'))}
                       >
-                        {['单款', '三选一', '五选一', [1, 3, 5].includes(p.size) ? '自定义' : p.size + ' 款'][i]}
+                        {
+                          [
+                            '单款',
+                            '三选一',
+                            '五选一',
+                            [1, 3, 5].includes(p.size) ? '自定义' : p.size + ' 款',
+                          ][i]
+                        }
                       </button>
                     ))}
                   </div>
                   <div className="pk-toolbar">
+                    {back && <button onClick={back}>返回游戏库</button>}
+                    {!!range.length && (
+                      <button
+                        className="pk-scope"
+                        title="移除范围"
+                        onClick={() => apply({ ...p, scope: undefined })}
+                      >
+                        {range.length === 1
+                          ? (p.scope?.exclude.length ? '排除 ' : '') +
+                            (store.groups?.find((g) => g.id === range[0])?.name ?? '分组已删除')
+                          : range.length + ' 个分组'}{' '}
+                        ×
+                      </button>
+                    )}
                     <button title="查看下一抽概率" data-testid="candidate-count" onClick={() => open('odds')}>
                       候选 <span className="candidate-num">{remaining.length}</span> 款 <ChevronRight />
                     </button>
                     <button className="pk-outline" onClick={() => open('filters')}>
                       <SlidersHorizontal />
                       筛选
-                      {p.filters.tagIds.length + p.filters.excludeTagIds.length
-                        ? ' · ' + (p.filters.tagIds.length + p.filters.excludeTagIds.length)
-                        : ''}
+                      {filterCount ? ' · ' + filterCount : ''}
                     </button>
                   </div>
                 </div>
@@ -694,7 +784,9 @@ function Picker({
                   <>
                     <p>
                       {scene.name}　·　{p.equal ? '完全随机' : '智能加权'}　·　
-                      {remaining.length ? '本次抽出 ' + Math.min(p.size, remaining.length) + ' 款' : '本轮已看完'}
+                      {remaining.length
+                        ? '本次抽出 ' + Math.min(p.size, remaining.length) + ' 款'
+                        : '本轮已看完'}
                     </p>
                     {!p.equal && scene.rules.length > 0 && !meta.tags.length && (
                       <button onClick={onGoSync}>
@@ -706,8 +798,8 @@ function Picker({
                 ) : (
                   <>
                     <p>
-                      游戏库 {library.games.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 · 冷却排除{' '}
-                      {pool.blocked} 款
+                      游戏库 {library.games.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 ·
+                      冷却排除 {pool.blocked} 款
                     </p>
                     <p>
                       {pool.unknown ? '其中 ' + pool.unknown + ' 款游玩时长未知。' : ''}
@@ -744,7 +836,9 @@ function Picker({
                         className={chosen ? 'picked' : ''}
                         data-testid="pick-card"
                         data-appid={id}
-                        style={{ '--delay': (index * p.motion * 0.36) / cards.length + 'ms' } as CSSProperties}
+                        style={
+                          { '--delay': (index * p.motion * 0.36) / cards.length + 'ms' } as CSSProperties
+                        }
                         onMouseEnter={() => {
                           clearTimeout(timer.current);
                           timer.current = window.setTimeout(() => light(id), 300);
@@ -774,7 +868,14 @@ function Picker({
                           </span>
                         </button>
                         {(g.metadata?.positive != null || g.metadata?.features?.includes('创意工坊')) && (
-                          <span className="pk-num">{[g.metadata.positive != null ? '好评 '+g.metadata.positive+'%' : '', g.metadata.features?.includes('创意工坊') ? '工坊' : ''].filter(Boolean).join(' · ')}</span>
+                          <span className="pk-num">
+                            {[
+                              g.metadata.positive != null ? '好评 ' + g.metadata.positive + '%' : '',
+                              g.metadata.features?.includes('创意工坊') ? '工坊' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
                         )}
                         <button
                           className="pk-lock"
@@ -794,7 +895,11 @@ function Picker({
                             <RefreshCw />
                             换一个
                           </button>
-                          <button title="详情和反馈" aria-label={'更多操作 ' + g.name} onClick={() => more(id)}>
+                          <button
+                            title="详情和反馈"
+                            aria-label={'更多操作 ' + g.name}
+                            onClick={() => more(id)}
+                          >
                             <MoreHorizontal />
                             <span>更多</span>
                           </button>
@@ -905,16 +1010,36 @@ function Picker({
             </>
           )}
           {tab === 'feedback' && menuGame && (
-            <FeedbackMenu
-              game={menuGame}
-              personal={store.personal[menu] ?? normal}
-              save={feedback}
-              detail={() => detail(menu)}
-              now={now}
-              skip={() => feedback(menu, {}, undefined, true)}
-            />
+            <>
+              <p>{cards.find((c) => c.id === menu)?.reasons.join(' · ')}</p>
+              {!p.equal && scene.id !== 'any' && (
+                <>
+                  <h3>符合「{scene.name}」吗？</h3>
+                  <div className="pk-tags">
+                    <button
+                      className={p.votes?.[scene.id]?.[menu] === 1 ? 'marked' : ''}
+                      onClick={() => rate(1)}
+                    >
+                      很符合
+                    </button>
+                    <button onClick={() => rate(-1)}>此情景不再抽</button>
+                    <button onClick={() => rate(0)}>恢复默认判断</button>
+                  </div>
+                </>
+              )}
+              <FeedbackMenu
+                game={menuGame}
+                personal={store.personal[menu] ?? normal}
+                save={feedback}
+                detail={() => detail(menu)}
+                now={now}
+                skip={() => feedback(menu, {}, undefined, true)}
+              />
+            </>
           )}
-          {tab === 'odds' && <Odds list={remaining} open={detail} />}
+          {tab === 'odds' && (
+            <Odds list={remaining.map((item, i) => ({ ...item, weight: odds[i] }))} open={detail} />
+          )}
           {tab === 'manage' && (
             <Manage
               personal={store.personal}
