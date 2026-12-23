@@ -66,6 +66,7 @@ export interface SteamPickerApi {
   getHistory(): Promise<DrawHistoryItem[]>;
 
   setUserState(appid: number, patch: UserStatePatch): Promise<GameDetail | null>;
+  insight(appid:number,kind:import('./types').InsightKind,refresh:boolean):Promise<import('./types').Insight>;
   getGameDetail(appid: number): Promise<GameDetail | null>;
   setAlias(appid: number, nameZh: string): Promise<AliasMutationResult>;
   deleteAlias(aliasId: number): Promise<AliasMutationResult>;

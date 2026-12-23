@@ -1,3 +1,4 @@
+import { createInsights } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
@@ -385,6 +386,8 @@ export function registerIpc(ctx: AppContext): void {
     ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
     return ctx.db.getGameDetail(active.id, appid);
   });
+  const insights=createInsights(ctx.db.raw());
+  handle(IPC.insight,(id,kind,refresh)=>insights(requireActiveProfile(ctx).id,asInt(id),kind,refresh===true));
   handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
     const active = requireActiveProfile(ctx);
     return ctx.db.getGameDetail(active.id, asInt(rawAppid, 0));

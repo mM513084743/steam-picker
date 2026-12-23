@@ -13,6 +13,7 @@ import {
 import type { BootstrapData, LibraryResponse, NameQueueSummary } from '../shared/types';
 import { cleanError, getApi } from './api';
 import { FallbackScriptsCard } from './components/FallbackScriptsCard';
+import {Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
@@ -36,6 +37,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [fatal, setFatal] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [view,showView]=useState<DetailContext>();
+  useEffect(()=>showView(undefined),[library?.profile.id]);
   const [drawerAppid, setDrawerAppid] = useState<number | null>(null);
   const [scriptsOpen, setScriptsOpen] = useState(false);
   const [nameSummary, setNameSummary] = useState<NameQueueSummary | null>(null);
@@ -265,7 +268,7 @@ export default function App() {
               back={origin?.profile===library!.profile.id?()=>{setPage('library');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
-              onOpenGame={(appid) => setDrawerAppid(appid)}
+              onOpenGame={showView}
               onGoSync={() => setPage('sync')}
               onSetPlaytimeTrusted={(trusted) => setTrust(active!.id, trusted)}
               onChanged={refreshAll}
@@ -284,7 +287,7 @@ export default function App() {
               onDrawGroup={id=>{setOrigin({profile:library!.profile.id,id});setPage('picker')}}
               library={library!}
               refreshKey={refreshKey}
-              onOpenGame={(appid) => setDrawerAppid(appid)}
+              onOpenGame={(id)=>showView({id})}
               onGoSync={() => setPage('sync')}
             /></div>
           ) : (
@@ -342,6 +345,7 @@ export default function App() {
       </main>
       </ImageProvider>
 
+      {view&&library&&<Showcase context={view} games={library.games} close={()=>showView(undefined)} manage={id=>{showView(undefined);setDrawerAppid(id)}}/>}
       {drawerAppid !== null && library && active && (
         <GameDetailDrawer
           appid={drawerAppid}

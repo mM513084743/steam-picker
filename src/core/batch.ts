@@ -11,7 +11,7 @@ export const goals = {
   continue: '继续游玩',
 };
 export type Scope = { include: number[]; exclude: number[]; all: boolean };
-export type Plan = Pick<Preferences, 'scene' | 'time' | 'goal' | 'scope' | 'filters'> & { name: string };
+export type Plan = Pick<Preferences, 'scene' | 'time' | 'goal' | 'scope' | 'filters' | 'minScore'> & { name: string };
 export const day = 86400;
 export const emptyFilters: PickerFilters = {
   mode: 'and',
@@ -145,6 +145,9 @@ export const scales = {
 } as const;
 export type Factor = keyof typeof scales;
 export type Preferences = {
+  badge?: import('../shared/types').BadgeMode;
+  scoreBonus?: boolean;
+  minScore?: number;
   votes?: Record<string, Record<number, number>>;
   goal?: keyof typeof goals;
   scope?: Scope;
@@ -314,6 +317,7 @@ export function rankPool(
       parts.push([label, n]);
       if (n > 1) reasons.push(label);
     }
+    if (p.minScore && (g.metadata?.positive ?? -1) < p.minScore) continue;
     const vote = p.votes?.[s.id]?.[id];
     if (!p.equal && vote === -1) {
       rejected++;
@@ -376,6 +380,8 @@ export function rankPool(
       if (goal === 'continue' && elapsed !== null && elapsed >= 0 && elapsed < 14 && !g.completed)
         add('近两周玩过', 3);
       add('符合「' + s.name + '」偏好', clamp(factor, 0.1, 4));
+      if (p.scoreBonus && (g.metadata?.reviews ?? 0) >= 50 && (g.metadata?.positive ?? 0) >= 80)
+        add('Steam 好评 ' + g.metadata!.positive + '%', 1 + (g.metadata!.positive! - 75) / 50);
       const timeMatch = g.tags.find((t) => timeTags[p.time]?.includes(t.name));
       if (timeMatch) add(p.time + '偏好 · ' + timeMatch.name, timeMatch.rank <= 3 ? 1.5 : 1.2);
       const apply = (key: Factor, label: string) => add(label, clamp(w[key], scales[key][1], scales[key][2]));

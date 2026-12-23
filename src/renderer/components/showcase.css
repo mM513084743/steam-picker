@@ -1,0 +1,267 @@
+.pk-badge {
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.pk-badge select {
+  font: inherit;
+  color: inherit;
+  background: #22252b;
+  border: 1px solid #ffffff32;
+  padding: 6px;
+  border-radius: 7px;
+}
+.pk-page .pk-num {
+  pointer-events: auto;
+  cursor: help;
+  z-index: 2;
+}
+.pk-page .pk-foot {
+  gap: 2px;
+  justify-content: space-between;
+}
+.pk-page .pk-foot button {
+  padding-inline: 5px;
+}
+@container (max-width:210px) {
+  .pk-page .pk-foot button:last-child span {
+    display: none;
+  }
+  .pk-page .pk-foot button {
+    font-size: 12px;
+    padding-inline: 3px;
+    gap: 2px;
+  }
+}
+@container (max-width:145px) {
+  .pk-page .pk-foot .pk-details {
+    display: none;
+  }
+}
+dialog.showcase.modal-overlay {
+  display: block;
+  place-items: normal;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  max-width: none;
+  overflow: auto;
+  color: #f5f4ef;
+  background: #101319;
+  isolation: isolate;
+  backdrop-filter: none;
+  text-align: left;
+}
+.showcase .sc-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  pointer-events: none;
+}
+.sc-body {
+  width: 100%;
+  max-width: 1240px;
+  margin: auto;
+  padding: 28px clamp(24px, 5vw, 80px) 58px;
+}
+.sc-body nav,
+.sc-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sc-body nav {
+  padding: 10px 0 20px;
+}
+.sc-body button,
+.sc-body a {
+  font: inherit;
+  color: inherit;
+  background: #171b23c9;
+  border: 1px solid #ffffff29;
+  border-radius: 10px;
+  padding: 10px 16px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sc-body button:hover,
+.sc-body a:hover,
+.sc-body button[aria-pressed='true'] {
+  border-color: #f4bd63;
+  color: #ffcb75;
+}
+.sc-layout {
+  margin-top: clamp(18px, 5vh, 68px);
+  display: grid;
+  grid-template-columns: minmax(200px, 31%) 1fr;
+  gap: clamp(32px, 6vw, 90px);
+  align-items: start;
+}
+.sc-layout aside {
+  display: grid;
+  gap: 12px;
+}
+.sc-body .pk-art {
+  aspect-ratio: 2/3;
+  border-radius: 16px;
+  box-shadow: 0 20px 46px #0006;
+  margin-bottom: 12px;
+}
+.sc-layout aside .sc-primary {
+  color: #221908;
+  background: #ffbf5a;
+  font-weight: 800;
+}
+.sc-body h1 {
+  font-size: clamp(30px, 3.6vw, 58px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.sc-body h3 {
+  margin: 24px 0 4px;
+  font-size: 16px;
+}
+.sc-body main {
+  min-width: 0;
+  display: block;
+}
+.sc-body p {
+  color: #d3d6da;
+  line-height: 1.8;
+  font-size: 15px;
+  margin: 10px 0 16px;
+  overflow-wrap: anywhere;
+}
+.sc-body small {
+  font-size: 13px;
+  color: #bec4cd;
+}
+.sc-body .sc-reasons {
+  color: #ffd388;
+  border-left: 3px solid #edb661;
+  padding-left: 12px;
+}
+.sc-scores,
+.sc-compare,
+.sc-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 12px;
+}
+.sc-scores div {
+  padding: 16px;
+  border-radius: 12px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff15;
+  font-size: 14px;
+}
+.sc-scores b {
+  display: block;
+  font-size: 32px;
+  margin: 6px 0;
+  color: #ffd278;
+  font-variant-numeric: tabular-nums;
+}
+.sc-tags span {
+  font-size: 12px;
+  padding: 6px 10px;
+  background: #ffffff13;
+  border-radius: 6px;
+}
+.sc-compare button {
+  display: grid;
+  text-align: left;
+  gap: 8px;
+  min-width: 0;
+}
+.sc-compare button > * {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sc-compare button span {
+  font-size: 14px;
+}
+.sc-gallery img {
+  width: 100%;
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  .sc-body {
+    padding: 16px 22px;
+  }
+  .sc-layout {
+    grid-template-columns: 1fr;
+    margin-top: 12px;
+    gap: 24px;
+  }
+  .sc-layout aside {
+    max-width: 210px;
+    margin: auto;
+    width: 100%;
+  }
+  .sc-compare {
+    display: flex;
+    overflow-x: auto;
+  }
+  .sc-compare button {
+    flex: 0 0 230px;
+  }
+  .sc-body nav {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .sc-body button {
+    padding: 9px;
+  }
+  .sc-scores div {
+    padding: 9px;
+  }
+  .sc-scores b {
+    font-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-layout {
+    animation: scEnter 0.26s ease-out;
+  }
+  @keyframes scEnter {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+.sc-body .sc-gallery button,
+.sc-body .sc-large {
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+}
+.sc-gallery img,
+.sc-large img {
+  display: block;
+  width: 100%;
+}
+.pk-panel .pk-tags a {
+  color: #ffd382;
+  text-decoration: none;
+}
+.sc-body input {
+  accent-color: #ffbf5a;
+}

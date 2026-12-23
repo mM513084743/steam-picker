@@ -36,6 +36,11 @@ export function parseMetadata(rec: Record<string, unknown>): Metadata {
     const rows=info?.[field];
     if(Array.isArray(rows))m[field]=[...new Set(rows.flatMap(row=>typeof row?.name==='string' && row.name.trim() ? [String(row.name).trim()] : []))];
   }
+  if(typeof info?.short_description==='string')m.description=info.short_description.slice(0,1200);
+  const zh=(rec.reviews as {summary_language_specific?:Record<string,unknown>})?.summary_language_specific;
+  if(zh&&typeof zh.percent_positive==='number'&&zh.percent_positive>=0&&zh.percent_positive<=100&&typeof zh.review_count==='number'&&Number.isSafeInteger(zh.review_count)&&zh.review_count>0){
+    m.zhPositive=zh.percent_positive;m.zhCount=zh.review_count;
+  }
   const r = (rec.reviews as {summary_filtered?: Record<string,unknown>})?.summary_filtered;
   if (r && typeof r.review_count === 'number' && Number.isSafeInteger(r.review_count) && r.review_count > 0 &&
       typeof r.percent_positive === 'number' && r.percent_positive >= 0 && r.percent_positive <= 100) {
@@ -46,7 +51,7 @@ export function parseMetadata(rec: Record<string, unknown>): Metadata {
   const cats = rec.categories as Record<string,unknown>;
   if (cats && typeof cats === 'object' && !Array.isArray(cats)) {
     const ids = new Set([cats.feature_categoryids,cats.controller_categoryids,cats.supported_player_categoryids].flatMap(v=>Array.isArray(v)?v:[]));
-    m.features = [[30,'创意工坊'],[28,'完全支持手柄'],[18,'部分支持手柄'],[23,'云存档'],[22,'成就'],[1,'多人'],[9,'合作']].filter(([id])=>ids.has(id)).map(([,name])=>String(name));
+    m.features = [[30,'创意工坊'],[28,'完全支持手柄'],[18,'部分支持手柄'],[23,'云存档'],[22,'成就'],[1,'多人'],[9,'合作'],[38,'在线合作'],[39,'本地合作'],[44,'远程同乐']].filter(([id])=>ids.has(id)).map(([,name])=>String(name));
   }
   return m;
 }
@@ -280,6 +285,7 @@ export async function fetchStoreItemsBatch(
       }
     }
     const metadata = parseMetadata(rec);
+    if(opts.language&&opts.language!=='schinese'){delete metadata.zhPositive;delete metadata.zhCount;}
     items.push({
       ...(Object.keys(metadata).length ? {metadata} : {}),
       appid,

@@ -1,4 +1,5 @@
 import { PackReveal } from './PackReveal';
+import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
@@ -64,7 +65,7 @@ type Props = {
   back?: () => void;
   library: LibraryResponse;
   refreshKey: number;
-  onOpenGame: (id: number) => void;
+  onOpenGame: (context: DetailContext) => void;
   onGoSync: () => void;
   onSetPlaytimeTrusted: (trusted: boolean) => void;
   onChanged: () => void;
@@ -241,6 +242,7 @@ function Picker({
     p.filters.tagIds.length +
     p.filters.excludeTagIds.length +
     [
+      !!p.minScore,
       p.time !== '不限',
       p.goal && p.goal !== 'any',
       p.filters.source !== 'all',
@@ -314,7 +316,7 @@ function Picker({
       return;
     }
     const rules = (cfg: Preferences) => {
-      const { sound, motion, pack, backdrop, custom, plans, ...other } = cfg;
+      const { sound, motion, pack, backdrop, custom, plans, badge, ...other } = cfg;
       return JSON.stringify([other, currentScene(cfg)]);
     };
     const restart = rules(value) !== rules(p);
@@ -380,7 +382,7 @@ function Picker({
       resetSelection();
       return;
     }
-    const { custom, plans, votes, ...options } = p;
+    const { custom, plans, votes, badge, ...options } = p;
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
@@ -420,18 +422,18 @@ function Picker({
       reveal();
     }
   }
-  function confirm() {
-    if (!selectedVisible) return;
+  function confirm(id = selected) {
+    if (!cards.some((x) => x.id === id)) return;
     setUndo(null);
     void run(async () => {
-      await write({ op: 'choose', id: selected, key: batch.key });
-      record('choose');
+      await write({ op: 'choose', id, key: batch.key });
+      select(id);
+      record('choose', id);
       finish(true);
     });
   }
-  function record(kind: 'choose' | 'launch') {
-    const id = selected,
-      at = seconds();
+  function record(kind: 'choose' | 'launch', id = selected) {
+    const at = seconds();
     setStore((s) => ({
       ...s,
       recent: { ...s.recent, [id]: { ...s.recent[id], [kind]: at } },
@@ -450,6 +452,22 @@ function Picker({
         record('launch');
       }
       notify(picked.installed ? '已向 Steam 发送启动请求' : '已向 Steam 发送安装请求', 'success');
+    });
+  }
+  function assignGroup(groupId: number) {
+    const ids = (store.groups ?? [])
+      .filter(
+        (g) =>
+          g.mode === 'manual' &&
+          !g.steam &&
+          (g.id === groupId ? !g.members.includes(menu) : g.members.includes(menu)),
+      )
+      .map((g) => g.id);
+    void run(async () => {
+      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
+      setStore((s) => ({ ...s, groups }));
+      if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
+      notify('已更新所属分组');
     });
   }
   function more(id: number) {
@@ -472,9 +490,9 @@ function Picker({
       } else notify('已更新「' + scene.name + '」偏好，下次抽取生效');
     });
   }
-  function detail(id: number) {
+  function detail(id: number, compare = false) {
     open(null);
-    onOpenGame(id);
+    onOpenGame(cards.some((c) => c.id === id) ? { id, items: cards, compare, pick: confirm } : { id });
   }
   const feedback: Feedback = (id, value, patch, skip = false) => {
     const game = byId.get(id)!;
@@ -522,6 +540,8 @@ function Picker({
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
     const config = {
       ...p,
+      minScore: undefined,
+      scoreBonus: undefined,
       scope: undefined,
       goal: 'any' as const,
       strength: undefined,
@@ -619,7 +639,15 @@ function Picker({
       ['自由抽选', { ...p, scene: 'any' }],
       [
         '重置筛选',
-        { ...p, scene: 'any', filters: emptyFilters, scope: undefined, goal: 'any', time: '不限' },
+        {
+          ...p,
+          scene: 'any',
+          filters: emptyFilters,
+          minScore: undefined,
+          scope: undefined,
+          goal: 'any',
+          time: '不限',
+        },
       ],
     ];
     return options.map(([label, v]) => {
@@ -664,6 +692,21 @@ function Picker({
           <div className="pk-toolbar">
             {!focus && (
               <>
+                <label className="pk-badge">
+                  角标{' '}
+                  <select
+                    aria-label="卡牌角标"
+                    value={p.badge ?? 'total'}
+                    disabled={busy}
+                    onChange={(e) => apply({ ...p, badge: e.target.value as Preferences['badge'] })}
+                  >
+                    {Object.entries(badges).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <button onClick={() => open('history')}>
                   <History />
                   抽选历史
@@ -714,7 +757,7 @@ function Picker({
                   {p.plans?.map(({ name, ...plan }) => (
                     <button
                       key={'plan' + name}
-                      onClick={() => apply({ ...p, scope: undefined, goal: 'any', ...plan })}
+                      onClick={() => apply({ ...p, scope: undefined, minScore: undefined, goal: 'any', ...plan })}
                     >
                       {name}
                     </button>
@@ -768,6 +811,11 @@ function Picker({
                             (store.groups?.find((g) => g.id === range[0])?.name ?? '分组已删除')
                           : range.length + ' 个分组'}{' '}
                         ×
+                      </button>
+                    )}
+                    {cards.length > 1 && (
+                      <button onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>
+                        对比候选
                       </button>
                     )}
                     <button title="查看下一抽概率" data-testid="candidate-count" onClick={() => open('odds')}>
@@ -877,6 +925,10 @@ function Picker({
                           timer.current = window.setTimeout(() => light(id), 300);
                         }}
                         onMouseLeave={() => clearTimeout(timer.current)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          more(id);
+                        }}
                         onFocus={() => light(id)}
                       >
                         <button className="pk-pick" onClick={() => choose(id)} aria-pressed={chosen}>
@@ -900,16 +952,12 @@ function Picker({
                             </span>
                           </span>
                         </button>
-                        {(g.metadata?.positive != null || g.metadata?.features?.includes('创意工坊')) && (
-                          <span className="pk-num">
-                            {[
-                              g.metadata.positive != null ? '好评 ' + g.metadata.positive + '%' : '',
-                              g.metadata.features?.includes('创意工坊') ? '工坊' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        )}
+                        <RatingBadge
+                          game={g}
+                          index={index}
+                          mode={p.badge ?? 'total'}
+                          choose={() => choose(id)}
+                        />
                         <button
                           className="pk-lock"
                           aria-label={(locked ? '解锁' : '锁定') + g.name}
@@ -927,6 +975,13 @@ function Picker({
                           >
                             <RefreshCw />
                             换一个
+                          </button>
+                          <button
+                            className="pk-details"
+                            aria-label={'详情 ' + g.name}
+                            onClick={() => detail(id)}
+                          >
+                            详情
                           </button>
                           <button
                             title="详情和反馈"
@@ -1045,6 +1100,66 @@ function Picker({
           {tab === 'feedback' && menuGame && (
             <>
               <p>{cards.find((c) => c.id === menu)?.reasons.join(' · ')}</p>
+              <div className="pk-tags">
+                <button
+                  onClick={() => {
+                    choose(menu);
+                    open(null);
+                  }}
+                >
+                  {selected === menu ? '取消选择' : '选中'}
+                </button>
+                <button
+                  onClick={() => {
+                    toggle(menu);
+                    open(null);
+                  }}
+                >
+                  {activeLocks.includes(menu) ? '解锁' : '锁定'}
+                </button>
+                <button
+                  disabled={activeLocks.includes(menu) || !remaining.length}
+                  onClick={() => {
+                    open(null);
+                    void run(() => draw(menu));
+                  }}
+                >
+                  换一个
+                </button>
+                {cards.length > 1 && <button onClick={() => detail(menu, true)}>对比候选</button>}
+              </div>
+              <div className="pk-tags">
+                <a href={'https://store.steampowered.com/app/' + menu + '/'} target="_blank" rel="noreferrer">
+                  Steam 商店 ↗
+                </a>
+                {menuGame.metadata?.features?.includes('创意工坊') && (
+                  <a
+                    href={'https://steamcommunity.com/app/' + menu + '/workshop/'}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    创意工坊 ↗
+                  </a>
+                )}
+              </div>
+              {!!store.groups?.some((g) => g.mode === 'manual' && !g.steam) && (
+                <details>
+                  <summary>管理手动分组</summary>
+                  {store.groups
+                    .filter((g) => g.mode === 'manual' && !g.steam)
+                    .map((g) => (
+                      <label key={g.id} className="pk-field">
+                        {g.name}
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={g.members.includes(menu)}
+                          onChange={() => assignGroup(g.id)}
+                        />
+                      </label>
+                    ))}
+                </details>
+              )}
               {!p.equal && scene.id !== 'any' && (
                 <>
                   <h3>符合「{scene.name}」吗？</h3>

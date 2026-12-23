@@ -27,6 +27,7 @@ export const IPC = {
   pickerHistory: 'picker:history',
 
   setUserState: 'game:set-user-state',
+  insight: 'game:insight',
   gameDetail: 'game:detail',
   setAlias: 'alias:set',
   deleteAlias: 'alias:delete',

@@ -70,7 +70,13 @@ async function boot() {
     shell.openExternal = async (url) => {
       globalThis.testUrls.push(url);
     };
-    globalThis.fetch = async () => new Response(null, { status: 404 });
+    globalThis.fetch = async (url) => {
+      if(String(url).includes('GetItems')){
+        const {ids}=JSON.parse(new URL(url).searchParams.get('input_json'));
+        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:[22,23,30]}}))}});
+      }
+      return new Response(null,{status:404});
+    };
   });
 }
 try {
@@ -135,7 +141,46 @@ try {
   }
   const verifySize = () => w.evaluate(()=>[...document.querySelectorAll('.pk-cards article')].every(c=>Math.abs(c.offsetWidth*1.5-c.offsetHeight)<2));
   assert.ok(await verifySize());
+  await w.locator('.pk-num').filter({hasText:'好评 92%'}).first().waitFor();
   await shot('result');
+  await app.evaluate(()=>{globalThis.fetch=async (url)=>{
+    const u=new URL(url);
+    if(u.pathname.includes('appdetails')){
+      const id=Number(u.searchParams.get('appids'));
+      return Response.json({[id]:{success:true,data:{steam_appid:id,metacritic:{score:81},short_description:'测试简介',supported_languages:'简体中文'}}});
+    }
+    if(u.pathname.startsWith('/app/'))return new Response('91% of the 523 user reviews in the last 30 days are positive');
+    return new Response(null,{status:404});
+  }});
+  const badge=w.getByLabel('卡牌角标');
+  for(const [mode,expected] of [['index','01'],['mc','MC 81'],['recent','30天 91%']]){
+    await badge.selectOption(mode);
+    await w.locator('.pk-num').filter({hasText:expected}).first().waitFor();
+  }
+  await badge.selectOption('hidden');
+  await w.locator('.pk-num').first().waitFor({state:'detached'});
+  assert.deepEqual(await cards(),initial);
+  await badge.selectOption('mc');
+  await w.locator('.pk-num').filter({hasText:'MC 81'}).first().waitFor();
+  await btn('对比候选').click();
+  await w.getByText('测试简介',{exact:true}).waitFor();
+  assert.equal(await w.locator('.sc-compare button').count(),3);
+  await w.waitForTimeout(450);
+  await w.getByLabel('隐藏共同标签').check();
+  await shot('compare');
+  await btn('收起对比').click();
+  await shot('detail');
+  await w.keyboard.press('ArrowRight');
+  await w.locator('.showcase h1').filter({hasText:initial[1]}).waitFor();
+  await w.keyboard.press('Escape');
+  await w.locator('.showcase').waitFor({state:'detached'});
+  assert.deepEqual(await cards(),initial);
+  await w.locator('.pk-pick').first().click({button:'right'});
+  await btn('本轮跳过').waitFor();
+  await w.keyboard.press('Escape');
+  await w.locator('dialog').waitFor({state:'hidden'});
+  assert.equal((await load()).prefs.badge,'mc');
+  await badge.selectOption('total');
   await w.locator('.pk-lock').first().click();
   await btn('换其余 2 款').click();
   await w.locator('.pk-cards:not(.revealing)').waitFor();
@@ -221,7 +266,7 @@ try {
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   await btn('专注模式').click();
   await btn('退出专注').click();
-  await w.locator('.pk-tools .pk-toolbar button').first().click();
+  await w.getByTestId('candidate-count').click();
   await w.locator('dialog details').first().click();
   await w.keyboard.press('Escape');
   await w.locator('.pk-foot button:last-child').first().click();
@@ -260,6 +305,10 @@ try {
     assert.equal(sync.succeeded,18,JSON.stringify(sync));
     await w.reload();
     await w.getByTestId('nav-library').click();
+    await w.getByTestId('game-card-383870').click();
+    await w.locator('.showcase aside button').last().click();
+    await w.locator('.drawer-close').click();
+    await w.locator('.drawer').waitFor({state:'hidden'});
     const folder=path.join(dir,'test-steam','userdata','1','config','cloudstorage');
     fs.mkdirSync(folder,{recursive:true});
     const source=path.join(folder,'cloud-storage-namespace-1.json');
@@ -336,6 +385,7 @@ try {
     assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
     await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
     await w.getByLabel('游玩目标').selectOption('stock');
+    await w.getByLabel('最低好评率').selectOption('85');
     await shot('scene-settings');
     await w.getByText('首页快捷组合',{exact:false}).click();
     await w.getByPlaceholder('例如 下班半小时').fill('周末清库');
@@ -344,6 +394,11 @@ try {
     await btn('周末清库').waitFor();
     assert.deepEqual((await load()).prefs.scope,savedScope);
     assert.equal((await load()).prefs.plans[0].scope.include.length,1);
+    assert.equal((await load()).prefs.plans[0].minScore,85);
+    await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
+    await w.getByLabel('最低好评率').selectOption('0');
+    await btn('应用筛选').click();
+    await w.locator('dialog').waitFor({state:'hidden'});
     await btn('清理库存').click();
     await btn('开始抽选').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();

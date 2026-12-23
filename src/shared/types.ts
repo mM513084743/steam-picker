@@ -64,7 +64,16 @@ export interface GameTagView {
 
 export type PlaytimeSource = 'api' | 'family' | 'unknown';
 
+export type BadgeMode='total'|'recent'|'mc'|'index'|'hidden';
+export type InsightKind='total'|'recent'|'mc';
+export interface Insight {
+ metadata?:StoreMetadata; recent?:number; count?:number; mc?:number; description?:string;
+ released?:string; chinese?:boolean; screenshots?:string[]; updated?:number; stale?:boolean;
+}
 export interface StoreMetadata {
+  zhPositive?:number;
+  zhCount?:number;
+  description?:string;
   artwork?: { library_600x900?: string; capsule_616x353?: string };
   developers?: string[];
   publishers?: string[];

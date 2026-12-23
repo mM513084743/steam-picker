@@ -782,6 +782,7 @@ async function main() {
     await win.locator('[data-testid="library-search"]').fill('220');
     await win.locator('[data-testid="game-card-220"]').waitFor({ state: 'visible', timeout: 10000 });
     await win.locator('[data-testid="game-card-220"]').click();
+    await win.locator('.showcase aside button').last().click();
     await win.locator('.drawer').waitFor({ state: 'visible', timeout: 10000 });
     const drawerText = await win.locator('.drawer').innerText();
     need('library-detail-drawer', drawerText.length > 20 && drawerText.includes('220'), drawerText.split('\n').slice(0, 3).join(' | '));

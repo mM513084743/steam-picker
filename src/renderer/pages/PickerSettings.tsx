@@ -98,7 +98,14 @@ export function Settings({
   const scope = p.scope ?? { include: [], exclude: [], all: false };
   const ids = [...scope.include, ...scope.exclude];
   const reset = () =>
-    put({ filters: emptyFilters, time: '不限', scene: 'any', scope: undefined, goal: 'any' });
+    put({
+      filters: emptyFilters,
+      minScore: undefined,
+      time: '不限',
+      scene: 'any',
+      scope: undefined,
+      goal: 'any',
+    });
   return (
     <>
       {tab === 'filters' && (
@@ -197,6 +204,15 @@ export function Settings({
               ))}
             </div>
           </details>
+          <Labeled label="最低好评率 · 库存同步数据">
+            <select value={p.minScore ?? 0} onChange={(e) => put({ minScore: Number(e.target.value) })}>
+              {[0, 60, 70, 80, 85, 90, 95].map((n) => (
+                <option key={n} value={n}>
+                  {n ? n + '%（排除未知）' : '不限'}
+                </option>
+              ))}
+            </select>
+          </Labeled>
           <Labeled label="游戏来源">
             <Select
               value={f.source}
@@ -253,9 +269,9 @@ export function Settings({
                 !title.trim() || (p.plans?.length ?? 0) >= 4 || p.plans?.some((x) => x.name === title.trim())
               }
               onClick={() => {
-                const { scene, time, scope, filters, goal } = p;
+                const { scene, time, scope, filters, goal, minScore } = p;
                 put({
-                  plans: [...(p.plans ?? []), { name: title.trim(), scene, time, scope, filters, goal }],
+                  plans: [...(p.plans ?? []), { name: title.trim(), scene, time, scope, filters, goal, minScore }],
                 });
                 setTitle('');
               }}
@@ -353,6 +369,13 @@ export function Settings({
             <p>忽略偏好倍率。硬性条件、禁止推荐与本轮去重仍生效。</p>
           ) : (
             <>
+              <Labeled label="高好评率优先 · 至少 50 条、80% 好评">
+                <input
+                  type="checkbox"
+                  checked={!!p.scoreBonus}
+                  onChange={(e) => put({ scoreBonus: e.target.checked })}
+                />
+              </Labeled>
               <Labeled label="情景匹配">
                 <Select
                   value={p.strength ?? 'balanced'}
@@ -484,6 +507,8 @@ export function Settings({
                 size: p.size,
                 filters: p.filters,
                 scene: p.scene,
+                badge: p.badge,
+                minScore: p.minScore,
                 plans: p.plans,
                 votes: p.votes,
                 scope: p.scope,

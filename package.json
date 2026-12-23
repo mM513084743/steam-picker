@@ -1,7 +1,7 @@
 {
   "name": "steam-picker",
   "productName": "Steam 游戏抽选器",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "description": "本地优先的 Steam 游戏库浏览与标签抽选工具",
   "main": "dist/main/main.js",
