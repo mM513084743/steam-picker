@@ -752,3 +752,119 @@
 .pk-toolbar .pk-scope {max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .pk-tabs {overflow-x:auto;scrollbar-width:thin}
 .pk-tabs button {flex-shrink:0;white-space:nowrap}
+
+
+/* v0.5.5 Approved UI Polish: Support Icons, Gold Heat Flame, Selected Lift & Deferred Glow */
+.pk-cards {
+  padding-top: 14px;
+}
+.pk-cards article {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pk-cards:not(.revealing) article.picked {
+  transform: translateY(-10px) scale(1.03);
+  z-index: 6;
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow:
+    0 22px 48px #0008,
+    0 0 0 1px #f6bb5688,
+    0 0 28px -4px #f6bb5655;
+}
+/* Defer picked outer glow until card lands & entrance animation finishes */
+.pk-cards.revealing article.picked {
+  outline-color: transparent;
+  box-shadow:
+    0 8px 28px #0005,
+    0 0 0 1px #ffffff24;
+}
+
+.pk-support-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pk-sup-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 19px;
+  border-radius: 5px;
+  background: #0a0e16b8;
+  border: 1px solid #ffffff30;
+  color: #e5e9f0;
+  position: relative;
+}
+.pk-sup-pad {
+  width: 23px;
+}
+.pk-sup-icon.is-workshop {
+  border-color: #60a5fa8c;
+  color: #93c5fd;
+}
+.pk-sup-icon.is-off {
+  background: #3a1216bd;
+  border-color: #f87171a6;
+  color: #fca5a5d9;
+}
+.pk-sup-icon.is-off::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 1.5px;
+  background: #f87171;
+  transform: translateY(-50%) rotate(-38deg);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* Gold/Amber Heat Flame (zero red — red reserved strictly for unsupported/low) */
+.pk-heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  border: 1px solid transparent;
+}
+.pk-heat[data-heat='mega'] {
+  background: #3a2e0ce6;
+  border-color: #fef08ac7;
+  color: #fef08a;
+  box-shadow: 0 0 8px -2px #facc158c;
+}
+.pk-heat[data-heat='high'] {
+  background: #2e240ed9;
+  border-color: #f5be5b9e;
+  color: #fbbf24;
+}
+.pk-heat[data-heat='mid'] {
+  background: #222226d1;
+  border-color: #e2c07d6b;
+  color: #e2c07d;
+}
+
+@container (max-width: 175px) {
+  .pk-support-row {
+    gap: 3px;
+  }
+  .pk-heat {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-cards:not(.revealing) article.picked {
+    transform: none;
+  }
+}

@@ -951,6 +951,93 @@ function Picker({
                             >
                               {item.reasons.join(' · ')}
                             </span>
+                            {(g.metadata?.features || (g.metadata?.reviews ?? 0) >= 10000) && (
+                              <span className="pk-support-row">
+                                {g.metadata?.features && (() => {
+                                  const f = g.metadata.features;
+                                  const padMode = f.includes('完全支持手柄')
+                                    ? 'full'
+                                    : f.includes('部分支持手柄')
+                                      ? 'partial'
+                                      : 'none';
+                                  const hasWorkshop = f.includes('创意工坊');
+                                  const hasCloud = f.includes('云存档');
+                                  const gradId = `sgp-half-${id}`;
+                                  const padPath =
+                                    'M7.2 6.5h9.6c2.6 0 4.3 1.4 4.8 4l.8 4.4c.4 2.1-.6 3.7-2.2 4-1.3.2-2.4-.5-3.1-1.9l-.9-1.7H7.8l-.9 1.7c-.7 1.4-1.8 2.1-3.1 1.9-1.6-.3-2.6-1.9-2.2-4l.8-4.4c.5-2.6 2.2-4 4.8-4Z';
+                                  return (
+                                    <>
+                                      <span
+                                        className={'pk-sup-icon pk-sup-pad' + (padMode === 'none' ? ' is-off' : '')}
+                                        title={
+                                          padMode === 'full'
+                                            ? '完全支持手柄'
+                                            : padMode === 'partial'
+                                              ? '部分支持手柄'
+                                              : '不支持手柄（仅键鼠）'
+                                        }
+                                      >
+                                        <svg width="15" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                                          {padMode === 'partial' ? (
+                                            <>
+                                              <defs>
+                                                <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                                                  <stop offset="50%" stopColor="currentColor" stopOpacity="0.34" />
+                                                  <stop offset="50%" stopColor="currentColor" stopOpacity="1" />
+                                                </linearGradient>
+                                              </defs>
+                                              <path d={padPath} fill={`url(#${gradId})`} />
+                                            </>
+                                          ) : (
+                                            <path d={padPath} fill="currentColor" />
+                                          )}
+                                          <circle cx="7.4" cy="10.2" r="1.25" fill="#0b0f17" />
+                                          <path d="M9.6 12.1h1.1v1.1h1.1v1.1h-1.1v1.1H9.6v-1.1H8.5v-1.1h1.1z" fill="#0b0f17" />
+                                          <circle cx="16.8" cy="9.2" r="0.85" fill="#0b0f17" />
+                                          <circle cx="18.2" cy="10.6" r="0.85" fill="#0b0f17" />
+                                          <circle cx="15.4" cy="10.6" r="0.85" fill="#0b0f17" />
+                                          <circle cx="16.8" cy="12" r="0.85" fill="#0b0f17" />
+                                          <circle cx="14.2" cy="13.8" r="1.2" fill="#0b0f17" />
+                                        </svg>
+                                      </span>
+                                      <span
+                                        className={'pk-sup-icon' + (hasWorkshop ? ' is-workshop' : ' is-off')}
+                                        title={hasWorkshop ? '支持 Steam 创意工坊' : '不支持 Steam 创意工坊'}
+                                      >
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                                        </svg>
+                                      </span>
+                                      <span
+                                        className={'pk-sup-icon' + (hasCloud ? '' : ' is-off')}
+                                        title={hasCloud ? '支持 Steam 云存档' : '不支持 Steam 云存档'}
+                                      >
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+                                        </svg>
+                                      </span>
+                                    </>
+                                  );
+                                })()}
+                                {(g.metadata?.reviews ?? 0) >= 10000 && (() => {
+                                  const rev = g.metadata!.reviews!;
+                                  const tier = rev >= 300000 ? 'mega' : rev >= 50000 ? 'high' : 'mid';
+                                  const wan = rev >= 100000 ? Math.round(rev / 10000) + '万' : (rev / 10000).toFixed(1) + '万';
+                                  return (
+                                    <span
+                                      className="pk-heat"
+                                      data-heat={tier}
+                                      title={`热度 · 约 ${rev.toLocaleString()} 篇 Steam 总体评价`}
+                                    >
+                                      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M12 2c.7 3.2 2.9 5.1 4.8 7.1 1.6 1.7 2.7 3.7 2.7 6.1A7.5 7.5 0 0 1 12 22.7 7.5 7.5 0 0 1 4.5 15.2c0-2.6 1.4-4.7 3-6.6.1 1.8.8 3 1.9 3.6C9.1 8.6 10.2 5 12 2Z" />
+                                      </svg>
+                                      {wan}
+                                    </span>
+                                  );
+                                })()}
+                              </span>
+                            )}
                           </span>
                         </button>
                         <RatingBadge

@@ -53,6 +53,11 @@ function useInsight(id: number, kind: InsightKind, enabled = true) {
 }
 const pct = (n?: number) => (n == null ? '—' : n + '%');
 const count = (n?: number) => (n == null ? '' : ' · ' + n.toLocaleString() + ' 条');
+export function getScoreTier(kind: 'steam' | 'mc', value?: number | null): 'high' | 'mid' | 'low' | 'none' {
+  if (value == null || Number.isNaN(value)) return 'none';
+  if (kind === 'mc') return value >= 75 ? 'high' : value >= 50 ? 'mid' : 'low';
+  return value >= 80 ? 'high' : value >= 70 ? 'mid' : 'low';
+}
 export function RatingBadge({
   game,
   index,
@@ -80,9 +85,18 @@ export function RatingBadge({
         : mode === 'recent'
           ? '30天 ' + pct(v?.recent)
           : 'MC ' + (v?.mc ?? '—');
+  const tier =
+    mode === 'index'
+      ? undefined
+      : mode === 'total'
+        ? getScoreTier('steam', m?.positive)
+        : mode === 'recent'
+          ? getScoreTier('steam', v?.recent)
+          : getScoreTier('mc', v?.mc);
   return (
     <span
       className="pk-num"
+      data-tier={tier}
       onClick={choose}
       title={
         badges[mode] +
@@ -271,7 +285,7 @@ export function Showcase({
             <h1>{game.name}</h1>
             {game.name !== game.nameOriginal && <p>{game.nameOriginal}</p>}
             <div className="sc-scores">
-              <div>
+              <div data-tier={getScoreTier('steam', m.positive)}>
                 Steam 总体<b>{pct(m.positive)}</b>
                 <small>
                   {m.label}
@@ -279,13 +293,13 @@ export function Showcase({
                   {m.updated && ' · ' + formatDate(m.updated)}
                 </small>
               </div>
-              <div>
+              <div data-tier={getScoreTier('steam', recent?.recent)}>
                 近 30 天<b>{pct(recent?.recent)}</b>
                 <small>
                   {recent?.count ? recent.count.toLocaleString() + ' 条' : recent ? '暂无数据' : '读取中'}
                 </small>
               </div>
-              <div>
+              <div data-tier={getScoreTier('mc', info?.mc)}>
                 Metacritic<b>{info?.mc ?? '—'}</b>
                 <small>媒体评分 / 100</small>
               </div>

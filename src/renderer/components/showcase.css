@@ -265,3 +265,100 @@ dialog.showcase.modal-overlay {
 .sc-body input {
   accent-color: #ffbf5a;
 }
+
+
+/* v0.5.5 Approved UI Polish: Semantic Steam/MC Score Tiers & Sleek Scrollbars */
+.pk-num[data-tier] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pk-num[data-tier]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+}
+.pk-num[data-tier='high'] {
+  background: #102e20e6;
+  border-color: #4ade8099;
+  color: #86efac;
+}
+.pk-num[data-tier='high']::before {
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80bf;
+}
+.pk-num[data-tier='mid'] {
+  background: #362a0ce6;
+  border-color: #facc1599;
+  color: #fde047;
+}
+.pk-num[data-tier='mid']::before {
+  background: #facc15;
+  box-shadow: 0 0 6px #facc15b3;
+}
+.pk-num[data-tier='low'] {
+  background: #3a1216e6;
+  border-color: #f87171a8;
+  color: #fca5a5;
+}
+.pk-num[data-tier='low']::before {
+  background: #f87171;
+  box-shadow: 0 0 6px #f87171b3;
+}
+.pk-num[data-tier='none'] {
+  background: #1c2028d9;
+  border-color: #94a3b866;
+  color: #cbd5e1;
+}
+.pk-num[data-tier='none']::before {
+  background: #94a3b8;
+}
+
+.sc-scores > div[data-tier='high'] {
+  border-color: #4ade8073;
+  background: linear-gradient(180deg, #4ade801f, #4ade800a);
+}
+.sc-scores > div[data-tier='high'] b {
+  color: #4ade80;
+}
+.sc-scores > div[data-tier='mid'] {
+  border-color: #facc1573;
+  background: linear-gradient(180deg, #facc151f, #facc150a);
+}
+.sc-scores > div[data-tier='mid'] b {
+  color: #facc15;
+}
+.sc-scores > div[data-tier='low'] {
+  border-color: #f871717a;
+  background: linear-gradient(180deg, #f871711f, #f871710a);
+}
+.sc-scores > div[data-tier='low'] b {
+  color: #f87171;
+}
+.sc-scores > div[data-tier='none'] {
+  border-style: dashed;
+}
+.sc-scores > div[data-tier='none'] b {
+  color: #94a3b8;
+}
+
+.sc-compare button {
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+.sc-compare button:hover {
+  transform: translateY(-2px);
+}
+
+dialog.showcase.modal-overlay {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b859 transparent;
+}
+dialog.showcase.modal-overlay::-webkit-scrollbar {
+  width: 6px;
+}
+dialog.showcase.modal-overlay::-webkit-scrollbar-thumb {
+  background: #94a3b852;
+  border-radius: 999px;
+}
