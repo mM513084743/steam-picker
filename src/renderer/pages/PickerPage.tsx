@@ -872,7 +872,8 @@ function Picker({
         <header>
           <h1>{final && selectedVisible ? '就玩这款' : '今天玩什么？'}</h1>
           <div className="pk-toolbar">
-            <button type="button" popoverTarget="picker-appearance" aria-label="外观">
+            <button type="button" className="pk-appearance-trigger" popoverTarget="picker-appearance" aria-label="外观">
+              <span className="pk-theme-dot" aria-hidden="true" />
               {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
             </button>
             <div id="picker-appearance" popover="auto" className="pk-appearance">
@@ -1144,7 +1145,7 @@ function Picker({
                           } as CSSProperties
                         }
                         onPointerMove={(e) => {
-                          if (reduced || revealPhase !== 'idle' || motion) return;
+                          if (reduced || p.lowPerf || revealPhase !== 'idle' || motion) return;
                           const el = e.currentTarget;
                           const r = el.getBoundingClientRect();
                           const px = (e.clientX - r.left) / Math.max(1, r.width);
