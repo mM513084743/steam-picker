@@ -46,6 +46,26 @@ const setSizeMode = async (name, size) => {
   else await btn(name).click();
 };
 const shot = async (name) => w.screenshot({ scale: 'css', path: path.join(output, name + '.png') });
+const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
+const immersiveExit = () => w.getByRole('button', { name: /退出沉浸/ });
+async function openImmersiveCards(batch) {
+  const frame = immersiveFrame();
+  const pack = frame.locator(`#grabZone[aria-label^="卡包内有 ${batch.items.length} 款游戏"]`);
+  await pack.waitFor({ state:'attached', timeout: 12000 });
+  const embedded = w.frames().find(child => child.url().includes('/prism-holo-pack/index.html'));
+  if (await frame.locator('html[data-vessel3d="1"]').count()) {
+    await embedded.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout: 12000 });
+    await frame.locator('#vesselCanvas').press('Enter');
+  } else {
+    // The moving pack accepts keyboard input once its entrance finishes.
+    await w.waitForTimeout(1050);
+    await pack.press('Enter');
+  }
+  await frame.locator('.card[data-card-id]').first().waitFor({ timeout: 12000 });
+  const rendered = await frame.locator('.card[data-card-id]').evaluateAll(nodes =>
+    nodes.map(node => Number(node.dataset.cardId.replace('steam-', ''))).reverse());
+  assert.deepEqual(rendered, batch.items.map(item => item.id));
+}
 const cards = () => w.locator('.pk-info strong').allTextContents();
 const load = () =>
   w.evaluate(async () => {
@@ -303,12 +323,12 @@ try {
     await btn('外观').click();
     await shot('appearance');
     const perf = w.getByLabel('低性能模式');
-    await perf.check();
+    await perf.click();
     await w.locator('html[data-perf="low"]').waitFor();
     await w.keyboard.press('Escape');
     await layout('low');
     await btn('外观').click();
-    await perf.uncheck();
+    await perf.click();
     await w.locator('html[data-perf="normal"]').waitFor();
     await w.keyboard.press('Escape');
     for(const theme of ['balatro','endfield','rhine','apple','prism','forest']){
@@ -325,10 +345,65 @@ try {
       }
       assert.deepEqual(await cards(),original);
     }
+    await w.locator('.pk-pick').first().click();
+    await w.locator('.pk-pick[aria-pressed=true]').waitFor();
+    const beforeImmersive = (await load()).history[0];
     await btn('沉浸撕包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
+    const firstPack = (await load()).history[0];
+    assert.notEqual(firstPack.key, beforeImmersive.key);
+    assert.equal(firstPack.items[0].id, beforeImmersive.items[0].id);
+    assert.ok(firstPack.items.slice(1).every(item => !beforeImmersive.items.some(old => old.id === item.id)));
+    await openImmersiveCards(firstPack);
+    const stage = immersiveFrame();
+    const currentCard = stage.locator(`[data-card-id="steam-${firstPack.items[0].id}"]`);
+    await stage.locator('#againBtn').waitFor({ timeout:12000 });
+    await currentCard.dispatchEvent('click');
+    await currentCard.and(stage.locator('.revealed')).waitFor();
+    await w.waitForTimeout(350);
+    await currentCard.dispatchEvent('click');
+    const actions = w.getByRole('region', { name: '当前检视游戏操作' });
+    await actions.waitFor();
+    assert.ok((await actions.innerText()).includes(firstPack.items[0].name));
+    await shot('immersive-batch');
+    const requests = await app.evaluate(() => globalThis.testUrls.length);
+    await actions.getByRole('button', { name: '安装游戏' }).click();
+    const urls = await app.evaluate(async expectedCount => {
+      for (let attempt = 0; attempt < 40 && globalThis.testUrls.length < expectedCount; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return globalThis.testUrls.slice();
+    }, requests+1);
+    assert.equal(urls.length,requests+1);
+    assert.equal(urls.at(-1),`steam://install/${firstPack.items[0].id}`);
     await w.keyboard.press('Escape');
-    await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
+    await actions.waitFor({state:'detached'});
+    await stage.locator('#againBtn').click({ timeout: 12000 });
+    await w.waitForFunction(async previousKey => {
+      const api = window.steamPicker;
+      const state = await api.batchCommand((await api.getBootstrap()).activeProfile.id, { op: 'load' });
+      return state.history[0].key !== previousKey;
+    }, firstPack.key);
+    const secondPack = (await load()).history[0];
+    assert.notEqual(secondPack.key, firstPack.key);
+    assert.equal(secondPack.items[0].id, firstPack.items[0].id);
+    assert.ok(secondPack.items.slice(1).every(item => !firstPack.items.some(old => old.id === item.id)));
+    await openImmersiveCards(secondPack);
+    await stage.locator('#againBtn').waitFor({timeout:12000});
+    const detailsCard = stage.locator(`[data-card-id="steam-${secondPack.items[0].id}"]`);
+    await detailsCard.dispatchEvent('click');
+    await detailsCard.and(stage.locator('.revealed')).waitFor();
+    await w.waitForTimeout(350);
+    await detailsCard.dispatchEvent('click');
+    await actions.getByRole('button',{name:'详情',exact:true}).click();
+    await w.locator('.showcase h1').filter({hasText:secondPack.items[0].name}).waitFor();
+    await w.keyboard.press('Escape');
+    await w.locator('.showcase').waitFor({state:'detached'});
+    assert.deepEqual(await cards(), secondPack.items.map(item => item.name));
+    await btn('上一批').click();
+    assert.deepEqual(await cards(), firstPack.items.map(item => item.name));
+    await btn('下一批').click();
+    assert.deepEqual(await cards(), secondPack.items.map(item => item.name));
     for (const height of [721,720,680]) {
       await resize(1080,height);
       await layout('compact-'+height);
@@ -367,7 +442,29 @@ try {
   await setSizeMode('自定义',0);
   await btn('10 款').click();
   await btn('应用数量').click();
-  await btn('开始抽选').click();
+  if (process.env.PICKER_LAYOUT) {
+    await btn('沉浸撕包').click();
+    await w.locator('.pk-immersive-overlay').waitFor();
+    const pack = (await load()).history[0];
+    assert.equal(pack.items.length, 10);
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+    await w.getByRole('group', {name:'切换沉浸撕包风格'}).getByRole('button', {name:'莱茵生命',exact:true}).click();
+    await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
+    await openImmersiveCards(pack);
+    await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
+    await w.waitForTimeout(900);
+    assert.ok(await immersiveFrame().locator('.card[data-card-id]').evaluateAll(cards =>
+      cards.every(card => {
+        const r = card.getBoundingClientRect();
+        return r.width > 20 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+      }),
+    ));
+    await shot('immersive-ten');
+    await immersiveExit().click();
+    assert.deepEqual(await cards(), pack.items.map(item => item.name));
+  } else {
+    await btn('开始抽选').click();
+  }
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   assert.equal((await cards()).length, 10);
   if (process.env.PICKER_LAYOUT) {
@@ -501,7 +598,10 @@ try {
     await w.getByTestId('game-card-383870').waitFor({state:'detached'});
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
     await btn('从本组抽取').click();
-    await btn('开始抽选').click();
+    await btn('沉浸撕包').click();
+    await w.locator('.pk-immersive-overlay').waitFor();
+    assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
+    await immersiveExit().click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();

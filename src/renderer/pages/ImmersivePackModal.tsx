@@ -64,8 +64,9 @@ export function ImmersivePackModal({
     [initialTheme, sound],
   );
 
+  useEffect(() => setZoomedAppid(null), [batchKey]);
+
   useEffect(() => {
-    setZoomedAppid(null);
     frameRef.current?.contentWindow?.postMessage(
       { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
     );
