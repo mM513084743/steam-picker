@@ -98,7 +98,7 @@ export function ImmersivePackModal({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.querySelector('dialog[open]')) return;
+        if (document.querySelector('dialog[open], .drawer-overlay, .modal-overlay')) return;
         e.preventDefault();
         if (zoomedAppid) {
           setZoomedAppid(null);

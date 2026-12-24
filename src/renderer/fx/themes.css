@@ -312,6 +312,15 @@ body.is-immersive-open .app-shell {
   pointer-events: none !important;
 }
 
+body.is-immersive-open .drawer-overlay {
+  z-index: 180;
+}
+
+body.is-immersive-open dialog.showcase.modal-overlay {
+  visibility: visible;
+  pointer-events: auto;
+}
+
 /* ==========================================================================
    1B. 3D CARD-BACK-FIRST EMERGE, THEME CARD BACKS, RHINE 3D THICKNESS & FOIL TILT
    ========================================================================== */

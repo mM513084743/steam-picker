@@ -385,6 +385,7 @@ export default function App() {
         )}
       </main>
       </ImageProvider>
+    </div>
 
       {view&&library&&<Showcase context={view} games={library.games} close={()=>showView(undefined)} manage={id=>{showView(undefined);setDrawerAppid(id)}}/>}
       {drawerAppid !== null && library && active && (
@@ -402,7 +403,6 @@ export default function App() {
           <FallbackScriptsCard />
         </Modal>
       )}
-    </div>
     </RatingContext.Provider>
   );
 }
