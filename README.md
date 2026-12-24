@@ -46,6 +46,7 @@ Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.5.7-win-x64-Setup.exe
 - 更新已有档案时，应用按档案保留最近一次涉及移除的 `before-removal-档案ID.db` 和最近一次普通更新的 `before-update-档案ID.db`。恢复备份会一并回退所有档案，请先退出应用并备份当前 `data`。
 - 导入已有快照可以离线操作；登录和在线同步、下载图片以及从社区来源补全中文名需要联网。清理图片只删除本应用自己的缓存，不会改动 Steam 客户端文件。
 - 发布包不附带账号数据。请勿分享或提交含 SteamID 的快照、API 密钥、数据库、登录会话、日志或个人分析资料。
+- 登录与 Cookie、API Key、本机读取的文件、联网清单及漏洞报告方式，见 [SECURITY.md](SECURITY.md)（安全与隐私说明）。
 
 ## 本地开发
 
