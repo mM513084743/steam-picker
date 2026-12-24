@@ -2,7 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { EVENTS, IPC } from '../shared/channels';
 import type { SteamPickerApi } from '../shared/api';
-import type { NameProbeProgress, SteamStatus, TagSyncProgress } from '../shared/types';
+import type { NameProbeProgress, OneClickSyncProgress, SteamStatus, TagSyncProgress } from '../shared/types';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const wrapped = (_event: unknown, payload: T) => listener(payload);
@@ -50,13 +50,19 @@ const api: SteamPickerApi = {
   syncTags: (force) => ipcRenderer.invoke(IPC.syncTags, force),
   syncOwned: (request) => ipcRenderer.invoke(IPC.syncOwned, request),
   clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
+  oneClickSync: () => ipcRenderer.invoke(IPC.oneClickSync),
+  testNetwork: () => ipcRenderer.invoke(IPC.testNetwork),
 
   steamOpenLogin: () => ipcRenderer.invoke(IPC.steamOpenLogin),
   steamSync: () => ipcRenderer.invoke(IPC.steamSync),
+  steamSyncSilent: () => ipcRenderer.invoke(IPC.steamSyncSilent),
   steamLogout: () => ipcRenderer.invoke(IPC.steamLogout),
   steamGetStatus: () => ipcRenderer.invoke(IPC.steamStatus),
   steamApplyPending: () => ipcRenderer.invoke(IPC.steamApplyPending),
   steamDiscardPending: () => ipcRenderer.invoke(IPC.steamDiscardPending),
+  listLocalAccounts: () => ipcRenderer.invoke(IPC.localAccounts),
+  localQuickSync: (steamid, syncHidden) => ipcRenderer.invoke(IPC.localQuickSync, steamid, syncHidden),
+  syncHiddenGames: () => ipcRenderer.invoke(IPC.syncHidden),
 
   getNameQueue: () => ipcRenderer.invoke(IPC.nameQueue),
   probeNames: (request) => ipcRenderer.invoke(IPC.nameProbe, request),
@@ -70,6 +76,7 @@ const api: SteamPickerApi = {
   onTagSyncProgress: (listener) => subscribe<TagSyncProgress>(EVENTS.tagSyncProgress, listener),
   onSteamStatus: (listener) => subscribe<SteamStatus>(EVENTS.steamStatus, listener),
   onNameProbeProgress: (listener) => subscribe<NameProbeProgress>(EVENTS.nameProbeProgress, listener),
+  onOneClickProgress: (listener) => subscribe<OneClickSyncProgress>(EVENTS.oneClickProgress, listener),
 };
 
 contextBridge.exposeInMainWorld('steamPicker', api);

@@ -196,3 +196,121 @@ export function parseAppManifest(text: string): AppManifestFields | null {
     bytesToDownload: Math.max(0, int('BytesToDownload')),
   };
 }
+
+export interface LoginUserEntry {
+  steamid: string;
+  accountName: string;
+  personaName: string;
+  mostRecent: boolean;
+  timestamp: number;
+}
+
+/** 解析 <SteamRoot>/config/loginusers.vdf 中记录的本机登录账号。 */
+export function parseLoginUsers(text: string): LoginUserEntry[] {
+  let root: VdfObject;
+  try {
+    root = parseVdf(text);
+  } catch {
+    return [];
+  }
+  const users = getObject(root, 'users') ?? root;
+  const out: LoginUserEntry[] = [];
+  for (const [steamid, val] of Object.entries(users)) {
+    if (!/^7656\d{13}$/.test(steamid) || !val || typeof val !== 'object') continue;
+    const obj = val as VdfObject;
+    const mr = getString(obj, 'MostRecent', '0').trim().toLowerCase();
+    const ts = Number(getString(obj, 'Timestamp', '0'));
+    out.push({
+      steamid,
+      accountName: getString(obj, 'AccountName', ''),
+      personaName: getString(obj, 'PersonaName', '') || getString(obj, 'AccountName', '') || steamid,
+      mostRecent: mr === '1' || mr === 'true',
+      timestamp: Number.isFinite(ts) && ts > 0 ? Math.trunc(ts) : 0,
+    });
+  }
+  return out.sort((a, b) => Number(b.mostRecent) - Number(a.mostRecent) || b.timestamp - a.timestamp);
+}
+
+export interface LocalConfigAppEntry {
+  appid: number;
+  playtimeMinutes: number;
+  lastPlayed: number;
+  hidden: boolean;
+}
+
+/** 解析 userdata/<id32>/config/localconfig.vdf 中的本机应用时长、最近游玩与旧版 Hidden 标记。 */
+export function parseLocalConfigApps(text: string): LocalConfigAppEntry[] {
+  let root: VdfObject;
+  try {
+    root = parseVdf(text);
+  } catch {
+    return [];
+  }
+  const store = getObject(root, 'UserLocalConfigStore') ?? root;
+  const software = getObject(store, 'Software');
+  const valve = getObject(software, 'Valve');
+  const steam = getObject(valve, 'Steam');
+  const apps = getObject(steam, 'apps') ?? getObject(store, 'apps');
+  if (!apps) return [];
+
+  const out: LocalConfigAppEntry[] = [];
+  for (const [key, val] of Object.entries(apps)) {
+    const appid = Number(key);
+    if (!Number.isInteger(appid) || appid <= 0 || !val || typeof val !== 'object') continue;
+    const obj = val as VdfObject;
+    const pt = Number(getString(obj, 'Playtime', '') || getString(obj, 'playtime', '0'));
+    const lp = Number(getString(obj, 'LastPlayed', '') || getString(obj, 'lastplayed', '0'));
+    const hidRaw = getString(obj, 'Hidden', '') || getString(obj, 'hidden', '0');
+    const hidden = hidRaw === '1' || hidRaw.toLowerCase() === 'true';
+    out.push({
+      appid,
+      playtimeMinutes: Number.isFinite(pt) && pt > 0 ? Math.trunc(pt) : 0,
+      lastPlayed: Number.isFinite(lp) && lp > 0 ? Math.trunc(lp) : 0,
+      hidden,
+    });
+  }
+  return out;
+}
+
+/** 从 cloud-storage-namespace-1.json 提取新版 Steam 客户端的隐藏游戏（hidden）与收藏夹包含的全部 AppID。 */
+export function parseCloudHiddenAndCollectionApps(text: string): {
+  hiddenAppids: number[];
+  collectionAppids: number[];
+} {
+  const hidden = new Set<number>();
+  const all = new Set<number>();
+  try {
+    const entries = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (!Array.isArray(entries)) return { hiddenAppids: [], collectionAppids: [] };
+    for (const pair of entries) {
+      if (!Array.isArray(pair) || typeof pair[0] !== 'string') continue;
+      const [key, entry] = pair;
+      if (!key.startsWith('user-collections.') || entry?.is_deleted === true || typeof entry?.value !== 'string') {
+        continue;
+      }
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(entry.value) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const added = Array.isArray(data.added) ? data.added : [];
+      const removed = new Set(
+        (Array.isArray(data.removed) ? data.removed : []).filter((n): n is number => Number.isInteger(n) && n > 0),
+      );
+      const isHiddenBucket = key === 'user-collections.hidden' || data.id === 'hidden';
+      for (const rawId of added) {
+        const id = Number(rawId);
+        if (!Number.isInteger(id) || id <= 0 || removed.has(id)) continue;
+        if (isHiddenBucket) hidden.add(id);
+        else all.add(id);
+      }
+    }
+  } catch {
+    /* ignore invalid json */
+  }
+  return {
+    hiddenAppids: [...hidden],
+    collectionAppids: [...all],
+  };
+}

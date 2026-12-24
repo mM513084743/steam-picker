@@ -12,7 +12,7 @@ import { NAME_SOURCE_IDS } from '../core/nameCandidates';
 import { resolvePresets } from '../core/presets';
 import { maskSteamId, previewCounts, validateAndNormalizeSnapshot } from '../core/snapshot';
 import { EVENTS, IPC } from '../shared/channels';
-import type {
+import {
   AliasExportResult,
   AliasImportPreview,
   AliasImportResult,
@@ -23,8 +23,11 @@ import type {
   DrawHistoryItem,
   DrawResult,
   GameDetail,
+  HiddenSyncResult,
   LaunchGameResult,
   LibraryResponse,
+  LocalQuickSyncResult,
+  LocalSteamAccount,
   NameAcceptResult,
   NameCandidateStatus,
   NameProbeProgress,
@@ -32,6 +35,9 @@ import type {
   NameQueueResponse,
   NameSettingsResult,
   NameSourceId,
+  NetworkDiagnosticResult,
+  OneClickSyncProgress,
+  OneClickSyncResult,
   OwnedSyncSummary,
   PickerFilters,
   PickerInstall,
@@ -54,11 +60,11 @@ import type {
 import type { AppContext } from './context';
 import type { ImportSnapshotResult } from './db';
 import { buildSteamLaunchUrl } from './installScanner';
+import { discoverLocalSteamAccounts, runLocalQuickSync, syncHiddenGamesForProfile } from './localSteam';
 import { runNameProbe } from './nameProbe';
 import { syncOwnedGames } from './ownedSync';
 import { syncStoreData } from './storeSync';
 
-const nodeFetch: FetchLike = (input, init) => fetch(input, init);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const NAME_SOURCES_META = 'nameProbeSources';
@@ -256,6 +262,21 @@ export function registerIpc(ctx: AppContext): void {
     if (typeof patch.steamRootOverride === 'string') {
       ctx.settings.setSteamRootOverride(patch.steamRootOverride);
       await ctx.coverCache.command('scan');
+    }
+    let proxyChanged = false;
+    if (patch.proxyMode === 'system' || patch.proxyMode === 'direct' || patch.proxyMode === 'custom') {
+      ctx.settings.setProxyMode(patch.proxyMode);
+      proxyChanged = true;
+    }
+    if (typeof patch.proxyUrl === 'string') {
+      ctx.settings.setProxyUrl(patch.proxyUrl);
+      proxyChanged = true;
+    }
+    if (typeof patch.syncHiddenGames === 'boolean') {
+      ctx.settings.setSyncHiddenGames(patch.syncHiddenGames);
+    }
+    if (proxyChanged) {
+      await ctx.applyNetworkProxy(ctx.settings.getProxyMode(), ctx.settings.getProxyUrl());
     }
     return buildBootstrap(ctx);
   });
@@ -501,7 +522,7 @@ export function registerIpc(ctx: AppContext): void {
       return await syncStoreData({
         db: ctx.db,
         profileId: active.id,
-        fetchImpl: nodeFetch,
+        fetchImpl: ctx.fetchImpl,
         countryCode: ctx.settings.getStoreCountry(),
         force,
         sleep,
@@ -535,22 +556,34 @@ export function registerIpc(ctx: AppContext): void {
     }
   });
   handle(IPC.syncOwned, async (rawRequest): Promise<OwnedSyncSummary> => {
-    const active = requireActiveProfile(ctx);
     const rec = (rawRequest && typeof rawRequest === 'object' ? rawRequest : {}) as {
       apiKey?: unknown;
       remember?: unknown;
+      steamid?: unknown;
+      createProfile?: unknown;
     };
+    const active = ctx.db.getActiveProfile();
+    const allowDirectBuild = rec.createProfile === true || !active;
+    const requestedSteamId = typeof rec.steamid === 'string' ? rec.steamid.trim() : '';
+    const targetSteamId = requestedSteamId || active?.steamid || '';
+    if (!targetSteamId) {
+      return emptyOwnedSummary('请先选择本机检测到的 Steam 账号，或输入 17 位 SteamID64。');
+    }
     const providedKey = typeof rec.apiKey === 'string' ? rec.apiKey.trim() : '';
     const apiKey = ctx.settings.resolveApiKey(providedKey);
     if (!apiKey) {
-      return { ...emptyOwnedSummary('请先填写 Steam Web API Key（在 https://steamcommunity.com/dev/apikey 获取）。'), playtimeTrusted: active.playtimeTrusted };
+      return {
+        ...emptyOwnedSummary('请先填写 Steam Web API Key（在 https://steamcommunity.com/dev/apikey 获取）。'),
+        playtimeTrusted: active?.playtimeTrusted ?? false,
+      };
     }
     const summary = await syncOwnedGames({
       db: ctx.db,
-      profileId: active.id,
-      fetchImpl: nodeFetch,
+      profileId: active && active.steamid === targetSteamId ? active.id : null,
+      fetchImpl: ctx.fetchImpl,
       apiKey,
-      steamid: active.steamid,
+      steamid: targetSteamId,
+      allowDirectBuild,
       sleep,
     });
     if (summary.ok && providedKey) {
@@ -584,6 +617,255 @@ export function registerIpc(ctx: AppContext): void {
       }
     }
     return { ...result, detectedCountry: country };
+  });
+  handle(IPC.steamSyncSilent, async (): Promise<SteamSyncResult> => {
+    const result = await ctx.steam.syncSilent();
+    const country = ctx.steam.consumeDetectedCountry();
+    if (country && /^[A-Z]{2}$/.test(country)) {
+      try {
+        ctx.settings.setStoreCountry(country);
+      } catch {
+        /* ignore */
+      }
+    }
+    return { ...result, detectedCountry: country };
+  });
+  handle(IPC.localAccounts, (): LocalSteamAccount[] =>
+    discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride()),
+  );
+  handle(IPC.localQuickSync, async (rawSteamId, rawSyncHidden): Promise<LocalQuickSyncResult> => {
+    const steamid = typeof rawSteamId === 'string' ? rawSteamId.trim() : '';
+    const syncHidden = typeof rawSyncHidden === 'boolean' ? rawSyncHidden : ctx.settings.getSyncHiddenGames();
+    const res = runLocalQuickSync({
+      steamRoot: ctx.locateSteam(),
+      steamRootOverride: ctx.settings.getSteamRootOverride(),
+      db: ctx.db,
+      steamid,
+      syncHidden,
+    });
+    if (res.ok) {
+      try {
+        await ctx.coverCache.command('scan');
+      } catch {
+        /* ignore */
+      }
+    }
+    return res;
+  });
+  handle(IPC.syncHidden, (): HiddenSyncResult => {
+    const active = requireActiveProfile(ctx);
+    return syncHiddenGamesForProfile(ctx.locateSteam(), ctx.db, active.id, active.steamid);
+  });
+  handle(IPC.testNetwork, async (): Promise<NetworkDiagnosticResult> => {
+    const probe = async (url: string): Promise<{ ok: boolean; ms: number | null; error?: string }> => {
+      const t0 = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      try {
+        const res = await ctx.fetchImpl(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json, text/html, */*' },
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        const ms = Date.now() - t0;
+        if (res.status >= 500) return { ok: false, ms, error: `HTTP ${res.status}` };
+        return { ok: true, ms };
+      } catch (err) {
+        clearTimeout(timer);
+        return {
+          ok: false,
+          ms: null,
+          error: err instanceof Error ? (err.name === 'AbortError' ? '连接超时（10s）' : err.message) : String(err),
+        };
+      }
+    };
+    const [storeRes, apiRes] = await Promise.all([
+      probe('https://store.steampowered.com/about/'),
+      probe('https://api.steampowered.com/ISteamWebAPIUtil/GetServerInfo/v1/'),
+    ]);
+    return {
+      ok: storeRes.ok && apiRes.ok,
+      proxyMode: ctx.settings.getProxyMode(),
+      proxyUrl: ctx.settings.getProxyUrl(),
+      storeOk: storeRes.ok,
+      storeMs: storeRes.ms,
+      storeError: storeRes.error,
+      apiOk: apiRes.ok,
+      apiMs: apiRes.ms,
+      apiError: apiRes.error,
+    };
+  });
+  handle(IPC.oneClickSync, async (): Promise<OneClickSyncResult> => {
+    const emitStep = (step: OneClickSyncProgress['step'], stepIndex: number, message: string) => {
+      ctx.emit(EVENTS.oneClickProgress, { step, stepIndex, totalSteps: 5, message });
+    };
+    const warnings: string[] = [];
+    let librarySource: OneClickSyncResult['librarySource'] = 'none';
+    let libraryMessage = '';
+    let addedGames = 0;
+
+    // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
+    emitStep('library', 1, '第 1/5 步：正在检查并同步最新 Steam 游戏清单…');
+    const silent = await ctx.steam.syncSilent();
+    if (silent.ok) {
+      librarySource = 'silent_steam';
+      addedGames = silent.diff?.added ?? 0;
+      libraryMessage = `已静默复用 Steam 登录态更新游戏库（当前共 ${silent.diff?.totalAfter ?? 0} 款，新增 ${addedGames} 款）`;
+      const country = ctx.steam.consumeDetectedCountry();
+      if (country && /^[A-Z]{2}$/.test(country)) {
+        try {
+          ctx.settings.setStoreCountry(country);
+        } catch {
+          /* ignore */
+        }
+      }
+    } else if (silent.code === 'account_mismatch') {
+      warnings.push(silent.message ?? '内嵌登录会话与当前档案账号不一致，未自动覆盖，请在下方确认切换。');
+    } else {
+      const activeBefore = ctx.db.getActiveProfile();
+      const apiKey = ctx.settings.resolveApiKey();
+      const localUsers = discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride());
+      const fallbackSteamId = activeBefore?.steamid ?? localUsers[0]?.steamid ?? '';
+      if (apiKey && fallbackSteamId) {
+        const owned = await syncOwnedGames({
+          db: ctx.db,
+          profileId: activeBefore?.id ?? null,
+          fetchImpl: ctx.fetchImpl,
+          apiKey,
+          steamid: fallbackSteamId,
+          allowDirectBuild: true,
+          sleep,
+        });
+        if (owned.ok) {
+          librarySource = 'web_api';
+          libraryMessage = owned.message ?? '已通过 Steam Web API 更新自有游戏与精确时长';
+        } else if (owned.error) {
+          warnings.push(owned.error);
+        }
+      }
+      if (librarySource === 'none') {
+        if (activeBefore) {
+          // 若已有档案，顺手增量合并本机新安装的 .acf 游戏
+          const localRes = runLocalQuickSync({
+            steamRoot: ctx.locateSteam(),
+            steamRootOverride: ctx.settings.getSteamRootOverride(),
+            db: ctx.db,
+            steamid: activeBefore.steamid,
+            syncHidden: false,
+          });
+          if (localRes.ok && (localRes.diff?.added ?? 0) > 0) {
+            librarySource = 'local_vdf';
+            addedGames = localRes.diff?.added ?? 0;
+            libraryMessage = `已从本机新安装记录增量纳入 ${addedGames} 款游戏`;
+          } else {
+            librarySource = 'existing';
+            libraryMessage = '沿用当前本地档案清单（登录一次内嵌 Steam 或配置 API Key 后即可自动拉取新购未安装游戏）';
+          }
+        } else if (localUsers.length > 0) {
+          const localRes = runLocalQuickSync({
+            steamRoot: ctx.locateSteam(),
+            steamRootOverride: ctx.settings.getSteamRootOverride(),
+            db: ctx.db,
+            steamid: localUsers[0].steamid,
+            syncHidden: ctx.settings.getSyncHiddenGames(),
+          });
+          if (localRes.ok) {
+            librarySource = 'local_vdf';
+            addedGames = localRes.diff?.added ?? 0;
+            libraryMessage = `已通过本机 Steam 记录免登录建库（${localRes.appCount ?? 0} 款）`;
+          }
+        }
+      }
+    }
+
+    const active = ctx.db.getActiveProfile();
+    if (!active) {
+      emitStep('done', 5, '尚未检测到任何 Steam 账号或快照，请先登录、导入快照或检测本机 Steam 目录。');
+      return {
+        ok: false,
+        error: '尚未建立账号档案：请先通过本机账号快启、内嵌登录、Web API 或快照 JSON 建立档案。',
+        librarySource: 'none',
+        libraryMessage: '未找到可用账号',
+        addedGames: 0,
+        installedMatched: 0,
+        hiddenSynced: 0,
+        tagsSucceeded: 0,
+        tagsFailed: 0,
+        localCoversReused: 0,
+        warnings,
+      };
+    }
+
+    // Step 2: 扫描本机安装状态
+    emitStep('install', 2, '第 2/5 步：正在扫描本机 Steam 安装状态…');
+    const scanRes = ctx.scanAndStoreInstall();
+    const installedMatched = scanRes.install.matchedProfileGames ?? 0;
+
+    // Step 3: 同步本机隐藏游戏（按设置开关）
+    let hiddenSynced = 0;
+    emitStep('hidden', 3, '第 3/5 步：正在检查本机 Steam 隐藏游戏标记…');
+    if (ctx.settings.getSyncHiddenGames()) {
+      const hid = syncHiddenGamesForProfile(ctx.locateSteam(), ctx.db, active.id, active.steamid);
+      if (hid.ok) hiddenSynced = hid.newlyBlacklisted;
+    }
+
+    // Step 4: 差量同步新增/缺失游戏的商店标签与简中名
+    let tagsSucceeded = 0;
+    let tagsFailed = 0;
+    emitStep('tags', 4, '第 4/5 步：正在差量补齐缺失的商店标签与官方简中名…');
+    if (!ctx.tagSyncRunning) {
+      ctx.tagSyncRunning = true;
+      try {
+        const tagSummary = await syncStoreData({
+          db: ctx.db,
+          profileId: active.id,
+          fetchImpl: ctx.fetchImpl,
+          countryCode: ctx.settings.getStoreCountry(),
+          force: false,
+          sleep,
+          onProgress: (p) => {
+            ctx.emit(EVENTS.tagSyncProgress, p);
+            if (p.total > 0) {
+              emitStep('tags', 4, `第 4/5 步：同步商店标签与简中名（${p.done}/${p.total}）…`);
+            }
+          },
+        });
+        tagsSucceeded = tagSummary.succeeded;
+        tagsFailed = tagSummary.failed;
+        if (!tagSummary.ok && tagSummary.error) {
+          warnings.push(`标签同步提示：${tagSummary.error}`);
+        }
+      } catch (err) {
+        warnings.push(`标签同步异常：${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        ctx.tagSyncRunning = false;
+      }
+    }
+
+    // Step 5: 扫描复用本机 Steam 客户端封面缓存
+    let localCoversReused = 0;
+    emitStep('images', 5, '第 5/5 步：正在扫描复用本机 Steam 客户端封面缓存…');
+    try {
+      const imgStatus = await ctx.coverCache.command('scan');
+      localCoversReused = imgStatus.steamFiles ?? 0;
+    } catch {
+      /* ignore */
+    }
+
+    emitStep('done', 5, '一键全量同步完成！');
+    return {
+      ok: true,
+      librarySource,
+      libraryMessage,
+      addedGames,
+      installedMatched,
+      hiddenSynced,
+      tagsSucceeded,
+      tagsFailed,
+      localCoversReused,
+      warnings,
+    };
   });
   handle(IPC.steamLogout, async (): Promise<SteamStatus> => ctx.steam.logout());
   handle(IPC.steamStatus, (): SteamStatus => ctx.steam.getStatus());
@@ -670,7 +952,7 @@ export function registerIpc(ctx: AppContext): void {
       });
       const batch = await runNameProbe(toProbe, {
         sources,
-        fetchImpl: nodeFetch,
+        fetchImpl: ctx.fetchImpl,
         signal: controller.signal,
         onProgress: (tick) => {
           probed = tick.done;

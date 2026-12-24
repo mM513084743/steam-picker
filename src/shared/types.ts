@@ -49,10 +49,15 @@ export interface ProfileSummary extends Profile {
   playableCount: number;
 }
 
+export type ProxyMode = 'system' | 'direct' | 'custom';
+
 export interface AppSettings {
   storeCountry: string;
   steamRootOverride: string;
   hasApiKey: boolean;
+  proxyMode?: ProxyMode;
+  proxyUrl?: string;
+  syncHiddenGames?: boolean;
 }
 
 export interface GameTagView {
@@ -350,6 +355,9 @@ export interface OwnedSyncSummary {
   updatedShared: number;
   playtimeTrusted: boolean;
   message?: string;
+  createdProfile?: boolean;
+  profileId?: number;
+  totalImported?: number;
 }
 
 export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error';
@@ -499,11 +507,82 @@ export interface AliasExportResult {
 export interface SettingsPatch {
   storeCountry?: string;
   steamRootOverride?: string;
+  proxyMode?: ProxyMode;
+  proxyUrl?: string;
+  syncHiddenGames?: boolean;
 }
 
 export interface SyncOwnedRequest {
   apiKey?: string;
   remember?: boolean;
+  steamid?: string;
+  createProfile?: boolean;
+}
+
+export interface LocalSteamAccount {
+  steamid: string;
+  steamidMasked: string;
+  accountName: string;
+  personaName: string;
+  mostRecent: boolean;
+  lastLoginAt: number;
+  localAppCount: number;
+  hiddenCount: number;
+  hasExistingProfile: boolean;
+}
+
+export interface LocalQuickSyncResult {
+  ok: boolean;
+  error?: string;
+  profileId?: number;
+  created?: boolean;
+  steamid?: string;
+  steamidMasked?: string;
+  appCount?: number;
+  hiddenSynced?: number;
+  diff?: SnapshotDiff;
+  message?: string;
+}
+
+export interface HiddenSyncResult {
+  ok: boolean;
+  error?: string;
+  hiddenFound: number;
+  newlyBlacklisted: number;
+  message?: string;
+}
+
+export interface NetworkDiagnosticResult {
+  ok: boolean;
+  proxyMode: ProxyMode;
+  proxyUrl: string;
+  storeOk: boolean;
+  storeMs: number | null;
+  storeError?: string;
+  apiOk: boolean;
+  apiMs: number | null;
+  apiError?: string;
+}
+
+export interface OneClickSyncProgress {
+  step: 'library' | 'install' | 'hidden' | 'tags' | 'images' | 'done';
+  stepIndex: number;
+  totalSteps: number;
+  message: string;
+}
+
+export interface OneClickSyncResult {
+  ok: boolean;
+  error?: string;
+  librarySource: 'silent_steam' | 'web_api' | 'local_vdf' | 'existing' | 'none';
+  libraryMessage: string;
+  addedGames: number;
+  installedMatched: number;
+  hiddenSynced: number;
+  tagsSucceeded: number;
+  tagsFailed: number;
+  localCoversReused: number;
+  warnings: string[];
 }
 
 export interface LaunchGameResult {

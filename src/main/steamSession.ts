@@ -360,6 +360,166 @@ export class SteamSession {
     }
   }
 
+  async applyProxy(mode: 'system' | 'direct' | 'custom', proxyUrl: string): Promise<void> {
+    try {
+      if (mode === 'direct') {
+        await this.ses.setProxy({ mode: 'direct' });
+      } else if (mode === 'custom' && proxyUrl.trim()) {
+        await this.ses.setProxy({ mode: 'fixed_servers', proxyRules: proxyUrl.trim() });
+      } else {
+        await this.ses.setProxy({ mode: 'system' });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** 后台静默复用已保存的持久化会话拉取游戏库；未登录或会话过期时不主动打扰弹窗。 */
+  async syncSilent(): Promise<SteamSyncResult> {
+    // 若登录窗口已经打开，直接复用现有窗口同步
+    if (this.win && !this.win.isDestroyed()) {
+      return this.syncEmbedded();
+    }
+
+    // 先检查持久化分区是否已有登录 Cookie，避免首次空会话白建窗口
+    try {
+      const cookies = await this.ses.cookies.get({ domain: 'steampowered.com' });
+      const hasAuth = cookies.some((c) => c.name === 'steamLoginSecure' && c.value && c.value !== 'deleted');
+      if (!hasAuth) {
+        return {
+          ok: false,
+          code: 'not_logged_in',
+          message: '尚未保存内嵌 Steam 登录会话（可先点“打开 Steam 登录窗口”登录一次，后续即可后台静默同步）。',
+        };
+      }
+    } catch {
+      /* ignore cookie read failure, fall through */
+    }
+
+    const hiddenWin = new BrowserWindow({
+      width: 1024,
+      height: 720,
+      show: false,
+      webPreferences: {
+        partition: PARTITION,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
+      },
+    });
+    this.configureSession(hiddenWin.webContents.session);
+
+    try {
+      this.emitStatus({
+        state: 'syncing',
+        windowOpen: false,
+        message: '正在后台静默复用已保存的 Steam 会话同步游戏库…',
+      });
+
+      const loaded = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 15000);
+        hiddenWin.webContents.once('did-finish-load', () => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+        hiddenWin.webContents.once('did-fail-load', (_e, code) => {
+          if (code === -3) return;
+          clearTimeout(timer);
+          resolve(false);
+        });
+        void hiddenWin.loadURL(this.deps.startUrl ?? DEFAULT_START_URL).catch(() => {
+          clearTimeout(timer);
+          resolve(false);
+        });
+      });
+
+      if (!loaded || hiddenWin.isDestroyed()) {
+        this.restoreStatusAfterSync();
+        return {
+          ok: false,
+          code: 'network',
+          message: '后台静默连接 Steam 商店超时，请检查网络或代理设置。',
+        };
+      }
+
+      if (!this.isStorePage(hiddenWin.webContents.getURL())) {
+        this.restoreStatusAfterSync();
+        return {
+          ok: false,
+          code: 'session_expired',
+          message: '保存的 Steam 登录态已过期，请打开登录窗口重新登录。',
+        };
+      }
+
+      await hiddenWin.webContents.executeJavaScript(this.deps.pageScript, true);
+      const result = (await hiddenWin.webContents.executeJavaScript(
+        'window.__steamPickerRunFamilySync()',
+        true,
+      )) as PageScriptResult | null;
+
+      if (!result || typeof result !== 'object') {
+        this.restoreStatusAfterSync();
+        return { ok: false, code: 'invalid', message: '后台同步未返回有效数据。' };
+      }
+      if (!result.ok) {
+        const code = asSyncCode(result.code);
+        this.restoreStatusAfterSync();
+        return { ok: false, code, message: result.message || '后台静默同步失败' };
+      }
+
+      if (result.countryCode && /^[A-Z]{2}$/.test(result.countryCode)) {
+        this.lastDetectedCountry = result.countryCode;
+        try {
+          this.deps.onCountryDetected?.(result.countryCode);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const validation = validateAndNormalizeSnapshot(result.report);
+      if (!validation.ok) {
+        this.restoreStatusAfterSync();
+        return { ok: false, code: 'invalid', message: `数据校验失败：${validation.errors.join('；')}` };
+      }
+      const snapshot = validation.snapshot;
+      const detectedSteamId = snapshot.steamid;
+      this.currentSteamId = detectedSteamId;
+      const active = this.deps.getActiveProfile();
+      if (active && active.steamid !== detectedSteamId) {
+        this.pendingReport = snapshot;
+        this.pendingAccount = { steamid: detectedSteamId, steamidMasked: maskSteamId(detectedSteamId) };
+        this.emitStatus({
+          state: 'logged_in',
+          windowOpen: false,
+          steamid: detectedSteamId,
+          steamidMasked: maskSteamId(detectedSteamId),
+        });
+        return {
+          ok: false,
+          code: 'account_mismatch',
+          steamid: detectedSteamId,
+          steamidMasked: maskSteamId(detectedSteamId),
+          pendingAccount: this.getPendingAccount(),
+          message: `后台登录会话属于 ${maskSteamId(detectedSteamId)}，与当前档案 ${maskSteamId(active.steamid)} 不同，请确认是否切换档案。`,
+        };
+      }
+      return this.applySnapshotInternal(snapshot, false);
+    } catch (error) {
+      this.restoreStatusAfterSync();
+      return {
+        ok: false,
+        code: 'unknown',
+        message: `后台静默同步异常：${error instanceof Error ? error.message : String(error)}`,
+      };
+    } finally {
+      if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
+    }
+  }
+
   async syncEmbedded(): Promise<SteamSyncResult> {
     const win = this.win;
     if (!win || win.isDestroyed()) {

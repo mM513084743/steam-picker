@@ -80,13 +80,50 @@ export async function runExporter(): Promise<FamilySnapshot | null> {
       );
       return null;
     }
-    const result = await runFamilyExport({
-      fetchImpl,
-      steamId,
-      baseUrl: location.origin,
-      refreshSession: () => refreshSteamSession(fetchImpl),
-    });
-    const report = result.report;
+    let report: FamilySnapshot;
+    try {
+      const result = await runFamilyExport({
+        fetchImpl,
+        steamId,
+        baseUrl: location.origin,
+        refreshSession: () => refreshSteamSession(fetchImpl),
+      });
+      report = result.report;
+    } catch (gwErr) {
+      const described = describeGatewayError(gwErr);
+      if (described.code !== 'no_family_group') throw gwErr;
+      const dynRes = await fetchImpl(`${location.origin}/dynamicstore/userdata/?t=${Date.now()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json, text/plain, */*' },
+      });
+      if (!dynRes.ok) throw gwErr;
+      const dynJson = (await dynRes.json()) as { rgOwnedApps?: unknown };
+      const appids = Array.isArray(dynJson?.rgOwnedApps)
+        ? [...new Set(dynJson.rgOwnedApps.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))]
+        : [];
+      if (appids.length === 0) throw gwErr;
+      report = {
+        export_kind: 'store_dynamicstore',
+        generated_at: new Date().toISOString(),
+        steamid: steamId,
+        family_groupid: '',
+        family_name: '',
+        members: [{ steamid: steamId, role: 1, time_joined: 0 }],
+        apps: appids.map((appid) => ({
+          appid,
+          name: `App ${appid}`,
+          sort_as: '',
+          owner_steamids: [steamId],
+          owned_by_me: true,
+          exclude_reason: 0,
+          rt_time_acquired: 0,
+          rt_last_played: 0,
+          rt_playtime_raw: 0,
+          app_type: 1,
+        })),
+      };
+    }
     downloadReport(report);
     const total = report.apps.length;
     const owned = report.apps.filter((a) => a.owner_steamids.includes(steamId)).length;

@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   Database,
   Download,
+  EyeOff,
   FileCode2,
   FileUp,
   FolderOpen,
+  Globe,
   HardDrive,
   Info,
   KeyRound,
@@ -17,10 +19,12 @@ import {
   Save,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Tags,
   Trash2,
   Upload,
   Users,
+  Wifi,
 } from 'lucide-react';
 import type {
   AliasExportResult,
@@ -29,8 +33,13 @@ import type {
   BootstrapData,
   InstallSummary,
   LibraryResponse,
+  LocalSteamAccount,
+  NetworkDiagnosticResult,
+  OneClickSyncProgress,
+  OneClickSyncResult,
   OwnedSyncSummary,
   ProfileSummary,
+  ProxyMode,
   TagSyncProgress,
   TagSyncSummary,
 } from '../../shared/types';
@@ -80,7 +89,257 @@ function Section({
 function sourceLabel(source: string | null): string {
   if (source === 'embedded') return '内嵌 Steam 登录同步';
   if (source === 'import') return '导入快照文件';
+  if (source === 'web_api') return 'Steam Web API 直连';
+  if (source === 'local_vdf') return '本机 Steam 免登录扫描';
   return source ?? '—';
+}
+
+function OneClickHubPanel({
+  boot,
+  library,
+  localAccounts,
+  onChanged,
+}: {
+  boot: BootstrapData;
+  library: LibraryResponse | null;
+  localAccounts: LocalSteamAccount[];
+  onChanged: () => Promise<void> | void;
+}) {
+  const api = getApi();
+  const notify = useToast();
+  const [running, setRunning] = useState(false);
+  const [syncingHidden, setSyncingHidden] = useState(false);
+  const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<OneClickSyncProgress | null>(null);
+  const [result, setResult] = useState<OneClickSyncResult | null>(null);
+  const syncHiddenEnabled = boot.settings.syncHiddenGames !== false;
+
+  useEffect(() => {
+    return api.onOneClickProgress((p) => setProgress(p));
+  }, [api]);
+
+  const runOneClick = async () => {
+    if (running) return;
+    setRunning(true);
+    setResult(null);
+    setProgress({ step: 'library', stepIndex: 1, totalSteps: 5, message: '正在启动一键全量同步…' });
+    try {
+      const res = await api.oneClickSync();
+      setResult(res);
+      if (res.ok) {
+        notify(
+          `一键同步完成：新增游戏 ${res.addedGames} 款、匹配安装 ${res.installedMatched} 款、补齐标签 ${res.tagsSucceeded} 款、本地封面复用 ${res.localCoversReused} 张`,
+          'success',
+        );
+      } else {
+        notify(res.error ?? '一键同步未完成', 'error');
+      }
+      await onChanged();
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const runQuickLocal = async (steamid: string) => {
+    if (quickBusyId || running) return;
+    setQuickBusyId(steamid);
+    try {
+      const res = await api.localQuickSync(steamid, syncHiddenEnabled);
+      if (res.ok) {
+        notify(res.message ?? '本机免登录建库完成', 'success');
+        await onChanged();
+      } else {
+        notify(res.error ?? '本机快启失败', 'error');
+      }
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    } finally {
+      setQuickBusyId(null);
+    }
+  };
+
+  const runSyncHiddenNow = async () => {
+    if (syncingHidden || !boot.activeProfile) return;
+    setSyncingHidden(true);
+    try {
+      const res = await api.syncHiddenGames();
+      if (res.ok) {
+        notify(res.message ?? '隐藏游戏同步完成', 'success');
+        await onChanged();
+      } else {
+        notify(res.error ?? '同步隐藏游戏失败', 'error');
+      }
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    } finally {
+      setSyncingHidden(false);
+    }
+  };
+
+  const toggleSyncHidden = async (checked: boolean) => {
+    try {
+      await api.updateSettings({ syncHiddenGames: checked });
+      await onChanged();
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    }
+  };
+
+  const stats = library?.stats;
+  const stepPct = progress ? Math.round((progress.stepIndex / Math.max(1, progress.totalSteps)) * 100) : 0;
+
+  return (
+    <Section
+      id="one-click"
+      icon={<Sparkles size={18} />}
+      title="一键全量同步中心"
+      subtitle="自动串联：静默复用登录态/API/本机增量 → 扫描本机安装 → 排除 Steam 隐藏游戏 → 差量补齐标签与简中名 → 复用本机 Steam 封面。"
+      right={
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="one-click-sync-button"
+          disabled={running}
+          onClick={() => void runOneClick()}
+        >
+          {running ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
+          {running ? '正在全量同步…' : '一键全量同步'}
+        </button>
+      }
+    >
+      <div className="info-row">
+        <div className="info-pill">
+          <span className="muted">当前账号档案</span>
+          <strong>{boot.activeProfile ? maskSteamId(boot.activeProfile.steamid) : '尚未建立'}</strong>
+        </div>
+        <div className="info-pill">
+          <span className="muted">可玩 / 已安装</span>
+          <strong>{stats ? `${stats.playable} / ${stats.installedPlayable}` : '—'}</strong>
+        </div>
+        <div className="info-pill">
+          <span className="muted">标签 / 中文名覆盖</span>
+          <strong>{stats ? `${stats.tagsSynced}/${stats.total} · 中文 ${stats.zhName}` : '—'}</strong>
+        </div>
+        <div className="info-pill">
+          <span className="muted">网络模式</span>
+          <strong>
+            {boot.settings.proxyMode === 'custom'
+              ? `自定义代理 (${boot.settings.proxyUrl || '未填'})`
+              : boot.settings.proxyMode === 'direct'
+                ? '强制直连'
+                : '跟随系统代理'}
+          </strong>
+        </div>
+      </div>
+
+      <div className="row gap-8 wrap align-center">
+        <label className="check-row" style={{ margin: 0 }}>
+          <input
+            type="checkbox"
+            checked={syncHiddenEnabled}
+            onChange={(e) => void toggleSyncHidden(e.target.checked)}
+          />
+          <span>自动将本机 Steam 客户端中的「隐藏游戏」同步进抽选排除名单</span>
+        </label>
+        {boot.activeProfile && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            data-testid="sync-hidden-button"
+            disabled={syncingHidden || running}
+            onClick={() => void runSyncHiddenNow()}
+          >
+            {syncingHidden ? <Loader2 size={13} className="spin" /> : <EyeOff size={13} />}
+            立即同步隐藏游戏
+          </button>
+        )}
+      </div>
+
+      {localAccounts.length > 0 && (
+        <div className="summary-box" data-testid="local-accounts-box">
+          <div className="row gap-8 wrap align-center" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <strong>本机检测到 {localAccounts.length} 个登录过的 Steam 账号（免登录 1 秒快启）</strong>
+              <div className="muted small">
+                直接读取本机 <code>loginusers.vdf</code>、<code>appmanifest_*.acf</code> 与 <code>localconfig.vdf</code>，无需输入密码或令牌即可建立/增量刷新本地游戏库。
+              </div>
+            </div>
+          </div>
+          <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
+            {localAccounts.map((acc) => (
+              <button
+                key={acc.steamid}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                data-testid={`local-quick-${acc.steamid}`}
+                disabled={quickBusyId !== null || running}
+                onClick={() => void runQuickLocal(acc.steamid)}
+              >
+                {quickBusyId === acc.steamid ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
+                {acc.personaName}（{acc.steamidMasked} · 本机约 {acc.localAppCount} 款
+                {acc.hiddenCount > 0 ? ` · 隐藏 ${acc.hiddenCount}` : ''}）
+                {acc.mostRecent ? ' [最近登录]' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(running || (progress && progress.step !== 'done')) && (
+        <div className="progress-box" data-testid="one-click-progress">
+          <div className="progress-head">
+            <span>{progress?.message ?? '正在同步…'}</span>
+            <span className="muted small">{stepPct}%</span>
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill" style={{ width: `${Math.max(10, stepPct)}%` }} />
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <div className={`summary-box ${result.ok ? 'summary-ok' : 'summary-bad'}`} data-testid="one-click-summary">
+          <div className="row gap-8 align-center">
+            {result.ok ? <CheckCircle2 size={17} className="text-green" /> : <AlertTriangle size={17} className="text-red" />}
+            <strong>{result.ok ? result.libraryMessage : result.error ?? '一键同步未完成'}</strong>
+          </div>
+          {result.ok && (
+            <div className="summary-grid" style={{ marginTop: 8 }}>
+              <div>
+                <span className="muted small">新增游戏</span>
+                <strong>{result.addedGames} 款</strong>
+              </div>
+              <div>
+                <span className="muted small">本机已安装匹配</span>
+                <strong>{result.installedMatched} 款</strong>
+              </div>
+              <div>
+                <span className="muted small">新排除隐藏游戏</span>
+                <strong>{result.hiddenSynced} 款</strong>
+              </div>
+              <div>
+                <span className="muted small">本次补齐标签/简中名</span>
+                <strong>
+                  {result.tagsSucceeded} 款{result.tagsFailed > 0 ? `（失败 ${result.tagsFailed}）` : ''}
+                </strong>
+              </div>
+              <div>
+                <span className="muted small">复用本机 Steam 封面</span>
+                <strong>{result.localCoversReused} 张</strong>
+              </div>
+            </div>
+          )}
+          {result.warnings.length > 0 && (
+            <div className="muted small" style={{ marginTop: 6 }}>
+              {result.warnings.join('；')}
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
+  );
 }
 
 function ProfilePanel({
@@ -668,7 +927,9 @@ function TagSyncPanel({
           onClick={() => void runSync(false)}
         >
           {syncing === 'incremental' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          增量同步（缺失或过期）
+          {stats && stats.tagsMissing > 0
+            ? `增量补齐 / 仅重试未完成项（待补 ${stats.tagsMissing} 款）`
+            : '增量同步（缺失或过期）'}
         </button>
         <button
           type="button"
@@ -806,27 +1067,56 @@ function TagSyncPanel({
 
 // ---------------------------------------------------------- 可选 Web API
 
-function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () => Promise<void> | void }) {
+function ApiKeyPanel({
+  boot,
+  localAccounts,
+  onChanged,
+}: {
+  boot: BootstrapData;
+  localAccounts: LocalSteamAccount[];
+  onChanged: () => Promise<void> | void;
+}) {
   const api = getApi();
   const notify = useToast();
   const [apiKey, setApiKey] = useState('');
+  const [steamidInput, setSteamidInput] = useState(
+    boot.activeProfile?.steamid ?? localAccounts[0]?.steamid ?? '',
+  );
+  const [createProfile, setCreateProfile] = useState(!boot.activeProfile);
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
-  const hasProfile = !!boot.activeProfile;
+
+  useEffect(() => {
+    if (boot.activeProfile?.steamid) {
+      setSteamidInput(boot.activeProfile.steamid);
+    } else if (!steamidInput && localAccounts[0]?.steamid) {
+      setSteamidInput(localAccounts[0].steamid);
+    }
+  }, [boot.activeProfile?.steamid, localAccounts, steamidInput]);
 
   const runSync = async () => {
-    if (syncing || !hasProfile) return;
+    if (syncing) return;
+    const targetId = steamidInput.trim() || boot.activeProfile?.steamid || '';
+    if (!targetId) {
+      notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
+      return;
+    }
     if (!apiKey.trim() && !boot.settings.hasApiKey) {
       notify('请先填写 Steam Web API Key（或先保存一个）。', 'error');
       return;
     }
     setSyncing(true);
     try {
-      const res = await api.syncOwned({ apiKey: apiKey.trim(), remember });
+      const res = await api.syncOwned({
+        apiKey: apiKey.trim(),
+        remember,
+        steamid: targetId,
+        createProfile: createProfile || !boot.activeProfile,
+      });
       setSummary(res);
       if (res.ok) {
-        notify(res.message ?? '自有游戏时长同步完成', res.trustVerified ? 'success' : 'info');
+        notify(res.message ?? 'Steam Web API 同步完成', 'success');
         if (apiKey.trim()) setApiKey('');
         await onChanged();
       } else {
@@ -859,8 +1149,8 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
     <Section
       id="api"
       icon={<KeyRound size={18} />}
-      title="可选：Steam Web API 补充时长"
-      subtitle="仅用于补充自有游戏时长，并交叉验证 rt_playtime_raw 是否代表“我的时长”；不填也能使用全部抽选功能。"
+      title="Steam Web API 直连建库与精确时长"
+      subtitle="支持单人非家庭组账号免登录直接通过 SteamID64 + API Key 建立/更新自有游戏库，同时精确同步游玩时长。"
     >
       <div className="info-row">
         <div className="info-pill">
@@ -875,6 +1165,28 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
             {boot.playtimeTrusted ? '可信（已启用）' : '未知（未启用）'}
           </strong>
         </div>
+      </div>
+
+      <div className="row gap-8 wrap" style={{ marginBottom: 8 }}>
+        <input
+          type="text"
+          className="input mono"
+          style={{ minWidth: 240 }}
+          data-testid="api-steamid-input"
+          placeholder="17 位 SteamID64（如 76561198...）"
+          value={steamidInput}
+          onChange={(e) => setSteamidInput(e.target.value)}
+        />
+        {localAccounts.map((acc) => (
+          <button
+            key={acc.steamid}
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setSteamidInput(acc.steamid)}
+          >
+            填入 {acc.personaName}（{acc.steamidMasked}）
+          </button>
+        ))}
       </div>
 
       <div className="api-key-row">
@@ -899,11 +1211,11 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
-          disabled={syncing || !hasProfile}
+          disabled={syncing}
           onClick={() => void runSync()}
         >
           {syncing ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          同步时长并验证
+          {!boot.activeProfile || createProfile ? '直连同步自有库与时长' : '同步时长并验证'}
         </button>
         {boot.settings.hasApiKey && (
           <button type="button" className="btn btn-danger-ghost" disabled={clearing} onClick={() => void clearKey()}>
@@ -911,6 +1223,15 @@ function ApiKeyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =
           </button>
         )}
       </div>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={createProfile || !boot.activeProfile}
+          disabled={!boot.activeProfile}
+          onChange={(e) => setCreateProfile(e.target.checked)}
+        />
+        <span>同时将 API 返回的新增自有游戏（及已玩过的共享游戏）直接写入档案库（单人账号无需先导家庭快照）</span>
+      </label>
       <label className="check-row">
         <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
         <span>
@@ -1223,6 +1544,123 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
 
 // ---------------------------------------------------------- 页面
 
+function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () => Promise<void> | void }) {
+  const api = getApi();
+  const notify = useToast();
+  const [proxyMode, setProxyMode] = useState<ProxyMode>(boot.settings.proxyMode ?? 'system');
+  const [proxyUrl, setProxyUrl] = useState(boot.settings.proxyUrl ?? '');
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [diag, setDiag] = useState<NetworkDiagnosticResult | null>(null);
+
+  useEffect(() => {
+    setProxyMode(boot.settings.proxyMode ?? 'system');
+    setProxyUrl(boot.settings.proxyUrl ?? '');
+  }, [boot.settings.proxyMode, boot.settings.proxyUrl]);
+
+  const saveProxy = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({ proxyMode, proxyUrl: proxyUrl.trim() });
+      notify('网络代理设置已生效', 'success');
+      await onChanged();
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runDiagnostic = async () => {
+    if (testing) return;
+    setTesting(true);
+    try {
+      const res = await api.testNetwork();
+      setDiag(res);
+      if (res.ok) {
+        notify(`连通性正常：Steam 商店 ${res.storeMs}ms · Web API ${res.apiMs}ms`, 'success');
+      } else {
+        notify('部分 Steam 接口连接失败，请查看下方诊断详情或配置本地代理端口', 'error');
+      }
+    } catch (err) {
+      notify(cleanError(err), 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <Section
+      id="network"
+      icon={<Globe size={18} />}
+      title="国内网络与代理容错"
+      subtitle="默认自动继承 Windows 系统代理（兼容 Clash / v2ray / 加速器系统代理），也可手动指定 HTTP 或 SOCKS5 代理端口并测试连通性。"
+      right={
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          data-testid="test-network-button"
+          disabled={testing}
+          onClick={() => void runDiagnostic()}
+        >
+          {testing ? <Loader2 size={14} className="spin" /> : <Wifi size={14} />}
+          测试 Steam 连通性
+        </button>
+      }
+    >
+      <div className="row gap-8 wrap align-center">
+        <select
+          className="select"
+          aria-label="代理模式"
+          data-testid="proxy-mode-select"
+          value={proxyMode}
+          onChange={(e) => setProxyMode(e.target.value as ProxyMode)}
+        >
+          <option value="system">跟随系统代理（推荐）</option>
+          <option value="custom">手动指定代理端口（HTTP / SOCKS5）</option>
+          <option value="direct">强制直连（不使用任何代理）</option>
+        </select>
+        {proxyMode === 'custom' && (
+          <input
+            type="text"
+            className="input grow mono"
+            data-testid="proxy-url-input"
+            placeholder="如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808"
+            value={proxyUrl}
+            onChange={(e) => setProxyUrl(e.target.value)}
+          />
+        )}
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void saveProxy()}>
+          <Save size={14} /> 保存网络设置
+        </button>
+      </div>
+
+      {diag && (
+        <div className={`summary-box ${diag.ok ? 'summary-ok' : 'summary-warn'}`} data-testid="network-diag-box">
+          <div className="summary-grid">
+            <div>
+              <span className="muted small">Steam 商店 (store.steampowered.com)</span>
+              <strong className={diag.storeOk ? 'text-green' : 'text-red'}>
+                {diag.storeOk ? `连通 (${diag.storeMs} ms)` : `不可达 (${diag.storeError ?? '失败'})`}
+              </strong>
+            </div>
+            <div>
+              <span className="muted small">Steam Web API (api.steampowered.com)</span>
+              <strong className={diag.apiOk ? 'text-green' : 'text-red'}>
+                {diag.apiOk ? `连通 (${diag.apiMs} ms)` : `不可达 (${diag.apiError ?? '失败'})`}
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+type SyncCategoryTab = 'hub' | 'data' | 'advanced' | 'all';
+type SourceMethodTab = 'steam' | 'api' | 'snapshot';
+
 export function SyncSettingsPage({
   boot,
   library,
@@ -1242,7 +1680,26 @@ export function SyncSettingsPage({
   onSetTrust: (profileId: number, trusted: boolean) => Promise<void> | void;
   onScanInstall: () => Promise<void> | void;
 }) {
-  void refreshKey;
+  const api = getApi();
+  const [category, setCategory] = useState<SyncCategoryTab>('hub');
+  const [sourceMethod, setSourceMethod] = useState<SourceMethodTab>('steam');
+  const [localAccounts, setLocalAccounts] = useState<LocalSteamAccount[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .listLocalAccounts()
+      .then((list) => {
+        if (!cancelled) setLocalAccounts(list);
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, refreshKey, boot.settings.steamRootOverride, boot.profiles.length]);
+
   return (
     <div className="page-scroll sync-page" data-testid="sync-page">
       <header className="page-head">
@@ -1251,46 +1708,135 @@ export function SyncSettingsPage({
             <Settings2 size={24} className="text-blue" /> 同步与设置
           </h1>
           <p className="page-sub">
-            管理游戏图片缓存、账号档案、家庭库快照、Steam 登录同步（实验性）、兜底导出脚本、标签与简中名、可选 Web API、安装扫描与本地数据。
+            支持一键全量同步、本机免登录快启、后台静默续期、单人/家庭双兼容登录、Web API 直连建库及代理容错。
           </p>
         </div>
       </header>
 
+      <div className="row gap-8 wrap" role="tablist" aria-label="同步与设置分区" style={{ marginBottom: 14 }}>
+        {(
+          [
+            ['hub', '同步中心（常用）'],
+            ['data', '数据与标签缓存'],
+            ['advanced', '网络代理与高级排障'],
+            ['all', '全部平铺'],
+          ] as [SyncCategoryTab, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={category === key}
+            data-testid={`sync-tab-${key}`}
+            className={`btn ${category === key ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+            onClick={() => setCategory(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {!boot.activeProfile && (
         <div className="alert alert-info">
           <Info size={16} />
-          <div>还没有账号档案：可以在下方“家庭库快照导入”中导入文件，或用内嵌 Steam 登录同步；两者完成前其余同步按钮不可用。</div>
+          <div>
+            还没有账号档案：可直接点击下方检测到的<strong>「本机 Steam 账号免登录快启」</strong>，或任选「内嵌登录 / Web API 直连 / 快照导入」建立档案。
+          </div>
         </div>
       )}
 
       <div className="settings-stack">
-        <ImageSettings />
-        <ProfilePanel boot={boot} onSwitchProfile={onSwitchProfile} onDeleteProfile={onDeleteProfile} onSetTrust={onSetTrust} />
-        <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
+        {(category === 'hub' || category === 'all') && (
+          <>
+            <OneClickHubPanel boot={boot} library={library} localAccounts={localAccounts} onChanged={onChanged} />
+            <ProfilePanel
+              boot={boot}
+              onSwitchProfile={onSwitchProfile}
+              onDeleteProfile={onDeleteProfile}
+              onSetTrust={onSetTrust}
+            />
 
-        <Section
-          id="steam"
-          icon={<ShieldCheck size={18} />}
-          title="内嵌 Steam 登录同步（实验性）"
-          subtitle="在独立窗口中手动登录 Steam 商店并读取家庭组与共享库；账号不一致时必须由你确认后才切换档案。"
-        >
-          <SteamPanel boot={boot} onChanged={onChanged} />
-        </Section>
+            {category === 'hub' ? (
+              <div className="settings-stack" style={{ gap: 10 }}>
+                <div className="row gap-8 wrap align-center">
+                  <span className="muted small">选择入库来源方式：</span>
+                  {(
+                    [
+                      ['steam', '内嵌 Steam 登录（支持静默刷新 & 单人库）'],
+                      ['api', 'Steam Web API 直连建库'],
+                      ['snapshot', '导入快照 JSON 文件'],
+                    ] as [SourceMethodTab, string][]
+                  ).map(([mKey, mLabel]) => (
+                    <button
+                      key={mKey}
+                      type="button"
+                      data-testid={`source-method-${mKey}`}
+                      className={`btn ${sourceMethod === mKey ? 'btn-primary' : 'btn-ghost'} btn-sm`}
+                      onClick={() => setSourceMethod(mKey)}
+                    >
+                      {mLabel}
+                    </button>
+                  ))}
+                </div>
 
-        <Section
-          id="scripts"
-          icon={<FileCode2 size={18} />}
-          title="兜底导出脚本（普通浏览器）"
-          subtitle="书签脚本 / 油猴脚本 / 控制台脚本：无需本应用登录，在浏览器登录 Steam 商店后一键导出同样的快照 JSON。"
-        >
-          <FallbackScriptsCard />
-        </Section>
+                {sourceMethod === 'steam' && (
+                  <Section
+                    id="steam"
+                    icon={<ShieldCheck size={18} />}
+                    title="内嵌 Steam 登录同步（支持家庭共享库与单人自有库）"
+                    subtitle="登录一次后支持后台免弹窗静默刷新；未加入家庭组的单人账号会自动回退同步个人自有游戏库。"
+                  >
+                    <SteamPanel boot={boot} onChanged={onChanged} />
+                  </Section>
+                )}
+                {sourceMethod === 'api' && (
+                  <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                )}
+                {sourceMethod === 'snapshot' && (
+                  <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
+                )}
+              </div>
+            ) : (
+              <>
+                <Section
+                  id="steam"
+                  icon={<ShieldCheck size={18} />}
+                  title="内嵌 Steam 登录同步（支持家庭共享库与单人自有库）"
+                  subtitle="登录一次后支持后台免弹窗静默刷新；未加入家庭组的单人账号会自动回退同步个人自有游戏库。"
+                >
+                  <SteamPanel boot={boot} onChanged={onChanged} />
+                </Section>
+                <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
+              </>
+            )}
 
-        <TagSyncPanel boot={boot} library={library} onChanged={onChanged} />
-        <AliasPanel boot={boot} onChanged={onChanged} />
-        <ApiKeyPanel boot={boot} onChanged={onChanged} />
-        <InstallPanel boot={boot} onScanInstall={onScanInstall} onChanged={onChanged} />
-        <SettingsPanel boot={boot} onChanged={onChanged} />
+            <ImageSettings />
+          </>
+        )}
+
+        {(category === 'data' || category === 'all') && (
+          <>
+            <TagSyncPanel boot={boot} library={library} onChanged={onChanged} />
+            <InstallPanel boot={boot} onScanInstall={onScanInstall} onChanged={onChanged} />
+            <AliasPanel boot={boot} onChanged={onChanged} />
+          </>
+        )}
+
+        {(category === 'advanced' || category === 'all') && (
+          <>
+            <NetworkProxyPanel boot={boot} onChanged={onChanged} />
+            <SettingsPanel boot={boot} onChanged={onChanged} />
+            <Section
+              id="scripts"
+              icon={<FileCode2 size={18} />}
+              title="兜底导出脚本（普通浏览器 · 支持家庭库与单人库）"
+              subtitle="书签脚本 / 油猴脚本 / 控制台脚本：无需本应用登录，在浏览器登录 Steam 商店后一键导出快照 JSON。"
+            >
+              <FallbackScriptsCard />
+            </Section>
+          </>
+        )}
       </div>
     </div>
   );

@@ -38,13 +38,19 @@ export const IPC = {
   syncTags: 'sync:tags',
   syncOwned: 'sync:owned',
   clearApiKey: 'sync:clear-api-key',
+  oneClickSync: 'sync:one-click',
+  testNetwork: 'app:test-network',
 
   steamOpenLogin: 'steam:open-login',
   steamSync: 'steam:sync',
+  steamSyncSilent: 'steam:sync-silent',
   steamLogout: 'steam:logout',
   steamStatus: 'steam:status',
   steamApplyPending: 'steam:apply-pending',
   steamDiscardPending: 'steam:discard-pending',
+  localAccounts: 'steam:local-accounts',
+  localQuickSync: 'steam:local-quick-sync',
+  syncHidden: 'steam:sync-hidden',
 
   nameQueue: 'name:queue',
   nameProbe: 'name:probe',
@@ -59,4 +65,5 @@ export const EVENTS = {
   tagSyncProgress: 'event:tag-sync-progress',
   steamStatus: 'event:steam-status',
   nameProbeProgress: 'event:name-probe-progress',
+  oneClickProgress: 'event:one-click-progress',
 } as const;

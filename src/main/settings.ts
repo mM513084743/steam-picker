@@ -1,7 +1,7 @@
 /** 应用设置与可选 API Key 的加密保存（Electron safeStorage）。 */
 import { safeStorage } from 'electron';
 import type { AppDatabase } from './db';
-import type { AppSettings } from '../shared/types';
+import type { AppSettings, ProxyMode } from '../shared/types';
 
 const DEFAULT_COUNTRY = 'US';
 const API_KEY_META = 'apiKeyEncrypted';
@@ -33,6 +33,41 @@ export class SettingsService {
     if (value) this.db.setMeta('steamRootOverride', value);
     else this.db.deleteMeta('steamRootOverride');
     return value;
+  }
+
+  getProxyMode(): ProxyMode {
+    const raw = (this.db.getMeta('proxyMode') ?? 'system').trim();
+    return raw === 'direct' || raw === 'custom' ? raw : 'system';
+  }
+
+  setProxyMode(mode: ProxyMode): ProxyMode {
+    const valid: ProxyMode = mode === 'direct' || mode === 'custom' ? mode : 'system';
+    this.db.setMeta('proxyMode', valid);
+    return valid;
+  }
+
+  getProxyUrl(): string {
+    return (this.db.getMeta('proxyUrl') ?? '').trim();
+  }
+
+  setProxyUrl(rawUrl: string): string {
+    const value = rawUrl.trim();
+    if (value.length > 260) throw new Error('代理地址过长');
+    if (value && !/^(https?|socks5h?|socks4):\/\/[^\s/]+$/i.test(value)) {
+      throw new Error('代理地址格式应如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808');
+    }
+    if (value) this.db.setMeta('proxyUrl', value);
+    else this.db.deleteMeta('proxyUrl');
+    return value;
+  }
+
+  getSyncHiddenGames(): boolean {
+    return (this.db.getMeta('syncHiddenGames') ?? '1') !== '0';
+  }
+
+  setSyncHiddenGames(enabled: boolean): boolean {
+    this.db.setMeta('syncHiddenGames', enabled ? '1' : '0');
+    return enabled;
   }
 
   hasStoredApiKey(): boolean {
@@ -91,6 +126,9 @@ export class SettingsService {
       storeCountry: this.getStoreCountry(),
       steamRootOverride: this.getSteamRootOverride(),
       hasApiKey: this.hasStoredApiKey(),
+      proxyMode: this.getProxyMode(),
+      proxyUrl: this.getProxyUrl(),
+      syncHiddenGames: this.getSyncHiddenGames(),
     };
   }
 }

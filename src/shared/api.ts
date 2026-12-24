@@ -12,8 +12,11 @@ import type {
   DrawResult,
   FallbackScripts,
   GameDetail,
+  HiddenSyncResult,
   LaunchGameResult,
   LibraryResponse,
+  LocalQuickSyncResult,
+  LocalSteamAccount,
   NameAcceptResult,
   NameCandidateStatus,
   NameProbeProgress,
@@ -22,6 +25,9 @@ import type {
   NameQueueResponse,
   NameSettings,
   NameSettingsResult,
+  NetworkDiagnosticResult,
+  OneClickSyncProgress,
+  OneClickSyncResult,
   OwnedSyncSummary,
   PickerFilters,
   PickerMeta,
@@ -77,13 +83,19 @@ export interface SteamPickerApi {
   syncTags(force: boolean): Promise<TagSyncSummary>;
   syncOwned(request: SyncOwnedRequest): Promise<OwnedSyncSummary>;
   clearApiKey(): Promise<BootstrapData>;
+  oneClickSync(): Promise<OneClickSyncResult>;
+  testNetwork(): Promise<NetworkDiagnosticResult>;
 
   steamOpenLogin(): Promise<SteamStatus>;
   steamSync(): Promise<SteamSyncResult>;
+  steamSyncSilent(): Promise<SteamSyncResult>;
   steamLogout(): Promise<SteamStatus>;
   steamGetStatus(): Promise<SteamStatus>;
   steamApplyPending(): Promise<SteamSyncResult>;
   steamDiscardPending(): Promise<SteamStatus>;
+  listLocalAccounts(): Promise<LocalSteamAccount[]>;
+  localQuickSync(steamid: string, syncHidden?: boolean): Promise<LocalQuickSyncResult>;
+  syncHiddenGames(): Promise<HiddenSyncResult>;
 
   getNameQueue(): Promise<NameQueueResponse>;
   probeNames(request: NameProbeRequest): Promise<NameProbeRunResult>;
@@ -97,4 +109,5 @@ export interface SteamPickerApi {
   onTagSyncProgress(listener: (progress: TagSyncProgress) => void): () => void;
   onSteamStatus(listener: (status: SteamStatus) => void): () => void;
   onNameProbeProgress(listener: (progress: NameProbeProgress) => void): () => void;
+  onOneClickProgress(listener: (progress: OneClickSyncProgress) => void): () => void;
 }

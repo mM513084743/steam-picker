@@ -23,7 +23,7 @@ const STATE_LABEL: Record<string, string> = {
   error: '登录窗口加载失败',
 };
 
-type Action = 'open' | 'sync' | 'logout' | 'apply' | 'discard';
+type Action = 'open' | 'sync' | 'silent' | 'logout' | 'apply' | 'discard';
 
 export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () => Promise<void> | void }) {
   const api = getApi();
@@ -78,6 +78,23 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       }
     });
 
+  const syncSilent = () =>
+    run('silent', async () => {
+      const res = await api.steamSyncSilent();
+      setResult(res);
+      if (res.ok) {
+        const d = res.diff;
+        notify(
+          `后台静默同步成功：${d ? `新增 ${d.added}、移除 ${d.removed}、当前共 ${d.totalAfter} 个应用` : '游戏库已更新'}`,
+          'success',
+        );
+      } else if (res.code === 'account_mismatch') {
+        notify('后台会话与当前档案不是同一个 Steam 账号，请在下方确认是否切换。', 'info');
+      } else {
+        setError(res.message ?? '静默同步未完成，请先打开登录窗口完成一次登录。');
+      }
+    });
+
   const applyPending = () =>
     run('apply', async () => {
       const res = await api.steamApplyPending();
@@ -113,11 +130,9 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       <div className="alert alert-warn small-alert">
         <ShieldAlert size={16} />
         <div>
-          <strong>实验性功能（MVP spike）：</strong>
-          在内嵌的独立窗口中手动登录 Steam 商店（支持 Steam Guard / 验证码），登录成功后脚本只在已登录的{' '}
-          <code>store.steampowered.com</code> 页面注入，通过同源 <code>/um/FamilyGroups/</code> 网关读取家庭组与共享库。
-          不读取、不保存、不导出 Steam 密码、令牌或 Cookie；Cookie 仅由 Electron 保存在独立的持久化分区（视为凭据）。
-          若窗口无法加载或被风控拦截，请使用下方的书签 / 油猴 / 控制台脚本兜底导出。
+          <strong>家庭库 + 单人自有库双兼容：</strong>
+          首次在独立窗口登录一次 Steam 商店后，Cookie 安全保存在应用独立分区；后续可直接点
+          <strong>「后台静默刷新」</strong>免弹窗增量更新。若账号未加入 Steam 家庭组，会自动回退读取同源商店个人自有游戏库。
         </div>
       </div>
 
@@ -139,13 +154,17 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       </div>
 
       <div className="row gap-8 wrap">
-        <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void openLogin()}>
+        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null} onClick={() => void syncSilent()}>
+          {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
+          后台静默刷新（免弹窗）
+        </button>
+        <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
           {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
         </button>
         <button type="button" className="btn btn-secondary" disabled={busy !== null || !canSync} onClick={() => void sync()}>
           {busy === 'sync' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          同步家庭库到本机
+          从已打开窗口同步
         </button>
         <button
           type="button"

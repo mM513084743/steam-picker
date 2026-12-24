@@ -302,6 +302,7 @@ export interface OwnedGame {
   appid: number;
   name: string;
   playtime_forever: number;
+  rtime_last_played?: number;
   family_shared: boolean;
 }
 
@@ -349,6 +350,7 @@ export async function fetchOwnedGames(
         appid,
         name: typeof rec.name === 'string' ? rec.name : '',
         playtime_forever: Math.max(0, Math.trunc(Number(rec.playtime_forever) || 0)),
+        rtime_last_played: Math.max(0, Math.trunc(Number(rec.rtime_last_played) || 0)),
         family_shared: Boolean(rec.family_shared),
       });
     }

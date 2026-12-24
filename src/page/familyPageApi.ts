@@ -36,6 +36,43 @@ async function detectPage(): Promise<{ steamId: string | null; countryCode: stri
   return { steamId, countryCode: detectCountryFromCookie(document.cookie), href: location.href };
 }
 
+async function fetchSoloOwnedSnapshot(
+  fetchImpl: typeof window.fetch,
+  steamId: string,
+  baseUrl: string,
+): Promise<FamilySnapshot | null> {
+  const res = await fetchImpl(`${baseUrl}/dynamicstore/userdata/?t=${Date.now()}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json, text/plain, */*' },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { rgOwnedApps?: unknown };
+  if (!data || !Array.isArray(data.rgOwnedApps)) return null;
+  const appids = [...new Set(data.rgOwnedApps.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+  if (appids.length === 0) return null;
+  return {
+    export_kind: 'store_dynamicstore',
+    generated_at: new Date().toISOString(),
+    steamid: steamId,
+    family_groupid: '',
+    family_name: '',
+    members: [{ steamid: steamId, role: 1, time_joined: 0 }],
+    apps: appids.map((appid) => ({
+      appid,
+      name: `App ${appid}`,
+      sort_as: '',
+      owner_steamids: [steamId],
+      owned_by_me: true,
+      exclude_reason: 0,
+      rt_time_acquired: 0,
+      rt_last_played: 0,
+      rt_playtime_raw: 0,
+      app_type: 1,
+    })),
+  };
+}
+
 async function runFamilySync(steamIdOverride?: string): Promise<PageSyncResult> {
   const f = window.fetch.bind(window);
   const detected = await detectSteamIdOnPage(f, document, window as unknown as { g_steamID?: string });
@@ -67,6 +104,24 @@ async function runFamilySync(steamIdOverride?: string): Promise<PageSyncResult> 
     };
   } catch (error) {
     const described = describeGatewayError(error);
+    if (described.code === 'no_family_group') {
+      try {
+        const soloReport = await fetchSoloOwnedSnapshot(f, steamId, location.origin);
+        if (soloReport && soloReport.apps.length > 0) {
+          return {
+            ok: true,
+            report: soloReport,
+            countryCode: detectCountryFromCookie(document.cookie),
+            pageSteamId: steamId,
+            encoding: 'json',
+            transport: 'dynamicstore',
+            warnings: ['当前账号未加入 Steam 家庭组，已自动通过商店同源接口同步个人自有游戏库（可继续执行标签同步补齐游戏名称）'],
+          };
+        }
+      } catch {
+        /* fallback failed, surface original error below */
+      }
+    }
     return {
       ok: false,
       code: described.code,

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseAppManifest, parseLibraryFolders, parseVdf } from '../src/core/vdf';
+import {
+  parseAppManifest,
+  parseCloudHiddenAndCollectionApps,
+  parseLibraryFolders,
+  parseLocalConfigApps,
+  parseLoginUsers,
+  parseVdf,
+} from '../src/core/vdf';
 
 describe('parseVdf', () => {
   it('解析嵌套对象、引号转义、注释与 BOM', () => {
@@ -114,5 +121,40 @@ describe('parseAppManifest', () => {
   it('数值字段非法时回退为 0', () => {
     const text = '"AppState"\n{\n"appid" "1"\n"SizeOnDisk" "abc"\n"LastUpdated" "-5"\n}';
     expect(parseAppManifest(text)).toMatchObject({ appid: 1, sizeOnDisk: 0, lastUpdated: 0 });
+  });
+});
+
+describe('parseLoginUsers / parseLocalConfigApps / parseCloudHiddenAndCollectionApps', () => {
+  it('按最近登录排序解析 loginusers.vdf', () => {
+    const text = `"users"
+{
+  "76561197960265729" { "AccountName" "a" "PersonaName" "Alice" "MostRecent" "0" "Timestamp" "100" }
+  "76561197960265730" { "AccountName" "b" "PersonaName" "Bob" "MostRecent" "1" "Timestamp" "90" }
+}`;
+    const list = parseLoginUsers(text);
+    expect(list.map((u) => u.personaName)).toEqual(['Bob', 'Alice']);
+    expect(list[0].mostRecent).toBe(true);
+  });
+
+  it('解析 localconfig.vdf 时长、最近游玩与 Hidden', () => {
+    const text = `"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+      "413150" { "Playtime" "300" "LastPlayed" "1700" }
+      "620" { "playtime" "12" "hidden" "1" }
+    }}}}}`;
+    const list = parseLocalConfigApps(text);
+    expect(list).toEqual([
+      { appid: 620, playtimeMinutes: 12, lastPlayed: 0, hidden: true },
+      { appid: 413150, playtimeMinutes: 300, lastPlayed: 1700, hidden: false },
+    ]);
+  });
+
+  it('从 cloud-storage-namespace-1.json 分离隐藏游戏与普通收藏夹应用', () => {
+    const json = JSON.stringify([
+      ['user-collections.hidden', { value: JSON.stringify({ id: 'hidden', added: [10, 20], removed: [20] }) }],
+      ['user-collections.uc-abc', { value: JSON.stringify({ id: 'uc-abc', added: [30, 40], removed: [] }) }],
+    ]);
+    const parsed = parseCloudHiddenAndCollectionApps(json);
+    expect(parsed.hiddenAppids).toEqual([10]);
+    expect(parsed.collectionAppids).toEqual([30, 40]);
   });
 });

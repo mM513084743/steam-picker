@@ -6,10 +6,12 @@ import { fetchOwnedGames, StoreApiError } from './storeApi';
 
 export interface OwnedSyncDeps {
   db: AppDatabase;
-  profileId: number;
+  profileId: number | null;
   fetchImpl: FetchLike;
   apiKey: string;
   steamid: string;
+  /** 允许直接新建或更新自有库档案（无需先有家庭组快照） */
+  allowDirectBuild?: boolean;
   sleep?: (ms: number) => Promise<void>;
   nowSec?: () => number;
 }
@@ -27,8 +29,12 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     trustVerified: false,
     updatedOwn: 0,
     updatedShared: 0,
-    playtimeTrusted: db.getProfile(profileId)?.playtimeTrusted ?? false,
+    playtimeTrusted: profileId ? (db.getProfile(profileId)?.playtimeTrusted ?? false) : false,
   };
+
+  if (!/^7656\d{13}$/.test(steamid)) {
+    return { ...base, error: '请填写有效的 17 位 SteamID64（以 7656 开头），或选择本机已检测到的 Steam 账号。' };
+  }
 
   if (!/^[0-9A-Fa-f]{32}$/.test(apiKey)) {
     return { ...base, error: 'API Key 格式不对：应为 32 位十六进制字符（不要带空格、域名或其它文字）。' };
@@ -49,24 +55,84 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     } else {
       message = `Steam Web API 调用失败：${error instanceof Error ? error.message : String(error)}`;
     }
-    db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, { error: message });
+    if (profileId) db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, { error: message });
     return { ...base, error: message, message };
   }
 
   const standardSet = new Set(standard.games.map((g) => g.appid));
   const extras = withFamily.games.filter((g) => !standardSet.has(g.appid));
-  const rawMap = db.getRawPlaytimeMap(profileId);
 
   if (standard.games.length === 0) {
-    const message = 'Steam Web API 返回了 0 个自有游戏：请确认 API Key 与当前账号匹配、Steam 隐私设置允许读取游戏详情，且家庭库快照不是空的。';
-    db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, { error: message });
+    const message = 'Steam Web API 返回了 0 个自有游戏：请确认 API Key 与该 SteamID 匹配，或将 Steam 个人资料中的“游戏详情”临时设为公开。';
+    if (profileId) db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, { error: message });
     return { ...base, error: message, message };
   }
-  // 防止 API Key 属于其它账号：返回的自有游戏应几乎都在当前家庭库快照中。
+
+  let targetProfileId = profileId;
+  let createdProfile = false;
+  let totalImported: number | undefined;
+
+  // 若允许 Web API 直连建库（无现成档案，或用户显式选择直连建库/更新自有库）
+  if (!targetProfileId || deps.allowDirectBuild) {
+    const existing = db.getProfileBySteamid(steamid);
+    const existingGames = existing ? new Map(db.getLibrary(existing.id).games.map((g) => [g.appid, g])) : new Map();
+    const allApiGames = [...standard.games, ...extras];
+    const mergedApps = new Map<number, import('../shared/types').ProbeApp>();
+
+    for (const [appid, prev] of existingGames) {
+      mergedApps.set(appid, {
+        appid,
+        name: prev.nameOriginal || prev.name,
+        sort_as: '',
+        owner_steamids: [steamid],
+        owned_by_me: prev.ownedByMe,
+        exclude_reason: prev.excludeReason,
+        rt_time_acquired: prev.rtTimeAcquired ?? 0,
+        rt_last_played: prev.lastPlayed ?? 0,
+        rt_playtime_raw: prev.rtPlaytimeRaw ?? 0,
+        app_type: prev.appType || 1,
+      });
+    }
+    for (const g of allApiGames) {
+      const isOwn = standardSet.has(g.appid);
+      const prev = mergedApps.get(g.appid);
+      mergedApps.set(g.appid, {
+        appid: g.appid,
+        name: g.name || prev?.name || `App ${g.appid}`,
+        sort_as: '',
+        owner_steamids: [steamid],
+        owned_by_me: isOwn || Boolean(prev?.owned_by_me),
+        exclude_reason: prev?.exclude_reason ?? 0,
+        rt_time_acquired: prev?.rt_time_acquired ?? 0,
+        rt_last_played: Math.max(prev?.rt_last_played ?? 0, g.rtime_last_played ?? 0),
+        rt_playtime_raw: Math.max(prev?.rt_playtime_raw ?? 0, g.playtime_forever),
+        app_type: prev?.app_type ?? 1,
+      });
+    }
+
+    const imported = db.importSnapshot(
+      {
+        export_kind: 'web_api',
+        generated_at: new Date().toISOString(),
+        steamid,
+        family_groupid: existing?.familyGroupId ?? '',
+        family_name: existing?.familyName ?? '',
+        members: [{ steamid, role: 1, time_joined: 0 }],
+        apps: [...mergedApps.values()],
+      },
+      { source: 'web_api', playtimeTrusted: true },
+    );
+    targetProfileId = imported.profileId;
+    createdProfile = imported.created;
+    totalImported = mergedApps.size;
+  }
+
+  const rawMap = db.getRawPlaytimeMap(targetProfileId);
+  // 防止 API Key 属于其它账号：仅在未开启直连建库时拦截未知游戏过多
   const unknownStandard = standard.games.filter((g) => !rawMap.has(g.appid)).length;
-  if (unknownStandard >= 5 && unknownStandard / standard.games.length > 0.2) {
-    const message = `API 返回的自有游戏有 ${unknownStandard} 个不在当前家庭库快照中，可能 API Key 属于其它 Steam 账号或快照过旧。为避免混入其它账号的数据，本次未写入任何时长。`;
-    db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, {
+  if (!deps.allowDirectBuild && unknownStandard >= 5 && unknownStandard / standard.games.length > 0.2) {
+    const message = `API 返回的自有游戏有 ${unknownStandard} 个不在当前家庭库快照中，可能 API Key 属于其它 Steam 账号或快照过旧（若想将新增自有游戏一并入库，请勾选“同时将新增自有游戏写入当前库”）。`;
+    db.addSyncLog(targetProfileId, 'owned_api', startedSec, nowSec(), false, {
       error: message,
       standardReturned: standard.games.length,
       unknownStandard,
@@ -84,7 +150,7 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
   const trustDecision: 'verify' | 'reject' | 'inconclusive' =
     checked === 0 ? 'inconclusive' : matched === checked ? 'verify' : 'reject';
 
-  const applied = db.applyOwnedApiSync(profileId, {
+  const applied = db.applyOwnedApiSync(targetProfileId, {
     standard: standard.games.map((g) => ({ appid: g.appid, playtime_forever: g.playtime_forever })),
     extras: extras.map((g) => ({ appid: g.appid, playtime_forever: g.playtime_forever })),
     trustDecision,
@@ -92,7 +158,9 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
   });
 
   let message: string;
-  if (trustDecision === 'verify') {
+  if (deps.allowDirectBuild) {
+    message = `${createdProfile ? '已通过 Steam Web API 新建账号档案' : '已通过 Steam Web API 同步自有游戏库'}：共 ${totalImported ?? standard.games.length} 款游戏（自有 ${standard.games.length} 款${extras.length ? `，玩过的家庭共享 ${extras.length} 款` : ''}），时长已精确同步。`;
+  } else if (trustDecision === 'verify') {
     message = `交叉验证通过：额外返回的 ${checked} 个共享游戏全部与家庭网关时长吻合，已启用家庭共享时长。`;
   } else if (trustDecision === 'reject') {
     message = `交叉验证未通过：${checked} 个共享游戏中仅 ${matched} 个与网关时长吻合，已关闭家庭共享时长（保留为未知；自有游戏仍使用 API 时长）。`;
@@ -111,9 +179,12 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     updatedOwn: applied.updatedOwn,
     updatedShared: applied.updatedShared,
     playtimeTrusted: applied.playtimeTrusted,
+    createdProfile,
+    profileId: targetProfileId,
+    totalImported,
     message,
   };
-  db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), true, {
+  db.addSyncLog(targetProfileId, 'owned_api', startedSec, nowSec(), true, {
     standardReturned: summary.standardReturned,
     familyReturned: summary.familyReturned,
     extraCount: extras.length,

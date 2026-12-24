@@ -1,5 +1,5 @@
 /** Electron 主进程入口。 */
-import { app, BrowserWindow, dialog, Menu, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, net, protocol, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import pageScript from 'virtual:page-script';
@@ -166,7 +166,15 @@ if (gotLock) {
     );
     const database = db;
     const settings = new SettingsService(database);
-    const fetchLike = (input: string, init?: RequestInit) => fetch(input, init);
+    const initialGlobalFetch = globalThis.fetch;
+    const fetchLike = (input: string, init?: RequestInit) => {
+      // 若测试中覆写了 globalThis.fetch（如 picker-smoke.mjs），优先走测试桩；
+      // 正式桌面环境使用 Electron net.fetch 自动继承系统代理与自定义代理。
+      if (globalThis.fetch !== initialGlobalFetch || settings.getProxyMode() === 'direct') {
+        return fetch(input, init);
+      }
+      return net.fetch(input, init as Parameters<typeof net.fetch>[1]);
+    };
     const locateSteam = () =>
       userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1'
         ? path.join(userDataOverride, 'test-steam')
@@ -201,10 +209,28 @@ if (gotLock) {
     });
     steam = steamSession;
 
+    const applyNetworkProxy = async (mode: 'system' | 'direct' | 'custom', proxyUrl: string) => {
+      try {
+        if (mode === 'direct') {
+          await defaultSession.setProxy({ mode: 'direct' });
+        } else if (mode === 'custom' && proxyUrl.trim()) {
+          await defaultSession.setProxy({ mode: 'fixed_servers', proxyRules: proxyUrl.trim() });
+        } else {
+          await defaultSession.setProxy({ mode: 'system' });
+        }
+      } catch {
+        /* ignore */
+      }
+      await steamSession.applyProxy(mode, proxyUrl);
+    };
+    void applyNetworkProxy(settings.getProxyMode(), settings.getProxyUrl());
+
     const ctx: AppContext = {
       db: database,
       settings,
       locateSteam,
+      fetchImpl: fetchLike,
+      applyNetworkProxy,
       coverCache,
       steam: steamSession,
       tagSyncRunning: false,
