@@ -1581,3 +1581,39 @@ Changes: Remotion APIs replaced by this repository's compatibility layer (`src/c
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+========================================================================
+RhineLabUI / Rhine-Music 3D Optical Archive Rendering Engine (MIT License)
+Adapted for Steam Picker 3D Game Collection Shelf (v0.5.7)
+Upstream sources:
+  - https://github.com/LBEILC/RhineLabUI
+  - https://github.com/RonaldDeng/Rhine-Music-Demo
+  - https://github.com/ccdr4gon/Rhine-Music
+Note: Only MIT-licensed 3D rendering code, lighting/DOF pipeline, and
+MIT Blender modeling script output (regenerated with Steam Picker game
+collection markings) are used. Upstream music player code, demo tracks,
+and non-MIT audio samples are excluded.
+========================================================================
+
+MIT License
+
+Copyright (c) 2026 LBEILC
+Copyright (c) 2026 RonaldDeng (music adaptation and subsequent modifications)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

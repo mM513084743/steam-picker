@@ -292,7 +292,7 @@ function Picker({
   useEffect(() => {
     if (p.lowPerf || activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
     const mounted: Array<{ destroy?: () => void }> = [];
-    ['.pk-theme-bar', '.pk-modes'].forEach((sel) => {
+    ['.pk-modes'].forEach((sel) => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el || el.classList.contains('liquid-glass')) return;
       try {
@@ -642,7 +642,6 @@ function Picker({
     void run(async () => {
       const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
       setStore((s) => ({ ...s, groups }));
-      window.dispatchEvent(new CustomEvent('picker-groups-changed', { detail: { profile, groups } }));
       if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
       notify('已更新所属分组');
     });
@@ -1047,7 +1046,7 @@ function Picker({
                     ))}
                   </div>
                   <div className="pk-toolbar">
-                    {back && <button onClick={back}>返回游戏库</button>}
+                    {back && <button onClick={back}>返回分组</button>}
                     {!!range.length && (
                       <button
                         className="pk-scope"
@@ -1203,6 +1202,12 @@ function Picker({
                         onPointerMove={(e) => {
                           if (reduced || p.lowPerf || revealPhase !== 'idle' || motion) return;
                           const el = e.currentTarget;
+                          if ((e.target as HTMLElement | null)?.closest('.pk-lock, .pk-confirm-card, .pk-foot')) {
+                            el.classList.remove('is-tilting');
+                            el.style.setProperty('--rx', '0deg');
+                            el.style.setProperty('--ry', '0deg');
+                            return;
+                          }
                           const r = el.getBoundingClientRect();
                           const px = (e.clientX - r.left) / Math.max(1, r.width);
                           const py = (e.clientY - r.top) / Math.max(1, r.height);
@@ -1372,7 +1377,10 @@ function Picker({
                           aria-label={(locked ? '解锁' : '锁定') + g.name}
                           title={locked ? '解锁' : '换批时保留'}
                           aria-pressed={locked}
-                          onClick={() => toggle(id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggle(id);
+                          }}
                         >
                           {locked ? <Lock /> : <LockOpen />}
                         </button>

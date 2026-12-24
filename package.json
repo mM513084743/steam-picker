@@ -1,7 +1,7 @@
 {
   "name": "steam-picker",
   "productName": "Steam 游戏抽选器",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "private": true,
   "description": "本地优先的 Steam 游戏库浏览与标签抽选工具",
   "main": "dist/main/main.js",
@@ -39,7 +39,7 @@
     "start:quick": "node scripts/start.mjs --quick",
     "start:smoke": "node scripts/start.mjs --smoke",
     "build": "npm run build:renderer && npm run build:page && npm run build:main",
-    "build:renderer": "vite build",
+    "build:renderer": "vite build && vite build --config vite.shelf.config.mts",
     "build:main": "node scripts/build-main.mjs",
     "build:page": "node scripts/build-page.mjs",
     "start": "electron .",
@@ -69,6 +69,7 @@
     "playwright-core": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "three-shelf": "npm:three@0.183.2",
     "typescript": "latest",
     "vite": "latest",
     "vitest": "latest"

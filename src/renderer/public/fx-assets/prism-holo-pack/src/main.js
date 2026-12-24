@@ -15,9 +15,9 @@ const vessel3d = vesselCanvas
   ? createVessel3DController({
       canvas: vesselCanvas,
       getFanTargets: () => {
-        const total = currentPackRoll?.entries?.length || 3;
+        const total = Math.max(1, currentPackRoll?.entries?.length || 3);
         const baseW = packWidth * 0.84;
-        return [0, 1, 2].map((slot) => {
+        return Array.from({ length: total }, (_, slot) => {
           const f = computeFanLayoutForSlot(slot, total, baseW);
           const [sx, sy, persp] = stageToScreen(f.x, f.y, f.z);
           return {

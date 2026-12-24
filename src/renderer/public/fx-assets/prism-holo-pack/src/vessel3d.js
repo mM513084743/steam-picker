@@ -334,6 +334,28 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
     }
   }
 
+  let activeCardCount = 3;
+
+  /** Ensure parts.innerCards has at least `count` meshes and return the active count */
+  function ensureInnerCardCount(pParts, count) {
+    const desired = Math.max(1, Math.min(20, count || 3));
+    if (pParts && pParts.cardGeo && pParts.cardMats) {
+      while (pParts.innerCards.length < desired) {
+        const idx = pParts.innerCards.length;
+        const m = new THREE.Mesh(pParts.cardGeo, pParts.cardMats);
+        m.userData.order = idx;
+        m.visible = false;
+        pParts.cardsGroup.add(m);
+        pParts.innerCards.push(m);
+      }
+      for (let i = desired; i < pParts.innerCards.length; i++) {
+        pParts.innerCards[i].visible = false;
+      }
+    }
+    activeCardCount = desired;
+    return desired;
+  }
+
   /** Unproject desired DOM fan target { dx, dy, widthPx, rzDeg } into exact Three.js world space at z=HANDOFF_Z */
   function computeWorldFanTargets(w, h) {
     const dist = Math.max(0.5, camera.position.z - HANDOFF_Z);
@@ -341,12 +363,12 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
     const pxPerUnit = h / visH;
 
     const domTargets = typeof getFanTargets === 'function' ? getFanTargets() : null;
-    if (domTargets && domTargets.length >= 3) {
-      return domTargets.slice(0, 3).map((t, i) => ({
+    if (domTargets && domTargets.length >= 1) {
+      return domTargets.map((t, i) => ({
         x: t.dx / pxPerUnit,
         y: -t.dy / pxPerUnit,
         z: HANDOFF_Z + i * 0.004,
-        scale: clamp((t.widthPx / pxPerUnit) / CARD_W, 0.35, 2.2),
+        scale: clamp((t.widthPx / pxPerUnit) / CARD_W, 0.28, 2.2),
         rz: -(t.rzDeg * Math.PI) / 180,
       }));
     }
@@ -374,7 +396,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
     const halfVw = window.innerWidth * 0.5;
     const halfVh = window.innerHeight * 0.5;
 
-    return parts.innerCards.map((mesh) => {
+    return parts.innerCards.slice(0, activeCardCount).map((mesh) => {
       _vCenter.set(0, 0, 0).applyMatrix4(mesh.matrixWorld).project(camera);
       _vRight.set(CARD_W * 0.5, 0, 0).applyMatrix4(mesh.matrixWorld).project(camera);
 
@@ -477,6 +499,8 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
       clone,
       vesselMats,
       cardsGroup,
+      cardGeo,
+      cardMats,
       innerCards,
       rhineCoverPivot: null,
       rhineFasteners: [],
@@ -576,10 +600,11 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
       ex.rhineAmberMats.forEach((m) => {
         m.emissiveIntensity = 0.35;
       });
+      const targetCount = ensureInnerCardCount(ex, (typeof getFanTargets === 'function' && getFanTargets()?.length) || 3);
       ex.innerCards.forEach((c, i) => {
         c.visible = false;
         c.scale.setScalar(0.84);
-        c.position.set((i - 1) * 0.04, 0, 0.03 + i * 0.024);
+        c.position.set(0, 0, 0.03 + Math.min(i, targetCount) * 0.018);
         c.rotation.set(0, 0, 0);
       });
     } else if (ex.themeKey === 'apple') {
@@ -588,20 +613,22 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
         ex.appleLid.rotation.set(0, 0, 0);
       }
       if (ex.appleGlowMat) ex.appleGlowMat.emissiveIntensity = 1.2;
+      const targetCount = ensureInnerCardCount(ex, (typeof getFanTargets === 'function' && getFanTargets()?.length) || 3);
       ex.innerCards.forEach((c, i) => {
-        c.visible = true;
+        c.visible = i < targetCount;
         c.scale.setScalar(0.86);
         c.rotation.set(-Math.PI * 0.5, 0, 0);
-        c.position.set(0, -0.02 + i * 0.028, 0);
+        c.position.set(0, -0.02 + i * 0.02, 0);
       });
     } else if (ex.themeKey === 'balatro') {
       if (ex.balatroLidPivot) ex.balatroLidPivot.rotation.set(0, 0, 0);
       if (ex.balatroFlapL) ex.balatroFlapL.rotation.set(0, 0, 0);
       if (ex.balatroFlapR) ex.balatroFlapR.rotation.set(0, 0, 0);
+      const targetCount = ensureInnerCardCount(ex, (typeof getFanTargets === 'function' && getFanTargets()?.length) || 3);
       ex.innerCards.forEach((c, i) => {
-        c.visible = true;
+        c.visible = i < targetCount;
         c.scale.setScalar(0.90);
-        c.position.set(0, -0.03, -0.035 + i * 0.035);
+        c.position.set(0, -0.03, -0.035 + i * 0.022);
         c.rotation.set(0, 0, 0);
       });
     }
@@ -675,17 +702,20 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
         }
       }
 
-      for (let i = 0; i < parts.innerCards.length; i++) {
+      const cardCount = ensureInnerCardCount(parts, worldTargets.length);
+      const center = (cardCount - 1) * 0.5;
+      const staggerStep = Math.min(0.03, 0.10 / Math.max(1, cardCount));
+      for (let i = 0; i < cardCount; i++) {
         const c = parts.innerCards[i];
-        const slot = i - 1;
+        const slot = cardCount === 1 ? 0 : (i - center) / Math.max(1, center);
         const tgt = worldTargets[i];
-        const emergeT = easeOutQuart(clamp((p - 0.24 - i * 0.03) / 0.36));
+        const emergeT = easeOutQuart(clamp((p - 0.24 - i * staggerStep) / 0.36));
         c.visible = p > 0.10;
         if (!c.visible) continue;
 
         const ex = slot * (0.04 + emergeT * 0.44);
         const ey = emergeT * 0.14;
-        const ez = 0.03 + i * 0.024 + emergeT * 0.88;
+        const ez = 0.03 + i * 0.018 + emergeT * 0.88;
         const es = 0.84 + emergeT * 0.14;
         const erz = -slot * emergeT * 0.06;
 
@@ -713,17 +743,20 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
         }
       }
 
-      for (let i = 0; i < parts.innerCards.length; i++) {
+      const cardCount = ensureInnerCardCount(parts, worldTargets.length);
+      const center = (cardCount - 1) * 0.5;
+      const staggerStep = Math.min(0.03, 0.10 / Math.max(1, cardCount));
+      for (let i = 0; i < cardCount; i++) {
         const c = parts.innerCards[i];
-        const slot = i - 1;
+        const slot = cardCount === 1 ? 0 : (i - center) / Math.max(1, center);
         const tgt = worldTargets[i];
-        const riseT = easeOutQuart(clamp((p - 0.24 - i * 0.03) / 0.34));
+        const riseT = easeOutQuart(clamp((p - 0.24 - i * staggerStep) / 0.34));
         const standT = easeInOutCubic(clamp((p - 0.30) / 0.34));
         c.visible = true;
 
         const ex = slot * riseT * 0.34;
-        const ey = -0.02 + i * 0.028 + riseT * 0.54;
-        const ez = standT * 0.48 + i * 0.014;
+        const ey = -0.02 + i * 0.02 + riseT * 0.54;
+        const ez = standT * 0.48 + i * 0.012;
         const es = 0.86 + riseT * 0.08;
         const erx = -Math.PI * 0.5 * (1 - standT);
         const erz = -slot * riseT * 0.05;
@@ -743,16 +776,19 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
         if (parts.balatroFlapR) parts.balatroFlapR.rotation.y = flapT * 1.24;
       }
 
-      for (let i = 0; i < parts.innerCards.length; i++) {
+      const cardCount = ensureInnerCardCount(parts, worldTargets.length);
+      const center = (cardCount - 1) * 0.5;
+      const staggerStep = Math.min(0.036, 0.11 / Math.max(1, cardCount));
+      for (let i = 0; i < cardCount; i++) {
         const c = parts.innerCards[i];
-        const slot = i - 1;
+        const slot = cardCount === 1 ? 0 : (i - center) / Math.max(1, center);
         const tgt = worldTargets[i];
-        const slideOutT = easeOutQuart(clamp((p - 0.20 - i * 0.04) / 0.34));
+        const slideOutT = easeOutQuart(clamp((p - 0.20 - i * staggerStep) / 0.34));
         c.visible = true;
 
         const ex = slot * slideOutT * 0.34;
         const ey = -0.03 + slideOutT * 1.02;
-        const ez = -0.035 + i * 0.035 + slideOutT * 0.54;
+        const ez = -0.035 + i * 0.022 + slideOutT * 0.54;
         const es = 0.90 + slideOutT * 0.08;
         const erz = -slot * slideOutT * 0.07;
 

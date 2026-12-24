@@ -3,6 +3,7 @@ import type { Insight } from '../shared/types';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Dices,
+  Folders,
   FileCode2,
   Languages,
   LibraryBig,
@@ -21,6 +22,7 @@ import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
 import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
+import { GroupsPage } from './pages/GroupsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
@@ -28,7 +30,7 @@ import { PickerPage } from './pages/PickerPage';
 import { SyncSettingsPage } from './pages/SyncSettingsPage';
 import { resolveActiveTheme } from './fx/themeBundles';
 
-type Page = 'picker' | 'library' | 'names' | 'sync';
+type Page = 'picker' | 'groups' | 'library' | 'names' | 'sync';
 
 export default function App() {
   const api = getApi();
@@ -47,6 +49,7 @@ export default function App() {
     });
   }, [profileId]);
   const [origin,setOrigin]=useState<{profile:number;id:number}>();
+  const [groupTarget, setGroupTarget] = useState<number>();
   const [page, setPage] = useState<Page>('picker');
   const [loading, setLoading] = useState(true);
   const [fatal, setFatal] = useState('');
@@ -216,6 +219,7 @@ export default function App() {
 
   const navItems: { id: Page; label: string; icon: React.ReactNode; hint: string; badge?: number }[] = [
     { id: 'picker', label: '抽选', icon: <Dices size={18} />, hint: '按标签与权重抽一款' },
+    { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
     { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部应用与详情' },
     { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '抓取并确认社区译名候选' },
     { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '快照、登录、标签、数据' },
@@ -242,7 +246,7 @@ export default function App() {
               type="button"
               className={`nav-item ${page === item.id ? 'active' : ''}`}
               data-testid={`nav-${item.id}`}
-              onClick={() => {setOrigin(undefined);setPage(item.id)}}
+              onClick={() => {setOrigin(undefined);setGroupTarget(undefined);setPage(item.id)}}
               title={item.hint}
             >
               {item.icon}
@@ -296,7 +300,7 @@ export default function App() {
           (hasData ? (
             <PickerPage key={library!.profile.id+'-'+(origin?.id??'home')}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
-              back={origin?.profile===library!.profile.id?()=>{setPage('library');setOrigin(undefined)}:undefined}
+              back={origin?.profile===library!.profile.id?()=>{setGroupTarget(origin.id);setPage('groups');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={showView}
@@ -312,15 +316,21 @@ export default function App() {
             />
           ))}
 
-        {(page === 'library'||(page==='picker'&&origin?.profile===library?.profile.id&&!!origin)) &&
+        {page === 'groups' && hasData && (
+          <GroupsPage key={library!.profile.id} library={library!} target={groupTarget}
+            onDrawGroup={id => {setOrigin({profile:library!.profile.id,id});setPage('picker')}}
+            onOpenGame={id => showView({id})} />
+        )}
+
+        {(page === 'library' || (page === 'groups' && !hasData)) &&
           (hasData ? (
-            <div style={{display:page==='library'?'contents':'none'}}><LibraryPage key={library!.profile.id}
-              onDrawGroup={id=>{setOrigin({profile:library!.profile.id,id});setPage('picker')}}
+            <LibraryPage key={library!.profile.id}
+              onManageGroups={id => {setGroupTarget(id); setPage('groups')}}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(id)=>showView({id})}
               onGoSync={() => setPage('sync')}
-            /></div>
+            />
           ) : (
             <div className="page-scroll">
               <div className="empty-state">

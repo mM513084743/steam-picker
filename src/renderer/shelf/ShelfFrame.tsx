@@ -1,0 +1,61 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { shelfTheme, validSelection, type Focus, type HostMessage, type ShelfGroup } from './bridge';
+
+interface Props {
+  groups: ShelfGroup[];
+  focus: Focus;
+  inspect: boolean;
+  theme?: string;
+  choose: (selection: Focus, inspect: boolean) => void;
+  shortcut: (key: string) => void;
+  failed: () => void;
+}
+
+export function ShelfFrame({groups, focus, inspect, theme, choose, shortcut, failed}: Props) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const skin = shelfTheme(theme);
+  // Changing the live skin must not navigate the iframe or recreate the GPU scene.
+  const [src] = useState(() => './shelf/index.html?embed=1&skip-boot=1&' + new URLSearchParams(skin));
+  const send = (message: HostMessage) => frame.current?.contentWindow?.postMessage(message, '*');
+  const receive = useEffectEvent((event: MessageEvent) => {
+    if (!event.source || event.source !== frame.current?.contentWindow || !event.data) return;
+    const msg = event.data;
+    if (msg.type === 'rhine-shelf-ready') setReady(true);
+    if (msg.type === 'rhine-rendered') setVisible(true);
+    if (msg.type === 'rhine-shelf-error') failed();
+    if (document.querySelector('.modal-overlay,.drawer-overlay,dialog[open]')) return;
+    if (msg.type === 'rhine-key' && typeof msg.key === 'string') shortcut(msg.key);
+    if (msg.type === 'rhine-group-selected' && validSelection(groups, msg))
+      choose({groupId:msg.groupId,appid:msg.appid}, event.data.inspect === true);
+  });
+  const fallback = useEffectEvent(failed);
+  useEffect(() => {
+    const handler = (e: MessageEvent) => receive(e);
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  }, []);
+  useEffect(() => {
+    if (visible) return;
+    const timer = window.setTimeout(() => fallback(), 18000);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+  const publish = useEffectEvent(() => send({type:'rhine-set-groups', groups, focus}));
+  useEffect(() => {
+    if (!ready) return;
+    send({type:'rhine-set-theme',theme:skin.theme});
+    send({type:'rhine-set-style',style:skin.style});
+  }, [ready,skin.theme,skin.style]);
+  useEffect(() => { if (ready) publish(); }, [ready,groups]);
+  useEffect(() => {
+    if (ready) send({type:'rhine-select-group', groupId:focus.groupId, appid:focus.appid});
+  }, [ready,focus.groupId,focus.appid]);
+  useEffect(() => { if (ready) send({type:'rhine-inspect',open:inspect}); }, [ready,inspect]);
+
+  return <>
+    <iframe ref={frame} title="3D 收藏架" className="shelf-frame" src={src}
+      data-ready={visible} onError={failed} />
+    {!visible && <div className="shelf-loading">正在布置收藏架…</div>}
+  </>;
+}

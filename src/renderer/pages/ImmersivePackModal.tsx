@@ -98,6 +98,7 @@ export function ImmersivePackModal({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
         e.preventDefault();
         if (zoomedAppid) {
           setZoomedAppid(null);
@@ -174,7 +175,6 @@ export function ImmersivePackModal({
               type="button"
               className="pk-immersive-sec-btn"
               onClick={() => {
-                onClose();
                 onOpenDetail(zoomedGame.appid);
               }}
             >

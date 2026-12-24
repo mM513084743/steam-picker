@@ -23,13 +23,14 @@ function toggle<T>(items: T[], value: T) {
 }
 type Editor = { edit: Group } | { remove: Group } | { game: GameView; ids: number[] };
 
-export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number)=>void) {
+export function useLibraryGroups(library: LibraryResponse, initial?: number) {
   const {
     games,
     profile: { id },
   } = library;
   const [groups, setGroups] = useState<Group[]>([]);
-  const [selected, select] = useState(0);
+  const [choice, select] = useState(initial ?? 0);
+  const [failed, setFailed] = useState(false);
   const [editor, show] = useState<Editor>();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -37,14 +38,6 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
   const notify = useToast();
   useEffect(() => {
     let live = true;
-    const receive = (event: Event) => {
-      const { profile, groups } = (event as CustomEvent<{profile: number; groups: Group[]}>).detail;
-      if (profile !== id) return;
-      live = false; // An older initial list must not overwrite this assignment.
-      setGroups(groups);
-      setReady(true);
-    };
-    window.addEventListener('picker-groups-changed', receive);
     getApi()
       .groups(id, { op: 'list' })
       .then(async (list) => {
@@ -61,10 +54,9 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
         }
       })
       .catch((e) => {
-        if (live) notify(cleanError(e), 'error');
+        if (live) {setFailed(true); notify(cleanError(e), 'error');}
       });
     return () => {
-      window.removeEventListener('picker-groups-changed', receive);
       live = false;
     };
   }, [id, notify]);
@@ -84,7 +76,8 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
     maps.set(-1, ungrouped);
     return maps;
   }, [games, groups]);
-  const active = groups.find((g) => g.id === selected);
+  const active = groups.find(g => g.id === choice) ?? (initial !== undefined ? groups[0] : undefined);
+  const selected = active?.id ?? (choice === -1 ? -1 : 0);
   async function commit(cmd: GroupCommand) {
     if (busy) return;
     setBusy(true);
@@ -92,7 +85,7 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
       const next = await getApi().groups(id, cmd);
       setGroups(next);
       if (cmd.op === 'save') select(cmd.group.id || next[next.length - 1].id);
-      if (cmd.op === 'delete') select(0);
+      if (cmd.op === 'delete') select(next[0]?.id ?? 0);
       show(undefined);
       notify(cmd.op === 'delete' ? '已删除分组，游戏仍保留在库中' : '分组已保存', 'success');
     } catch (e) {
@@ -141,8 +134,7 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
   };
   const manual = groups.filter((g) => !g.steam && g.mode === 'manual');
   const linked = groups.filter((g) => g.steam);
-  const bar = (
-    <div className="group-bar">
+  const selector = (
       <select
         className="select"
         aria-label="游戏库分组"
@@ -173,6 +165,8 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
           </optgroup>
         )}
       </select>
+  );
+  const create = (<>
       <button
         type="button"
         className="btn btn-secondary btn-sm"
@@ -198,22 +192,10 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
           同步收藏夹
         </button>
       )}
-      {preview && (
-        <SteamCollections
-          key={preview.revision}
-          preview={preview}
-          groups={groups}
-          games={games}
-          busy={busy}
-          close={() => {
-            if (!busy) setPreview(undefined);
-          }}
-          save={collections}
-        />
-      )}
+  </>);
+  const actions = (<>
       {active && (
         <>
-          <button className="btn btn-primary btn-sm" disabled={busy||!index.get(active.id)?.size} onClick={()=>onDrawGroup(active.id)}>从本组抽取</button>
           {active.steam ? (
             <>
               <span
@@ -255,7 +237,22 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
           </button>
         </>
       )}
-      <span className="muted small">右键游戏可加入多个分组</span>
+  </>);
+  const dialogs = (<>
+      {preview && (
+        <SteamCollections
+          key={preview.revision}
+          preview={preview}
+          groups={groups}
+          games={games}
+          busy={busy}
+          close={() => {
+            if (!busy) setPreview(undefined);
+          }}
+          save={collections}
+        />
+      )}
+
       {editor && (
         <Modal
           size={'edit' in editor ? 'lg' : 'md'}
@@ -345,9 +342,9 @@ export function useLibraryGroups(library: LibraryResponse,onDrawGroup:(id:number
           )}
         </Modal>
       )}
-    </div>
+    </>
   );
-  return { bar, assign, selected, members: index.get(selected), reset: () => select(0) };
+  return { selector, create, actions, dialogs, ready, failed, busy, groups, index, select, active, assign, selected, members: index.get(selected), reset: () => select(0) };
 }
 
 function GroupEditor({

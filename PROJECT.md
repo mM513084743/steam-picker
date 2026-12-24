@@ -1,6 +1,6 @@
 # 项目导航
 
-Windows 桌面应用，Electron + React + TypeScript + Vite。已发布基线 v0.5.6。当前开发版变化见 [变更记录](CHANGELOG.md)，候选需求见 [路线图](ROADMAP.md)。
+Windows 桌面应用，Electron + React + TypeScript + Vite。已发布基线 v0.5.7。当前开发版变化见 [变更记录](CHANGELOG.md)，候选需求见 [路线图](ROADMAP.md)。
 
 - src/core/batch.ts 管理抽选偏好与规则，src/main/ 管理本地数据和 Steam 交互。
 - src/renderer/pages/PickerPage.tsx 负责抽选，PickerSettings.tsx 提供体验设置。PackReveal.tsx 管理展示生命周期，packScene.js 绘制三维卡包。

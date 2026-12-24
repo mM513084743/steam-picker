@@ -324,13 +324,13 @@ export class CoverCache {
     const b =
       kind && valid(id)
         ? ((await this.local(keyOf(id, kind))) ??
-          (await this.request(keyOf(id, kind), u.searchParams.has('warm') ? 1 : 2)))
+          (u.searchParams.has('local') ? null : await this.request(keyOf(id, kind), u.searchParams.has('warm') ? 1 : 2)))
         : null;
+    // The packaged file: renderer and its cover worker have an opaque origin.
+    const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': 'null' };
     return b
-      ? new Response(new Uint8Array(b), {
-          headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' },
-        })
-      : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      ? new Response(new Uint8Array(b), { headers: { ...headers, 'Content-Type': 'image/jpeg' } })
+      : new Response(null, { status: 404, headers });
   }
   private fill() {
     if (this.phase !== 'running') return;

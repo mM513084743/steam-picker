@@ -506,6 +506,7 @@ try {
   assert.equal((await load()).prefs.size, 5);
   await btn('抽选历史').click();
   await btn('恢复本批').click();
+  await w.locator('.pk-info strong').nth(4).waitFor();
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
   if (process.env.PICKER_GROUPS) {
@@ -538,7 +539,12 @@ try {
       ['user-collections.test',{value:JSON.stringify({id:'test',name,added:[appid],removed:[]})}],
       ['user-collections.skip',{value:JSON.stringify({id:'skip',name:'暂不导入',added:[ids[1]],removed:[]})}]
     ]:[]));
+    const library = () => w.getByTestId('nav-library').click();
+    const manage = () => btn('管理分组 ↗').click();
+    const draw = name => w.getByTitle('从「'+name+'」抽取');
     setCollection('轻松周末',ids[0]);
+    await manage();
+    await btn('列表视图').click();
     await btn('导入 Steam 收藏夹').click();
     await w.getByLabel('暂不导入',{exact:false}).uncheck();
     setCollection('预览已更新',ids[0]);
@@ -549,12 +555,14 @@ try {
     await shot('collections-preview');
     await btn('导入所选 (1)').click();
     const selector=w.getByLabel('游戏库分组');
-    await selector.selectOption({label:'预览已更新 · 1'});
+    await draw('预览已更新').waitFor();
     await btn('复制为手动组').click();
     await btn('保存分组').click();
     await btn('编辑成员').waitFor();
     setCollection('Steam 新组名',ids[1]);
     await btn('同步收藏夹').click();
+    await w.locator('.group-tile').filter({hasText:'Steam 新组名'}).waitFor();
+    await library();
     await selector.selectOption({label:'Steam 新组名 · 1'});
     await w.getByTestId('game-card-'+ids[1]).waitFor();
     await w.getByTestId('game-card-'+ids[0]).waitFor({state:'detached'});
@@ -563,10 +571,11 @@ try {
     await w.getByTestId('nav-picker').click();
     await w.getByTestId('nav-library').click();
     await selector.selectOption({label:'Steam 新组名 · 1 · 来源缺失'});
+    await manage();
     await btn('删除分组').click();
     await btn('确认删除').click();
-    await selector.selectOption({label:'预览已更新（副本） · 1'});
-    await w.getByTestId('game-card-'+ids[0]).waitFor();
+    await draw('预览已更新（副本）').waitFor();
+    await w.getByTestId('game-row-'+ids[0]).waitFor();
     await btn('删除分组').click();
     await btn('确认删除').click();
     assert.equal(fs.readFileSync(source,'utf8'),'[]');
@@ -577,7 +586,7 @@ try {
     await w.getByLabel('搜索组内候选').fill('');
     await shot('groups-manual');
     await btn('保存分组').click();
-    await w.getByTestId('game-card-383870').click({button:'right'});
+    await w.getByTestId('game-row-383870').click({button:'right'});
     await w.getByText('管理所属分组',{exact:true}).waitFor();
     await shot('groups-assign');
     await btn('保存归属').click();
@@ -593,11 +602,13 @@ try {
     await shot('groups-editor');
     await btn('保存分组').click();
     await btn('编辑规则').waitFor();
+    await library();
     await shot('groups-library');
     await w.getByLabel('游戏库分组').selectOption('-1');
     await w.getByTestId('game-card-383870').waitFor({state:'detached'});
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
-    await btn('从本组抽取').click();
+    await manage();
+    await draw('周末玩').click();
     await btn('沉浸撕包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
@@ -608,15 +619,16 @@ try {
     await w.getByText('管理手动分组',{exact:true}).click();
     await w.getByLabel('周末玩',{exact:true}).click();
     await w.locator('dialog').waitFor({state:'hidden'});
-    await btn('返回游戏库').click();
-    assert.equal(await w.getByLabel('游戏库分组').locator('option:checked').textContent(),'周末玩 · 0');
+    await btn('返回分组').click();
+    await draw('周末玩').waitFor();
+    assert.ok(await draw('周末玩').isDisabled());
     await btn('删除分组').click();
     await btn('确认删除').click();
-    await w.getByLabel('游戏库分组').selectOption({label:'肉鸽卡牌 · 1'});
-    await w.getByTestId('game-card-383870').waitFor();
+    await draw('肉鸽卡牌').waitFor();
+    await w.getByTestId('game-row-383870').waitFor();
     const savedScope=(await load()).prefs.scope;
-    await btn('从本组抽取').click();
-    await btn('返回游戏库').waitFor();
+    await draw('肉鸽卡牌').click();
+    await btn('返回分组').waitFor();
     assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
     await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
     await w.getByLabel('游玩目标').selectOption('stock');
@@ -647,8 +659,9 @@ try {
     assert.deepEqual((await load()).prefs.scope,savedScope);
     await btn('恢复本情景全部排除项').click();
     await w.locator('.candidate-num').filter({hasText:'1'}).waitFor();
-    await btn('返回游戏库').click();
-    assert.equal(await w.getByLabel('游戏库分组').locator('option:checked').textContent(),'肉鸽卡牌 · 1');
+    await btn('返回分组').click();
+    await draw('肉鸽卡牌').waitFor();
+    await w.getByTestId('game-row-383870').waitFor();
     await w.getByTestId('nav-picker').click();
   }
   const width = await navWidth();
@@ -700,6 +713,11 @@ try {
   const state = await load();
   assert.equal(state.prefs, null);
   assert.equal(state.history.length, 0);
+  if (process.env.PICKER_GROUPS) {
+    await w.reload();
+    await w.getByTestId('picker-page').waitFor();
+    await checkShelf();
+  }
   assert.deepEqual(errors, []);
   console.log('PASS', output);
 } catch (e) {
@@ -711,4 +729,79 @@ try {
   throw e;
 } finally {
   await app?.close();
+}
+
+async function checkShelf() {
+  const nav = id => w.getByTestId('nav-'+id).click();
+  await nav('groups');
+  await w.getByText('创建你的第一个分组').waitFor();
+  assert.equal(await w.locator('.shelf-frame').count(),0);
+  await w.evaluate(async()=>{
+    const api = window.steamPicker, profile = (await api.getBootstrap()).activeProfile.id;
+    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]]]) {
+      await api.groups(profile,{op:'save',group:{id:0,mode:'manual',name,members}});
+    }
+  });
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+  await nav('library');
+  await w.getByLabel('游戏库分组').selectOption({label:'试试这些 · 2'});
+  assert.equal(await btn('新建分组').count(),0);
+  await btn('管理分组 ↗').click();
+  const ready = () => w.locator('.shelf-frame[data-ready="true"]').waitFor({timeout:20000});
+  await ready();
+  const info = w.locator('.shelf-info h2');
+  const name = await info.textContent();
+  await w.waitForTimeout(1800);
+  await shot('shelf');
+  await w.keyboard.press('ArrowDown');
+  const next = await info.textContent();
+  assert.notEqual(next,name);
+  await w.keyboard.press('Enter');
+  await w.getByRole('button',{name:/^(安装|启动)游戏$/}).waitFor();
+  await w.waitForTimeout(1300);
+  await shot('shelf-detail');
+  await btn('查看详情').click();
+  await w.locator('.showcase').waitFor();
+  await w.keyboard.press('Escape');
+  await w.locator('.showcase').waitFor({state:'hidden'});
+  await btn('返回收藏架').click();
+  await w.keyboard.press('s');
+  await w.getByTestId('game-row-413150').waitFor();
+  await shot('shelf-list');
+  await w.keyboard.press('Escape');
+  await w.keyboard.press('/');
+  await w.getByLabel('搜索分组',{exact:true}).fill('一起玩');
+  await w.locator('.group-tile').click();
+  await w.getByTitle('从「一起玩」抽取').waitFor();
+  await w.keyboard.press('ArrowRight');
+  assert.ok(await w.getByTitle('从「待整理」抽取').isDisabled());
+  await w.keyboard.press('ArrowLeft');
+  await ready();
+  await w.getByTitle('从「一起玩」抽取').click();
+  await btn('返回分组').waitFor();
+  assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
+  await btn('返回分组').click();
+  await ready();
+  assert.equal(await info.textContent(),'星露谷物语');
+  await btn('列表视图').click();
+  await shot('shelf-grid');
+  await w.locator('.group-tile').filter({hasText:'试试这些'}).click();
+  await w.getByTestId('game-row-1868140').waitFor();
+  await nav('library'); await nav('groups');
+  await w.getByTestId('game-row-1868140').waitFor();
+  await w.evaluate(()=>document.documentElement.dataset.perf='low');
+  await w.waitForFunction(()=>document.querySelector('.groups-switch button')?.disabled);
+  assert.equal(await w.locator('.shelf-frame').count(),0);
+  await w.evaluate(()=>document.documentElement.dataset.perf='normal');
+  await btn('3D 实体架').click();
+  await ready();
+  for (const theme of ['prism','rhine','balatro','endfield','apple','forest']) {
+    await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
+    await w.waitForTimeout(400);
+    await shot('shelf-'+theme);
+  }
+  await w.frameLocator('.shelf-frame').locator('canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
+  await w.locator('.groups-notice').waitFor();
+  await shot('shelf-fallback');
+  assert.equal(await w.locator('.shelf-frame').count(),0);
 }

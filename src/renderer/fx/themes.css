@@ -338,13 +338,13 @@ body.is-immersive-open .app-shell {
   animation: none !important;
 }
 
-/* Allow 3D flip volume without clipping rotated card back or Rhine thickness edge */
+/* Keep preserve-3d ONLY while flipping/emerging so settled cards use rock-solid 2D hit-testing */
 .pk-cards article {
   overflow: visible !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  transform-style: preserve-3d;
+  transform-style: flat;
 }
 
 .pk-card-3d {
@@ -352,9 +352,25 @@ body.is-immersive-open .app-shell {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  transform-style: preserve-3d;
+  transform-style: flat;
   transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1) var(--stagger, 0ms);
   will-change: transform;
+}
+
+.pk-cards.revealing article,
+.pk-cards.revealing .pk-card-3d,
+.pk-cards article.is-emerging,
+.pk-cards article.is-emerging .pk-card-3d,
+.pk-cards article.is-back-facing,
+.pk-cards article.is-back-facing .pk-card-3d,
+.pk-cards article.is-just-flipped,
+.pk-cards article.is-just-flipped .pk-card-3d {
+  transform-style: preserve-3d;
+}
+
+.pk-cards article:not(.is-back-facing):not(.is-emerging):not(.is-just-flipped) .pk-card-back {
+  pointer-events: none !important;
+  visibility: hidden !important;
 }
 
 /* Stacked back-facing inside the opened pack mouth before fanning out (never use opacity<1 on preserve-3d!) */
@@ -377,10 +393,20 @@ body[data-theme='rhine'] .pk-cards article.is-emerging .pk-card-3d {
   transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
 }
 
-/* Settled front face + pointer-reactive 3D rim tilt */
+/* Settled front face + pointer-reactive 3D rim tilt (flattened when hovering action controls) */
 .pk-cards:not(.revealing) article.is-tilting .pk-card-3d {
   transition: transform 90ms ease-out;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+
+.pk-cards article .pk-lock,
+.pk-cards article .pk-confirm-card,
+.pk-cards article .pk-foot {
+  z-index: 12 !important;
+}
+.pk-cards article .pk-foot button {
+  position: relative;
+  z-index: 13;
 }
 
 .pk-card-front,
@@ -1083,8 +1109,20 @@ body[data-theme='balatro'] {
   --t-btn-shadow: 0 3px 0 #14191c;
   --t-seg-active: #d93832;
   --t-seg-ink: #ffd15c;
-  font-family: 'BalatroPixel', 'Microsoft YaHei UI', monospace;
+  font-family: 'Microsoft YaHei UI', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
   color-scheme: dark;
+}
+
+body[data-theme='balatro'] .pk-theme-dot,
+body[data-theme='balatro'] .nav-badge,
+body[data-theme='balatro'] .badge,
+body[data-theme='balatro'] .pk-count,
+body[data-theme='balatro'] .pk-rating-badge {
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
 }
 
 body[data-theme='balatro'] .app-shell .sidebar {
@@ -1113,7 +1151,7 @@ body[data-theme='balatro'] .pk-cards article {
   box-shadow: 0 8px 0 #14191c, 0 16px 32px rgba(0, 0, 0, 0.56);
 }
 
-/* Pure-CSS CRT Cathode-Ray Tube Overlay on Balatro Cards */
+/* Crisp High-DPI Balatro Arcade Scanlines (no blurry chromatic smear) */
 body[data-theme='balatro'] .pk-cards article::after {
   content: '';
   position: absolute;
@@ -1126,25 +1164,15 @@ body[data-theme='balatro'] .pk-cards article::after {
       to bottom,
       rgba(0, 0, 0, 0) 0px,
       rgba(0, 0, 0, 0) 2px,
-      rgba(0, 0, 0, 0.24) 2px,
-      rgba(0, 0, 0, 0.24) 3px
+      rgba(0, 0, 0, 0.12) 2px,
+      rgba(0, 0, 0, 0.12) 3px
     ),
-    repeating-linear-gradient(
-      to right,
-      rgba(255, 64, 64, 0.045) 0px,
-      rgba(64, 255, 110, 0.04) 1px,
-      rgba(64, 140, 255, 0.045) 2px,
-      transparent 3px
-    ),
-    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0) 54%, rgba(6, 10, 14, 0.44) 100%);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0) 64%, rgba(6, 10, 14, 0.28) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 body[data-theme='balatro'] .pk-info strong {
-  text-shadow:
-    -1.2px 0 rgba(255, 62, 78, 0.72),
-    1.2px 0 rgba(56, 224, 255, 0.72),
-    0 2px 0 #14191c;
+  text-shadow: 0 2px 0 #14191c;
 }
 
 /* ==========================================================================
@@ -1212,9 +1240,17 @@ body[data-theme='endfield'] .sidebar .brand-sub,
 body[data-theme='endfield'] .sidebar .sp-head,
 body[data-theme='endfield'] .sidebar .sp-meta,
 body[data-theme='endfield'] .sidebar .sidebar-foot { color: rgba(244, 244, 240, 0.62); }
-body[data-theme='endfield'] .sidebar .nav-item { color: rgba(244, 244, 240, 0.78); }
+body[data-theme='endfield'] .sidebar .nav-item { color: rgba(244, 244, 240, 0.8); }
 body[data-theme='endfield'] .sidebar .nav-item:hover { color: #fffa00; background: rgba(255, 250, 0, 0.12); }
-body[data-theme='endfield'] .sidebar .nav-item.active { color: #161616; background: #fffa00; }
+body[data-theme='endfield'] .app-shell .sidebar .nav-item.active {
+  color: #fffa00 !important;
+  background: #10100e !important;
+  border: 1px solid #fffa00 !important;
+}
+body[data-theme='endfield'] .app-shell .sidebar .nav-item.active svg {
+  color: #fffa00 !important;
+  stroke: #fffa00 !important;
+}
 body[data-theme='endfield'] .sidebar .sidebar-profile {
   background: #222327;
   border-color: rgba(255, 255, 255, 0.22);
@@ -1426,6 +1462,26 @@ body[data-theme='rhine'] .pk-info small,
 body[data-theme='rhine'] .pk-info > span { color: #4a4640; }
 body[data-theme='rhine'] .pk-foot button { color: #1f1d1b; }
 
+/* Seamless Rhine alabaster sheet/drawer header & footer (no stark pure-white bars) */
+body[data-theme='rhine'] .pk-panel,
+body[data-theme='rhine'] .drawer {
+  background: #f3efe8;
+  border-radius: 0;
+}
+body[data-theme='rhine'] .pk-sheet header,
+body[data-theme='rhine'] .pk-apply,
+body[data-theme='rhine'] .drawer-head,
+body[data-theme='rhine'] .drawer-foot {
+  background: #f3efe8 !important;
+  border-radius: 0 !important;
+}
+body[data-theme='rhine'] .pk-sheet header {
+  border-bottom: 1px solid rgba(31, 29, 27, 0.12);
+}
+body[data-theme='rhine'] .pk-apply {
+  border-top: 1px solid rgba(31, 29, 27, 0.12);
+}
+
 /* ==========================================================================
    7. THEME 5: APPLE FLUID LIQUID GLASS (苹果流体 — Full App Spatial Glass)
    ========================================================================== */
@@ -1482,11 +1538,15 @@ body[data-theme='apple'] .pk-cards article {
     inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
-body[data-theme='apple'] .pk-theme-bar,
 body[data-theme='apple'] .pk-modes,
 body[data-theme='apple'] .pk-theme-bar button,
 body[data-theme='apple'] .pk-modes button {
   border-radius: 999px !important;
+}
+
+body[data-theme='apple'] .pk-appearance .pk-theme-bar {
+  border-radius: 14px !important;
+  padding: 6px !important;
 }
 
 

@@ -1,0 +1,1 @@
+export const labelMarkSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect x="28" y="3" width="44" height="44" rx="7" fill="#191919"/><circle cx="39" cy="14" r="4" fill="white"/><circle cx="50" cy="25" r="4" fill="white"/><circle cx="61" cy="36" r="4" fill="white"/></svg>';

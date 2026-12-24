@@ -81,15 +81,16 @@ export function LibraryPage({
   library,
   refreshKey,
   onOpenGame,
-  onGoSync,onDrawGroup,
+  onGoSync, onManageGroups,
 }: {
   library: LibraryResponse;
   refreshKey: number;
   onOpenGame: (appid: number) => void;
-  onGoSync: () => void;onDrawGroup:(id:number)=>void;
+  onGoSync: () => void;
+  onManageGroups: (id?:number) => void;
 }) {
   void refreshKey;
-  const groups=useLibraryGroups(library,onDrawGroup);
+  const groups=useLibraryGroups(library);
   const stats = library.stats;
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -258,7 +259,12 @@ export function LibraryPage({
         </div>
       )}
 
-      {groups.bar}
+      <div className="group-bar">
+        {groups.selector}
+        <button className="btn btn-secondary btn-sm" onClick={() => onManageGroups(groups.active?.id)}>管理分组 ↗</button>
+        <span className="muted small">右键游戏可加入多个分组</span>
+      </div>
+      {groups.dialogs}
       <div className="library-toolbar">
         <div className="search-box grow">
           <Search size={15} />
@@ -444,7 +450,7 @@ function GameCard({ game, onOpen }: { game: GameView; onOpen: (appid: number) =>
   );
 }
 
-function GameListRow({ game, onOpen }: { game: GameView; onOpen: (appid: number) => void }) {
+export function GameListRow({ game, onOpen }: { game: GameView; onOpen: (appid: number) => void }) {
   const flag = cardFlag(game);
   const dim = !game.playable || isNonGame(game.storeType) || game.blacklisted;
   return (

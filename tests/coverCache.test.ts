@@ -15,11 +15,17 @@ it('独立缓存 Capsule、Hero 和旧封面，离线可复用', async () => {
       });
     });
     const get = (kind: string) => cache.handle(new Request('steamcover://' + kind + '/123'));
+    const local = (kind: string) => cache.handle(new Request('steamcover://' + kind + '/123?local'));
+    expect((await local('poster')).status).toBe(404);
+    expect(calls).toBe(0);
     for (let pass = 0; pass < 2; pass++) {
       expect(await (await get('hero')).text().then((x) => x.slice(2))).toBe('library_hero.jpg');
       expect(await (await get('capsule')).text().then((x) => x.slice(2))).toBe('capsule_616x353.jpg');
       expect(await (await get('cover')).text().then((x) => x.slice(2))).toBe('header.jpg');
     }
+    const cached = await local('cover');
+    expect(cached.status).toBe(200);
+    expect(cached.headers.get('Access-Control-Allow-Origin')).toBe('null');
     expect(calls).toBe(3);
     expect((await cache.stats()).files).toBe(3);
     expect((await get('invalid')).status).toBe(404);
