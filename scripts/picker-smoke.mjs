@@ -297,7 +297,9 @@ try {
   await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
   assert.equal((await load()).history[0].locks.length, 2);
   await btn('全部解锁').click();
-  await w.locator('.pk-pick[aria-pressed=true]').waitFor({state:'detached'});
+  // The two locked cards may still be visible while the IPC write completes.
+  await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 0);
+  assert.equal((await load()).history[0].locks.length, 0);
   if (process.env.PICKER_LAYOUT) {
     const original = await cards();
     const layout = async name => {

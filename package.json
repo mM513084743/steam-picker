@@ -53,7 +53,8 @@
     "docs:check": "node scripts/check-project.mjs",
     "test:desktop": "node scripts/picker-smoke.mjs",
     "verify": "npm run docs:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build && npm run test:desktop",
-    "release:prepare": "npm run verify && node scripts/release.mjs"
+    "release:prepare": "npm run verify && node scripts/release.mjs",
+    "handoff": "node scripts/handoff.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

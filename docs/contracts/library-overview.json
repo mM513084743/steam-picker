@@ -1,0 +1,45 @@
+{
+  "profileId": 1,
+  "games": [
+    {
+      "appid": 900001,
+      "minutes": null
+    },
+    {
+      "appid": 900002,
+      "minutes": 0
+    },
+    {
+      "appid": 900003,
+      "minutes": 1
+    },
+    {
+      "appid": 900004,
+      "minutes": 119
+    },
+    {
+      "appid": 900005,
+      "minutes": 120
+    },
+    {
+      "appid": 900006,
+      "minutes": 599
+    },
+    {
+      "appid": 900007,
+      "minutes": 600
+    }
+  ],
+  "expected": {
+    "profileId": 1,
+    "total": 7,
+    "playtime": {
+      "unknown": 1,
+      "zero": 1,
+      "under2h": 2,
+      "from2To10h": 2,
+      "atLeast10h": 1
+    },
+    "installedBytes": null
+  }
+}

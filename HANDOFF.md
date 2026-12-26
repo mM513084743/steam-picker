@@ -2,6 +2,8 @@
 
 复制到任务目录或交付消息中填写，根模板保留空白。短任务可省略不相关项。只保留脱敏后的必要内容。
 
+先执行 `npm run handoff -- origin/develop` 获取共同基线和已提交改动。参考[接口契约](docs/contracts/README.md)与[复核模板](docs/REVIEW.md)。
+
 ## 本次任务
 
 - 编号、负责人、目标版本、工作类型

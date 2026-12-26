@@ -15,5 +15,5 @@
 2. 仅修改任务范围内文件，保留他人的未提交内容。跨目录改动先写建议交接。禁止把个人快照、SteamID、密钥、数据库和无授权素材加入 Git。
 3. 先自测，再按 [交接模板](HANDOFF.md) 交付。提交只包含本任务文件。共享任务板由 Codex 统一更新，避免并发覆盖。
 4. 林确认视觉方向，Codex 检查依赖、许可、性能与回退，按任务合入 develop。发布、推送和打标签另行安排。
-5. 交接时按[长期记忆维护规则](docs/PROJECT_MEMORY.md)同步进度、验证边界和未决问题。多人协作见[团队分工](docs/TEAM.md)。
+5. 交接前执行 `npm run handoff` 核对审查基线，跨端任务参照[接口契约](docs/contracts/README.md)和[复核模板](docs/REVIEW.md)。交接时按[长期记忆维护规则](docs/PROJECT_MEMORY.md)同步进度、验证边界和未决问题。多人协作见[团队分工](docs/TEAM.md)。
 6. 网络搜索默认使用 Keenable MCP。若不可用，先询问林再切换搜索服务。

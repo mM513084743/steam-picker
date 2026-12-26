@@ -1,33 +1,33 @@
 # Windows x64 验证与发布
 
-适用于安装版和便携版。发布前确认目标版本、基线、变更和授权。此文档只记录操作流程。
+日常验证使用 [Verify](../.github/workflows/verify.yml)，发行准备使用 [Prepare Windows release](../.github/workflows/release.yml)。前者只读，后者默认只生成附件，只有勾选草稿时独立任务才获取写权限。
 
-## 1. 开发与验证
+## 1. 开发与集成
 
-在目标工作树核对 `git status -sb` 与 `git log -1 --decorate`。干净检出先执行 `npm ci`。按改动范围运行以下 PowerShell 命令并记录真实结果。
+在项目根目录核对分支与提交。使用 [.node-version](../.node-version) 对应的 Node.js 和 Windows x64。以下命令用于新的干净工作树。
 
 ~~~powershell
-npm run typecheck
-npm test
-npm run build
-npm run smoke:picker
-npm run dist:dir
-node scripts/picker-smoke.mjs "release/win-unpacked/Steam 游戏抽选器.exe"
+npm ci
+npm run doctor
+npm run verify
 ~~~
 
-[桌面冒烟脚本](../scripts/picker-smoke.mjs)使用临时用户目录和合成数据。需要时在对应 PowerShell 会话设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`，分别验证分组、音效或布局。记录哪些分支实际运行。真实 Steam 登录和个人库导入另列验证范围。
+- doctor 检查本地分支、依赖、SQLite 加载和资料一致性。工作树落后数按已有引用计算，必要时先运行 `git fetch origin`。
+- verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。单独重跑可用 `npm run docs:check`、`npm run test:desktop`。
+- [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
+- 功能分支向 develop 提 PR，发布前由 develop 向 main 提 PR。检查名为 Windows verification。变更涉及跨端接口时使用[协作步骤](TEAM.md)。
 
-## 2. 制作发行文件
+## 2. 准备版本与本地验证
 
-- [ ] 对齐 [package.json](../package.json)、锁文件中的应用版本、[README](../README.md)、[变更记录](../CHANGELOG.md)、标签和附件名。核查项目[许可](../LICENSE)及[第三方声明](../THIRD-PARTY-NOTICES.txt)。
-- [ ] 根据当前 build 配置生成本次独立发布配置，设置输出目录、NSIS 与 portable 的 artifactName。通过 extraFiles 随包放入第三方声明和对应许可要求的源文件。使用 NSIS StdUtils 1.14 时按声明准备 `STDUTILS-1.14-SOURCE.tar.bz2`。不要复用旧版本绝对路径。
-- [ ] 先构建，再用本地 electron-builder，指定 `--win nsis portable --x64 --config <本次配置文件> --publish never`。默认 `npm run dist` 的输出仍需检查附件命名和附带文件。
-- [ ] 检查两种包解出的应用内容与本次已验证的目录版一致，核对 SQLite 原生模块、主题素材和第三方声明。确认无真实档案、日志、密钥或登录态。验证安装、启动、升级和便携版启动，记录未测项。
-- [ ] 产出 `Steam-Picker-X.Y.Z-win-x64-Setup.exe` 和 `Steam-Picker-X.Y.Z-win-x64-Portable.exe`。对两份最终文件用 `Get-FileHash -Algorithm SHA256` 生成摘要，写入 `SHA256SUMS.txt` 并逐一复核。
+1. 确认目标版本与授权。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
+2. 在干净环境运行 `npm run release:prepare`。它先执行 verify，再用[打包脚本](../scripts/release.mjs)生成独立 release-auto 目录。脚本优先使用本地 release 目录的 StdUtils 1.14 源码包，否则从声明所列上游下载。SHA256 不匹配时停止，升级插件时重新核实许可与摘要。
+3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再跑一次合成档案冒烟。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
+4. 在目标 Windows 环境分别体验安装、升级、便携启动、SQLite、主题和音效。目录版测试不能证明安装及升级路径已验证。两种包默认共用个人数据，使用隔离的测试账号。
+5. 准备流程不会推送标签或公开发布。试打包时不要覆盖已有版本。
 
-## 3. 正式发布
+## 3. GitHub 手动工作流
 
-- [ ] 核对主分支和开发分支差异，确认最终提交与版本标签一致。遇到分叉或重名标签先核查，保留已有发布记录。
-- [ ] 经授权后推送指定分支与标签。创建 GitHub Release 草稿，填写玩家可读说明、升级风险和未签名提示，上传并核对三项附件。
-- [ ] 发布后确认 [Latest](https://github.com/mM513084743/steam-picker/releases/latest)、下载链接与应用内检查更新。下载两种文件复核 SHA256，记录检验结果。
-- [ ] 回填[版本档案](versions/README.md)、[当前进度](CURRENT.md)与[任务板](../TASKS.md)。发现问题先记录影响和回退说明，修订包采用独立版本。
+- 在 Actions 选择 Prepare Windows release，分支选择 main。输入与包一致的 vX.Y.Z。保持 create_draft 关闭即可在 Actions 下载 verified-packages，保留 7 天。
+- 仅在取得发布授权后，为验收过的 main 提交创建并推送对应标签。再次手动触发并勾选 create_draft。已有 Release、标签缺失或指向不同提交都应停止。该流程始终只创建草稿。第二次构建可能产生不同字节，最终以草稿所附文件重新验证。
+- 检查草稿中的说明、未签名提示、三项附件及其哈希，通过后由林决定公开发布。若创建或上传中断，先检查草稿内容，不覆盖已有发布。
+- 发布后核对 [Latest](https://github.com/mM513084743/steam-picker/releases/latest)、下载内容和应用内检查更新。回填[版本档案](versions/README.md)、[当前进度](CURRENT.md)与[任务板](../TASKS.md)。
