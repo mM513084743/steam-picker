@@ -3,6 +3,7 @@
 export const IPC = {
   batchCommand:'picker:command',
   bootstrap: 'app:bootstrap',
+  checkUpdate: 'app:check-update',
   library: 'app:library',
   collections: 'app:collections',
   groups: 'app:groups',

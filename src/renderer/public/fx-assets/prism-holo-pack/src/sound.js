@@ -12,16 +12,18 @@ function pentatonicFreq(step) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-export function createSoundController() {
+export function createSoundController(initialMuted) {
   let ctx = null;
   let api = null;
-  let muted = false;
+  const embedded = typeof initialMuted === 'boolean';
+  let muted = initialMuted ?? false;
 
   try {
-    muted = localStorage.getItem('smkt-pack-muted') === '1';
+    if (!embedded) muted = localStorage.getItem('smkt-pack-muted') === '1';
   } catch {}
 
   function initAudio() {
+    if (muted) return;
     if (api) {
       if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
       return;
@@ -334,18 +336,20 @@ export function createSoundController() {
       return muted;
     },
     toggleMute() {
-      initAudio();
       muted = !muted;
+      initAudio();
       api?.setMuted(muted);
       if (!muted) api?.click();
       try {
-        localStorage.setItem('smkt-pack-muted', muted ? '1' : '0');
+        if (!embedded) localStorage.setItem('smkt-pack-muted', muted ? '1' : '0');
       } catch {}
       return muted;
     },
     call(method, ...args) {
       try {
         window.__smktSfxHook?.(method, args);
+        if (muted) return;
+        if (!api) initAudio();
         api?.[method]?.(...args);
       } catch {}
     },

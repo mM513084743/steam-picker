@@ -67,7 +67,7 @@ const SAMPLE_MAP = {
 class SoundEngine {
   constructor() {
     this.ctx = null;
-    this.enabled = true;
+    this.enabled = false;
     this.activeTheme = 'forest';
     this.master = null;
     /** @type {Record<string, { gain: GainNode, timers: number[], sources: Set<AudioScheduledSourceNode> }>} */
@@ -137,7 +137,7 @@ class SoundEngine {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      this.ctx = new AC();
+      try { this.ctx = new AC(); } catch { return null; }
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.82;
       this.master.connect(this.ctx.destination);
@@ -174,6 +174,7 @@ class SoundEngine {
       .then((res) => (res.ok ? res.arrayBuffer() : null))
       .catch(() => null);
     this.rawPromises.set(url, p);
+    p.then(bytes => { if (!bytes) this.rawPromises.delete(url); });
     return p;
   }
 
@@ -199,7 +200,11 @@ class SoundEngine {
         if (buf) this.buffers.set(url, buf);
         return buf;
       })
-      .catch(() => null);
+      .catch(() => {
+        this.rawPromises.delete(url);
+        return null;
+      })
+      .finally(() => this.bufferPromises.delete(url));
     this.bufferPromises.set(url, p);
     return p;
   }

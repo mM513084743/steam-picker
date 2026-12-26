@@ -8,6 +8,7 @@ import { GameCover } from '../components/GameCover';
 import { useToast } from '../components/Toast';
 import { formatPlaytime } from '../lib/format';
 import { moveFocus, shelfGroups, type Focus } from '../shelf/bridge';
+import { soundEngine } from '../fx/soundEngine.js';
 import { ShelfFrame } from '../shelf/ShelfFrame';
 import { useLibraryGroups } from './LibraryGroups';
 import { GameListRow } from './LibraryPage';
@@ -45,6 +46,11 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
   const [view,setView] = useState<View>(() => read(prefix+'view') === 'list' ? 'list' : 'shelf');
   const [error,setError] = useState(false);
   const shelf = !skin.low && !error && view === 'shelf';
+  useEffect(() => {
+    soundEngine.setEnabled(read('steam-picker.sound.' + library.profile.id) === 'on');
+    soundEngine.setTheme(skin.theme ?? 'forest');
+    return () => soundEngine.stopAllChannels();
+  }, [library.profile.id, skin.theme]);
   const [panel,setPanel] = useState<Panel>('browse');
   const [inside,setInside] = useState(() => !!target || read(prefix+'inside') === 'yes');
   const [query,search] = useState('');
@@ -93,6 +99,9 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
     search('');
   }
   function choose(next: Focus, inspect = false) {
+    if (shelf && (next.groupId !== focus.groupId || next.appid !== focus.appid)) {
+      soundEngine.playCardFlip(skin.theme ?? 'forest');
+    } else if (shelf && inspect) soundEngine.playUiClick(skin.theme ?? 'forest');
     model.select(next.groupId);
     pick(next.appid);
     setPanel(inspect ? 'inspect' : 'browse');
@@ -100,6 +109,7 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
     stage.current?.focus({preventScroll:true});
   }
   function toggle(next: Panel) {
+    if (shelf) soundEngine.playUiClick(skin.theme ?? 'forest');
     setPanel(panel === next ? 'browse' : next);
     search('');
     stage.current?.focus({preventScroll:true});

@@ -74,9 +74,11 @@ export function ImmersivePackModal({
 
   useEffect(() => {
     document.body.classList.add('is-immersive-open');
-    soundEngine.stopAllChannels();
-    return () => { document.body.classList.remove('is-immersive-open'); };
-  }, []);
+    return () => {
+      document.body.classList.remove('is-immersive-open');
+      soundEngine.setTheme(initialTheme);
+    };
+  }, [initialTheme]);
 
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {

@@ -1,3 +1,4 @@
+import { checkUpdate } from './checkUpdate';
 import { createInsights } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
@@ -239,6 +240,7 @@ export function registerIpc(ctx: AppContext): void {
 
   // ------------------------------------------------------------ bootstrap
   handle(IPC.bootstrap, () => buildBootstrap(ctx));
+  handle(IPC.checkUpdate, () => checkUpdate(ctx.appVersion, ctx.fetchImpl));
   handle(IPC.collections, async (id, cmd) => {
     const profile = requireActiveProfile(ctx);
     if (id !== profile.id) throw Error('档案已切换，请重新打开游戏库');

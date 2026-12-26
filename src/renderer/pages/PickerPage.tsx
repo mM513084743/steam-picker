@@ -80,22 +80,6 @@ function lockCount(profile: number) {
 }
 const seconds = () => Math.floor(Date.now() / 1000);
 const noIds: number[] = [];
-let audio: AudioContext | undefined;
-function ping() {
-  try {
-    const ctx = (audio ??= new AudioContext()),
-      osc = ctx.createOscillator(),
-      gain = ctx.createGain();
-    osc.frequency.value = 660;
-    gain.gain.setValueAtTime(0.05, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.23);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-  } catch {
-    /* Sound is optional. */
-  }
-}
 export function PickerPage(props: Props) {
   const api = getApi(),
     toast = useToast(),
@@ -283,6 +267,7 @@ function Picker({
     document.body.dataset.foil = foilMode;
     try {
       localStorage.setItem('steam-picker.perf.' + profile, document.documentElement.dataset.perf);
+      localStorage.setItem('steam-picker.sound.' + profile, p.sound ? 'on' : 'off');
       localStorage.setItem('steam-picker.theme.' + profile, activeTheme);
       localStorage.setItem('steam-picker.foil.' + profile, foilMode);
     } catch {}
@@ -452,6 +437,10 @@ function Picker({
     const restart = rules(value) !== rules(p);
     void run(async () => {
       await write({ op: 'prefs', value: persistent(value) });
+      if (!p.sound && value.sound) {
+        soundEngine.setEnabled(true);
+        soundEngine.playUiClick(activeTheme);
+      }
       setStore((s) => ({ ...s, prefs: value }));
       if (restart) reset();
       else open(null);
@@ -503,7 +492,7 @@ function Picker({
     if (p.sound) {
       soundEngine.setEnabled(true);
       soundEngine.setTheme(activeTheme);
-      if (!full || p.motion < 600 || p.pack === 'off') {
+      if (!full || reduced || p.motion < 600 || p.pack === 'off') {
         soundEngine.playThemeStage(activeTheme, 'reveal');
       }
     }
@@ -954,7 +943,7 @@ function Picker({
                     ))}
                   </select>
                 </label>
-                <label>抽卡音效<input type="checkbox" disabled={busy} checked={p.sound}
+                <label title="同时控制沉浸开包和 3D 收藏架音效">抽卡音效<input type="checkbox" disabled={busy} checked={p.sound}
                   onChange={e => apply({ ...p, sound: e.target.checked })} /></label>
                 <label>低性能模式<input type="checkbox" disabled={busy} checked={!!p.lowPerf}
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>

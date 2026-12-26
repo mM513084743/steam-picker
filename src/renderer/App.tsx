@@ -18,6 +18,7 @@ import { cleanError, getApi } from './api';
 import { FallbackScriptsCard } from './components/FallbackScriptsCard';
 import {RatingContext,Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
+import { UpdateCheck } from './components/UpdateCheck';
 import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
 import { formatDateTime, maskSteamId } from './lib/format';
@@ -289,7 +290,7 @@ export default function App() {
         </button>
 
         <div className="sidebar-foot">
-          <span>v{boot.appVersion}</span>
+          <UpdateCheck version={boot.appVersion} />
           <span className="muted">本地优先 · 无需云端</span>
         </div>
       </aside>

@@ -2,6 +2,8 @@
 
 |任务|负责人|状态|验收|
 |---|---|---|---|
+|C011 手动检查更新|Codex|本地预览通过|src、tests、scripts。点击版本号查询最新正式版，提示更新、异常与仓库链接|
+|C010 音效修复|Codex|本地预览通过|src/renderer、scripts。普通抽选、沉浸开包、收藏架与静音回归|
 |C009 独立分组与 3D 收藏架|Codex / Gemini|v0.5.7|src/renderer、vendor/rhine、scripts、tests。真实分组双视图、选中与抽选返回、六主题、低性能回退|
 |C008 首页重构|Codex / Gemini|v0.5.6|外观、偏好、锁定、历史、矮屏、六主题与沉浸抽选|
 |C001 卡包接入|Codex|本地待体验|两套可切换、跳过不重抽|

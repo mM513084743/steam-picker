@@ -106,6 +106,7 @@ async function boot() {
 }
 try {
   await boot();
+  await checkUpdates();
   if (process.env.PICKER_IMAGES) {
     for (let i = 0; i < 3; i++)
       for (const kind of ['library_hero', 'capsule_616x353']) {
@@ -713,6 +714,7 @@ try {
   const state = await load();
   assert.equal(state.prefs, null);
   assert.equal(state.history.length, 0);
+  if (process.env.PICKER_AUDIO) await checkSound();
   if (process.env.PICKER_GROUPS) {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
@@ -755,6 +757,7 @@ async function checkShelf() {
   await shot('shelf');
   await w.keyboard.press('ArrowDown');
   const next = await info.textContent();
+  if (process.env.PICKER_AUDIO) await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.notEqual(next,name);
   await w.keyboard.press('Enter');
   await w.getByRole('button',{name:/^(安装|启动)游戏$/}).waitFor();
@@ -804,4 +807,93 @@ async function checkShelf() {
   await w.locator('.groups-notice').waitFor();
   await shot('shelf-fallback');
   assert.equal(await w.locator('.shelf-frame').count(),0);
+}
+
+async function checkUpdates() {
+  const version = w.getByRole('button', { name: /^检查更新，当前版本/ });
+  await app.evaluate(() => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async url => {
+      if (!String(url).includes('api.github.com/')) return original(url);
+      globalThis.fetch = original;
+      return new Response(null, { status: 503 });
+    };
+  });
+  await version.click();
+  const failed = w.getByRole('dialog', { name: '检查更新失败' });
+  await failed.getByRole('button', { name: '关闭' }).click();
+  await app.evaluate(() => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async url => {
+      if (!String(url).includes('api.github.com/')) return original(url);
+      globalThis.fetch = original;
+      return Response.json({ tag_name: 'v99.0.0', html_url: 'https://example.org/' });
+    };
+  });
+  await version.click();
+  const found = w.getByRole('dialog', { name: '发现新版本 v99.0.0' });
+  await found.waitFor();
+  await shot('update');
+  await found.getByRole('link', { name: '前往 GitHub 发布页' }).click();
+  assert.deepEqual(await app.evaluate(() => globalThis.testUrls.splice(0)),
+    ['https://github.com/mM513084743/steam-picker/releases/latest']);
+}
+
+// Monitor Web Audio output before the destination without using a microphone or changing gain.
+async function checkSound() {
+  await w.context().addInitScript(() => {
+    window.sfxPeak = 0;
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(dest, ...args) {
+      if (dest instanceof AudioDestinationNode) {
+        const analyser = this.context.createAnalyser();
+        const data = new Float32Array(analyser.fftSize);
+        connect.call(this, analyser);
+        setInterval(() => {
+          analyser.getFloatTimeDomainData(data);
+          for (const v of data) window.sfxPeak = Math.max(window.sfxPeak, Math.abs(v));
+        }, 15);
+      }
+      return connect.call(this, dest, ...args);
+    };
+  });
+  await w.reload();
+  await w.getByTestId('picker-page').waitFor();
+  const prefs = (await load()).prefs;
+  async function configure(sound, lowPerf = false) {
+    await w.evaluate(async value => {
+      const a = window.steamPicker;
+      localStorage.setItem('smkt-pack-muted', value.sound ? '1' : '0');
+      await a.batchCommand((await a.getBootstrap()).activeProfile.id, { op:'prefs', value });
+    }, { ...prefs, sound, lowPerf, motion:600, pack:'balatro' });
+    await w.reload();
+    await w.getByTestId('picker-page').waitFor();
+  }
+  async function pack() {
+    await btn('沉浸撕包').click();
+    await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
+    const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
+    await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
+    return frame;
+  }
+
+  await configure(true, true);
+  await btn('开始抽选').click();
+  await w.waitForFunction(() => window.sfxPeak > 0.001);
+  assert.equal(await w.locator('.pk-pack').count(), 0);
+  await configure(false);
+  const muted = await pack();
+  await muted.locator('#vesselCanvas').press('Enter');
+  await muted.locator('.card[data-card-id]').first().waitFor({timeout:12000});
+  for (const frame of [w, muted]) assert.equal(await frame.evaluate(() => window.sfxPeak), 0);
+
+  await configure(true);
+  const live = await pack();
+  await live.waitForFunction(() => window.sfxPeak > 0.001);
+  await w.waitForTimeout(1750);
+  await live.evaluate(() => { window.sfxPeak = 0; });
+  await live.locator('#vesselCanvas').press('Enter');
+  await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
+  await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
+  console.log('PASS sound');
 }

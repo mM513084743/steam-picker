@@ -109,6 +109,7 @@ Steam 游戏抽选器（以下简称“本软件”）需要读取你的 Steam �
 | `api.xiaoheihe.cn`（小黑盒） | 补全中文名 | 仅 AppID | 你在「中文名补全」中主动运行时 |
 | `query.wikidata.org`（维基数据） | 补全中文名 | 仅 AppID | 同上 |
 | `api.bgm.tv`（Bangumi） | 补全中文名 | 游戏名称 | 同上 |
+| `api.github.com` | 查询最新正式版 | 公开仓库路径，不附带 Steam 账号或游戏库数据 | 点击左下角版本号时 |
 
 - 第三方网站**收不到**你的 SteamID、Cookie 或 API Key。
 - 本软件不内置自动更新，也不包含广告或统计代码。

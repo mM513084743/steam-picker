@@ -370,6 +370,25 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.version-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.version-check:hover, .version-check:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.version-check:disabled { cursor: progress; }
+
 .sidebar-foot {
   display: flex;
   justify-content: space-between;

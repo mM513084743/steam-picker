@@ -67,14 +67,21 @@ export function PackReveal({
     let sfxReveal = false;
     let emerged = false;
 
-    const hardTimeout = window.setTimeout(() => {
-      if (!closed && !isManualGate) {
-        if (!emerged) {
-          emerged = true;
-          onEmerge?.();
-        }
-        finish(false);
+    function finishWithoutScene() {
+      if (closed) return;
+      if (!emerged) {
+        emerged = true;
+        onEmerge?.();
       }
+      if (!sfxReveal) {
+        sfxReveal = true;
+        soundEngine.playThemeStage(skin, 'reveal');
+      }
+      finish(false);
+    }
+
+    const hardTimeout = window.setTimeout(() => {
+      if (!isManualGate) finishWithoutScene();
     }, 5600);
 
     let dragX: number | undefined;
@@ -169,14 +176,12 @@ export function PackReveal({
             el.style.opacity = String(Math.max(0, Math.min(1, remain / fadeDur)));
             rafId = requestAnimationFrame(frame);
           } catch {
-            finish(false);
+            finishWithoutScene();
           }
         }
         rafId = requestAnimationFrame(frame);
       })
-      .catch(() => {
-        if (!closed) finish(false);
-      });
+      .catch(finishWithoutScene);
 
     return () => {
       closed = true;

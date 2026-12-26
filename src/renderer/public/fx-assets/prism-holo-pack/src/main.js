@@ -31,7 +31,7 @@ const vessel3d = vesselCanvas
       onOpenStart: () => {
         gestureHint.classList.add('hidden');
         shakeBtn.hidden = true;
-        sound.call('tearBurst');
+        sound.call('grab');
       },
       onOpened: (_theme, projectedCards) => {
         if (stageState === 'idle' || stageState === 'enter') {
@@ -99,7 +99,7 @@ if (isEmbedMode) {
   document.documentElement.dataset.packPending = '1';
 }
 
-const sound = createSoundController();
+const sound = createSoundController(isEmbedMode ? urlParams.get('sound') !== '1' : undefined);
 if (urlParams.get('sound') === '0' && !sound.isMuted) {
   sound.toggleMute();
 }
@@ -1961,8 +1961,8 @@ function enterFreshPack() {
   initLightJet();
   if (!prefersReducedMotion) {
     preloadConfettiPool(currentPackRoll.isGodPack);
-    sound.call('packArrive');
   }
+  sound.call('packArrive');
 
   grabZone.disabled = false;
   packFall = null;
