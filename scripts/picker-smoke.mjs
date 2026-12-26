@@ -67,6 +67,14 @@ async function openImmersiveCards(batch) {
   assert.deepEqual(rendered, batch.items.map(item => item.id));
 }
 const cards = () => w.locator('.pk-info strong').allTextContents();
+
+// The previous batch can still match :not(.revealing) until the async draw resolves.
+async function waitForBatch(count, previousSecond = null) {
+  await w.waitForFunction(({ count, previousSecond }) => {
+    const names = document.querySelectorAll('.pk-cards:not(.revealing) .pk-info strong');
+    return names.length === count && (previousSecond === null || names[1].textContent !== previousSecond);
+  }, { count, previousSecond }, { timeout: 15000 });
+}
 const load = () =>
   w.evaluate(async () => {
     const a = window.steamPicker;
@@ -154,7 +162,7 @@ try {
     await w.keyboard.press('Space');
     await w.locator('.pk-pack').waitFor({state:'detached'});
   }
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(3);
   const initial = await cards();
   console.log('initial', initial);
   assert.equal(initial.length, 3);
@@ -226,7 +234,7 @@ try {
   assert.equal((await load()).history[0].locks.length, 1);
   assert.equal(await btn('上一批').isDisabled(), true);
   await btn('换其余 2 款').click();
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(3, initial[1]);
   const changed = await cards();
   assert.equal(initial[0], changed[0]);
   assert.notEqual(initial[1], changed[1]);
@@ -242,7 +250,7 @@ try {
   assert.deepEqual(await cards(), changed);
   await w.locator('.pk-cards article').nth(1).hover();
   await w.locator('.pk-foot button:first-child').nth(1).click();
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(3, changed[1]);
   const single = await cards();
   assert.equal(single[2], changed[2]);
   assert.notEqual(single[1], changed[1]);
@@ -287,7 +295,7 @@ try {
   await btn('取消选择').click();
   await setSizeMode('五选一',5);
   await btn('开始抽选').click();
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(5);
   assert.equal((await cards()).length, 5);
   await shot('five');
   await w.locator('.pk-pick').evaluateAll(nodes => {
@@ -472,7 +480,7 @@ try {
   } else {
     await btn('开始抽选').click();
   }
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(10);
   assert.equal((await cards()).length, 10);
   if (process.env.PICKER_LAYOUT) {
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
@@ -485,11 +493,11 @@ try {
     }));
   }
   await btn('抽剩余 8 款').click();
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(8);
   assert.equal((await cards()).length, 8);
   await setSizeMode('五选一',5);
   await btn('开始抽选').click();
-  await w.locator('.pk-cards:not(.revealing)').waitFor();
+  await waitForBatch(5);
   await btn('抽选偏好').click();
   await btn('排除/推荐管理').click();
   await btn('抽选权重偏好').click();
