@@ -1846,6 +1846,21 @@ export function SyncSettingsPage({
             </Section>
           </>
         )}
+
+        <Section
+          id="about-license"
+          icon={<Info size={18} />}
+          title="免费开源与非商用声明"
+          subtitle="PolyForm Noncommercial 1.0.0 · 仅限个人免费使用，严禁任何形式的商业售卖与倒卖"
+        >
+          <p className="small muted" style={{ lineHeight: 1.7 }}>
+            Steam 游戏抽选器是完全免费的开源软件。如果你是在闲鱼、淘宝或其他渠道花钱购买的，请立即申请退款并举报卖家。
+            官方唯一免费发布与更新地址：{' '}
+            <a href="https://github.com/mM513084743/steam-picker" target="_blank" rel="noreferrer">
+              https://github.com/mM513084743/steam-picker
+            </a>
+          </p>
+        </Section>
       </div>
     </div>
   );

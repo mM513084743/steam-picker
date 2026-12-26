@@ -291,7 +291,15 @@ export default function App() {
 
         <div className="sidebar-foot">
           <UpdateCheck version={boot.appVersion} />
-          <span className="muted">本地优先 · 无需云端</span>
+          <a
+            href="https://github.com/mM513084743/steam-picker"
+            target="_blank"
+            rel="noreferrer"
+            className="muted"
+            title="本软件完全免费开源，严禁商用与倒卖 · 点击访问官方 GitHub 仓库"
+          >
+            免费开源 · 严禁倒卖
+          </a>
         </div>
       </aside>
 

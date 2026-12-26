@@ -25,6 +25,12 @@ export function Onboarding({
           把你在 Steam 上<strong>自己拥有</strong>以及<strong>家庭组共享</strong>的游戏整理成一份本地的可视化游戏库：
           看清“哪些真正能玩”，再按 Steam 商店用户标签用加权随机抽一款，治好选择困难。
         </p>
+        <p className="small muted" style={{ marginTop: 8 }}>
+          <strong>免费开源 · 严禁商用与倒卖：</strong>本软件完全免费，如果你是付费购买的请立即申请退款并举报。官方仓库：
+          <a href="https://github.com/mM513084743/steam-picker" target="_blank" rel="noreferrer">
+            github.com/mM513084743/steam-picker
+          </a>
+        </p>
         <div className="feature-row">
           <div className="feature-card">
             <Layers size={19} />

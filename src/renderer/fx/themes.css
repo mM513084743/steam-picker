@@ -1408,6 +1408,128 @@ body[data-theme='rhine'] .badge-dim {
   border-color: rgba(31, 29, 27, 0.18);
 }
 
+/* Light-theme high-contrast drawer/dialog option pills, links & opaque sheets (Endfield & Rhine) */
+body[data-theme='endfield'] .pk-panel {
+  background: #fbfaf4;
+  border-left: 2px solid #161616;
+}
+body[data-theme='endfield'] .pk-sheet header,
+body[data-theme='endfield'] .pk-apply {
+  background: #fbfaf4 !important;
+  border-radius: 0 !important;
+}
+body[data-theme='endfield'] .pk-sheet header {
+  border-bottom: 1px solid rgba(22, 22, 22, 0.18);
+}
+body[data-theme='endfield'] .pk-apply {
+  border-top: 1px solid rgba(22, 22, 22, 0.18);
+}
+
+body[data-theme='endfield'] .pk-tags button {
+  background: #efece0;
+  color: #161616;
+  border: 1px solid rgba(22, 22, 22, 0.34);
+}
+body[data-theme='endfield'] .pk-tags button:hover:not(:disabled) {
+  background: #e6e1d2;
+  border-color: #161616;
+}
+body[data-theme='endfield'] .pk-panel button.marked,
+body[data-theme='endfield'] .pk-tags button[aria-pressed='true'] {
+  background: #fffa00;
+  color: #161616;
+  border-color: #161616;
+  font-weight: 700;
+}
+body[data-theme='endfield'] .pk-panel .pk-tags a {
+  color: #161616;
+  background: #efece0;
+  border: 1px solid rgba(22, 22, 22, 0.34);
+  padding: 6px 10px;
+  font-weight: 600;
+}
+body[data-theme='endfield'] .pk-panel .pk-tags a:hover {
+  background: #fffa00;
+  border-color: #161616;
+  text-decoration: none;
+}
+
+body[data-theme='rhine'] .pk-tags button {
+  background: #ebe6dc;
+  color: #1f1d1b;
+  border: 1px solid rgba(31, 29, 27, 0.22);
+}
+body[data-theme='rhine'] .pk-tags button:hover:not(:disabled) {
+  background: #e2dcd0;
+  border-color: rgba(31, 29, 27, 0.45);
+}
+body[data-theme='rhine'] .pk-panel button.marked,
+body[data-theme='rhine'] .pk-tags button[aria-pressed='true'] {
+  background: #1f1d1b;
+  color: #faf7f3;
+  border-color: #1f1d1b;
+  font-weight: 650;
+}
+body[data-theme='rhine'] .pk-panel .pk-tags a {
+  color: #9a4f0a;
+  background: rgba(217, 122, 41, 0.12);
+  border: 1px solid rgba(217, 122, 41, 0.36);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+body[data-theme='rhine'] .pk-panel .pk-tags a:hover {
+  background: rgba(217, 122, 41, 0.22);
+  color: #7c3c05;
+  text-decoration: none;
+}
+
+/* Light-theme Showcase dark hero backdrop: light text on dark scrim, dark text inside light cards/buttons */
+body[data-theme='endfield'] dialog.showcase.modal-overlay,
+body[data-theme='rhine'] dialog.showcase.modal-overlay {
+  color: #f5f4ef;
+}
+body[data-theme='endfield'] .sc-body h1,
+body[data-theme='rhine'] .sc-body h1,
+body[data-theme='endfield'] .sc-body h3,
+body[data-theme='rhine'] .sc-body h3,
+body[data-theme='endfield'] .sc-body nav > span,
+body[data-theme='rhine'] .sc-body nav > span,
+body[data-theme='endfield'] .sc-body label,
+body[data-theme='rhine'] .sc-body label {
+  color: #f5f4ef;
+}
+body[data-theme='endfield'] .sc-body main > p,
+body[data-theme='rhine'] .sc-body main > p {
+  color: #e4e7ee;
+}
+body[data-theme='endfield'] .sc-body main > small,
+body[data-theme='rhine'] .sc-body main > small {
+  color: #c7cedb;
+}
+body[data-theme='endfield'] .sc-body .sc-reasons {
+  color: #fffa00;
+  border-left-color: #fffa00;
+}
+body[data-theme='rhine'] .sc-body .sc-reasons {
+  color: #f5b36b;
+  border-left-color: #e08a3c;
+}
+body[data-theme='endfield'] .sc-scores div,
+body[data-theme='rhine'] .sc-scores div,
+body[data-theme='endfield'] .sc-tags span,
+body[data-theme='rhine'] .sc-tags span,
+body[data-theme='endfield'] .sc-compare button,
+body[data-theme='rhine'] .sc-compare button {
+  color: var(--text);
+}
+body[data-theme='endfield'] .sc-scores div small,
+body[data-theme='rhine'] .sc-scores div small,
+body[data-theme='endfield'] .sc-compare button small,
+body[data-theme='rhine'] .sc-compare button small {
+  color: var(--muted);
+}
+
 /* ==========================================================================
    6. THEME 4: RHINE LAB OPTICAL ARCHIVE (莱茵生命 — Full App Warm Alabaster)
    ========================================================================== */
@@ -1556,6 +1678,27 @@ body[data-theme='apple'] .pk-modes button {
 body[data-theme='apple'] .pk-appearance .pk-theme-bar {
   border-radius: 14px !important;
   padding: 6px !important;
+}
+
+/* Solid opaque sticky headers/footers in Apple theme so scrolling lists never bleed through */
+body[data-theme='apple'] .pk-sheet header,
+body[data-theme='apple'] .pk-apply,
+body[data-theme='apple'] .drawer-head,
+body[data-theme='apple'] .drawer-foot,
+body[data-theme='apple'] .modal-head,
+body[data-theme='apple'] .modal-foot {
+  background: #171f33 !important;
+  border-radius: 0 !important;
+}
+body[data-theme='apple'] .pk-sheet header,
+body[data-theme='apple'] .drawer-head,
+body[data-theme='apple'] .modal-head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+body[data-theme='apple'] .pk-apply,
+body[data-theme='apple'] .drawer-foot,
+body[data-theme='apple'] .modal-foot {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 
