@@ -1,0 +1,30 @@
+# 架构与修改入口
+
+Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有路径相对仓库根目录。先从业务入口找调用链，再决定是否需要新接口。
+
+## 进程与数据边界
+
+- 主进程从 [index.ts](../src/main/index.ts) 启动，负责窗口、数据库、Steam 文件、网络与缓存。[db.ts](../src/main/db.ts) 管理 SQLite 和档案数据。个人记录按档案查询，公用游戏元数据与图片可跨档案复用。
+- 渲染进程由 [App.tsx](../src/renderer/App.tsx) 组织页面。通过 [预加载桥](../src/preload/index.ts) 调用限定接口。新增操作要对齐 [API](../src/shared/api.ts)、[通道](../src/shared/channels.ts)、[类型](../src/shared/types.ts) 与 [主进程处理](../src/main/ipc.ts)，在主进程校验输入和档案范围。
+- 可独立测试的解析与规则优先放在 [core](../src/core/)。保持渲染层与文件、SQL、凭据隔离。调整表结构时检查老档案升级、失败恢复与空值含义。
+
+## 按功能追踪
+
+| 业务 | 先看这些文件 |
+|---|---|
+| 普通与沉浸抽选 | [PickerPage](../src/renderer/pages/PickerPage.tsx) → [pickerStore](../src/main/pickerStore.ts) · [batch](../src/core/batch.ts) · [picker](../src/core/picker.ts) |
+| 偏好与演出 | [PickerSettings](../src/renderer/pages/PickerSettings.tsx) · [PackReveal](../src/renderer/pages/PackReveal.tsx) · [ImmersivePackModal](../src/renderer/pages/ImmersivePackModal.tsx) · [主题表](../src/renderer/fx/themeBundles.ts) |
+| 库存、搜索、中文名 | [LibraryPage](../src/renderer/pages/LibraryPage.tsx) · [librarySearch](../src/core/librarySearch.ts) · [NameFixPage](../src/renderer/pages/NameFixPage.tsx) |
+| 分组与收藏架 | [GroupsPage](../src/renderer/pages/GroupsPage.tsx) · [Showcase](../src/renderer/components/Showcase.tsx) · [分组规则](../src/core/groups.ts) · [Steam 收藏夹](../src/main/steamCollections.ts) |
+| 账号与同步 | [SyncSettingsPage](../src/renderer/pages/SyncSettingsPage.tsx) · [本机读取](../src/main/localSteam.ts) · [会话](../src/main/steamSession.ts) · [个人库同步](../src/main/ownedSync.ts) |
+| 免密钥文件导入 | [BrowserLibrary](../src/renderer/components/BrowserLibrary.tsx) · [主进程导入](../src/main/browserLibrary.ts) · [解析](../src/core/browserLibrary.ts) · [快照](../src/core/snapshot.ts) |
+| 安装与空间 | [installScanner](../src/main/installScanner.ts) · [VDF 与清单解析](../src/core/vdf.ts) · 数据库写入和读取 |
+| 商店、评分、详情 | [商店元数据](../src/main/storeApi.ts) · [批量同步](../src/main/storeSync.ts) · [详情缓存](../src/main/insights.ts) · [详情抽屉](../src/renderer/components/GameDetailDrawer.tsx) |
+| 图片与清理 | [Steam 素材](../src/main/steamArtwork.ts) · [缓存与队列](../src/main/coverCache.ts) · [图片管理](../src/renderer/pages/ImageSync.tsx) |
+| 更新检查 | [版本入口](../src/renderer/components/UpdateCheck.tsx) · [检查逻辑](../src/main/checkUpdate.ts) · [仓库地址](../src/shared/releases.ts) |
+
+## 数据保护与验证
+
+默认数据目录为 `%APPDATA%\steam-picker\data`，图片在同级 `covers`。安装版与便携版默认共用档案。更新产生的 `before-removal-档案ID.db` 和 `before-update-档案ID.db` 是整库备份，恢复会影响所有档案。操作前退出程序并另存当前数据。细节见[使用说明](../README.md)。
+
+从 [package.json](../package.json) 查看当前脚本，在 [tests](../tests/) 定位规则用例。主进程、IPC 和视图联动还要跑 [Electron 冒烟](../scripts/picker-smoke.mjs)。具体命令见[发布与验证](RELEASE.md)。

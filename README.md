@@ -68,7 +68,9 @@ Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.5.9-win-x64-Setup.exe
 
 ## 本地开发
 
-使用 Windows、Node.js 和 npm。要构建文档所述的版本，请在干净的检出中使用 `v0.5.8` [发布标签](https://github.com/mM513084743/steam-picker/tree/v0.5.8)。在项目根目录执行：
+参与开发请先看[项目导航](PROJECT.md)，其中汇总了当前进度、分工、技术架构与后续计划。
+
+使用 Windows、Node.js 和 npm。要构建文档所述的版本，请在干净的检出中使用 [v0.5.9 发布标签](https://github.com/mM513084743/steam-picker/tree/v0.5.9)。在项目根目录执行：
 
 ~~~powershell
 npm ci

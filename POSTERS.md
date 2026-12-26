@@ -1,5 +1,7 @@
 # Steam Picker 竖版封面 · v0.5.2
 
+以下为 v0.5.2 接入时的约定。后续主题与评分变更见[变更记录](CHANGELOG.md)。
+
 ## Gemini 接入说明
 
 正式应用使用 React 组件 PosterArt（src/renderer/pages/PickerPanels.tsx）。卡片以 AppID 为 key，父级 article 负责固定 2:3 尺寸，正反面共用一个外框。切换游戏时重新挂载，避免沿用上一张的加载状态。

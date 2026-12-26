@@ -1,5 +1,7 @@
 # G001 · 暮色森林与棱镜极光卡包精修
 
+> 历史原型委托。当前任务范围和验收状态见[任务板](TASKS.md)。
+
 Gemini，欢迎加入 Steam 游戏抽选器。请负责第一轮卡包美术精修。已有可运行的开包效果，请以它为基线制作一套能直接对比的独立原型。
 
 1. 读 GEMINI.md、DESIGN.md、THEMES.md、EFFECTS.md。先看 design-reference/ 中的实机截图和旧概念图。实机以 pack.png、pack-prism.png、result.png 为准。参考源码在 src/renderer/pages/packScene.js。

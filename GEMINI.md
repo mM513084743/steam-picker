@@ -1,5 +1,9 @@
 # Gemini 工作入口
 
-先读 [团队规范](AGENTS.md) 和 [G001](TASK-G001.md)。本地工作树 steam-picker-gemini，分支 feature/fx-holo-pack。若收到 ZIP，解压后以包根目录为工作区即可。
+先看[协作规范](AGENTS.md)、[当前进度](docs/CURRENT.md)和[任务板](TASKS.md)，按本次任务确认分支与文件范围。旧原型工作树可能落后于 develop，收到 ZIP 时以包内版本为准。
 
-只在 prototypes/gemini-pack/ 内制作和交付。design-reference/ 是本地参考资料，不提交。可参考 DESIGN.md、THEMES.md、EFFECTS.md 和本地可用的 refactoring-ui 指南。需要改正式接口时在交接里写出原因和最小建议。不要自行发布或上传。
+1. 与 Codex 对齐字段、动作和缺数据样例，提供入口位置、页面层级与返回行为。需要改正式接口时写明理由和最小变更。
+2. 原型在任务指定的独立目录制作。正式 UI 只改已分配文件。不要提交本地参考资料、个人信息或无授权素材。
+3. 参考[视觉](DESIGN.md)、[主题](THEMES.md)、[演出](EFFECTS.md)和[竖版封面](POSTERS.md)。按[模板](HANDOFF.md)附预览、对比图、授权、性能与未测项。发布与上传另行安排。
+
+[G001](TASK-G001.md) 与 [G002](TASK-G002.md) 是早期原型委托，保留当时约束以供查阅。

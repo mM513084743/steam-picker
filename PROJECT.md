@@ -1,9 +1,26 @@
-# 项目导航
+# Steam 游戏抽选器 · 项目导航
 
-Windows 桌面应用，Electron + React + TypeScript + Vite。已发布基线 v0.5.7。当前开发版变化见 [变更记录](CHANGELOG.md)，候选需求见 [路线图](ROADMAP.md)。
+一款本地优先的 Windows 桌面应用，帮助玩家整理大型 Steam 游戏库，选出今天想玩的游戏。
 
-- src/core/batch.ts 管理抽选偏好与规则，src/main/ 管理本地数据和 Steam 交互。
-- src/renderer/pages/PickerPage.tsx 负责抽选，PickerSettings.tsx 提供体验设置。PackReveal.tsx 管理展示生命周期，packScene.js 绘制三维卡包。
-- 完整仓库开发环境可用 npm ci 安装锁定依赖。运行 npx tsc --noEmit、npm test、npm run build。桌面验证使用 npm run dist:dir 和 scripts/picker-smoke.mjs，参数为打包后的 exe 路径。ZIP 原型无需启动桌面应用。
+## 新对话从这里接手
 
-[分工](AGENTS.md) · [任务](TASKS.md) · [视觉](DESIGN.md) · [皮肤](THEMES.md) · [动画](EFFECTS.md) · [交接](HANDOFF.md)
+1. 先确认工作树。运行 `git worktree list`、`git status -sb` 和 `git log -1 --oneline --decorate`。开发基线用 develop，目录名可能沿用早期版本号。
+2. 读 [协作规范](AGENTS.md)、[当前进度](docs/CURRENT.md)、[长期记忆](docs/PROJECT_MEMORY.md) 和 [任务板](TASKS.md)。按任务再看下表。
+3. 先说清当前基线、要解决的问题、修改范围和验收方式。讨论阶段只整理建议。发现工作树有其他人的改动时保留现场并确认边界。
+
+## 按问题找资料
+
+| 要查什么 | 入口 |
+|---|---|
+| 怎么使用、哪些数据会联网 | [使用说明](README.md) · [安全与隐私](SECURITY.md) |
+| 给谁做、统计怎么定义 | [产品说明](docs/PRODUCT.md) · [决策记录](docs/DECISIONS.md) |
+| 代码、数据和测试入口 | [架构索引](docs/ARCHITECTURE.md) · [已知限制与回归清单](docs/KNOWN_ISSUES.md) |
+| 接下来做什么 | [路线图](ROADMAP.md) · [尚待评估的想法](docs/IDEAS.md) · [版本索引](docs/versions/README.md) |
+| 怎么分工和交接 | [团队协作](docs/TEAM.md) · [Gemini 入口](GEMINI.md) · [交接模板](HANDOFF.md) |
+| 如何处理视觉和交互 | [界面](DESIGN.md) · [主题](THEMES.md) · [开包](EFFECTS.md) · [海报](POSTERS.md) |
+| 如何读取 Steam 分组 | [收藏夹导入与单向同步](STEAM-COLLECTIONS.md) |
+| 哪些功能已发布 | [变更记录](CHANGELOG.md) · [发布流程](docs/RELEASE.md) · [GitHub Releases](https://github.com/mM513084743/steam-picker/releases) |
+
+## 可复制的新对话开场
+
+> 继续 Steam 游戏抽选器。先核对工作树、分支和未提交改动，再读 PROJECT.md 指向的当前进度、长期记忆和任务板。用几句话说明当前已发布版本、未决问题与建议下一步。以我这次指定的任务为准，未经确认的候选先保持讨论状态。
