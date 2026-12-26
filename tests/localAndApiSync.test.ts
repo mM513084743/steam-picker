@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { makeApp, makeSnapshot, OTHER } from './helpers';
+import { validateAndNormalizeSnapshot } from '../src/core/snapshot';
 import { AppDatabase } from '../src/main/db';
 import { discoverLocalSteamAccounts, runLocalQuickSync, syncHiddenGamesForProfile } from '../src/main/localSteam';
 import { syncOwnedGames } from '../src/main/ownedSync';
@@ -193,7 +195,28 @@ describe('Steam Web API 直连单人建库', () => {
     expect(active?.steamid).toBe(fakeSteamId);
     const lib = db.getLibrary(active!.id);
     expect(lib.games).toHaveLength(2);
+    expect(lib.games.find(g => g.appid === 1145360)?.familyOnly).toBe(true);
+    const backup = validateAndNormalizeSnapshot(db.exportSnapshot(active!.id));
+    expect(backup.ok && backup.snapshot.apps.find(g => g.appid === 1145360)?.owned_by_me).toBe(false);
     expect(lib.games.find((g) => g.appid === 367520)?.playtimeMinutes).toBe(320);
     db.close();
   });
+});
+
+it.each(['local','api'])('%s 增量同步保留已知的家庭成员归属', async source => {
+  const db = new AppDatabase(':memory:');
+  const steamid = '76561197960265729';
+  try {
+    const {profileId} = db.importSnapshot(makeSnapshot(steamid, [
+      makeApp({appid:413150, owner_steamids:[OTHER], owned_by_me:false}),
+    ]), {source:'import'});
+    if (source === 'local') {
+      expect(runLocalQuickSync({steamRoot:makeTempSteamRoot(),db,steamid,syncHidden:false}).ok).toBe(true);
+    } else {
+      const fetchImpl = async () => Response.json({response:{game_count:1,games:[{appid:367520,name:'Test',playtime_forever:3}]}});
+      expect((await syncOwnedGames({db,profileId,steamid,allowDirectBuild:true,apiKey:'a'.repeat(32),fetchImpl})).ok).toBe(true);
+    }
+    expect(db.getLibrary(profileId).games.find(g=>g.appid===413150)?.familyOnly).toBe(true);
+    expect(db.exportSnapshot(profileId)?.apps.find(g=>g.appid===413150)?.owner_steamids).toEqual([OTHER]);
+  } finally { db.close(); }
 });

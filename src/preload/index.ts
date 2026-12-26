@@ -48,7 +48,8 @@ const api: SteamPickerApi = {
   importAliases: (format, text) => ipcRenderer.invoke(IPC.importAliases, format, text),
   exportAliases: (format) => ipcRenderer.invoke(IPC.exportAliases, format),
 
-  syncTags: (force) => ipcRenderer.invoke(IPC.syncTags, force),
+  syncTags: (force, steamid) => ipcRenderer.invoke(IPC.syncTags, force, steamid),
+  browserLibrary: (id, ids, confirm) => ipcRenderer.invoke(IPC.browserLibrary, id, ids, confirm),
   syncOwned: (request) => ipcRenderer.invoke(IPC.syncOwned, request),
   clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
   oneClickSync: () => ipcRenderer.invoke(IPC.oneClickSync),

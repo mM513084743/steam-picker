@@ -2,6 +2,7 @@ import { BookOpen, Dices, FileCode2, HardDrive, Layers, ShieldCheck } from 'luci
 import type { BootstrapData } from '../../shared/types';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
 import { SnapshotImporter } from '../components/SnapshotImporter';
+import { BrowserLibrary } from '../components/BrowserLibrary';
 import { SteamPanel } from '../components/SteamPanel';
 
 export function Onboarding({
@@ -48,6 +49,11 @@ export function Onboarding({
           </div>
         </div>
       </div>
+
+      <details className="card" style={{ marginBottom: 16 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>用自己的浏览器导入个人库存 · 免内嵌登录、免密钥、免脚本</summary>
+        <div style={{marginTop: 14}}><BrowserLibrary boot={boot} onChanged={onChanged} /></div>
+      </details>
 
       <div className="onboarding-grid">
         <section className="card">

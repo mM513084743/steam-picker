@@ -1,4 +1,5 @@
 /** preload 暴露到 window.steamPicker 的 API 类型。 */
+import type { BrowserPreview } from '../core/browserLibrary';
 import type {
   AliasExportResult,
   AliasImportPreview,
@@ -81,7 +82,8 @@ export interface SteamPickerApi {
   importAliases(format: 'csv' | 'json', text: string): Promise<AliasImportResult>;
   exportAliases(format: 'csv' | 'json'): Promise<AliasExportResult>;
 
-  syncTags(force: boolean): Promise<TagSyncSummary>;
+  syncTags(force: boolean, steamid?: string): Promise<TagSyncSummary>;
+  browserLibrary(steamid: string, ids: number[], confirm?: BrowserPreview): Promise<BrowserPreview>;
   syncOwned(request: SyncOwnedRequest): Promise<OwnedSyncSummary>;
   clearApiKey(): Promise<BootstrapData>;
   oneClickSync(): Promise<OneClickSyncResult>;

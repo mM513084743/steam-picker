@@ -582,7 +582,7 @@ export class AppDatabase {
         if (old && old.playtime_source === 'api') {
           playtimeMinutes = (this.db.prepare('SELECT playtime_minutes FROM games WHERE profile_id = ? AND appid = ?').get(profile.id, app.appid) as { playtime_minutes: number | null } | undefined)?.playtime_minutes ?? null;
           playtimeSource = 'api';
-        } else if (isMine || trusted) {
+        } else if (!app.playtime_unknown && (isMine || trusted)) {
           playtimeMinutes = app.rt_playtime_raw;
           playtimeSource = 'family';
         } else {
@@ -1698,12 +1698,14 @@ export class AppDatabase {
     }
     const apps = rows.map((row) => {
       const appid = Number(row.appid);
-      const ownerSteamIds = owners.get(appid) ?? [profile.steamid];
+      const ownerSteamIds = owners.get(appid) ?? [];
       return {
         appid,
         name: String(row.name_family ?? row.name_original ?? ''),
         sort_as: '',
         owner_steamids: ownerSteamIds,
+        ...(ownerSteamIds.length ? {} : { owner_unknown: true }),
+        ...(row.playtime_source === 'unknown' && ownerSteamIds.includes(profile.steamid) ? { playtime_unknown: true } : {}),
         owned_by_me: ownerSteamIds.includes(profile.steamid),
         exclude_reason: Number(row.exclude_reason ?? 0),
         rt_time_acquired: Number(row.rt_time_acquired ?? 0),

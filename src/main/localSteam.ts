@@ -186,27 +186,9 @@ export function runLocalQuickSync(opts: {
   const scan = scanInstalledGames({ steamRootOverride: steamRootOverride || steamRoot });
   const data = readLocalAccountData(steamRoot, steamid);
   const existingProfile = db.getProfileBySteamid(steamid);
-  const existingLib = existingProfile ? db.getLibrary(existingProfile.id) : null;
-
-  const appMap = new Map<number, ProbeApp>();
-
-  // 1) 保留已有档案中的全部游戏（绝不因离线扫描而误删未安装云端游戏）
-  if (existingLib) {
-    for (const g of existingLib.games) {
-      appMap.set(g.appid, {
-        appid: g.appid,
-        name: g.nameOriginal || g.name,
-        sort_as: '',
-        owner_steamids: g.ownedByMe ? [steamid] : [steamid],
-        owned_by_me: g.ownedByMe,
-        exclude_reason: g.excludeReason,
-        rt_time_acquired: g.rtTimeAcquired ?? 0,
-        rt_last_played: g.lastPlayed ?? 0,
-        rt_playtime_raw: g.rtPlaytimeRaw ?? 0,
-        app_type: g.appType || 1,
-      });
-    }
-  }
+  // 本机安装清单没有家庭成员归属信息，保留原始所有者。
+  const existing = existingProfile ? db.exportSnapshot(existingProfile.id) : null;
+  const appMap = new Map<number, ProbeApp>(existing?.apps.map(app => [app.appid, app]));
 
   // 2) 合并本机已安装的 appmanifest_*.acf
   for (const m of scan.entries) {
@@ -215,12 +197,13 @@ export function runLocalQuickSync(opts: {
     appMap.set(m.appid, {
       appid: m.appid,
       name: m.name || prev?.name || `App ${m.appid}`,
+      playtime_unknown: prev?.playtime_unknown && !local?.playtimeMinutes,
       sort_as: prev?.sort_as ?? '',
       owner_steamids: prev?.owner_steamids ?? [steamid],
       owned_by_me: prev ? prev.owned_by_me : true,
       exclude_reason: prev?.exclude_reason ?? 0,
       rt_time_acquired: prev?.rt_time_acquired ?? 0,
-      rt_last_played: Math.max(prev?.rt_last_played ?? 0, local?.lastPlayed ?? 0, m.lastUpdated ?? 0),
+      rt_last_played: Math.max(prev?.rt_last_played ?? 0, local?.lastPlayed ?? 0),
       rt_playtime_raw: Math.max(prev?.rt_playtime_raw ?? 0, local?.playtimeMinutes ?? 0),
       app_type: prev?.app_type ?? 1,
     });
@@ -233,6 +216,7 @@ export function runLocalQuickSync(opts: {
     const prev = appMap.get(appid);
     if (prev) {
       if (local) {
+        if (local.playtimeMinutes > 0) delete prev.playtime_unknown;
         prev.rt_last_played = Math.max(prev.rt_last_played, local.lastPlayed);
         prev.rt_playtime_raw = Math.max(prev.rt_playtime_raw, local.playtimeMinutes);
       }
@@ -274,7 +258,7 @@ export function runLocalQuickSync(opts: {
 
   const imported = db.importSnapshot(snapshot, {
     source: 'local_vdf',
-    playtimeTrusted: true,
+    playtimeTrusted: existingProfile?.playtimeTrusted ?? false,
   });
 
   if (scan.summary.ok) {

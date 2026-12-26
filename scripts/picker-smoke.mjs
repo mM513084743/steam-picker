@@ -107,6 +107,10 @@ async function boot() {
 try {
   await boot();
   await checkUpdates();
+  await w.getByText(/用自己的浏览器导入个人库存/).click();
+  await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
+  await shot('browser-onboarding');
+  await w.getByText(/用自己的浏览器导入个人库存/).click();
   if (process.env.PICKER_IMAGES) {
     for (let i = 0; i < 3; i++)
       for (const kind of ['library_hero', 'capsule_616x353']) {
@@ -720,6 +724,7 @@ try {
     await w.getByTestId('picker-page').waitFor();
     await checkShelf();
   }
+  await checkBrowserLibrary();
   assert.deepEqual(errors, []);
   console.log('PASS', output);
 } catch (e) {
@@ -896,4 +901,33 @@ async function checkSound() {
   await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
   await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
   console.log('PASS sound');
+}
+
+async function checkBrowserLibrary() {
+  await w.getByTestId('nav-sync').click();
+  await w.getByTestId('source-method-browser').click();
+  const panel = w.getByTestId('browser-library');
+  await panel.getByLabel('导入目标 SteamID64').fill('https://steamcommunity.com/profiles/76561197960265730/');
+  const file = panel.getByTestId('browser-library-file');
+  const supply = ids => file.setInputFiles({ name:'userdata.json', mimeType:'application/json',
+    buffer: Buffer.from(JSON.stringify({rgOwnedApps:ids, rgWishlist:[999999]})) });
+  await supply([]);
+  await panel.getByRole('alert').waitFor();
+  await supply([480, 413150, 413150, 991122]);
+  await btn('预览个人库存').click();
+  const submit = btn('确认合并库存');
+  await submit.waitFor();
+  assert.equal(await submit.isEnabled(), false);
+  assert.equal(await panel.getByRole('checkbox', {name:/联网补全/}).isChecked(), false);
+  const library = () => w.evaluate(async () => (await window.steamPicker.getLibrary()).games.map(g => g.appid));
+  assert.equal((await library()).length, 18);
+  await panel.getByRole('checkbox', { name:/已核对/ }).check();
+  await submit.scrollIntoViewIfNeeded();
+  await shot('browser-preview');
+  await submit.click();
+  await panel.getByRole('button', {name:'预览个人库存'}).waitFor();
+  const after = await library();
+  assert.equal(after.length,19);
+  assert.ok(after.includes(991122) && !after.includes(999999));
+  console.log('PASS browser import');
 }

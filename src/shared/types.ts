@@ -11,6 +11,8 @@ export interface ProbeApp {
   name: string;
   sort_as: string;
   owner_steamids: string[];
+  owner_unknown?: boolean;
+  playtime_unknown?: boolean;
   owned_by_me: boolean;
   exclude_reason: number;
   rt_time_acquired: number;

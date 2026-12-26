@@ -37,6 +37,7 @@ export const IPC = {
   exportAliases: 'alias:export',
 
   syncTags: 'sync:tags',
+  browserLibrary: 'sync:browser-library',
   syncOwned: 'sync:owned',
   clearApiKey: 'sync:clear-api-key',
   oneClickSync: 'sync:one-click',

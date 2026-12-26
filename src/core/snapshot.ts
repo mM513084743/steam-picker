@@ -6,7 +6,7 @@ export type SnapshotValidation =
   | { ok: false; errors: string[] };
 
 const STEAM_ID_RE = /^7656\d{13}$/;
-const MAX_APPS = 20000;
+export const MAX_APPS = 20000;
 
 export function maskSteamId(steamid: string): string {
   if (!steamid) return '未知账号';
@@ -98,7 +98,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
   }
   if (!steamid) return { ok: false, errors };
 
-  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
+  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; unknownTime: boolean; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
 
   for (let i = 0; i < rawApps.length; i++) {
     const item = rawApps[i];
@@ -126,7 +126,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
     if (owners.size === 0 && (rec.owned_by_me === true || rec.owned_by_me === 1 || rec.owned_by_me === 'true')) {
       owners.add(steamid);
     }
-    if (owners.size === 0) {
+    if (owners.size === 0 && !(rec.owner_unknown === true && rec.owned_by_me === false && Array.isArray(rec.owner_steamids))) {
       errors.push(`应用 ${appidNum} 缺少所有者（owner_steamids 为空）`);
       continue;
     }
@@ -141,6 +141,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       name: name || `App ${appidNum}`,
       sortAs: typeof rec.sort_as === 'string' ? rec.sort_as.slice(0, 300) : '',
       owners,
+      unknownTime: rec.playtime_unknown === true,
       exclude: toSafeInt(rec.exclude_reason),
       acquired: toSafeInt(rec.rt_time_acquired),
       lastPlayed: toSafeInt(rec.rt_last_played),
@@ -161,6 +162,8 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       name: g.name,
       sort_as: g.sortAs,
       owner_steamids: [...g.owners],
+      ...(g.owners.size ? {} : { owner_unknown: true }),
+      ...(g.unknownTime ? { playtime_unknown: true } : {}),
       owned_by_me: g.owners.has(steamid),
       exclude_reason: g.exclude,
       rt_time_acquired: g.acquired,

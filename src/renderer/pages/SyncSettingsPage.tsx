@@ -1,3 +1,4 @@
+import { BrowserLibrary } from '../components/BrowserLibrary';
 import { ImageSettings } from './ImageSync';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -88,6 +89,7 @@ function Section({
 
 function sourceLabel(source: string | null): string {
   if (source === 'embedded') return '内嵌 Steam 登录同步';
+  if (source === 'browser_owned') return '浏览器导入个人库存';
   if (source === 'import') return '导入快照文件';
   if (source === 'web_api') return 'Steam Web API 直连';
   if (source === 'local_vdf') return '本机 Steam 免登录扫描';
@@ -1659,7 +1661,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
 }
 
 type SyncCategoryTab = 'hub' | 'data' | 'advanced' | 'all';
-type SourceMethodTab = 'steam' | 'api' | 'snapshot';
+type SourceMethodTab = 'browser' | 'steam' | 'api' | 'snapshot';
 
 export function SyncSettingsPage({
   boot,
@@ -1740,7 +1742,7 @@ export function SyncSettingsPage({
         <div className="alert alert-info">
           <Info size={16} />
           <div>
-            还没有账号档案：可直接点击下方检测到的<strong>「本机 Steam 账号免登录快启」</strong>，或任选「内嵌登录 / Web API 直连 / 快照导入」建立档案。
+            还没有账号档案：可直接点击下方检测到的<strong>「本机 Steam 账号免登录快启」</strong>，或任选「浏览器导入 / 内嵌登录 / Web API 直连 / 快照导入」建立档案。
           </div>
         </div>
       )}
@@ -1762,6 +1764,7 @@ export function SyncSettingsPage({
                   <span className="muted small">选择入库来源方式：</span>
                   {(
                     [
+                      ['browser', '浏览器导入个人库存'],
                       ['steam', '内嵌 Steam 登录（支持静默刷新 & 单人库）'],
                       ['api', 'Steam Web API 直连建库'],
                       ['snapshot', '导入快照 JSON 文件'],
@@ -1779,6 +1782,9 @@ export function SyncSettingsPage({
                   ))}
                 </div>
 
+                {sourceMethod === 'browser' && <Section id="browser" title="浏览器导入个人库存" icon={<FileUp size={18}/>}>
+                  <BrowserLibrary boot={boot} onChanged={onChanged} />
+                </Section>}
                 {sourceMethod === 'steam' && (
                   <Section
                     id="steam"
@@ -1798,6 +1804,9 @@ export function SyncSettingsPage({
               </div>
             ) : (
               <>
+                <Section id="browser" title="浏览器导入个人库存" icon={<FileUp size={18}/>}>
+                  <BrowserLibrary boot={boot} onChanged={onChanged} />
+                </Section>
                 <Section
                   id="steam"
                   icon={<ShieldCheck size={18} />}

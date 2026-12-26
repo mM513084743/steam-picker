@@ -27,6 +27,15 @@ Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.5.7-win-x64-Setup.exe
 
 4. **整理库存与 3D 收藏架。** 打开左侧「分组」建立手动或动态分组，或[导入 Steam 收藏夹](STEAM-COLLECTIONS.md)；支持在 3D 光学实体架与列表视图间切换、检视游戏并一键「从本组抽取」。
 
+### 浏览器导入个人库存（开发版）
+
+在欢迎页或「同步与设置 → 同步中心」选择「浏览器导入个人库存」。只在自己的浏览器登录 [Steam 商店](https://store.steampowered.com/)，无需内嵌登录、API Key 或脚本。
+
+1. 打开 [Steam 官方数据页](https://store.steampowered.com/dynamicstore/userdata/)，按 Ctrl + S 保存原始 JSON。文件可能含有愿望单等隐私信息，请勿分享。
+2. 在[账户明细](https://store.steampowered.com/account/)核对 17 位 SteamID64，在软件中选择或填写账号并选择文件。文件本身无法证明是哪个账号。
+3. 预览新增数量，核对账号后确认合并。只导入自有应用编号，可能包含 DLC 和工具。没有时长的应用显示为时长未知。再次导入会保留以前的条目和家庭共享归属，不自动删除已退款应用。
+4. 需要游戏名时可勾选联网补全，或稍后在「数据与标签缓存」增量同步。离线期间新条目以 App 编号显示。
+
 ## 版本更新
 
 点击左下角版本号可手动检查更新。发现新版本后，点击「前往 GitHub 发布页」查看说明并选择下载。应用不会自动下载安装。

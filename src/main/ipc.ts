@@ -1,3 +1,4 @@
+import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
 import { createInsights } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
@@ -492,8 +493,9 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // ----------------------------------------------------------------- sync
-  handle(IPC.syncTags, async (rawForce): Promise<TagSyncSummary> => {
+  handle(IPC.syncTags, async (rawForce, expectedSteamId): Promise<TagSyncSummary> => {
     const active = requireActiveProfile(ctx);
+    if (expectedSteamId !== undefined && expectedSteamId !== active.steamid) throw Error('账号已切换，已取消补全');
     const force = rawForce === true;
     if (ctx.tagSyncRunning) {
       return {
@@ -557,6 +559,7 @@ export function registerIpc(ctx: AppContext): void {
       ctx.tagSyncRunning = false;
     }
   });
+  handle(IPC.browserLibrary, (id, ids, confirm) => browserLibrary(ctx.db, id, ids, confirm));
   handle(IPC.syncOwned, async (rawRequest): Promise<OwnedSyncSummary> => {
     const rec = (rawRequest && typeof rawRequest === 'object' ? rawRequest : {}) as {
       apiKey?: unknown;

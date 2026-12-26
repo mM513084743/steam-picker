@@ -75,32 +75,20 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
   // 若允许 Web API 直连建库（无现成档案，或用户显式选择直连建库/更新自有库）
   if (!targetProfileId || deps.allowDirectBuild) {
     const existing = db.getProfileBySteamid(steamid);
-    const existingGames = existing ? new Map(db.getLibrary(existing.id).games.map((g) => [g.appid, g])) : new Map();
+    const snapshot = existing ? db.exportSnapshot(existing.id) : null;
+    const mergedApps = new Map(snapshot?.apps.map(app => [app.appid, app]));
     const allApiGames = [...standard.games, ...extras];
-    const mergedApps = new Map<number, import('../shared/types').ProbeApp>();
-
-    for (const [appid, prev] of existingGames) {
-      mergedApps.set(appid, {
-        appid,
-        name: prev.nameOriginal || prev.name,
-        sort_as: '',
-        owner_steamids: [steamid],
-        owned_by_me: prev.ownedByMe,
-        exclude_reason: prev.excludeReason,
-        rt_time_acquired: prev.rtTimeAcquired ?? 0,
-        rt_last_played: prev.lastPlayed ?? 0,
-        rt_playtime_raw: prev.rtPlaytimeRaw ?? 0,
-        app_type: prev.appType || 1,
-      });
-    }
     for (const g of allApiGames) {
       const isOwn = standardSet.has(g.appid);
       const prev = mergedApps.get(g.appid);
+      const owners = new Set(prev?.owner_steamids);
+      if (isOwn) owners.add(steamid);
       mergedApps.set(g.appid, {
         appid: g.appid,
         name: g.name || prev?.name || `App ${g.appid}`,
         sort_as: '',
-        owner_steamids: [steamid],
+        owner_steamids: [...owners],
+        owner_unknown: owners.size === 0,
         owned_by_me: isOwn || Boolean(prev?.owned_by_me),
         exclude_reason: prev?.exclude_reason ?? 0,
         rt_time_acquired: prev?.rt_time_acquired ?? 0,
@@ -120,7 +108,7 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
         members: [{ steamid, role: 1, time_joined: 0 }],
         apps: [...mergedApps.values()],
       },
-      { source: 'web_api', playtimeTrusted: true },
+      { source: 'web_api' },
     );
     targetProfileId = imported.profileId;
     createdProfile = imported.created;
