@@ -1,0 +1,63 @@
+// Run via npm run release:prepare. No network publication or tagging here.
+import './check-project.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const {version, productName, build} = require('../package.json');
+assert.equal(process.platform + '-' + process.arch, 'win32-x64');
+const digest = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const run = (exe, args, stdio = 'inherit') => execFileSync(exe, args, {stdio, windowsHide:true});
+const out = fs.mkdtempSync('release-auto-' + version + '-');
+const source = 'STDUTILS-1.14-SOURCE.tar.bz2';
+const local = path.join('release', source);
+const archive = path.join(out, source);
+const url = 'https://github.com/lordmulder/stdutils/releases/download/1.14/StdUtils.2018-10-27.sources.tbz2';
+if (fs.existsSync(local)) fs.copyFileSync(local, archive);
+else run('curl.exe', ['--fail','--location','--retry','3','--proto','=https','--output',archive,url]);
+assert.equal(digest(archive), 'c5e3b1a66219bc9564c2ccc1702691327eecf044ad33404ac268d725d22dca49');
+const notices = 'THIRD-PARTY-NOTICES.txt';
+assert.ok(fs.readFileSync(notices,'utf8').includes(url));
+assert.ok(fs.readFileSync('LICENSE','utf8').includes('PolyForm Noncommercial'));
+const names = ['Setup', 'Portable'].map(kind => 'Steam-Picker-' + version + '-win-x64-' + kind + '.exe');
+const config = path.join(out,'builder.json');
+fs.writeFileSync(config, JSON.stringify({
+  ...build, directories:{...build.directories, output:out},
+  electronDist:path.dirname(require('electron')),
+  nsis:{...build.nsis, artifactName:names[0]}, portable:{artifactName:names[1]},
+  extraFiles:[notices, 'LICENSE', {from:archive,to:source}],
+}));
+const builder = path.resolve('node_modules/electron-builder/cli.js');
+run(process.execPath, [builder,'--win','nsis','portable','--x64','--config',config,'--publish','never']);
+const app = path.join(out,'win-unpacked');
+for (const [from, to] of [[archive,source],[notices,notices],['LICENSE','LICENSE']]) {
+  assert.equal(digest(path.join(app,to)), digest(from), to);
+}
+const zip = path.resolve('node_modules/electron-winstaller/vendor/7z-x64.exe');
+const checks = [productName + '.exe', 'resources/app.asar', source, notices, 'LICENSE'];
+const sums = [];
+for (const name of names) {
+  const exe = path.join(out,name);
+  const dir = exe + '.check';
+  run(zip, ['e',exe,'-o'+dir,'-r','app-64.7z','-y'], 'pipe');
+  run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+dir,'-y', ...checks], 'pipe');
+  for (const file of checks) {
+    assert.equal(digest(path.join(dir,file)),digest(path.join(app,file)),name+' '+file);
+  }
+  sums.push(digest(exe)+'  '+name);
+}
+run(process.execPath,['scripts/picker-smoke.mjs',path.join(app,productName + '.exe')]);
+const deliver = path.join(out,'deliver');
+fs.mkdirSync(deliver);
+for (const name of names) fs.copyFileSync(path.join(out,name),path.join(deliver,name));
+fs.writeFileSync(path.join(deliver,'SHA256SUMS.txt'),sums.join('\n')+'\n');
+const notes = fs.readFileSync('CHANGELOG.md','utf8').split(/^## /m)[1];
+fs.writeFileSync(path.join(out,'notes.md'),'## '+notes.trimEnd()+'\n\nWindows x64 · 未签名。下载后请核对 SHA256SUMS.txt。\n');
+console.log('Verified local files:', deliver);
+if (process.env.GITHUB_OUTPUT) {
+  fs.appendFileSync(process.env.GITHUB_OUTPUT,'out='+out+'\n');
+}

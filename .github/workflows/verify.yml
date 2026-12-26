@@ -1,0 +1,47 @@
+name: Verify
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows verification
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run doctor
+      - name: Check docs, types, unit tests, build and synthetic desktop
+        env:
+          PICKER_OUTPUT: ${{ runner.temp }}/picker-shots
+        run: npm run verify
+      - name: Verification summary
+        if: always()
+        shell: pwsh
+        run: |
+          "Windows x64 · $env:GITHUB_SHA · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "See step logs for test counts. Desktop checks use a temporary, synthetic profile." >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-failure
+          path: ${{ runner.temp }}/picker-shots/error.png
+          if-no-files-found: ignore
+          retention-days: 3

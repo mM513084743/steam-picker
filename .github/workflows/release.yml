@@ -1,0 +1,76 @@
+name: Prepare Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version matching package.json (vX.Y.Z)
+        required: true
+        type: string
+      create_draft:
+        description: Create an unpublished draft for an existing tag on main
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      PICKER_RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - id: build
+        run: npm run release:prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-packages
+          path: |
+            ${{ steps.build.outputs.out }}/deliver/
+            ${{ steps.build.outputs.out }}/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: package
+    if: inputs.create_draft && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verified-packages
+      - name: Check tag and hashes, create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists, stopping."
+            exit 1
+          fi
+          cd deliver
+          sha256sum --check --strict SHA256SUMS.txt
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ../notes.md \
+            "Steam-Picker-${TAG#v}-win-x64-Setup.exe" "Steam-Picker-${TAG#v}-win-x64-Portable.exe" SHA256SUMS.txt

@@ -48,30 +48,35 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:picker": "node scripts/picker-smoke.mjs",
     "dist": "npm run build && electron-builder --win nsis portable",
-    "dist:dir": "npm run build && electron-builder --win --dir"
+    "dist:dir": "npm run build && electron-builder --win --dir",
+    "doctor": "node scripts/doctor.mjs",
+    "docs:check": "node scripts/check-project.mjs",
+    "test:desktop": "node scripts/picker-smoke.mjs",
+    "verify": "npm run docs:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build && npm run test:desktop",
+    "release:prepare": "npm run verify && node scripts/release.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "three": "0.180.0"
   },
   "devDependencies": {
-    "@tanstack/react-virtual": "latest",
-    "@types/better-sqlite3": "latest",
-    "@types/node": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "@vitejs/plugin-react": "latest",
+    "@tanstack/react-virtual": "3.15.2",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
     "electron": "45.7.0",
-    "electron-builder": "latest",
-    "esbuild": "latest",
-    "lucide-react": "latest",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.93.0",
     "opencc-js": "^1.4.2",
-    "playwright-core": "latest",
-    "react": "latest",
-    "react-dom": "latest",
+    "playwright-core": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "three-shelf": "npm:three@0.183.2",
-    "typescript": "latest",
-    "vite": "latest",
-    "vitest": "latest"
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
   }
 }
