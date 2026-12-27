@@ -12,7 +12,7 @@ import {
   type Group,
 } from '../core/groups';
 import type { AppDatabase } from './db';
-import { groupCommand } from './groups';
+import { readProfileGroups } from './groups';
 
 export function collectionPath(root: string | null, steamid: string) {
   if (!root) throw Error('没有找到 Steam，请在同步与设置中指定 Steam 目录');
@@ -109,13 +109,13 @@ export async function readCollections(root: string | null, steamid: string) {
   return parseCollections(text);
 }
 
-function availableName(name: string, groups: Group[], id: number) {
+function availableName(name: string, groups: Group[], id: number, reserved: Set<string>) {
   const used = new Set(groups.filter((g) => g.id !== id).map((g) => g.name.toLowerCase()));
   for (let i = 0; ; i++) {
     const suffix = i === 0 ? '' : i === 1 ? '（Steam）' : '（Steam ' + i + '）';
     const candidate = groupName(name, suffix);
 
-    if (!used.has(candidate.toLowerCase())) return candidate;
+    if (!used.has(candidate.toLowerCase()) && !reserved.has(candidate.toLowerCase())) return candidate;
   }
 }
 
@@ -126,7 +126,7 @@ export function applyCollections(
   rows: CollectionRow[],
 ): CollectionResult {
   const db = database.raw();
-  const list = () => groupCommand(database, profile, { op: 'list' });
+  const list = () => readProfileGroups(database, profile).groups;
   const revision = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
   if (cmd.op === 'preview') return { groups: list(), preview: { revision, rows }, applied: 0, skipped: 0 };
   const byKey = new Map(rows.map((r) => [r.steam.key, r]));
@@ -144,7 +144,7 @@ export function applyCollections(
       throw Error('收藏夹选择或导入选项无效，请重新预览');
   } else if (cmd.op !== 'refresh') throw Error('无效的同步请求');
   return db.transaction(() => {
-    const groups = list();
+    const { groups, reserved } = readProfileGroups(database, profile);
     const now = Date.now();
     const update = db.prepare('UPDATE library_groups SET name=?,config=? WHERE profile_id=? AND id=?');
     const insert = db.prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)');
@@ -180,7 +180,7 @@ export function applyCollections(
         save({
           ...row,
           id: g.id,
-          name: availableName(row.name, groups, g.id),
+          name: availableName(row.name, groups, g.id, reserved),
           steam: { ...row.steam, updated: now },
         });
       }
@@ -190,6 +190,7 @@ export function applyCollections(
         const row = byKey.get(key)!;
         const conflict = groups.find((g) => g.name.toLowerCase() === groupName(row.name).toLowerCase());
         if (
+          (cmd.conflict !== 'rename' && reserved.has(groupName(row.name).toLowerCase())) ||
           (cmd.mode === 'follow' && groups.some((g) => g.steam?.key === key)) ||
           (conflict &&
             (cmd.conflict === 'skip' ||
@@ -198,7 +199,7 @@ export function applyCollections(
           skipped++;
           continue;
         }
-        const name = availableName(row.name, groups, 0);
+        const name = availableName(row.name, groups, 0, reserved);
         if (cmd.mode === 'follow') save({ ...row, name, steam: { ...row.steam, updated: now } });
         else {
           const members = games.filter(groupFilter(row)).map((g) => g.appid);

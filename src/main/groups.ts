@@ -99,24 +99,32 @@ export function migrateInventoryGroups(app: AppDatabase) {
   })();
 }
 
+export function readProfileGroups(app: AppDatabase, profile: number) {
+  const rows = app.raw().prepare('SELECT id,name,config FROM library_groups WHERE profile_id=? ORDER BY id')
+    .all(profile) as { id: number; name: string; config: string }[];
+  const groups: Group[] = [];
+  const reserved = new Set<string>();
+  for (const row of rows) {
+    const group = readStoredGroup(row);
+    if (group) groups.push(group);
+    else reserved.add(row.name.toLowerCase());
+  }
+  return { groups, reserved };
+}
+
 export function groupCommand(app: AppDatabase, profile: number, cmd: GroupCommand): Group[] {
   const db = app.raw();
-  const list = () =>
-    (
-      db.prepare('SELECT id,name,config FROM library_groups WHERE profile_id=? ORDER BY id').all(profile) as {
-        id: number;
-        name: string;
-        config: string;
-      }[]
-    ).map(readStoredGroup).filter((g): g is Group => g !== null);
+  const list = () => readProfileGroups(app, profile).groups;
   if (cmd.op === 'list') return list();
   return db.transaction(() => {
-    const groups = list();
+    const { groups, reserved } = readProfileGroups(app, profile);
     const update = db.prepare('UPDATE library_groups SET name=?,config=? WHERE profile_id=? AND id=?');
     if (cmd.op === 'save') {
       const g = validate(cmd.group);
       if (cmd.group.steam || groups.some((x) => x.id === g.id && x.steam))
         throw Error('同步分组只读，请先复制为手动组');
+      if (g.id && !groups.some(x => x.id === g.id)) throw Error('分组不存在或当前版本不支持');
+      if (reserved.has(g.name.toLowerCase())) throw Error('该名称由当前版本不支持的分组占用，请换一个名称');
       if (groups.some((x) => x.id !== g.id && x.name.toLowerCase() === g.name.toLowerCase()))
         throw Error('该分组名称已使用');
       const config = encodeGroup(g, () => app.getLibrary(profile).games);
@@ -128,6 +136,7 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
         );
       else if (!update.run(g.name, config, profile, g.id).changes) throw Error('分组已不存在');
     } else if (cmd.op === 'delete' && idOk(cmd.id)) {
+      if (!groups.some(x => x.id === cmd.id)) throw Error('分组不存在或当前版本不支持');
       if (!db.prepare('DELETE FROM library_groups WHERE profile_id=? AND id=?').run(profile, cmd.id).changes)
         throw Error('分组已不存在');
     } else if (cmd.op === 'assign' && idOk(cmd.appid)) {

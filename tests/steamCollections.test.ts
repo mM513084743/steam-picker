@@ -87,6 +87,22 @@ function follow() {
     revision,
   } as const satisfies CollectionCommand;
 }
+it('reserves unsupported group names during manual saves, imports and refreshes', () => {
+  const config = JSON.stringify({...emptyGroup(),mode:'auto',libraryRules:['future']});
+  const result = db.raw().prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)')
+    .run(id,'周末',config);
+  const group = {...emptyGroup(),name:'周末'};
+  expect(() => groupCommand(db,id,{op:'save',group})).toThrow('占用');
+  const hidden = Number(result.lastInsertRowid);
+  expect(() => groupCommand(db,id,{op:'delete',id:hidden})).toThrow('不支持');
+  expect(() => groupCommand(db,id,{op:'save',group:{...group,id:hidden}})).toThrow('不支持');
+  expect(apply({...follow(),conflict:'skip'}).skipped).toBe(1);
+  expect(apply({...follow(),mode:'copy',conflict:'merge'}).skipped).toBe(1);
+  expect(apply(follow()).groups[0].name).toBe('周末（Steam）');
+  expect(apply({op:'refresh'}).groups[0].name).toBe('周末（Steam）');
+  expect(db.raw().prepare('SELECT config FROM library_groups WHERE id=?').get(hidden)).toEqual({config});
+});
+
 it('follows just the selected IDs, survives rename/removal/restoration, and stops after local deletion', () => {
   const [first] = apply(follow()).groups;
   expect(apply(follow()).skipped).toBe(1);
