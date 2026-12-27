@@ -97,7 +97,7 @@ describe('库存洞察', () => {
     const db=new AppDatabase(':memory:');
     try {
       const id=db.importSnapshot(makeSnapshot(ME,[makeApp({appid:10})]),{source:'import'}).profileId;
-      const [saved]=groupCommand(db.raw(),id,{op:'save',group:{...emptyGroup(),mode:'auto',name:'今晚',
+      const [saved]=groupCommand(db,id,{op:'save',group:{...emptyGroup(),mode:'auto',name:'今晚',
         libraryRules:['zero','owned','installed','high']}});
       const matches=groupFilter(saved);
       const game=makeGame({appid:10,installed:true,metadata:{positive:90}});
@@ -105,7 +105,7 @@ describe('库存洞察', () => {
       expect(matches({...game,installed:false})).toBe(false);
       expect(matches({...game,playtimeSource:'unknown'})).toBe(false);
       expect(matches({...game,metadata:undefined})).toBe(false);
-      expect(()=>groupCommand(db.raw(),id,{op:'save',group:{...saved,libraryRules:['toString' as never]}})).toThrow('库存条件');
+      expect(()=>groupCommand(db,id,{op:'save',group:{...saved,libraryRules:['toString' as never]}})).toThrow('库存条件');
       expect(pickerCommand(db,id,{op:'preview'})?.history).toEqual([]);
     } finally {db.close();}
   });
@@ -129,4 +129,67 @@ describe('库存洞察', () => {
       expect(()=>pickerCommand(db,a,{op:'preview'})).toThrow('账号已切换');
     } finally {db.close();}
   });
+});
+
+it('reads inventory-only and mixed groups as legacy manual snapshots without losing live rules', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-compat-'));
+  const file = path.join(dir,'test.db');
+  let db = new AppDatabase(file);
+  try {
+    const profile = db.importSnapshot(makeSnapshot(ME,[makeApp({appid:15})]),{source:'import'}).profileId;
+    const group = {...emptyGroup(),name:'拥有',mode:'auto' as const,libraryRules:['owned' as const]};
+    const [saved] = groupCommand(db,profile,{op:'save',group});
+    const raw = () => JSON.parse((db.raw().prepare('SELECT config FROM library_groups WHERE id=?').get(saved.id) as {config:string}).config);
+    expect(raw()).toMatchObject({mode:'manual',members:[15]});
+    groupCommand(db,profile,{op:'save',group:{...saved,tags:[123]}});
+    expect(raw()).toMatchObject({mode:'manual',members:[]});
+    expect(groupCommand(db,profile,{op:'list'})[0].tags).toEqual([123]);
+    // Simulate an existing v0.5.10 development database, then reopen twice.
+    db.raw().prepare('UPDATE library_groups SET config=? WHERE id=?').run(JSON.stringify(saved),saved.id);
+    for (let i=0;i<2;i++) {
+      db.close();
+      db = new AppDatabase(file);
+      expect(groupCommand(db,profile,{op:'list'})).toEqual([saved]);
+      expect(raw()).toMatchObject({mode:'manual',members:[15]});
+    }
+    db.importSnapshot(makeSnapshot(ME,[makeApp({appid:15}),makeApp({appid:16})]),{source:'import'});
+    const restored = groupCommand(db,profile,{op:'list'})[0];
+    expect(db.getLibrary(profile).games.filter(groupFilter(restored))).toHaveLength(2);
+    expect(raw().members).toEqual([15]);
+    expect(pickerCommand(db,profile,{op:'load'})?.groups).toEqual([saved]);
+  } finally {
+    db.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('drops stale drive information on scan failure and recovers on a successful rescan', () => {
+  const old = makeGame({appid:2, installed:true, sizeOnDisk:123, libraryPath:'D:/games',lastPlayed:now-100*day});
+  const current = overviewOf([old],undefined,now);
+  expect(current.matches.get('drive:D:')).toEqual(new Set([2]));
+  expect(current.matches.get('idle')).toEqual(new Set([2]));
+  const failed = overviewOf([old],undefined,now,false);
+  expect(failed.metrics.slice(2).map(m=>m.value)).toEqual(['—','—']);
+  expect(failed.matches.has('drive:D:')).toBe(false);
+  expect(failed.matches.has('idle')).toBe(false);
+  expect(failed.panels[2].items).toEqual([]);
+  expect(failed.panels[2].summary).toContain('不可用');
+});
+
+it('previews first-time legacy preferences without claiming another profile’s settings', async () => {
+  const {initialPreferences} = await import('../src/renderer/pages/pickerLegacy');
+  const storage = new Map([['steam-picker.options.v1',JSON.stringify({fullyRandom:true,cooldown:false})]]);
+  const {vi} = await import('vitest');
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)});
+  try {
+    const preview = initialPreferences(1);
+    expect(storage.has('steam-picker.legacyOwner')).toBe(false);
+    expect(preview).toMatchObject({equal:true,cooling:'off'});
+    expect(initialPreferences(1,true)).toEqual(preview);
+    expect(initialPreferences(2)).toEqual(defaults());
+    const s = {...state(),prefs:{...preview,votes:{any:{1:-1}}}};
+    const games = [makeGame({appid:1})];
+    expect(drawSummary(games,s,now).drawable).toBe(1);
+    expect(rankPool(games,libraryPreferences(initialPreferences(1)),s.personal,s.recent,now).items.length).toBe(1);
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -216,6 +216,7 @@ export function LibraryOverview({
               type="button"
               className="lo-kpi-card"
               data-metric-key={m.key}
+              disabled={m.value === '—' && m.count === 0}
               title={m.hint ? `${m.label}：${m.hint}` : m.label}
               onClick={() => triggerItem(m.key)}
             >

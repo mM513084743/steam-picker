@@ -3,9 +3,10 @@ import { drawSummary, diskBytes, formatDisk, overviewOf, type LibraryDraw } from
 import { matchesRule, ruleNames, type LibraryRule } from '../../core/groups';
 import type { PickState } from '../../core/batch';
 import { cleanError, getApi } from '../api';
+import { initialPreferences } from './pickerLegacy';
 import { useLibraryGroups } from './LibraryGroups';
 import { searchRank } from '../../core/librarySearch';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ChevronRight,
@@ -106,7 +107,7 @@ export function LibraryPage({
     setOverview(value);
     try { localStorage.setItem(modeKey, value ? '1' : '0'); } catch {}
   }
-  const [metric, setMetric] = useState('');
+  const [selectedMetric, setMetric] = useState('');
   const [tag, setTag] = useState(0);
   const [high, setHigh] = useState(false);
   const [pick, setPick] = useState<PickState | null>(null);
@@ -115,25 +116,28 @@ export function LibraryPage({
   const focus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (suspended) return;
-    const target = focus.current;
     let live = true;
     setPick(null);
     setError('');
     getApi().batchCommand(profile, {op:'preview'}).then(state => {
       if (!live) return;
-      setPick(state);
-      if (target) requestAnimationFrame(() => {
-        if (!live) return;
-        if (target.matches(':disabled')) document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]')?.focus({preventScroll:true});
-        else target.focus({preventScroll:true});
-        focus.current = null;
-      });
+      if (!state) throw Error('无法读取抽选偏好');
+      setPick({...state, prefs: state.prefs ?? initialPreferences(profile)});
     }).catch(e => { if (live) setError(cleanError(e)); });
     const tick = () => setNow(Math.floor(Date.now()/1000));
     tick();
     const timer = window.setInterval(tick,60000);
     return () => { live = false; window.clearInterval(timer); };
   }, [profile, suspended, refreshKey]);
+  // Wait for React to commit the enabled button or its fallback before restoring focus.
+  useLayoutEffect(() => {
+    const target = focus.current;
+    if (suspended || !target || (!pick && !error)) return;
+    const next = target.isConnected && !target.matches(':disabled') ? target :
+      document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]');
+    next?.focus({preventScroll:true});
+    focus.current = null;
+  }, [suspended, pick, error]);
   const groups=useLibraryGroups(library);
   const stats = library.stats;
   const [query, setQuery] = useState('');
@@ -144,14 +148,21 @@ export function LibraryPage({
   const [scrollRef, scrollWidth] = useElementWidth<HTMLDivElement>(!overview);
   const scoped = useMemo(() => groups.members ? library.games.filter(g => groups.members!.has(g.appid)) : library.games,
     [library.games,groups.members]);
-  const info = useMemo(() => overviewOf(scoped, groups.ready ? groups.index.get(-1) : undefined, now),
-    [scoped, groups.index, groups.ready, now]);
+  const info = useMemo(() => overviewOf(scoped, groups.ready ? groups.index.get(-1) : undefined, now, !!library.install?.ok),
+    [scoped, groups.index, groups.ready, now, library.install?.ok]);
   const tags = useMemo(() => [...new Map(library.games.flatMap(g => g.tags.map(t => [t.tagid,t.name] as const)))]
     .sort((a,b) => a[1].localeCompare(b[1],'zh-CN')), [library.games]);
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0),[groups.selected]);
   const treasures = info.treasures;
   const cards = Array.from({length: Math.min(3,treasures.length)}, (_,i) => treasures[(offset+i)%treasures.length]);
+  // Drive keys are local to the selected group and the latest install scan.
+  const missingDrive = selectedMetric.startsWith('drive:') && !info.matches.has(selectedMetric);
+  const scanLost = !library.install?.ok && ['installed','disk','idle','missingDisk'].includes(selectedMetric);
+  const metric = missingDrive || scanLost ? '' : selectedMetric;
+  useEffect(() => {
+    if (metric !== selectedMetric) setMetric('');
+  }, [metric, selectedMetric]);
   const metricName = metric === 'treasures' ? '被遗忘的宝藏' :
     [...info.metrics,...info.panels.flatMap(p=>[...p.items,...(p.volumes ?? [])])].find(m=>m.key===metric)?.label;
 
@@ -235,6 +246,7 @@ export function LibraryPage({
   const draw = (immersive: boolean) => {
     if (!summary.drawable || suspended) return;
     focus.current = document.activeElement as HTMLElement;
+    setPick(null);
     onDraw({profile, ids:drawGames.map(g=>g.appid), immersive,
       label: overview ? '被遗忘的宝藏' : metricName || groups.active?.name || '游戏库筛选'});
   };
@@ -292,8 +304,7 @@ export function LibraryPage({
         <LibraryTabs overview={overview} onChange={changeMode} />
       </header>
       {overview ? (
-        <LibraryOverview metrics={library.install?.ok ? info.metrics : info.metrics.map(m =>
-          m.key === 'installed' || m.key === 'disk' ? {...m, hint: '安装扫描不可用', value: m.count ? m.value : '—'} : m)} panels={info.panels} cards={cards}
+        <LibraryOverview metrics={info.metrics} panels={info.panels} cards={cards}
           total={treasures.length} drawable={summary.drawable} reason={error || summary.reason}
           onMetric={jump} onOpen={onOpenGame}
           onShuffle={()=>setOffset(v=>(v+3)%Math.max(1,treasures.length))}

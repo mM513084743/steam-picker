@@ -56,6 +56,18 @@ function loadOptions(): StoredOptions {
   }
 }
 
+/** Preview must resolve the same settings as the first draw without claiming the old profile. */
+export function initialPreferences(profile: number, claim = false) {
+  try {
+    const owner = localStorage.getItem('steam-picker.legacyOwner');
+    if (owner && owner !== String(profile)) return defaults();
+    if (claim && !owner) localStorage.setItem('steam-picker.legacyOwner', String(profile));
+    return importLegacy();
+  } catch {
+    return defaults();
+  }
+}
+
 export function importLegacy() {
   const p = defaults(),
     opts = loadOptions();

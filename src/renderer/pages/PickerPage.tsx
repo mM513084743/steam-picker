@@ -31,7 +31,6 @@ import {
 import {
   builtins,
   currentScene,
-  defaults,
   emptyFilters,
   normal,
   rankPool,
@@ -48,7 +47,7 @@ import type { GameView, LibraryResponse, PickerMeta } from '../../shared/types';
 import { getApi, cleanError } from '../api';
 import { formatDateTime, formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
-import { importLegacy } from './pickerLegacy';
+import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
 import { Art, PosterArt, Skyline, Panel, Odds, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
 import './picker.css';
@@ -94,10 +93,7 @@ export function PickerPage(props: Props) {
       .then(([state, meta]) => {
         if (!live || !state || meta.activeProfileId !== profile) return;
         if (!state.prefs) {
-          // 旧设置仅迁移给首次升级的档案。
-          const migrated = localStorage.getItem('steam-picker.legacyOwner');
-          state.prefs = !migrated || migrated === String(profile) ? importLegacy() : defaults();
-          if (!migrated) localStorage.setItem('steam-picker.legacyOwner', String(profile));
+          state.prefs = initialPreferences(profile, true);
           void api
             .batchCommand(profile, { op: 'prefs', value: state.prefs })
             .catch((e) => toast(cleanError(e), 'error'));
@@ -201,6 +197,12 @@ function Picker({
   const batch = store.history.find(h => h.key === timeline[pos]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
+  // History and game management always resolve against the full profile.
+  const [restoredOutside, setRestoredOutside] = useState(false);
+  const rangeIds = useMemo(() => fromLibrary && !restoredOutside ? new Set(fromLibrary.ids) : null,
+    [fromLibrary, restoredOutside]);
+  const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
+    [library.games, rangeIds]);
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
   const safe = (id: number) => {
     const g = byId.get(id);
@@ -219,8 +221,8 @@ function Picker({
     selectedVisible = !!picked && cards.some((x) => x.id === selected);
   const activeLocks = locks.filter((id) => cards.some((x) => x.id === id));
   const pool = useMemo(
-    () => rankPool(library.games, p, store.personal, store.recent, now, store.groups),
-    [library.games, p, store.personal, store.recent, now, store.groups],
+    () => rankPool(candidates, p, store.personal, store.recent, now, store.groups),
+    [candidates, p, store.personal, store.recent, now, store.groups],
   );
   const remaining = useMemo(() => {
     const ids = new Set(seen);
@@ -710,6 +712,9 @@ function Picker({
       if (remove && cards.some((c) => c.id === id)) await draw(id, false, true);
     });
   };
+  function outsideRange(h: Batch) {
+    return !!rangeIds && h.items.some(x => byId.has(x.id) && !rangeIds.has(x.id));
+  }
   function restore(h: Batch) {
     setUndo(null);
     const index = timeline.indexOf(h.key);
@@ -744,6 +749,7 @@ function Picker({
     }
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
+      if (outsideRange(h)) setRestoredOutside(true);
       setStore((s) => ({ ...s, prefs: config }));
       resetSelection();
       skipIds([]);
@@ -855,7 +861,7 @@ function Picker({
       ],
     ];
     return options.map(([label, v]) => {
-      const n = rankPool(library.games, v, store.personal, store.recent, now, store.groups).items.length;
+      const n = rankPool(candidates, v, store.personal, store.recent, now, store.groups).items.length;
       return n ? (
         <button key={label} onClick={() => apply(v)}>
           {label} · 可抽 {n} 款
@@ -921,7 +927,7 @@ function Picker({
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>
-          <h1>{final && selectedVisible ? '就玩这款' : fromLibrary?.label ?? '今天玩什么？'}</h1>
+          <h1>{final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}</h1>
           <div className="pk-toolbar">
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
               <ChevronLeft /> 返回游戏库
@@ -1126,7 +1132,7 @@ function Picker({
                 ) : (
                   <>
                     <p>
-                      游戏库 {library.games.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 ·
+                      {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 ·
                       冷却排除 {pool.blocked} 款
                     </p>
                     <p>
@@ -1504,7 +1510,7 @@ function Picker({
               tab={tab === "manage" ? "weights" : tab}
               initial={p}
               store={store}
-              games={library.games}
+              games={candidates}
               meta={meta}
               now={now}
               apply={apply}
@@ -1661,7 +1667,8 @@ function Picker({
                     ))}
                   </div>
                   <button className="pk-outline" onClick={() => restore(h)}>
-                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" : "恢复本批"}
+                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" :
+                      outsideRange(h) ? "退出筛选并恢复本批" : "恢复本批"}
                   </button>
                 </div>
               ))}

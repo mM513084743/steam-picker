@@ -1,7 +1,7 @@
 import { mergeMetadata } from '../shared/ratings';
 import type { Insight } from '../shared/types';
 import type { LibraryDraw } from '../core/libraryOverview';
-import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import {
   Dices,
   Folders,
@@ -56,11 +56,6 @@ export default function App() {
   const [page, setPage] = useState<Page>('picker');
   const request = useRef(0);
   const scoped = page === 'picker' && draw && draw.profile === profileId ? draw : undefined;
-  const pickerLibrary = useMemo(() => {
-    if (!library || !scoped) return library;
-    const ids = new Set(scoped.ids);
-    return {...library, games: library.games.filter(g=>ids.has(g.appid))};
-  },[library,scoped]);
   useEffect(() => {
     if (page !== 'picker' || profileId !== draw?.profile) setDraw(undefined);
   },[page,profileId,draw]);
@@ -338,7 +333,7 @@ export default function App() {
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
               back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin.id);setPage('groups');setOrigin(undefined)}:undefined}
-              library={pickerLibrary!}
+              library={library!}
               refreshKey={refreshKey}
               onOpenGame={showView}
               onGoSync={() => setPage('sync')}

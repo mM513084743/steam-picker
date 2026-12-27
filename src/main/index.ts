@@ -239,9 +239,7 @@ if (gotLock) {
       emit: emitToMain,
       scanAndStoreInstall: (): ScanInstallResult => {
         const scan = scanInstalledGames({ steamRootOverride: settings.getSteamRootOverride() });
-        if (scan.summary.ok) database.replaceInstallState(scan.entries, scan.summary.scannedAt);
-        else database.clearInstallState();
-        database.saveInstallSummary(scan.summary);
+        database.storeInstallScan(scan);
         const active = database.getActiveProfile();
         const install = database.getInstallSummary(active?.id ?? null) ?? scan.summary;
         return {

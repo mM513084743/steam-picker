@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
-import { ruleNames, emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
+import type { AppDatabase } from './db';
+import type { GameView } from '../shared/types';
+import { groupFilter, ruleNames, emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
 
 export function createGroupTable(db: Database.Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS library_groups (
@@ -50,7 +52,36 @@ function validate(raw: Group): Group {
   } else throw Error('分组类型无效');
   return g;
 }
-export function groupCommand(db: Database.Database, profile: number, cmd: GroupCommand): Group[] {
+// Readers before 0.5.10 reject automatic groups without tags or companies.
+// Give them a manual snapshot. New readers always evaluate the embedded rules.
+// A save in a legacy editor replaces the config, intentionally keeping that manual edit.
+function encodeGroup(g: Group, games: () => GameView[]) {
+  if (!g.libraryRules?.length) return JSON.stringify(g);
+  const members = games().filter(groupFilter(g)).map(game => game.appid);
+  return JSON.stringify({ ...emptyGroup(), id: g.id, name: g.name, members, inventoryAuto: g });
+}
+
+export function migrateInventoryGroups(app: AppDatabase) {
+  const db = app.raw();
+  const rows = db.prepare(`SELECT id,profile_id,name,config FROM library_groups
+    WHERE CASE WHEN json_valid(config) THEN
+      json_extract(config,'$.mode')='auto' AND json_array_length(config,'$.libraryRules')>0 END`)
+    .all() as { id: number; profile_id: number; name: string; config: string }[];
+  if (!rows.length) return;
+  db.transaction(() => {
+    const cache = new Map<number, GameView[]>();
+    const update = db.prepare('UPDATE library_groups SET config=? WHERE profile_id=? AND id=?');
+    for (const row of rows) {
+      const group = validate({...JSON.parse(row.config), id:row.id, name:row.name});
+      const profile = row.profile_id;
+      if (!cache.has(profile)) cache.set(profile, app.getLibrary(profile).games);
+      update.run(encodeGroup(group, () => cache.get(profile)!), profile, row.id);
+    }
+  })();
+}
+
+export function groupCommand(app: AppDatabase, profile: number, cmd: GroupCommand): Group[] {
+  const db = app.raw();
   const list = () =>
     (
       db.prepare('SELECT id,name,config FROM library_groups WHERE profile_id=? ORDER BY id').all(profile) as {
@@ -60,7 +91,9 @@ export function groupCommand(db: Database.Database, profile: number, cmd: GroupC
       }[]
     ).map((r) => {
       const raw = JSON.parse(r.config);
-      const group = validate({ ...raw, id: r.id, name: r.name });
+      const rules = raw.mode === 'manual' && !raw.steam && raw.inventoryAuto?.mode === 'auto'
+        ? raw.inventoryAuto : raw;
+      const group = validate({ ...rules, id: r.id, name: r.name });
       if (raw.steam) group.steam = raw.steam;
       return group;
     });
@@ -74,13 +107,14 @@ export function groupCommand(db: Database.Database, profile: number, cmd: GroupC
         throw Error('同步分组只读，请先复制为手动组');
       if (groups.some((x) => x.id !== g.id && x.name.toLowerCase() === g.name.toLowerCase()))
         throw Error('该分组名称已使用');
+      const config = encodeGroup(g, () => app.getLibrary(profile).games);
       if (!g.id)
         db.prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)').run(
           profile,
           g.name,
-          JSON.stringify(g),
+          config,
         );
-      else if (!update.run(g.name, JSON.stringify(g), profile, g.id).changes) throw Error('分组已不存在');
+      else if (!update.run(g.name, config, profile, g.id).changes) throw Error('分组已不存在');
     } else if (cmd.op === 'delete' && idOk(cmd.id)) {
       if (!db.prepare('DELETE FROM library_groups WHERE profile_id=? AND id=?').run(profile, cmd.id).changes)
         throw Error('分组已不存在');

@@ -71,7 +71,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           .prepare('SELECT value FROM draw_batches WHERE profile=? ORDER BY at DESC,rowid DESC LIMIT 200')
           .all(profile) as { value: string }[];
         return {
-          groups: cmd.op === 'preview' ? [] : groupCommand(db,profile,{op:'list'}),
+          groups: cmd.op === 'preview' ? [] : groupCommand(app,profile,{op:'list'}),
           prefs: pref ? withoutFocus(JSON.parse(pref.value) as Preferences) : null,
           personal,
           recent,

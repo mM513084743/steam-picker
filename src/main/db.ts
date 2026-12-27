@@ -1,6 +1,6 @@
 import { mergeMetadata } from '../shared/ratings';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
-import { createGroupTable } from './groups';
+import { createGroupTable, migrateInventoryGroups } from './groups';
 import Database from 'better-sqlite3';
 import { createPickerTables } from './pickerStore';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { computeDrawnWithin7d, evaluateCandidates, pickWeighted } from '../core/picker';
 import { groupCandidates, type NameCandidateGroup, type NameProbeResult } from '../core/nameCandidates';
 import { hasCjk, maskSteamId, previewCounts } from '../core/snapshot';
-import type { ManifestEntry } from './installScanner';
+import type { ManifestEntry, InstallScanResult } from './installScanner';
 import type {
   AliasImportResult,
   AliasRow,
@@ -116,6 +116,7 @@ export class AppDatabase {
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
+      migrateInventoryGroups(this);
     }
     catch (error) { this.db.close(); throw error; }
   }
@@ -782,6 +783,14 @@ export class AppDatabase {
   }
 
   // ------------------------------------------------------------- install
+
+  storeInstallScan({ entries, summary }: InstallScanResult) {
+    this.db.transaction(() => {
+      if (summary.ok) this.replaceInstallState(entries, summary.scannedAt);
+      else this.clearInstallState();
+      this.saveInstallSummary(summary);
+    })();
+  }
 
   replaceInstallState(entries: ManifestEntry[], scannedAt: number): void {
     const tx = this.db.transaction(() => {

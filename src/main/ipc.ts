@@ -252,7 +252,7 @@ export function registerIpc(ctx: AppContext): void {
   handle(IPC.groups,(id,cmd)=>{
     const profile=ctx.db.getActiveProfile();
     if(!profile || profile.id!==id)throw Error('档案已切换，请重新打开游戏库');
-    return groupCommand(ctx.db.raw(),profile.id,cmd as import('../core/groups').GroupCommand);
+    return groupCommand(ctx.db,profile.id,cmd as import('../core/groups').GroupCommand);
   });
   handle(IPC.library, (): LibraryResponse | null => {
     const active = ctx.db.getActiveProfile();

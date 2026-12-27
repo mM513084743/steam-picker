@@ -40,7 +40,7 @@ function treasure(g: GameView, now: number) {
   return { game: g, reason: why + ' · ' + score, tier };
 }
 
-export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined, now: number) {
+export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined, now: number, scanAvailable = true) {
   const games = [...new Map(input.map(g => [g.appid, g])).values()];
   const matches = new Map<string, Set<number>>();
   function metric(key: string, label: string, test: (g: GameView) => boolean, hint?: string): Metric {
@@ -51,13 +51,20 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
   const total = metric('all', '库存总量', () => true, '按 AppID 去重');
   const time = ['unknown','zero','trial','short','long'].map((key,i) =>
     metric(key, ['时长未知','确认未玩','1–119 分钟','120–599 分钟','600 分钟以上'][i], g => timeBucket(g) === key));
-  const installed = metric('installed', '已安装', g => g.installed, '完整安装');
-  const known = metric('disk', '已知安装占用', g => diskBytes(g) !== null);
-  const disk = games.filter(g => diskBytes(g) !== null).sort((a,b) => diskBytes(b)! - diskBytes(a)!);
+  const installed = metric('installed', '已安装', g => scanAvailable && g.installed, '完整安装');
+  const known = metric('disk', '已知安装占用', g => scanAvailable && diskBytes(g) !== null);
+  const knownIds = matches.get('disk')!;
+  const disk = games.filter(g => knownIds.has(g.appid)).sort((a,b) => diskBytes(b)! - diskBytes(a)!);
   const bytes = disk.reduce((sum,g) => sum + diskBytes(g)!, 0);
-  const coverage = '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
+  const coverage = !scanAvailable ? '安装扫描不可用，请重新扫描' : '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
   const metrics = [total, { ...time[1], hint: '仅 0 分钟 · 另有 ' + time[0].count + ' 款未知' }, installed,
     { ...known, value: formatDisk(bytes), hint: coverage }];
+  if (!scanAvailable) {
+    for (const m of [installed, metrics[3]]) {
+      m.value = '—';
+      m.hint = '安装扫描不可用';
+    }
+  }
   const drives = new Map<string, { ids:Set<number>; bytes:number }>();
   for (const g of disk) {
     const drive = g.libraryPath?.match(/^[a-z]:/i)?.[0].toUpperCase() ?? g.libraryPath ?? '其他';
@@ -93,8 +100,8 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
       metric('missingZh','缺少中文名',g => !g.hasChineseName),
       metric('tagsMissing','标签待同步',g => g.tagsSyncedAt === null),
       ...(ungrouped ? [metric('ungrouped','未分组',g => ungrouped.has(g.appid))] : []),
-      metric('idle','已安装且 90 天未启动',g => g.installed && !!g.lastPlayed && g.lastPlayed > 0 && now - g.lastPlayed >= 90 * day),
-      metric('missingDisk','缺少容量数据',g => g.installed && diskBytes(g) === null),
+      ...(scanAvailable ? [metric('idle','已安装且 90 天未启动',g => g.installed && !!g.lastPlayed && g.lastPlayed > 0 && now - g.lastPlayed >= 90 * day),
+      metric('missingDisk','缺少容量数据',g => g.installed && diskBytes(g) === null)] : []),
       complete,
     ]},
   ];

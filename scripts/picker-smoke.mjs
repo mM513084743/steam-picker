@@ -755,6 +755,21 @@ try {
 }
 
 async function checkOverview() {
+  const steamRoot = path.join(dir,'overview-steam');
+  fs.mkdirSync(path.join(steamRoot,'steamapps'), {recursive:true});
+  for (const id of ids.slice(1)) {
+    fs.writeFileSync(path.join(steamRoot,'steamapps','appmanifest_'+id+'.acf'),
+      '"AppState" { "appid" "'+id+'" "StateFlags" "4" "SizeOnDisk" "1048576" }');
+  }
+  async function scan(root) {
+    return w.evaluate(async steamRootOverride => {
+      const api = window.steamPicker;
+      await api.updateSettings({steamRootOverride});
+      return (await api.scanInstall()).install.ok;
+    }, root);
+  }
+  assert.ok(await scan(steamRoot));
+  const focusOn = name => w.waitForFunction(id => document.activeElement?.dataset.testid === id, name);
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
   await w.reload();
   const test = key => w.getByTestId(key);
@@ -782,6 +797,7 @@ async function checkOverview() {
   assert.equal(firstBatch.history.length, before.history.length + 1);
   assert.equal(firstBatch.history[0].count,18);
   await test('return-library').click();
+  await focusOn('overview-treasure-draw');
   await w.locator('.lo-kpi-card[data-metric-key="zero"]').click();
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
@@ -794,6 +810,7 @@ async function checkOverview() {
   await waitForBatch(3);
   await test('return-library').click();
   await test('library-save-dynamic-group').waitFor();
+  await focusOn('library-draw-normal');
   assert.equal(await results.evaluate(el=>el.scrollTop),position);
   const afterScroll = await load();
   await test('library-search').fill('383870');
@@ -804,10 +821,36 @@ async function checkOverview() {
   assert.deepEqual(next.history[0].items.map(g=>g.id),[383870]);
   await immersiveExit().click();
   await test('return-library').click();
+  await focusOn('library-draw-immersive');
   assert.equal(await test('library-search').inputValue(),'383870');
   await test('library-draw-normal').click();
   await waitForBatch(1);
   assert.deepEqual((await load()).history[0].items.map(g=>g.id),[383870]);
+  // Both a partially overlapping batch and one entirely outside the current filter.
+  for (const outside of [false,true]) {
+    const old = afterScroll.history[0];
+    if (outside) {
+      await test('return-library').click();
+      const id = Array.from({length:15},(_,i)=>2800003+i).find(id=>!old.items.some(x=>x.id===id));
+      await test('library-search').fill(String(id));
+      await test('library-draw-normal').click();
+      await waitForBatch(1);
+    }
+    const target = old.items.find(g=>g.id!==383870);
+    const cross = w.locator('.pk-rule').filter({hasText:target.name}).first().getByRole('button',{name:'退出筛选并恢复本批'});
+    await btn('抽选历史').click();
+    const row = w.locator('.pk-rule').filter({hasText:target.name}).first();
+    await row.locator('.pk-tags button').filter({hasText:target.name}).first().click();
+    await w.locator('.showcase h1').filter({hasText:target.name}).waitFor();
+    await w.keyboard.press('Escape');
+    await w.locator('.showcase').waitFor({state:'detached'});
+    await btn('抽选历史').click();
+    const n = (await load()).history.length;
+    await cross.click();
+    await waitForBatch(3);
+    assert.deepEqual(await cards(),old.items.map(x=>x.name));
+    assert.equal((await load()).history.length,n);
+  }
   await test('return-library').click();
   await test('library-search').fill('');
   await test('library-source').selectOption('owned');
@@ -824,6 +867,27 @@ async function checkOverview() {
   await test('nav-library').click();
   await test('library-overview').waitFor();
   assert.equal(await w.locator('[data-metric-key="all"] .lo-kpi-val').innerText(),'18');
+  const groupId = await w.evaluate(async () => {
+    const api = window.steamPicker;
+    const profile = (await api.getBootstrap()).activeProfile.id;
+    const groups = await api.groups(profile,{op:'save',group:{id:0,mode:'manual',name:'无本盘安装',members:[383870]}});
+    return groups.find(g=>g.name==='无本盘安装').id;
+  });
+  await test('nav-sync').click();
+  await test('nav-library').click();
+  await w.locator('.lo-volumes button').first().click();
+  await w.getByLabel('游戏库分组').selectOption(String(groupId));
+  await test('game-card-383870').waitFor();
+  assert.equal(await test('library-draw-bar').locator('button.btn-secondary').count(),0);
+  await test('library-tab-overview').click();
+  assert.equal(await scan(path.join(steamRoot,'missing')),false);
+  await w.reload();
+  await test('nav-library').click();
+  await test('library-overview').waitFor();
+  assert.equal(await w.locator('[data-metric-key="disk"] .lo-kpi-val').innerText(),'—');
+  assert.equal(await w.locator('.lo-volumes').count(),0);
+  assert.equal(await w.locator('[data-metric-key="idle"]').count(),0);
+  assert.ok(await scan(steamRoot));
   console.log('PASS library overview');
 }
 

@@ -126,7 +126,7 @@ export function applyCollections(
   rows: CollectionRow[],
 ): CollectionResult {
   const db = database.raw();
-  const list = () => groupCommand(db, profile, { op: 'list' });
+  const list = () => groupCommand(database, profile, { op: 'list' });
   const revision = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
   if (cmd.op === 'preview') return { groups: list(), preview: { revision, rows }, applied: 0, skipped: 0 };
   const byKey = new Map(rows.map((r) => [r.steam.key, r]));

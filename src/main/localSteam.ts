@@ -261,10 +261,7 @@ export function runLocalQuickSync(opts: {
     playtimeTrusted: existingProfile?.playtimeTrusted ?? false,
   });
 
-  if (scan.summary.ok) {
-    db.replaceInstallState(scan.entries, scan.summary.scannedAt);
-    db.saveInstallSummary(scan.summary);
-  }
+  db.storeInstallScan(scan);
 
   let hiddenSynced = 0;
   if (syncHidden) {
