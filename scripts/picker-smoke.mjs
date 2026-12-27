@@ -786,11 +786,21 @@ async function checkOverview() {
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
   await shot('library-list-filtered');
+  const results = test('library-results');
+  await results.evaluate(el => {el.scrollTop=180;});
+  const position = await results.evaluate(el => el.scrollTop);
+  assert.ok(position > 0);
+  await test('library-draw-normal').click();
+  await waitForBatch(3);
+  await test('return-library').click();
+  await test('library-save-dynamic-group').waitFor();
+  assert.equal(await results.evaluate(el=>el.scrollTop),position);
+  const afterScroll = await load();
   await test('library-search').fill('383870');
   await test('library-draw-immersive').click();
   await immersiveExit().waitFor({timeout:12000});
   const next = await load();
-  assert.equal(next.history.length,firstBatch.history.length+1);
+  assert.equal(next.history.length,afterScroll.history.length+1);
   assert.deepEqual(next.history[0].items.map(g=>g.id),[383870]);
   await immersiveExit().click();
   await test('return-library').click();
@@ -799,6 +809,21 @@ async function checkOverview() {
   await waitForBatch(1);
   assert.deepEqual((await load()).history[0].items.map(g=>g.id),[383870]);
   await test('return-library').click();
+  await test('library-search').fill('');
+  await test('library-source').selectOption('owned');
+  await test('library-status').selectOption('installed');
+  await test('library-save-dynamic-group').click();
+  await w.getByLabel('分组名称',{exact:true}).fill('自动发现');
+  await btn('保存分组').click();
+  await w.locator('.group-editor').waitFor({state:'hidden'});
+  const saved = (await load()).groups.find(g=>g.name==='自动发现');
+  assert.deepEqual(saved.libraryRules,['zero','owned','installed']);
+  await test('library-tab-overview').click();
+  assert.equal(await w.locator('[data-metric-key="all"] .lo-kpi-val').innerText(),'2');
+  await test('nav-sync').click();
+  await test('nav-library').click();
+  await test('library-overview').waitFor();
+  assert.equal(await w.locator('[data-metric-key="all"] .lo-kpi-val').innerText(),'18');
   console.log('PASS library overview');
 }
 

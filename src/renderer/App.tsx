@@ -108,12 +108,12 @@ export default function App() {
     try {
       if (hasActiveProfile) {
         const queue = await api.getNameQueue();
-        setNameSummary(queue.summary);
+        if (token === request.current) setNameSummary(queue.summary);
       } else {
         setNameSummary(null);
       }
     } catch {
-      setNameSummary(null);
+      if (token === request.current) setNameSummary(null);
     }
   }, [api]);
 
@@ -161,9 +161,13 @@ export default function App() {
       return;
     }
     try {
+      const token = ++request.current;
       const b = await api.deleteProfile(profileId);
+      try { localStorage.removeItem('library.overview.' + profileId); } catch {}
+      const lib = await api.getLibrary();
+      if (token !== request.current || b.activeProfile?.id !== lib?.profile.id) return;
       setBoot(b);
-      setLibrary(await api.getLibrary());
+      setLibrary(lib);
       setRefreshKey((k) => k + 1);
       setDrawerAppid(null);
       notify(`已删除账号档案 ${label}`, 'success');
@@ -174,9 +178,12 @@ export default function App() {
 
   const setTrust = async (profileId: number, trusted: boolean) => {
     try {
+      const token = ++request.current;
       const b = await api.setPlaytimeTrusted(profileId, trusted);
+      const lib = await api.getLibrary();
+      if (token !== request.current || b.activeProfile?.id !== lib?.profile.id) return;
       setBoot(b);
-      setLibrary(await api.getLibrary());
+      setLibrary(lib);
       setRefreshKey((k) => k + 1);
       notify(
         trusted
@@ -191,7 +198,9 @@ export default function App() {
 
   const scanInstall = async () => {
     try {
+      const token = ++request.current;
       const res = await api.scanInstall();
+      if (token !== request.current || res.bootstrap.activeProfile?.id !== res.library?.profile.id) return;
       setBoot(res.bootstrap);
       setLibrary(res.library);
       setRefreshKey((k) => k + 1);

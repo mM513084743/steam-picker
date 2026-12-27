@@ -852,3 +852,6 @@ html[data-perf='low'] .lo-bar-fill {
   outline: 2px solid var(--v56-accent-primary, var(--blue, #ffc767));
   outline-offset: 2px;
 }
+
+.lo-volumes { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.lo-volumes .lo-btn { max-width:100%; overflow:hidden; text-overflow:ellipsis; }

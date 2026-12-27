@@ -115,13 +115,19 @@ export function LibraryPage({
   const focus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (suspended) return;
-    focus.current?.focus({preventScroll:true});
-    focus.current = null;
+    const target = focus.current;
     let live = true;
     setPick(null);
     setError('');
     getApi().batchCommand(profile, {op:'preview'}).then(state => {
-      if (live) setPick(state);
+      if (!live) return;
+      setPick(state);
+      if (target) requestAnimationFrame(() => {
+        if (!live) return;
+        if (target.matches(':disabled')) document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]')?.focus({preventScroll:true});
+        else target.focus({preventScroll:true});
+        focus.current = null;
+      });
     }).catch(e => { if (live) setError(cleanError(e)); });
     const tick = () => setNow(Math.floor(Date.now()/1000));
     tick();
@@ -147,7 +153,7 @@ export function LibraryPage({
   const treasures = info.treasures;
   const cards = Array.from({length: Math.min(3,treasures.length)}, (_,i) => treasures[(offset+i)%treasures.length]);
   const metricName = metric === 'treasures' ? '被遗忘的宝藏' :
-    [...info.metrics,...info.panels.flatMap(p=>p.items)].find(m=>m.key===metric)?.label;
+    [...info.metrics,...info.panels.flatMap(p=>[...p.items,...(p.volumes ?? [])])].find(m=>m.key===metric)?.label;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -270,7 +276,7 @@ export function LibraryPage({
   function jump(key: string) {
     if (key.startsWith('game:')) return onOpenGame(Number(key.slice(5)));
     clear();
-    setSortBy(key === 'disk' ? 'disk' : 'name');
+    setSortBy(key === 'disk' || key.startsWith('drive:') ? 'disk' : 'name');
     if (key !== 'all') setMetric(key);
     changeMode(false);
   }
@@ -286,7 +292,8 @@ export function LibraryPage({
         <LibraryTabs overview={overview} onChange={changeMode} />
       </header>
       {overview ? (
-        <LibraryOverview metrics={info.metrics} panels={info.panels} cards={cards}
+        <LibraryOverview metrics={library.install?.ok ? info.metrics : info.metrics.map(m =>
+          m.key === 'installed' || m.key === 'disk' ? {...m, hint: '安装扫描不可用', value: m.count ? m.value : '—'} : m)} panels={info.panels} cards={cards}
           total={treasures.length} drawable={summary.drawable} reason={error || summary.reason}
           onMetric={jump} onOpen={onOpenGame}
           onShuffle={()=>setOffset(v=>(v+3)%Math.max(1,treasures.length))}

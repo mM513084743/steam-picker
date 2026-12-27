@@ -30,6 +30,7 @@ export type OverviewPanel = {
   title: string;
   summary: string;
   items: OverviewMetric[];
+  volumes?: OverviewMetric[];
 };
 
 function parseGameKey(key: string): number | null {
@@ -252,7 +253,7 @@ export function LibraryOverview({
                     )}
                   </>
                 ) : (
-                  reason || '当前范围暂无满足条件的未玩宝藏候选'
+                  reason || '当前范围暂无满足条件的宝藏候选'
                 )}
               </span>
             </div>
@@ -333,7 +334,7 @@ export function LibraryOverview({
             </div>
           ) : (
             <div className="lo-empty">
-              {reason || '当前范围内没有满足条件的未玩宝藏候选，可尝试切换统计范围或同步商店好评数据。'}
+              {reason || '当前范围内没有满足条件的宝藏候选，可尝试切换统计范围或同步商店好评数据。'}
             </div>
           )}
         </section>
@@ -348,6 +349,14 @@ export function LibraryOverview({
                   <h3 className="lo-panel-title">{panel.title}</h3>
                   {panel.summary && <span className="lo-panel-summary">{panel.summary}</span>}
                 </div>
+                {!!panel.volumes?.length && (
+                  <div className="lo-volumes">
+                    {panel.volumes.map(v => (
+                      <button key={v.key} type="button" className="lo-btn lo-btn-sm"
+                        title={v.label} onClick={()=>onMetric(v.key)}>{v.label} · {v.value}</button>
+                    ))}
+                  </div>
+                )}
                 {panel.items.length > 0 ? (
                   <div className="lo-bar-list">
                     {panel.items.map((item) => {

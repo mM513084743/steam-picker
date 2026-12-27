@@ -58,6 +58,19 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
   const coverage = '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
   const metrics = [total, { ...time[1], hint: '仅 0 分钟 · 另有 ' + time[0].count + ' 款未知' }, installed,
     { ...known, value: formatDisk(bytes), hint: coverage }];
+  const drives = new Map<string, { ids:Set<number>; bytes:number }>();
+  for (const g of disk) {
+    const drive = g.libraryPath?.match(/^[a-z]:/i)?.[0].toUpperCase() ?? g.libraryPath ?? '其他';
+    const entry = drives.get(drive) ?? { ids: new Set<number>(), bytes: 0 };
+    entry.ids.add(g.appid);
+    entry.bytes += diskBytes(g)!;
+    drives.set(drive,entry);
+  }
+  const volumes = [...drives].map(([name,entry]) => {
+    const key = 'drive:' + name;
+    matches.set(key,entry.ids);
+    return { key, label:name + ' · ' + entry.ids.size + ' 款', count:entry.bytes, value:formatDisk(entry.bytes) };
+  });
   const ownership = [
     metric('owned', '自己拥有', g => g.ownedByMe),
     metric('family', '家庭独有', g => g.familyOnly),
@@ -72,7 +85,7 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
   const panels = [
     {title: '游玩时长', summary: '探索率 ' + ratio(tracked - time[1].count, tracked) + ' · 仅计已知时长', items: time},
     {title: '库存归属', summary: '部分指标重叠', items: ownership},
-    {title: '安装占用 Top 5', summary: coverage, items: disk.slice(0,5).map(g => ({
+    {title: '安装占用 Top 5', summary: coverage, volumes, items: disk.slice(0,5).map(g => ({
       key: 'game:' + g.appid, label: g.name, count: diskBytes(g)!, value: formatDisk(diskBytes(g)),
       hint: g.libraryPath ?? undefined,
     }))},
@@ -80,6 +93,7 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
       metric('missingZh','缺少中文名',g => !g.hasChineseName),
       metric('tagsMissing','标签待同步',g => g.tagsSyncedAt === null),
       ...(ungrouped ? [metric('ungrouped','未分组',g => ungrouped.has(g.appid))] : []),
+      metric('idle','已安装且 90 天未启动',g => g.installed && !!g.lastPlayed && g.lastPlayed > 0 && now - g.lastPlayed >= 90 * day),
       metric('missingDisk','缺少容量数据',g => g.installed && diskBytes(g) === null),
       complete,
     ]},
