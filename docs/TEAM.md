@@ -9,6 +9,12 @@
 | Gemini | 视觉、动效、交互、原型及约定范围内的 UI 实现 | 页面入口、交互状态、对比图、素材来源与授权、降级方式 |
 | 大肥鱼（DeepSeek） | 独立只读审查和修复后的回归审查 | 按影响排序，给出文件位置、复现、缺失测试和复核结论 |
 
+## 本机双后端分工
+
+- T3 WSL（Ubuntu 24.04）使用原生 Git、Node 和测试。先看工作区入口规范及主开发树的当前进度、任务板，进入各自工作树核对分支、提交、状态和协作规范。Codex 用 steam-picker 的 develop，Gemini 用 steam-picker-ui 的 ui/integration，steam-picker-gemini 仅供历史原型参考。
+- 大肥鱼在 steam-picker-review 独立只读审查，先比对目标提交与 HEAD。指定版本由 Codex 在干净审查树准备。未提交改动按任务指定的来源树只读查看，不能根据审查树是否干净判断来源树。
+- Linux 工作树共享 Git 引用，各自持有索引和依赖。Windows 后端用独立检出 steam-picker-v040 做本机 Steam 读取、Electron 桌面验收及打包。跨端用 Git 交换提交，核对 SHA。旧 Windows 会话可临时用 wsl.exe 调用 Linux 工具，避免重复挂载或并发写同一树。
+
 ## 一次合作如何推进
 
 1. 明确本轮是讨论、实现、审查还是发布。任务板记录编号、负责人、目录、验收条件。多人并行使用独立 worktree，确认共同基线，避免双方直接改同一文件。
