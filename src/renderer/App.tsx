@@ -1,6 +1,7 @@
 import { mergeMetadata } from '../shared/ratings';
 import type { Insight } from '../shared/types';
-import { useCallback, useEffect, useState } from 'react';
+import type { LibraryDraw } from '../core/libraryOverview';
+import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
   Dices,
   Folders,
@@ -50,8 +51,19 @@ export default function App() {
     });
   }, [profileId]);
   const [origin,setOrigin]=useState<{profile:number;id:number}>();
+  const [draw, setDraw] = useState<LibraryDraw>();
   const [groupTarget, setGroupTarget] = useState<number>();
   const [page, setPage] = useState<Page>('picker');
+  const request = useRef(0);
+  const scoped = page === 'picker' && draw && draw.profile === profileId ? draw : undefined;
+  const pickerLibrary = useMemo(() => {
+    if (!library || !scoped) return library;
+    const ids = new Set(scoped.ids);
+    return {...library, games: library.games.filter(g=>ids.has(g.appid))};
+  },[library,scoped]);
+  useEffect(() => {
+    if (page !== 'picker' || profileId !== draw?.profile) setDraw(undefined);
+  },[page,profileId,draw]);
   const [loading, setLoading] = useState(true);
   const [fatal, setFatal] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -78,15 +90,18 @@ export default function App() {
   }, [profileId]);
 
   const refreshAll = useCallback(async () => {
+    const token = ++request.current;
     let hasActiveProfile = false;
     try {
       const [b, lib] = await Promise.all([api.getBootstrap(), api.getLibrary()]);
+      if (token !== request.current || b.activeProfile?.id !== lib?.profile.id) return;
       setBoot(b);
       setLibrary(lib);
       setRefreshKey((k) => k + 1);
       setFatal('');
       hasActiveProfile = Boolean(b.activeProfile);
     } catch (error) {
+      if (token !== request.current) return;
       setFatal(cleanError(error));
     }
     // 补名缺口统计是附加信息，失败不影响主流程；没有活动档案时主进程会直接拒绝，不发请求。
@@ -121,9 +136,12 @@ export default function App() {
 
   const switchProfile = async (profileId: number) => {
     try {
+      const token = ++request.current;
       const b = await api.switchProfile(profileId);
+      const lib = await api.getLibrary();
+      if (token !== request.current || b.activeProfile?.id !== lib?.profile.id) return;
       setBoot(b);
-      setLibrary(await api.getLibrary());
+      setLibrary(lib);
       setRefreshKey((k) => k + 1);
       setDrawerAppid(null);
       notify('已切换账号档案，数据完全隔离', 'success');
@@ -137,7 +155,7 @@ export default function App() {
     const label = target ? maskSteamId(target.steamid) : '该档案';
     if (
       !window.confirm(
-        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、黑名单/已完成标记、自定义标签/备注与抽选历史，且无法恢复（不影响你的 Steam 账号）。`,
+        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、黑名单/已完成标记、自定义标签/备注、抽选与库存历史，且无法恢复（不影响你的 Steam 账号）。`,
       )
     ) {
       return;
@@ -247,7 +265,7 @@ export default function App() {
               type="button"
               className={`nav-item ${page === item.id ? 'active' : ''}`}
               data-testid={`nav-${item.id}`}
-              onClick={() => {setOrigin(undefined);setGroupTarget(undefined);setPage(item.id)}}
+              onClick={() => {setDraw(undefined);setOrigin(undefined);setGroupTarget(undefined);setPage(item.id)}}
               title={item.hint}
             >
               {item.icon}
@@ -307,10 +325,11 @@ export default function App() {
       <main className="main-area">
         {page === 'picker' &&
           (hasData ? (
-            <PickerPage key={library!.profile.id+'-'+(origin?.id??'home')}
+            <PickerPage key={library!.profile.id+'-'+(scoped?'library':origin?.id??'home')}
+              fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
-              back={origin?.profile===library!.profile.id?()=>{setGroupTarget(origin.id);setPage('groups');setOrigin(undefined)}:undefined}
-              library={library!}
+              back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin.id);setPage('groups');setOrigin(undefined)}:undefined}
+              library={pickerLibrary!}
               refreshKey={refreshKey}
               onOpenGame={showView}
               onGoSync={() => setPage('sync')}
@@ -331,9 +350,11 @@ export default function App() {
             onOpenGame={id => showView({id})} />
         )}
 
-        {(page === 'library' || (page === 'groups' && !hasData)) &&
+        {(page === 'library' || !!scoped || (page === 'groups' && !hasData)) &&
           (hasData ? (
             <LibraryPage key={library!.profile.id}
+              suspended={!!scoped}
+              onDraw={session=>{setOrigin(undefined);setDraw(session);setPage('picker')}}
               onManageGroups={id => {setGroupTarget(id); setPage('groups')}}
               library={library!}
               refreshKey={refreshKey}

@@ -189,7 +189,8 @@ export function scanSteamLibraries(steamRoot: string): { entries: ManifestEntry[
       };
       const existing = byAppId.get(entry.appid);
       // 同一 AppID 出现在多个库时优先保留完整安装的那份
-      if (!existing || (entry.fullyInstalled && !existing.fullyInstalled)) {
+      if (!existing || (entry.fullyInstalled && !existing.fullyInstalled) ||
+          (entry.fullyInstalled === existing.fullyInstalled && !existing.sizeOnDisk && entry.sizeOnDisk > 0)) {
         byAppId.set(entry.appid, entry);
       }
     }

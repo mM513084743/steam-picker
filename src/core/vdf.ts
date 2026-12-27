@@ -190,7 +190,8 @@ export function parseAppManifest(text: string): AppManifestFields | null {
     name: getString(state, 'name', ''),
     stateFlags: int('StateFlags'),
     installDir: getString(state, 'installdir', ''),
-    sizeOnDisk: Math.max(0, int('SizeOnDisk')),
+    sizeOnDisk: /^\d+$/.test(getString(state, 'SizeOnDisk', '')) && Number.isSafeInteger(int('SizeOnDisk'))
+      ? int('SizeOnDisk') : 0,
     lastUpdated: Math.max(0, int('LastUpdated')),
     bytesDownloaded: Math.max(0, int('BytesDownloaded')),
     bytesToDownload: Math.max(0, int('BytesToDownload')),

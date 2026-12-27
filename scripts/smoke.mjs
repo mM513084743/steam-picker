@@ -777,8 +777,10 @@ async function main() {
     await win.locator('[data-testid="nav-library"]').click();
     await win.locator('[data-testid="library-page"]').waitFor({ state: 'visible', timeout: 10000 });
     await win.locator('[data-testid^="game-card-"]').first().waitFor({ state: 'visible', timeout: 10000 });
-    const statsText = await win.locator('[data-testid="library-stats"]').innerText();
-    need('library-stats-ui', statsText.includes('总应用') && statsText.includes(String(expPreview.total)) && statsText.includes(String(expPreview.owned + expPreview.familyPlayable)), statsText.replace(/\s+/g, ' ').slice(0, 160));
+    await win.getByTestId('library-tab-overview').click();
+    const statsText = await win.getByTestId('library-overview').innerText();
+    need('library-stats-ui', statsText.includes('库存总量') && statsText.includes(expPreview.total.toLocaleString()), statsText.slice(0,160));
+    await win.getByTestId('library-tab-list').click();
     await win.locator('[data-testid="library-search"]').fill('220');
     await win.locator('[data-testid="game-card-220"]').waitFor({ state: 'visible', timeout: 10000 });
     await win.locator('[data-testid="game-card-220"]').click();

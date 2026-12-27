@@ -117,6 +117,8 @@ export interface GameView {
   installed: boolean;
   fullyInstalled: boolean;
   stateFlags: number | null;
+  /** 完整安装清单的字节数，缺失或旧清单占位值为 null。 */
+  sizeOnDisk?: number | null;
   libraryPath: string | null;
   installDir: string | null;
   playtimeMinutes: number | null;

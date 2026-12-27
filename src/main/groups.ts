@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
+import { ruleNames, emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
 
 export function createGroupTable(db: Database.Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS library_groups (
@@ -40,7 +40,12 @@ function validate(raw: Group): Group {
     g.exclude = ids(raw.exclude);
     g.developers = companies(raw.developers);
     g.publishers = companies(raw.publishers);
-    if (!hasRule(g)) throw Error('至少选择一个包含标签或厂商');
+    if (raw.libraryRules !== undefined) {
+      if (!Array.isArray(raw.libraryRules) || raw.libraryRules.some(k => typeof k !== 'string' || !Object.hasOwn(ruleNames,k)))
+        throw Error('无效的库存条件');
+      g.libraryRules = [...new Set(raw.libraryRules)];
+    }
+    if (!hasRule(g)) throw Error('至少选择一个库存条件、包含标签或厂商');
     if (g.tags.some((t) => g.exclude.includes(t))) throw Error('标签不能同时包含和排除');
   } else throw Error('分组类型无效');
   return g;

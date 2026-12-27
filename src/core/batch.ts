@@ -232,7 +232,7 @@ export type PickState = {
 };
 export type Command =
   | { op: 'started'; id: number }
-  | { op: 'load' }
+  | { op: 'load' | 'preview' }
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }
   | { op: 'locks'; key: string; ids: number[] }

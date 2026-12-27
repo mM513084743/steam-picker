@@ -734,6 +734,7 @@ try {
     await w.getByTestId('picker-page').waitFor();
     await checkShelf();
   }
+  await checkOverview();
   await checkBrowserLibrary();
   assert.deepEqual(errors, []);
   console.log('PASS', output);
@@ -746,6 +747,53 @@ try {
   throw e;
 } finally {
   await app?.close();
+}
+
+async function checkOverview() {
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+  await w.reload();
+  const test = key => w.getByTestId(key);
+  await test('picker-page').waitFor();
+  await test('nav-library').click();
+  await test('library-search').fill('看火人');
+  await test('library-tab-overview').click();
+  const hero = w.locator('.lo-treasure-name');
+  await hero.first().waitFor();
+  assert.equal(await hero.count(),3);
+  assert.equal(await w.locator('[data-metric-key="all"] .lo-kpi-val').innerText(), '18');
+  const first = await hero.allTextContents();
+  await test('overview-treasure-shuffle').click();
+  assert.notDeepEqual(await hero.allTextContents(),first);
+  for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
+    await w.evaluate(t => { document.body.dataset.theme = document.documentElement.dataset.theme = t; },theme);
+    assert.ok(await w.locator('.lo-treasure-foot, .lo-hero-actions, .lo-kpi-card').evaluateAll(nodes =>
+      nodes.every(n => n.getBoundingClientRect().bottom <= innerHeight && n.getBoundingClientRect().right <= innerWidth)),theme);
+  }
+  await shot('library-overview');
+  const before = await load();
+  await test('overview-treasure-draw').click();
+  await waitForBatch(3);
+  const firstBatch = await load();
+  assert.equal(firstBatch.history.length, before.history.length + 1);
+  assert.equal(firstBatch.history[0].count,18);
+  await test('return-library').click();
+  await w.locator('[data-metric-key="zero"]').click();
+  assert.equal(await test('library-search').inputValue(),'');
+  await test('library-save-dynamic-group').waitFor();
+  await test('library-search').fill('383870');
+  await test('library-draw-immersive').click();
+  await immersiveExit().waitFor({timeout:12000});
+  const next = await load();
+  assert.equal(next.history.length,firstBatch.history.length+1);
+  assert.deepEqual(next.history[0].items.map(g=>g.id),[383870]);
+  await immersiveExit().click();
+  await test('return-library').click();
+  assert.equal(await test('library-search').inputValue(),'383870');
+  await test('library-draw-normal').click();
+  await waitForBatch(1);
+  assert.deepEqual((await load()).history[0].items.map(g=>g.id),[383870]);
+  await test('return-library').click();
+  console.log('PASS library overview');
 }
 
 async function checkShelf() {

@@ -1,3 +1,4 @@
+import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
@@ -65,6 +66,7 @@ const titles = {
 };
 type Tab = keyof typeof titles;
 type Props = {
+  fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
   library: LibraryResponse;
@@ -131,6 +133,7 @@ export function PickerPage(props: Props) {
   );
 }
 function Picker({
+  fromLibrary,
   origin,
   back,
   library,
@@ -146,16 +149,25 @@ function Picker({
     profile = library.profile.id;
   // Direct draws own their scope for this session. Plans still capture the displayed scope.
   const [store, setStore] = useState<PickState>(() =>
+    fromLibrary ? {...initial, prefs: libraryPreferences(initial.prefs)} :
     origin
       ? { ...initial, prefs: { ...initial.prefs!, scope: { include: [origin], exclude: [], all: false } } }
       : initial,
   );
   useEffect(() => {
     setStore((prev) =>
+      fromLibrary ? {...initial, prefs: prev.prefs} :
       origin ? { ...initial, prefs: { ...initial.prefs!, scope: prev.prefs?.scope } } : initial,
     );
-  }, [initial, origin]);
-  const persistent = (prefs: Preferences) => (origin ? { ...prefs, scope: initial.prefs?.scope } : prefs);
+  }, [initial, origin, fromLibrary]);
+  const persistent = (prefs: Preferences): Preferences => {
+    const saved = initial.prefs!;
+    if (fromLibrary) return {
+      ...prefs, scope:saved.scope, filters:saved.filters, scene:saved.scene,
+      minScore:saved.minScore, goal:saved.goal, time:saved.time,
+    };
+    return origin ? { ...prefs, scope: saved.scope } : prefs;
+  };
   const p = store.prefs!,
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
@@ -741,6 +753,13 @@ function Picker({
       notify('已恢复该批次，移除或暂停推荐的游戏会隐藏');
     });
   }
+  // Both entry points consume a single real batch. Preference reloads must not draw again.
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!fromLibrary || entered.current) return;
+    entered.current = true;
+    if (pool.items.length) void run(() => draw(0,false,false,fromLibrary.immersive ? 'immersive' : 'normal'));
+  }, [fromLibrary]);
   const canDrawImmersive = !busy && !allLocked && !motion && revealPhase === 'idle' && !!pool.items.length;
   function drawImmersive() {
     if (!canDrawImmersive || pending.current) return;
@@ -902,8 +921,11 @@ function Picker({
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>
-          <h1>{final && selectedVisible ? '就玩这款' : '今天玩什么？'}</h1>
+          <h1>{final && selectedVisible ? '就玩这款' : fromLibrary?.label ?? '今天玩什么？'}</h1>
           <div className="pk-toolbar">
+            {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
+              <ChevronLeft /> 返回游戏库
+            </button>}
             <button type="button" className="pk-appearance-trigger" popoverTarget="picker-appearance" aria-label="外观">
               <span className="pk-theme-dot" aria-hidden="true" />
               {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
@@ -1035,7 +1057,7 @@ function Picker({
                     ))}
                   </div>
                   <div className="pk-toolbar">
-                    {back && <button onClick={back}>返回分组</button>}
+                    {back && !fromLibrary && <button onClick={back}>返回分组</button>}
                     {!!range.length && (
                       <button
                         className="pk-scope"

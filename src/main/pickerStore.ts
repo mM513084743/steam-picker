@@ -42,6 +42,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
   };
   return db.transaction(() => {
     switch (cmd.op) {
+      case 'preview':
       case 'load': {
         const pref = db.prepare('SELECT value FROM picker_preferences WHERE profile=?').get(profile) as
           | { value: string }
@@ -66,11 +67,11 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           const r = (recent[row.appid] ??= {});
           r[row.kind] = Math.max(row.at, r[row.kind] ?? 0);
         }
-        const rows = db
+        const rows = cmd.op === 'preview' ? [] : db
           .prepare('SELECT value FROM draw_batches WHERE profile=? ORDER BY at DESC,rowid DESC LIMIT 200')
           .all(profile) as { value: string }[];
         return {
-          groups: groupCommand(db,profile,{op:'list'}),
+          groups: cmd.op === 'preview' ? [] : groupCommand(db,profile,{op:'list'}),
           prefs: pref ? withoutFocus(JSON.parse(pref.value) as Preferences) : null,
           personal,
           recent,

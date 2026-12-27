@@ -36,7 +36,25 @@ export type CollectionResult = {
   applied: number;
   skipped: number;
 };
+export const ruleNames = {
+  owned: '自己拥有', family: '家庭独有', installed: '已安装', uninstalled: '未安装',
+  zero: '确认未玩', completed: '已完成', playable: '可玩', high: '好评率 ≥90%',
+};
+export type LibraryRule = keyof typeof ruleNames;
+export function matchesRule(g: GameView, key: LibraryRule) {
+  switch (key) {
+    case 'owned': return g.ownedByMe;
+    case 'family': return g.familyOnly;
+    case 'installed': return g.installed;
+    case 'uninstalled': return !g.installed;
+    case 'zero': return g.playtimeSource !== 'unknown' && g.playtimeMinutes === 0;
+    case 'completed': return g.completed;
+    case 'playable': return g.playable;
+    case 'high': return (g.metadata?.positive ?? -1) >= 90;
+  }
+}
 export type Group = {
+  libraryRules?: LibraryRule[];
   steam?: SteamSource;
   id: number;
   name: string;
@@ -69,7 +87,7 @@ export function emptyGroup(): Group {
 }
 export const normalizeCompany = (name: string) => name.normalize('NFKC').trim().toLowerCase();
 export function hasRule(g: Group) {
-  return !!(g.tags.length || g.developers.length || g.publishers.length);
+  return !!(g.libraryRules?.length || g.tags.length || g.developers.length || g.publishers.length);
 }
 export function groupFilter(group: Group) {
   if (group.mode === 'manual') {
@@ -89,7 +107,7 @@ export function groupFilter(group: Group) {
   const publishers = new Set(group.publishers.map(normalizeCompany));
   const excluded = new Set(group.exclude);
   return (game: GameView) => {
-    if (!hasRule(group)) return false;
+    if (!hasRule(group) || group.libraryRules?.some(k => !matchesRule(game,k))) return false;
     if (developers.size && !game.metadata?.developers?.some((n) => developers.has(normalizeCompany(n))))
       return false;
     if (publishers.size && !game.metadata?.publishers?.some((n) => publishers.has(normalizeCompany(n))))

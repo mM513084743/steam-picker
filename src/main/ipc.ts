@@ -256,7 +256,11 @@ export function registerIpc(ctx: AppContext): void {
   });
   handle(IPC.library, (): LibraryResponse | null => {
     const active = ctx.db.getActiveProfile();
-    return active ? ctx.db.getLibrary(active.id) : null;
+    if (!active) return null;
+    const library = ctx.db.getLibrary(active.id);
+    try { ctx.db.recordLibraryDay(library); }
+    catch { console.warn('库存历史记录写入失败，仍可正常浏览'); }
+    return library;
   });
   handle(IPC.scanInstall, (): ScanInstallResult => ctx.scanAndStoreInstall());
   handle(IPC.updateSettings, async (raw): Promise<BootstrapData> => {

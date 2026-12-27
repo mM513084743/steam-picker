@@ -1,3 +1,8 @@
+import { LibraryOverview, LibraryTabs, LibraryDrawBar } from './LibraryOverview';
+import { drawSummary, diskBytes, formatDisk, overviewOf, type LibraryDraw } from '../../core/libraryOverview';
+import { matchesRule, ruleNames, type LibraryRule } from '../../core/groups';
+import type { PickState } from '../../core/batch';
+import { cleanError, getApi } from '../api';
 import { useLibraryGroups } from './LibraryGroups';
 import { searchRank } from '../../core/librarySearch';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +35,7 @@ type StatusFilter =
   | 'missingZh'
   | 'tagsMissing'
   | 'nonGame';
-type SortBy = 'name' | 'playtime' | 'lastPlayed' | 'appid' | 'acquired';
+type SortBy = 'name' | 'playtime' | 'lastPlayed' | 'appid' | 'acquired' | 'disk';
 type ViewMode = 'grid' | 'list';
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
@@ -52,10 +57,11 @@ const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: 'playtime', label: '按时长（长 → 短）' },
   { value: 'lastPlayed', label: '按最近游玩' },
   { value: 'acquired', label: '按入库时间（新 → 旧）' },
+  { value: 'disk', label: '按安装占用' },
   { value: 'appid', label: '按 AppID' },
 ];
 
-function useElementWidth<T extends HTMLElement>() {
+function useElementWidth<T extends HTMLElement>(enabled: boolean) {
   const ref = useRef<T | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -66,7 +72,7 @@ function useElementWidth<T extends HTMLElement>() {
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [enabled]);
   return [ref, width] as const;
 }
 
@@ -81,15 +87,47 @@ export function LibraryPage({
   library,
   refreshKey,
   onOpenGame,
-  onGoSync, onManageGroups,
+  onGoSync, onManageGroups, onDraw, suspended,
 }: {
   library: LibraryResponse;
   refreshKey: number;
   onOpenGame: (appid: number) => void;
   onGoSync: () => void;
   onManageGroups: (id?:number) => void;
+  onDraw: (draw: LibraryDraw) => void;
+  suspended: boolean;
 }) {
-  void refreshKey;
+  const profile = library.profile.id;
+  const modeKey = 'library.overview.' + profile;
+  const [overview, setOverview] = useState(() => {
+    try { return localStorage.getItem(modeKey) === '1'; } catch { return false; }
+  });
+  function changeMode(value: boolean) {
+    setOverview(value);
+    try { localStorage.setItem(modeKey, value ? '1' : '0'); } catch {}
+  }
+  const [metric, setMetric] = useState('');
+  const [tag, setTag] = useState(0);
+  const [high, setHigh] = useState(false);
+  const [pick, setPick] = useState<PickState | null>(null);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(() => Math.floor(Date.now()/1000));
+  const focus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (suspended) return;
+    focus.current?.focus({preventScroll:true});
+    focus.current = null;
+    let live = true;
+    setPick(null);
+    setError('');
+    getApi().batchCommand(profile, {op:'preview'}).then(state => {
+      if (live) setPick(state);
+    }).catch(e => { if (live) setError(cleanError(e)); });
+    const tick = () => setNow(Math.floor(Date.now()/1000));
+    tick();
+    const timer = window.setInterval(tick,60000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [profile, suspended, refreshKey]);
   const groups=useLibraryGroups(library);
   const stats = library.stats;
   const [query, setQuery] = useState('');
@@ -97,13 +135,27 @@ export function LibraryPage({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('name');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const [scrollRef, scrollWidth] = useElementWidth<HTMLDivElement>();
+  const [scrollRef, scrollWidth] = useElementWidth<HTMLDivElement>(!overview);
+  const scoped = useMemo(() => groups.members ? library.games.filter(g => groups.members!.has(g.appid)) : library.games,
+    [library.games,groups.members]);
+  const info = useMemo(() => overviewOf(scoped, groups.ready ? groups.index.get(-1) : undefined, now),
+    [scoped, groups.index, groups.ready, now]);
+  const tags = useMemo(() => [...new Map(library.games.flatMap(g => g.tags.map(t => [t.tagid,t.name] as const)))]
+    .sort((a,b) => a[1].localeCompare(b[1],'zh-CN')), [library.games]);
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(0),[groups.selected]);
+  const treasures = info.treasures;
+  const cards = Array.from({length: Math.min(3,treasures.length)}, (_,i) => treasures[(offset+i)%treasures.length]);
+  const metricName = metric === 'treasures' ? '被遗忘的宝藏' :
+    [...info.metrics,...info.panels.flatMap(p=>p.items)].find(m=>m.key===metric)?.label;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const ranks = new Map<number, number>();
-    const list = library.games.filter((g) => {
-      if(groups.members && !groups.members.has(g.appid)) return false;
+    const list = scoped.filter((g) => {
+      if (metric && !info.matches.get(metric)?.has(g.appid)) return false;
+      if (tag && !g.tags.some(t=>t.tagid===tag)) return false;
+      if (high && !matchesRule(g,'high')) return false;
       if (sourceFilter === 'owned' && !g.ownedByMe) return false;
       if (sourceFilter === 'family' && !g.familyOnly) return false;
       switch (statusFilter) {
@@ -160,6 +212,9 @@ export function LibraryPage({
       case 'acquired':
         sorted.sort((a, b) => (b.rtTimeAcquired ?? 0) - (a.rtTimeAcquired ?? 0) || byName(a, b));
         break;
+      case 'disk':
+        sorted.sort((a,b) => (diskBytes(b) ?? -1) - (diskBytes(a) ?? -1) || byName(a,b));
+        break;
       case 'appid':
         sorted.sort((a, b) => a.appid - b.appid);
         break;
@@ -168,7 +223,15 @@ export function LibraryPage({
     }
     if (q) sorted.sort((a,b)=>ranks.get(b.appid)! - ranks.get(a.appid)!);
     return sorted;
-  }, [library.games, groups.members, query, sourceFilter, statusFilter, sortBy]);
+  }, [scoped, query, sourceFilter, statusFilter, sortBy, info, metric, tag, high]);
+  const drawGames = useMemo(() => overview ? treasures.map(t=>t.game) : filtered, [overview, treasures, filtered]);
+  const summary = useMemo(() => drawSummary(drawGames,pick,now),[drawGames,pick,now]);
+  const draw = (immersive: boolean) => {
+    if (!summary.drawable || suspended) return;
+    focus.current = document.activeElement as HTMLElement;
+    onDraw({profile, ids:drawGames.map(g=>g.appid), immersive,
+      label: overview ? '被遗忘的宝藏' : metricName || groups.active?.name || '游戏库筛选'});
+  };
 
   const GAP = 14;
   const H_PAD = 36;
@@ -179,6 +242,7 @@ export function LibraryPage({
 
   const rowCount = viewMode === 'grid' ? Math.ceil(filtered.length / cols) : filtered.length;
   const virtualizer = useVirtualizer({
+    enabled: !overview,
     count: rowCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
@@ -191,78 +255,54 @@ export function LibraryPage({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [groups.selected, query, sourceFilter, statusFilter, sortBy, viewMode]);
+  }, [groups.selected, query, sourceFilter, statusFilter, sortBy, viewMode, tag, high, metric]);
 
-  const hasFilter = !!groups.selected || query.trim() !== '' || sourceFilter !== 'all' || statusFilter !== 'all';
-  const resetFilters = () => {
-    groups.reset();
+  const hasFilter = !!metric || high || !!tag || !!groups.selected || query.trim() !== '' || sourceFilter !== 'all' || statusFilter !== 'all';
+  const clear = () => {
+    setMetric('');
+    setHigh(false);
+    setTag(0);
     setQuery('');
     setSourceFilter('all');
     setStatusFilter('all');
   };
 
-  const statItems: { label: string; value: string; tone?: string; title?: string }[] = [
-    { label: '总应用', value: String(stats.total) },
-    { label: '可玩', value: String(stats.playable), tone: 'green', title: '自己拥有，或家庭独有且 exclude_reason = 0' },
-    { label: '自有', value: String(stats.owned), tone: 'blue' },
-    { label: '家庭独有', value: String(stats.familyOnly), tone: 'violet' },
-    { label: '家庭独有可玩', value: String(stats.familyPlayable), tone: 'green' },
-    { label: '共享排除（家庭独有）', value: String(stats.excludedFamilyOnly), tone: 'amber' },
-    { label: '自有但不参与共享', value: String(stats.excludedOwned), tone: 'amber', title: '自己拥有且 exclude_reason ≠ 0：自己仍可玩，只是不共享给家庭组' },
-    { label: '已安装', value: String(stats.installed), tone: 'green' },
-    { label: '已安装且可玩', value: String(stats.installedPlayable), tone: 'green' },
-    { label: '未安装可玩', value: String(stats.notInstalledPlayable) },
-    {
-      label: '中文显示名',
-      value: `${stats.zhName}/${stats.total}`,
-      tone: stats.zhName === stats.total ? 'green' : 'amber',
-      title: '有效显示名包含中文字符；Steam 官方简中名 ' + stats.zhNameSteam + '，仅靠别名补齐 ' + stats.zhNameAliasOnly,
-    },
-    { label: '标签已同步', value: `${stats.tagsSynced}/${stats.total}`, tone: stats.tagsMissing === 0 ? 'green' : 'amber' },
-    { label: '无用户标签', value: String(stats.gamesWithoutTags) },
-    { label: '非游戏', value: String(stats.nonGame), tone: stats.nonGame > 0 ? 'amber' : undefined },
-    { label: '家庭时长未知', value: String(stats.familyPlaytimeUnknown), tone: stats.familyPlaytimeUnknown > 0 && !stats.familyPlaytimeTrusted ? 'amber' : undefined },
-  ];
+  function jump(key: string) {
+    if (key.startsWith('game:')) return onOpenGame(Number(key.slice(5)));
+    clear();
+    setSortBy(key === 'disk' ? 'disk' : 'name');
+    if (key !== 'all') setMetric(key);
+    changeMode(false);
+  }
+  const filters = [metric, sourceFilter, statusFilter, high ? 'high' : ''].filter(key => key && key !== 'all');
+  const canSave = !groups.selected && groups.ready && !groups.busy && !query.trim() && (filters.length || tag)
+    && filters.every(key=>Object.hasOwn(ruleNames,key));
 
   return (
-    <div className="library-page" data-testid="library-page">
+    <div className={'library-page' + (suspended ? ' library-suspended' : '')} aria-hidden={suspended} data-testid="library-page">
       <header className="page-head library-head">
-        <div>
-          <h1>
-            <LibraryBig size={24} className="text-blue" /> 游戏库
-          </h1>
-          <p className="page-sub">
-            浏览当前账号档案中的全部应用；点击任意卡片查看详情、别名、标签与所有者。
-            共 {stats.total} 个应用，其中 {stats.playable} 个可玩。
-          </p>
-        </div>
+        <h1><LibraryBig size={24} className="text-blue" /> 游戏库</h1>
+        {overview && <div className="overview-scope">统计范围 {groups.selector}</div>}
+        <LibraryTabs overview={overview} onChange={changeMode} />
       </header>
-
-      <div className="library-stats" data-testid="library-stats">
-        {statItems.map((item) => (
-          <div key={item.label} className="ls-item" title={item.title ?? item.label}>
-            <span className="ls-label">{item.label}</span>
-            <span className={`ls-value ${item.tone ? `text-${item.tone}` : ''}`}>{item.value}</span>
-          </div>
-        ))}
-      </div>
-
-      {stats.tagsMissing > 0 && (
-        <div className="alert alert-info small-alert library-banner">
-          <span className="grow">
-            还有 <strong>{stats.tagsMissing}</strong> 款游戏尚未同步商店标签与官方简中名（{stats.total - stats.zhName} 款缺少中文显示名）。
-            同步后才能按标签筛选与加权抽选。
-          </span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onGoSync}>
-            <RefreshCw size={13} /> 去同步标签
-          </button>
-        </div>
-      )}
-
+      {overview ? (
+        <LibraryOverview metrics={info.metrics} panels={info.panels} cards={cards}
+          total={treasures.length} drawable={summary.drawable} reason={error || summary.reason}
+          onMetric={jump} onOpen={onOpenGame}
+          onShuffle={()=>setOffset(v=>(v+3)%Math.max(1,treasures.length))}
+          onAll={()=>jump('treasures')} onDraw={()=>draw(false)} />
+      ) : <>
       <div className="group-bar">
         {groups.selector}
         <button className="btn btn-secondary btn-sm" onClick={() => onManageGroups(groups.active?.id)}>管理分组 ↗</button>
-        <span className="muted small">右键游戏可加入多个分组</span>
+        <select className="select" aria-label="按标签筛选" value={tag} onChange={e=>setTag(Number(e.target.value))}>
+          <option value={0}>全部标签</option>
+          {tags.map(([id,name])=><option value={id} key={id}>{name}</option>)}
+        </select>
+        <label className="small"><input type="checkbox" checked={high} onChange={e=>setHigh(e.target.checked)} /> 好评率 ≥90%</label>
+        {stats.tagsMissing > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={onGoSync}>
+          <RefreshCw size={13} /> {stats.tagsMissing} 款标签待同步
+        </button>}
       </div>
       {groups.dialogs}
       <div className="library-toolbar">
@@ -340,17 +380,15 @@ export function LibraryPage({
         </div>
       </div>
 
-      <div className="library-count-row">
-        <span className="muted small">
-          显示 <strong className="text-main">{filtered.length}</strong> / 共 {library.games.length} 个应用
-          {hasFilter ? '（已应用筛选）' : ''}
-        </span>
-        {hasFilter && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
-            <RotateCcw size={13} /> 清除筛选
-          </button>
-        )}
-      </div>
+      <LibraryDrawBar matched={filtered.length} drawable={summary.drawable} reason={error || summary.reason}
+        onDraw={draw} onSave={canSave ? ()=>groups.createRule([...new Set(filters)] as LibraryRule[],tag) : undefined}>
+        {metric && <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setMetric('')}>
+          {metricName} <X size={13} />
+        </button>}
+        {hasFilter && <button type="button" className="btn btn-ghost btn-sm" onClick={()=>{groups.reset();clear();}}>
+          <RotateCcw size={13} /> 清除筛选
+        </button>}
+      </LibraryDrawBar>
 
       <div className="library-results" onContextMenu={e=>{
         const button=(e.target as HTMLElement).closest<HTMLElement>('[data-appid]');
@@ -362,7 +400,7 @@ export function LibraryPage({
             <Search size={34} />
             <div className="library-empty-title">没有符合条件的游戏</div>
             <div className="muted small">试试更换关键词，或清除筛选条件。</div>
-            <button type="button" className="btn btn-secondary" onClick={resetFilters}>
+            <button type="button" className="btn btn-secondary" onClick={()=>{groups.reset();clear();}}>
               <RotateCcw size={14} /> 清除筛选
             </button>
           </div>
@@ -402,6 +440,7 @@ export function LibraryPage({
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 }
@@ -438,6 +477,7 @@ function GameCard({ game, onOpen }: { game: GameView; onOpen: (appid: number) =>
         <div className="game-card-sub">
           <span className={game.playtimeSource === 'unknown' ? 'text-dim-italic' : ''}>
             {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
+            {diskBytes(game) !== null && ' · ' + formatDisk(diskBytes(game))}
           </span>
           {game.tagsSyncedAt === null ? (
             <span className="text-amber"> · 标签待同步</span>
@@ -483,7 +523,7 @@ export function GameListRow({ game, onOpen }: { game: GameView; onOpen: (appid: 
       </div>
       <div className="game-row-playtime">
         {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
-        <span className="muted small"> · AppID {game.appid}</span>
+        <span className="muted small">{diskBytes(game) !== null && formatDisk(diskBytes(game)) + ' · '}AppID {game.appid}</span>
       </div>
       <ChevronRight size={16} className="muted" />
     </button>

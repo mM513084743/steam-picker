@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FolderPlus, Pencil, Trash2, X } from 'lucide-react';
 import {
-  emptyGroup,
+  emptyGroup, ruleNames, type LibraryRule,
   groupName,
   groupFilter,
   hasRule,
@@ -344,7 +344,10 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
       )}
     </>
   );
-  return { selector, create, actions, dialogs, ready, failed, busy, groups, index, select, active, assign, selected, members: index.get(selected), reset: () => select(0) };
+  const createRule = (rules: LibraryRule[], tag: number) => show({edit: {
+    ...emptyGroup(), mode: 'auto', libraryRules: rules, tags: tag ? [tag] : [],
+  }});
+  return { createRule, selector, create, actions, dialogs, ready, failed, busy, groups, index, select, active, assign, selected, members: index.get(selected), reset: () => select(0) };
 }
 
 function GroupEditor({
@@ -532,6 +535,13 @@ function RulePicker({ games, group, set }: { games: GameView[]; group: Group; se
   const [max, expand] = useState(30);
   return (
     <>
+      <div className="group-line" style={{flexWrap:'wrap'}}>
+        {(Object.keys(ruleNames) as LibraryRule[]).map(k => (
+          <label key={k}><input type="checkbox" checked={group.libraryRules?.includes(k) ?? false}
+            onChange={()=>set({...group, libraryRules: toggle(group.libraryRules ?? [], k)})} />
+            {ruleNames[k]}</label>
+        ))}
+      </div>
       <div className="group-line">
         <select
           className="select"
@@ -590,7 +600,7 @@ function RulePicker({ games, group, set }: { games: GameView[]; group: Group; se
         )}
       </div>
       <div className="muted small">
-        至少选一个包含标签或厂商。不同条件同时满足，同类厂商任选其一。命中任一排除标签即移出。
+        至少选一个库存条件、包含标签或厂商。不同条件同时满足，同类厂商任选其一。命中任一排除标签即移出。
       </div>
     </>
   );

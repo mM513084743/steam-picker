@@ -110,6 +110,9 @@ export class AppDatabase {
     try {
       this.migrate();
       createGroupTable(this.db);
+      this.db.exec(`CREATE TABLE IF NOT EXISTS library_daily (
+        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        day TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY (profile_id,day))`);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
@@ -838,6 +841,24 @@ export class AppDatabase {
 
   // -------------------------------------------------------------- library
 
+  // One observation per local calendar day. Library reads for detail and search stay read-only.
+  recordLibraryDay(lib: LibraryResponse, at = new Date()) {
+    const local = new Date(at.getTime() - at.getTimezoneOffset() * 60000);
+    const date = local.toISOString().slice(0,10);
+    local.setUTCDate(local.getUTCDate() - 365);
+    const cutoff = local.toISOString().slice(0,10);
+    const id = lib.profile.id;
+    const snapshot = JSON.stringify(lib.games.map(g => [
+      g.appid, g.playtimeSource === 'unknown' ? null : g.playtimeMinutes, g.lastPlayed, Number(g.completed),
+    ]));
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO library_daily(profile_id,day,snapshot) VALUES (?,?,?)
+        ON CONFLICT(profile_id,day) DO UPDATE SET snapshot=excluded.snapshot
+        WHERE library_daily.snapshot <> excluded.snapshot`).run(id, date, snapshot);
+      this.db.prepare('DELETE FROM library_daily WHERE day < ?').run(cutoff);
+    })();
+  }
+
   getLibrary(profileId: number): LibraryResponse {
     const profile = this.getProfile(profileId);
     if (!profile) throw new Error('账号档案不存在');
@@ -856,8 +877,8 @@ export class AppDatabase {
     }
 
     const installRows = this.db
-      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir FROM install_state')
-      .all() as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null }[];
+      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir, size_on_disk FROM install_state')
+      .all() as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null; size_on_disk: number | null }[];
     const installByApp = new Map(installRows.map((r) => [Number(r.appid), r]));
 
     const stateRows = this.db
@@ -955,6 +976,8 @@ export class AppDatabase {
         stateFlags: install && install.state_flags !== null ? Number(install.state_flags) : null,
         libraryPath: install?.library_path ?? null,
         installDir: install?.install_dir ?? null,
+        sizeOnDisk: install?.fully_installed && install.size_on_disk && install.size_on_disk > 0
+          && Number.isSafeInteger(install.size_on_disk) ? install.size_on_disk : null,
         playtimeMinutes: row.playtime_minutes === null || row.playtime_minutes === undefined ? null : Number(row.playtime_minutes),
         playtimeSource: (String(row.playtime_source ?? 'unknown') as PlaytimeSource) ?? 'unknown',
         rtPlaytimeRaw: Number(row.rt_playtime_raw ?? 0),
