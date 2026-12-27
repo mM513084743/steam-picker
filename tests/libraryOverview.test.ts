@@ -6,7 +6,7 @@ import { day, defaults, rankPool, type PickState } from '../src/core/batch';
 import { emptyGroup, groupFilter } from '../src/core/groups';
 import { drawSummary, libraryPreferences, overviewOf } from '../src/core/libraryOverview';
 import { AppDatabase } from '../src/main/db';
-import { scanSteamLibraries } from '../src/main/installScanner';
+import { scanInstalledGames, scanSteamLibraries } from '../src/main/installScanner';
 import { groupCommand } from '../src/main/groups';
 import { pickerCommand } from '../src/main/pickerStore';
 import { makeApp, makeGame, makeSnapshot, ME, OTHER } from './helpers';
@@ -157,6 +157,54 @@ it('reads inventory-only and mixed groups as legacy manual snapshots without los
     expect(db.getLibrary(profile).games.filter(groupFilter(restored))).toHaveLength(2);
     expect(raw().members).toEqual([15]);
     expect(pickerCommand(db,profile,{op:'load'})?.groups).toEqual([saved]);
+  } finally {
+    db.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('skips unknown inventory rules without rewriting them or blocking other groups', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-unknown-'));
+  const file = path.join(dir,'test.db');
+  let db = new AppDatabase(file);
+  try {
+    const profile = db.importSnapshot(makeSnapshot(ME,[makeApp({appid:15})]),{source:'import'}).profileId;
+    const base = {...emptyGroup(),mode:'auto',libraryRules:['owned']};
+    const unknown = JSON.stringify({...base,libraryRules:['future-rule']});
+    const insert = db.raw().prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)');
+    insert.run(profile,'未知',unknown);
+    insert.run(profile,'正常',JSON.stringify(base));
+    db.close();
+    db = new AppDatabase(file);
+    expect(pickerCommand(db,profile,{op:'load'})?.groups).toMatchObject([{name:'正常',mode:'auto'}]);
+    expect(db.raw().prepare('SELECT config FROM library_groups WHERE name=?').get('未知')).toEqual({config:unknown});
+  } finally {
+    db.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('clears failed-scan legacy rows before migrating installed-group snapshots', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-stale-'));
+  const file = path.join(dir,'test.db');
+  let db = new AppDatabase(file);
+  try {
+    const profile = db.importSnapshot(makeSnapshot(ME,[makeApp({appid:15})]),{source:'import'}).profileId;
+    fs.mkdirSync(path.join(dir,'steamapps'));
+    fs.writeFileSync(path.join(dir,'steamapps/appmanifest_15.acf'),'"AppState" { "appid" "15" "StateFlags" "4" }');
+    const good = scanInstalledGames({steamRootOverride:dir});
+    db.storeInstallScan(good);
+    expect(db.getLibrary(profile).games[0].installed).toBe(true);
+    db.saveInstallSummary(scanInstalledGames({steamRootOverride:path.join(dir,'missing')}).summary);
+    db.raw().prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)')
+      .run(profile,'已安装',JSON.stringify({...emptyGroup(),mode:'auto',libraryRules:['installed']}));
+    db.close();
+    db = new AppDatabase(file);
+    expect(db.getLibrary(profile).games[0].installed).toBe(false);
+    const row = db.raw().prepare('SELECT config FROM library_groups').get() as {config:string};
+    expect(JSON.parse(row.config)).toMatchObject({mode:'manual',members:[]});
+    db.storeInstallScan(good);
+    expect(db.getLibrary(profile).games[0].installed).toBe(true);
   } finally {
     db.close();
     fs.rmSync(dir,{recursive:true,force:true});

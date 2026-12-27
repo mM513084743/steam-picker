@@ -116,6 +116,9 @@ export class AppDatabase {
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
+      // Older builds could save a failed scan alongside stale manifests. Do not
+      // include those installs in the compatibility snapshots created below.
+      if (this.getInstallSummary(null)?.ok === false) this.clearInstallState();
       migrateInventoryGroups(this);
     }
     catch (error) { this.db.close(); throw error; }

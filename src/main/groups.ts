@@ -61,6 +61,24 @@ function encodeGroup(g: Group, games: () => GameView[]) {
   return JSON.stringify({ ...emptyGroup(), id: g.id, name: g.name, members, inventoryAuto: g });
 }
 
+function readStoredGroup(row: { id: number; name: string; config: string }): Group | null {
+  const raw = JSON.parse(row.config);
+  const rules = raw.mode === 'manual' && !raw.steam && raw.inventoryAuto?.mode === 'auto'
+    ? raw.inventoryAuto : raw;
+  let group: Group;
+  try {
+    group = validate({ ...rules, id: row.id, name: row.name });
+  } catch (error) {
+    // A future or damaged inventory rule must not prevent unrelated groups
+    // from loading. Leave the original row untouched, including its snapshot.
+    if (rules.mode !== 'auto' || rules.libraryRules === undefined) throw error;
+    console.warn('暂时跳过无法识别库存规则的分组，原始数据已保留', row.id);
+    return null;
+  }
+  if (raw.steam) group.steam = raw.steam;
+  return group;
+}
+
 export function migrateInventoryGroups(app: AppDatabase) {
   const db = app.raw();
   const rows = db.prepare(`SELECT id,profile_id,name,config FROM library_groups
@@ -72,7 +90,8 @@ export function migrateInventoryGroups(app: AppDatabase) {
     const cache = new Map<number, GameView[]>();
     const update = db.prepare('UPDATE library_groups SET config=? WHERE profile_id=? AND id=?');
     for (const row of rows) {
-      const group = validate({...JSON.parse(row.config), id:row.id, name:row.name});
+      const group = readStoredGroup(row);
+      if (!group) continue;
       const profile = row.profile_id;
       if (!cache.has(profile)) cache.set(profile, app.getLibrary(profile).games);
       update.run(encodeGroup(group, () => cache.get(profile)!), profile, row.id);
@@ -89,14 +108,7 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
         name: string;
         config: string;
       }[]
-    ).map((r) => {
-      const raw = JSON.parse(r.config);
-      const rules = raw.mode === 'manual' && !raw.steam && raw.inventoryAuto?.mode === 'auto'
-        ? raw.inventoryAuto : raw;
-      const group = validate({ ...rules, id: r.id, name: r.name });
-      if (raw.steam) group.steam = raw.steam;
-      return group;
-    });
+    ).map(readStoredGroup).filter((g): g is Group => g !== null);
   if (cmd.op === 'list') return list();
   return db.transaction(() => {
     const groups = list();
