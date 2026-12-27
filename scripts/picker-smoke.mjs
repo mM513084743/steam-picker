@@ -823,12 +823,14 @@ async function checkOverview() {
   await test('return-library').click();
   await focusOn('library-draw-immersive');
   assert.equal(await test('library-search').inputValue(),'383870');
+  const old = afterScroll.history[0];
+  const overlapId = old.items[0].id;
+  await test('library-search').fill(String(overlapId));
   await test('library-draw-normal').click();
   await waitForBatch(1);
-  assert.deepEqual((await load()).history[0].items.map(g=>g.id),[383870]);
+  assert.deepEqual((await load()).history[0].items.map(g=>g.id),[overlapId]);
   // Both a partially overlapping batch and one entirely outside the current filter.
   for (const outside of [false,true]) {
-    const old = afterScroll.history[0];
     if (outside) {
       await test('return-library').click();
       const id = Array.from({length:15},(_,i)=>2800003+i).find(id=>!old.items.some(x=>x.id===id));
@@ -836,7 +838,7 @@ async function checkOverview() {
       await test('library-draw-normal').click();
       await waitForBatch(1);
     }
-    const target = old.items.find(g=>g.id!==383870);
+    const target = old.items.find(g=>g.id!==overlapId);
     const cross = w.locator('.pk-rule').filter({hasText:target.name}).first().getByRole('button',{name:'退出筛选并恢复本批'});
     await btn('抽选历史').click();
     const row = w.locator('.pk-rule').filter({hasText:target.name}).first();
