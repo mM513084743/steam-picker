@@ -344,6 +344,14 @@ export function Showcase({
                   创意工坊 ↗
                 </a>
               )}
+              <a
+                href={'https://www.protondb.com/app/' + id}
+                target="_blank"
+                rel="noreferrer"
+                title="ProtonDB 社区兼容性报告（Steam Deck / Proton 实测参考，不等同于官方 Linux 原生支持）"
+              >
+                ProtonDB 社区兼容 ↗
+              </a>
             </nav>
             {slide != null && info?.screenshots?.[slide] && (
               <button className="sc-large" onClick={() => setSlide(undefined)}>

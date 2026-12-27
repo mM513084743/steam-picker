@@ -249,6 +249,15 @@ export function GameDetailDrawer({
                 >
                   <ExternalLink size={14} /> 商店页面
                 </a>
+                <a
+                  className="btn btn-ghost"
+                  href={`https://www.protondb.com/app/${game.appid}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="ProtonDB 社区兼容性报告（Steam Deck / Proton 实测参考，不等同于官方 Linux 原生支持）"
+                >
+                  <ExternalLink size={14} /> ProtonDB（社区兼容）
+                </a>
               </div>
 
               <section className="detail-section">

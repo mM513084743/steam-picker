@@ -1,0 +1,854 @@
+/* ==========================================================================
+   v0.5.10 Library Overview, Mode Tabs & Filtered Draw Bar
+   Designed for 6 themes (forest | prism | balatro | endfield | rhine | apple),
+   1080x680 short viewports, and html[data-perf='low'] degradation.
+   ========================================================================== */
+
+/* ---------- 1. Header Segmented Switch: [ 游戏列表 | 库存概览 ] ---------- */
+.lo-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2, #191a1e);
+  border: 1px solid var(--line, #393a40);
+  flex: none;
+}
+
+.lo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm, 8px) - 2px);
+  background: transparent;
+  color: var(--muted, #a3a4ad);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.lo-tab:hover {
+  color: var(--text, #f6f6f7);
+  background: var(--t-hover, rgba(255, 255, 255, 0.06));
+}
+
+.lo-tab[aria-pressed='true'] {
+  background: var(--v56-accent-bg, var(--t-btn-primary, var(--blue, #ffc767)));
+  color: var(--v56-accent-ink, var(--t-accent-ink, #161410));
+  font-weight: 700;
+}
+
+/* ---------- 2. Shared Compact Buttons ---------- */
+.lo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--line, #393a40);
+  background: var(--panel-2, #292a2f);
+  color: var(--text, #f6f6f7);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 130ms ease, border-color 130ms ease, filter 130ms ease;
+}
+
+.lo-btn:hover:not(:disabled) {
+  background: var(--panel-3, #303137);
+  border-color: var(--v56-accent-primary, var(--blue, #ffc767));
+}
+
+.lo-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lo-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.lo-btn-primary {
+  background: var(--v56-accent-bg, var(--t-btn-primary, var(--blue, #ffc767)));
+  color: var(--v56-accent-ink, var(--t-accent-ink, #161410));
+  border-color: var(--t-btn-primary-border, var(--v56-accent-primary, var(--blue, #ffc767)));
+  font-weight: 700;
+}
+
+.lo-btn-primary:hover:not(:disabled) {
+  background: var(--v56-accent-bg, var(--t-btn-primary, var(--blue, #ffc767)));
+  filter: brightness(1.06);
+}
+
+.lo-btn-immersive {
+  background: var(--v56-sec-bg, rgba(246, 187, 86, 0.12));
+  border-color: var(--v56-sec-border, rgba(246, 187, 86, 0.42));
+  color: var(--text, #f6f6f7);
+}
+
+.lo-btn-outline {
+  background: transparent;
+  border-color: var(--line, #393a40);
+  color: var(--text-2, #c7c8ce);
+}
+
+.lo-btn-outline:hover:not(:disabled) {
+  color: var(--text, #f6f6f7);
+  background: var(--panel-2, #292a2f);
+}
+
+/* ---------- 3. List Context & Draw Bar (LibraryDrawBar) ---------- */
+.lo-draw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin: 0 28px 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel, #202125);
+  border: 1px solid var(--line, #393a40);
+  flex: none;
+}
+
+.lo-draw-bar.is-warn {
+  border-color: var(--amber, #f0b232);
+}
+
+.lo-draw-left {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.lo-draw-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lo-draw-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-2, #c7c8ce);
+  min-width: 0;
+}
+
+.lo-draw-counts strong {
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+}
+
+.lo-sep {
+  margin: 0 5px;
+  opacity: 0.45;
+}
+
+.lo-draw-muted {
+  color: var(--muted, #a3a4ad);
+}
+
+.lo-draw-reason {
+  color: var(--muted, #a3a4ad);
+  font-size: 12px;
+}
+
+.lo-draw-reason.is-diff {
+  color: var(--amber, #f0b232);
+  font-weight: 600;
+}
+
+.lo-draw-reason.is-zero {
+  color: var(--red, #ef6b6b);
+  font-weight: 650;
+}
+
+.lo-draw-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex: none;
+}
+
+/* ---------- 4. Overview Scroll Container (Fills Remaining Flex Height) ---------- */
+.lo-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 28px 28px;
+}
+
+.lo-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---------- 5. Top 4 Compact KPI Cards ---------- */
+.lo-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lo-kpi-card {
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: var(--radius, 12px);
+  background: var(--panel, #202125);
+  border: 1px solid var(--line, #393a40);
+  color: var(--text, #f6f6f7);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.lo-kpi-card:hover {
+  border-color: var(--v56-accent-primary, var(--blue, #ffc767));
+  background: var(--panel-2, #292a2f);
+  transform: translateY(-1px);
+}
+
+.lo-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lo-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #a3a4ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-kpi-arrow {
+  color: var(--v56-accent-primary, var(--blue, #ffc767));
+  flex: none;
+  opacity: 0.78;
+}
+
+.lo-kpi-val {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-kpi-hint {
+  font-size: 11.5px;
+  color: var(--muted, #a3a4ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 6. Hero Section: Forgotten Treasures (3 Landscape Cards) ---------- */
+.lo-hero {
+  padding: 12px 14px 14px;
+  border-radius: var(--radius, 12px);
+  background: var(--panel, #202125);
+  border: 1px solid var(--line, #393a40);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lo-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.lo-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.lo-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text, #f6f6f7);
+}
+
+.lo-sub {
+  font-size: 12px;
+  color: var(--muted, #a3a4ad);
+}
+
+.lo-sub strong {
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+}
+
+.lo-hero-reason.is-diff {
+  color: var(--amber, #f0b232);
+  font-weight: 600;
+}
+
+.lo-hero-reason.is-zero {
+  color: var(--red, #ef6b6b);
+  font-weight: 650;
+}
+
+.lo-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lo-treasure-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lo-treasure-card {
+  text-align: left;
+  padding: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2, #292a2f);
+  border: 1px solid var(--line-soft, var(--line, #393a40));
+  color: var(--text, #f6f6f7);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 150ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.lo-treasure-card:hover {
+  border-color: var(--v56-accent-primary, var(--blue, #ffc767));
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+}
+
+.lo-treasure-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--bg-2, #191a1e);
+  overflow: hidden;
+  border-bottom: 1px solid var(--line-soft, var(--line, #393a40));
+}
+
+.lo-cover-img {
+  width: 100%;
+  height: 100%;
+}
+
+.lo-cover-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lo-cover-badges {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.lo-chip {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  background: rgba(14, 16, 22, 0.82);
+  color: #f4f6f9;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.lo-chip.is-installed {
+  background: rgba(16, 46, 32, 0.88);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+.lo-score-pill {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(14, 16, 22, 0.86);
+  color: #fde68a;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  pointer-events: none;
+}
+
+.lo-treasure-body {
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lo-treasure-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text, #f6f6f7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-treasure-reason {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--blue, #ffc767);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-treasure-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted, #a3a4ad);
+}
+
+.lo-treasure-foot > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-detail-cue {
+  flex: none;
+  opacity: 0.82;
+}
+
+.lo-empty {
+  padding: 20px 14px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px dashed var(--line, #393a40);
+  background: var(--bg-2, #191a1e);
+  color: var(--muted, #a3a4ad);
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.lo-empty.is-compact {
+  padding: 14px 10px;
+}
+
+/* ---------- 7. Below-the-Fold 2x2 Lightweight Panels ---------- */
+.lo-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lo-panel {
+  padding: 12px 14px;
+  border-radius: var(--radius, 12px);
+  background: var(--panel, #202125);
+  border: 1px solid var(--line, #393a40);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.lo-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lo-panel-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text, #f6f6f7);
+}
+
+.lo-panel-summary {
+  font-size: 11.5px;
+  color: var(--muted, #a3a4ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lo-bar-row {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2, #292a2f);
+  color: var(--text, #f6f6f7);
+  padding: 6px 9px;
+  display: grid;
+  grid-template-columns: minmax(112px, 1.35fr) minmax(60px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.lo-bar-row:hover {
+  border-color: var(--v56-accent-primary, var(--blue, #ffc767));
+  background: var(--panel-3, #303137);
+}
+
+.lo-row-label-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lo-row-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text, #f6f6f7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-row-hint {
+  font-size: 10.5px;
+  color: var(--muted, #a3a4ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lo-bar-track {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-2, #191a1e);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+}
+
+.lo-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--v56-accent-primary, var(--blue, #ffc767));
+  transition: width 180ms ease;
+}
+
+.lo-bar-fill.is-empty {
+  display: none;
+}
+
+.lo-row-val {
+  min-width: 48px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- 8. Short Viewport (1080x680) & Narrow Breakpoints ---------- */
+@media (max-height: 720px) {
+  .lo-scroll {
+    padding: 2px 24px 20px;
+  }
+
+  .lo-draw-bar {
+    margin: 0 24px 8px;
+    padding: 6px 10px;
+  }
+
+  .lo-inner {
+    gap: 9px;
+  }
+
+  .lo-kpi-grid {
+    gap: 8px;
+  }
+
+  .lo-kpi-card {
+    padding: 8px 11px;
+    gap: 2px;
+  }
+
+  .lo-kpi-val {
+    font-size: 19px;
+  }
+
+  .lo-hero {
+    padding: 9px 12px 10px;
+    gap: 8px;
+  }
+
+  .lo-treasure-grid {
+    gap: 10px;
+  }
+
+  .lo-treasure-body {
+    padding: 6px 9px 7px;
+    gap: 2px;
+  }
+
+  .lo-treasure-name {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 960px) {
+  .lo-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lo-treasure-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lo-panels-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 9. 6-Theme Polish & Low-Performance Mode ---------- */
+body[data-theme='prism'] .lo-bar-fill {
+  background: linear-gradient(90deg, #38bdf8, #a78bfa);
+}
+
+body[data-theme='balatro'] .lo-kpi-card,
+body[data-theme='balatro'] .lo-hero,
+body[data-theme='balatro'] .lo-panel,
+body[data-theme='balatro'] .lo-draw-bar,
+body[data-theme='balatro'] .lo-tabs {
+  border: 2px solid #f7f4ec;
+  box-shadow: 0 3px 0 #14191c;
+}
+
+body[data-theme='balatro'] .lo-kpi-val,
+body[data-theme='balatro'] .lo-row-val,
+body[data-theme='balatro'] .lo-score-pill {
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+}
+
+body[data-theme='balatro'] .lo-bar-fill {
+  background: #ffd15c;
+  border-radius: 2px;
+}
+
+body[data-theme='endfield'] .lo-tabs,
+body[data-theme='endfield'] .lo-tab,
+body[data-theme='endfield'] .lo-btn,
+body[data-theme='endfield'] .lo-kpi-card,
+body[data-theme='endfield'] .lo-hero,
+body[data-theme='endfield'] .lo-panel,
+body[data-theme='endfield'] .lo-treasure-card,
+body[data-theme='endfield'] .lo-bar-row,
+body[data-theme='endfield'] .lo-bar-track,
+body[data-theme='endfield'] .lo-bar-fill,
+body[data-theme='endfield'] .lo-draw-bar {
+  border-radius: 0;
+}
+
+body[data-theme='endfield'] .lo-kpi-card,
+body[data-theme='endfield'] .lo-hero,
+body[data-theme='endfield'] .lo-panel,
+body[data-theme='endfield'] .lo-draw-bar {
+  background: #fbfaf4;
+  border: 1.5px solid #161616;
+}
+
+body[data-theme='endfield'] .lo-bar-row,
+body[data-theme='endfield'] .lo-treasure-card {
+  background: #efece0;
+  border: 1px solid rgba(22, 22, 22, 0.24);
+}
+
+body[data-theme='endfield'] .lo-bar-row:hover,
+body[data-theme='endfield'] .lo-kpi-card:hover {
+  background: #e6e1d2;
+  border-color: #161616;
+}
+
+body[data-theme='endfield'] .lo-bar-track {
+  background: #e3dfd1;
+  border-color: rgba(22, 22, 22, 0.22);
+}
+
+body[data-theme='endfield'] .lo-bar-fill {
+  background: #161616;
+}
+
+body[data-theme='endfield'] .lo-treasure-reason {
+  color: #161616;
+  background: #fffa00;
+  padding: 1px 5px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+body[data-theme='endfield'] .lo-tab[aria-pressed='true'],
+body[data-theme='endfield'] .lo-btn-primary {
+  background: #fffa00;
+  color: #161616;
+  border-color: #161616;
+}
+
+body[data-theme='endfield'] .lo-btn-immersive {
+  background: #efece0;
+  color: #161616;
+  border-color: #161616;
+}
+
+body[data-theme='rhine'] .lo-kpi-card,
+body[data-theme='rhine'] .lo-hero,
+body[data-theme='rhine'] .lo-panel,
+body[data-theme='rhine'] .lo-draw-bar {
+  background: #fbf9f5;
+  border: 1px solid rgba(31, 29, 27, 0.14);
+}
+
+body[data-theme='rhine'] .lo-bar-row,
+body[data-theme='rhine'] .lo-treasure-card {
+  background: #f1ede6;
+  border: 1px solid rgba(31, 29, 27, 0.1);
+}
+
+body[data-theme='rhine'] .lo-bar-row:hover,
+body[data-theme='rhine'] .lo-kpi-card:hover {
+  background: #eae4da;
+  border-color: rgba(217, 122, 41, 0.65);
+}
+
+body[data-theme='rhine'] .lo-bar-track {
+  background: #e5dfd5;
+  border-color: rgba(31, 29, 27, 0.1);
+}
+
+body[data-theme='rhine'] .lo-bar-fill {
+  background: #d97a29;
+}
+
+body[data-theme='rhine'] .lo-treasure-reason {
+  color: #9a4f0a;
+}
+
+body[data-theme='rhine'] .lo-tab[aria-pressed='true'],
+body[data-theme='rhine'] .lo-btn-primary {
+  background: #1f1d1b;
+  color: #faf7f3;
+  border-color: #1f1d1b;
+}
+
+body[data-theme='rhine'] .lo-btn-immersive {
+  background: rgba(217, 122, 41, 0.12);
+  color: #8c4308;
+  border-color: rgba(217, 122, 41, 0.42);
+}
+
+body[data-theme='apple'] .lo-kpi-card,
+body[data-theme='apple'] .lo-hero,
+body[data-theme='apple'] .lo-panel,
+body[data-theme='apple'] .lo-draw-bar,
+body[data-theme='apple'] .lo-tabs {
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+body[data-theme='apple'] .lo-bar-fill {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+
+html[data-perf='low'] .lo-kpi-card,
+html[data-perf='low'] .lo-hero,
+html[data-perf='low'] .lo-panel,
+html[data-perf='low'] .lo-draw-bar,
+html[data-perf='low'] .lo-tabs {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-perf='low'] body[data-theme='apple'] .lo-kpi-card,
+html[data-perf='low'] body[data-theme='apple'] .lo-hero,
+html[data-perf='low'] body[data-theme='apple'] .lo-panel,
+html[data-perf='low'] body[data-theme='apple'] .lo-draw-bar,
+html[data-perf='low'] body[data-theme='apple'] .lo-tabs {
+  background: #171f33;
+}
+
+html[data-perf='low'] .lo-kpi-card:hover,
+html[data-perf='low'] .lo-treasure-card:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+html[data-perf='low'] .lo-bar-fill {
+  transition: none !important;
+}
+
+.lo-tab:focus-visible,
+.lo-btn:focus-visible,
+.lo-kpi-card:focus-visible,
+.lo-treasure-card:focus-visible,
+.lo-bar-row:focus-visible {
+  outline: 2px solid var(--v56-accent-primary, var(--blue, #ffc767));
+  outline-offset: 2px;
+}
