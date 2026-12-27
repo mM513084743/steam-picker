@@ -146,6 +146,10 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
+  if (process.env.PICKER_OVERVIEW_ONLY) {
+    await checkOverview();
+    assert.deepEqual(errors, []);
+  } else {
   if (process.env.PICKER_PACK === 'prism') {
     await btn('抽选偏好').click();
     await btn('高级设置').click();
@@ -737,6 +741,7 @@ try {
   await checkOverview();
   await checkBrowserLibrary();
   assert.deepEqual(errors, []);
+  }
   console.log('PASS', output);
 } catch (e) {
   if (w && !w.isClosed()) {
@@ -777,9 +782,10 @@ async function checkOverview() {
   assert.equal(firstBatch.history.length, before.history.length + 1);
   assert.equal(firstBatch.history[0].count,18);
   await test('return-library').click();
-  await w.locator('[data-metric-key="zero"]').click();
+  await w.locator('.lo-kpi-card[data-metric-key="zero"]').click();
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
+  await shot('library-list-filtered');
   await test('library-search').fill('383870');
   await test('library-draw-immersive').click();
   await immersiveExit().waitFor({timeout:12000});
