@@ -913,6 +913,7 @@ function Picker({
           initialTheme={activeTheme}
           batchKey={immersivePack.key}
           games={immersivePack.games}
+          lowPerf={!!p.lowPerf}
           sound={p.sound}
           canDrawAgain={canDrawImmersive}
           onDrawAgain={drawImmersive}

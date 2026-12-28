@@ -10,6 +10,7 @@ interface Props {
   batchKey: string;
   games: GameView[];
   sound: boolean;
+  lowPerf: boolean;
   canDrawAgain: boolean;
   onDrawAgain: () => void;
   onLaunchGame?: (appid: number) => void;
@@ -43,6 +44,7 @@ export function ImmersivePackModal({
   batchKey,
   games,
   sound,
+  lowPerf,
   canDrawAgain,
   onDrawAgain,
   onLaunchGame,
@@ -60,8 +62,8 @@ export function ImmersivePackModal({
   );
 
   const iframeSrc = useMemo(
-    () => `./fx-assets/prism-holo-pack/index.html?theme=${encodeURIComponent(initialTheme)}&embed=1&sound=${sound ? '1' : '0'}`,
-    [initialTheme, sound],
+    () => `./fx-assets/prism-holo-pack/index.html?theme=${encodeURIComponent(initialTheme)}&embed=1&perf=${lowPerf ? 'low' : 'normal'}&sound=${sound ? '1' : '0'}`,
+    [initialTheme, sound, lowPerf],
   );
 
   useEffect(() => setZoomedAppid(null), [batchKey]);

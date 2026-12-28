@@ -146,7 +146,10 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
-  if (process.env.PICKER_OVERVIEW_ONLY) {
+  if (process.env.PICKER_FX_ONLY) {
+    await checkImmersivePerformance();
+    assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_OVERVIEW_ONLY) {
     await checkOverview();
     assert.deepEqual(errors, []);
   } else {
@@ -1085,4 +1088,65 @@ async function checkBrowserLibrary() {
   assert.equal(after.length,19);
   assert.ok(after.includes(991122) && !after.includes(999999));
   console.log('PASS browser import');
+}
+
+// Windows Electron, synthetic profile. Log frame intervals without hardware-dependent pass thresholds.
+async function checkImmersivePerformance() {
+  await app.evaluate(({BrowserWindow}) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.webContents.setBackgroundThrottling(false);
+    win.setContentSize(1440,900);
+  });
+  const prefs = (await load()).prefs;
+  for (const [index, pack] of ['forest','forest','prism','endfield','rhine','apple','balatro','forest'].entries()) {
+    const lowPerf = index >= 6;
+    await w.evaluate(async value => {
+      const a = window.steamPicker;
+      await a.batchCommand((await a.getBootstrap()).activeProfile.id,{op:'prefs',value});
+    }, {...prefs,pack,size:5,sound:false,lowPerf});
+    await w.reload();
+    await w.getByTestId('picker-page').waitFor();
+    const start = Date.now();
+    await btn('沉浸撕包').click();
+    await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
+    const frame = w.frames().find(f => f.url().includes('/prism-holo-pack/'));
+    const box = ['rhine','apple','balatro'].includes(pack);
+    if (box) await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:12000});
+    const readyMs = Date.now() - start;
+    assert.equal(await frame.evaluate(() => !!window.__vessel3d), box);
+    assert.equal(new URL(frame.url()).searchParams.get('perf'), lowPerf ? 'low' : 'normal');
+    await frame.evaluate(() => {
+      window.fxFrames = [];
+      function sample(t) { window.fxFrames.push(t); requestAnimationFrame(sample); }
+      requestAnimationFrame(sample);
+    });
+    const sample = () => frame.evaluate(() => {
+      const frames = window.fxFrames.splice(0);
+      const gaps = frames.slice(1).map((t,i) => t-frames[i]).sort((a,b) => a-b);
+      return [gaps.length, Math.round(gaps[Math.floor(gaps.length*0.95)]), Math.round(gaps.at(-1))];
+    });
+    await w.waitForTimeout(1200);
+    const enter = await sample();
+    const rect = await frame.locator(box ? '#vesselCanvas' : '#grabZone').boundingBox();
+    const x = rect.x + rect.width * (box ? 0.4 : 0.22);
+    const y = rect.y + rect.height * (box ? 0.64 : 0.18);
+    await w.mouse.move(x,y);
+    await w.mouse.down();
+    const begin = Date.now();
+    for (let u = 0; u < 1;) {
+      u = Math.min(1,(Date.now()-begin)/850);
+      await w.mouse.move(x+(box ? 75 : rect.width*0.75)*u, y-(box ? rect.height*0.29 : 15)*u);
+      await w.waitForTimeout(6);
+    }
+    await w.mouse.up();
+    const drag = await sample();
+    await frame.locator('#againBtn').waitFor({timeout:12000});
+    const fly = await sample();
+    await frame.locator('#flipAllBtn').evaluate(el => el.click());
+    await frame.waitForFunction(() => document.querySelectorAll('.card.revealed').length === 5);
+    await w.waitForTimeout(800);
+    const flip = await sample();
+    console.log('FX count/p95ms/maxMs',JSON.stringify({pack,lowPerf,readyMs,enter,drag,fly,flip}));
+    await immersiveExit().click();
+  }
 }

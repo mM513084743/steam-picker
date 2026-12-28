@@ -232,11 +232,11 @@ function createCardMaterials(themeKey) {
   return [faceMat, edgeMat];
 }
 
-export function createVessel3DController({ canvas, getFanTargets, onOpenStart, onOpened, onProgress }) {
+export function createVessel3DController({ canvas, lowPerf = false, getFanTargets, onOpenStart, onOpened, onProgress }) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true,
-    antialias: true,
+    antialias: !lowPerf,
     powerPreference: 'high-performance',
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -317,7 +317,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
   function syncSize(forceTargets = false) {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, canvas.clientHeight || window.innerHeight);
-    const maxDpr = VESSEL_CONFIG[activeTheme]?.maxDpr || 1.5;
+    const maxDpr = lowPerf ? 1 : VESSEL_CONFIG[activeTheme]?.maxDpr || 1.5;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const resized = w !== lastCanvasW || h !== lastCanvasH || dpr !== lastDpr;
     if (resized) {
@@ -800,7 +800,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
   }
 
   function triggerOpen() {
-    if (opening || !visible) return;
+    if (opening || !visible || !parts) return;
     opening = true;
     openStartProgress = animProgress;
     openStartMs = performance.now();
@@ -879,7 +879,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!visible || opening) return;
+    if (!visible || !parts || opening) return;
     dragging = true;
     dragMoved = false;
     dragStartX = e.clientX;
@@ -902,7 +902,11 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
+  let generation = 0;
   async function mount(themeKey) {
+    const token = ++generation;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
     if (!VESSEL_CONFIG[themeKey]) {
       unmount();
       return false;
@@ -939,7 +943,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
     lastFrameMs = performance.now();
 
     const raw = await loadModel(themeKey);
-    if (!raw || activeTheme !== themeKey) return false;
+    if (token !== generation || !raw || activeTheme !== themeKey) return false;
 
     const alreadyCompiled = builtCache.has(themeKey);
     parts = buildOrGetVessel(themeKey, raw);
@@ -964,6 +968,7 @@ export function createVessel3DController({ canvas, getFanTargets, onOpenStart, o
   }
 
   function unmount() {
+    generation++;
     visible = false;
     activeTheme = null;
     opening = false;
