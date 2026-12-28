@@ -711,6 +711,7 @@ try {
     };
   });
   const panel = w.getByTestId('image-settings');
+  await panel.getByText(/补齐后预计共占/).waitFor();
   await panel.getByText('扫描本地图片').click();
   await panel.getByText('扫描本地图片').waitFor();
   if (process.env.PICKER_IMAGES) {
@@ -721,7 +722,7 @@ try {
       path.join(fixture, 'header.jpg'),
     );
     await panel.getByText('扫描本地图片').click();
-    await panel.getByText(/Steam 本地复用.*1 张/).waitFor();
+    await panel.getByText(/已复用 Steam 图片.*1 张/).waitFor();
   }
   await panel.getByText('重试失败').click();
   await panel.getByText('暂停下载').click();

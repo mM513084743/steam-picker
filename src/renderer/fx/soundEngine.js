@@ -36,7 +36,7 @@ const SAMPLE_MAP = {
     click:  [{ url: './fx-assets/sfx-cc0/wyzowl/ef-click.wav', rate: 1.0, gain: 0.88 }],
     open:   [
       { url: './fx-assets/sfx-cc0/wyzowl/ef-lock.wav', rate: 0.95, gain: 0.92 },
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-metal.wav', rate: 0.92, gain: 0.48, fadeAfterSec: 1.35, fadeDurSec: 0.9 },
+      { url: './fx-assets/sfx-cc0/wyzowl/ef-metal.wav', rate: 0.92, gain: 0.48, fadeAfterSec: 0.32, fadeDurSec: 0.24 },
     ],
     reveal: [
       { url: './fx-assets/sfx-cc0/wyzowl/ef-switch.wav', rate: 1.0, gain: 0.90 },
@@ -140,7 +140,17 @@ class SoundEngine {
       try { this.ctx = new AC(); } catch { return null; }
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.82;
-      this.master.connect(this.ctx.destination);
+      const ctx = this.ctx;
+      const cut = ctx.createBiquadFilter();
+      cut.type = 'highpass';
+      cut.frequency.value = 145;
+      cut.Q.value = 0.7;
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3200;
+      presence.Q.value = 0.8;
+      presence.gain.value = 1.6;
+      this.master.connect(cut).connect(presence).connect(ctx.destination);
       this.preloadTheme(this.activeTheme);
     }
     if (this.ctx.state === 'suspended') {
@@ -236,7 +246,7 @@ class SoundEngine {
       const t0 = ctx.currentTime;
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = rate;
+      src.playbackRate.value = rate * 1.06;
       const g = ctx.createGain();
       g.gain.setValueAtTime(gAmt, t0);
       if (fadeAfter > 0) {
@@ -272,8 +282,8 @@ class SoundEngine {
     }
   }
 
-  /** Deep hydraulic vault-door sub-rumble layered strictly under Endfield's lock/metal opening */
-  playEndfieldVaultRumble() {
+  /** Short latch transient for the Endfield opening */
+  playEndfieldLatch() {
     const key = 'endfield';
     if (key !== this.activeTheme || !this.enabled) return;
     const ch = this.getChannel(key);
@@ -284,39 +294,14 @@ class SoundEngine {
     const bolt = ctx.createOscillator();
     const bg = ctx.createGain();
     bolt.type = 'triangle';
-    bolt.frequency.setValueAtTime(112, t);
-    bolt.frequency.exponentialRampToValueAtTime(32, t + 0.22);
-    bg.gain.setValueAtTime(0.42, t);
-    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    bolt.frequency.setValueAtTime(480, t);
+    bolt.frequency.exponentialRampToValueAtTime(185, t + 0.075);
+    bg.gain.setValueAtTime(0.19, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
     bolt.connect(bg).connect(ch.gain);
     this.track(key, bolt);
     bolt.start(t);
-    bolt.stop(t + 0.28);
-
-    const len = Math.ceil(ctx.sampleRate * 2.0);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      last = last * 0.94 + (Math.random() * 2 - 1) * 0.06;
-      d[i] = last * 3.5;
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(130, t + 0.38);
-    lp.frequency.linearRampToValueAtTime(240, t + 1.15);
-    lp.frequency.exponentialRampToValueAtTime(86, t + 2.34);
-    const rg = ctx.createGain();
-    rg.gain.setValueAtTime(0.001, t + 0.38);
-    rg.gain.linearRampToValueAtTime(0.50, t + 0.72);
-    rg.gain.setValueAtTime(0.42, t + 1.65);
-    rg.gain.exponentialRampToValueAtTime(0.001, t + 2.36);
-    src.connect(lp).connect(rg).connect(ch.gain);
-    this.track(key, src);
-    src.start(t + 0.38);
-    src.stop(t + 2.4);
+    bolt.stop(t + 0.12);
   }
 
   /** Unified isolated UI click per theme */
@@ -349,7 +334,7 @@ class SoundEngine {
       entries.forEach((entry, i) => {
         this.playSample(key, entry, i === 0 ? 0 : 0.24, 0.9);
       });
-      this.playEndfieldVaultRumble();
+      this.playEndfieldLatch();
       return;
     }
 
