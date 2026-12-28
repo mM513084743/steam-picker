@@ -241,14 +241,16 @@ function Picker({
           ? selected
           : cards[0]?.id;
   const warm = p.backdrop === 'dynamic' ? cards.map((x) => x.id).join(',') : '';
+  // Reuse detached loaders. Removing src on every draw creates fallback shadow DOM.
+  const heroLoaders = useRef<HTMLImageElement[]>([]);
   useEffect(() => {
-    if (!warm) return;
-    const images = warm.split(',').map((id) => {
-      const img = new Image();
+    const ids = warm ? warm.split(',') : [];
+    const images = heroLoaders.current;
+    ids.forEach((id, index) => {
+      const img = images[index] ??= new Image();
       img.src = 'steamcover://hero/' + id + '?warm';
-      return img;
     });
-    return () => images.forEach((img) => img.removeAttribute('src'));
+    images.length = ids.length;
   }, [warm]);
   const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6 - (p.plans?.length ?? 0));
   const range = [...(p.scope?.include ?? []), ...(p.scope?.exclude ?? [])];

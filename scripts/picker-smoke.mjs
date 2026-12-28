@@ -1215,6 +1215,7 @@ async function stressImmersive() {
       } catch { console.warn('GPU memory counter unavailable'); }
     }
     console.log(label, JSON.stringify(metrics));
+    return gpu;
   };
   const open = async (count = 5) => {
     await btn('沉浸撕包').click();
@@ -1235,6 +1236,47 @@ async function stressImmersive() {
     console.log(label, await cdp.send('Memory.getDOMCounters'));
     await memory(label+' MiB');
   };
+  if (process.env.PICKER_FX_MEMORY === '3d') {
+    let baseline;
+    for (let i = 1; i <= 20; i++) {
+      const f = await open();
+      await switchTo(i % 2 ? 'apple' : 'rhine');
+      await ready(f);
+      await f.evaluate(() => {
+        const controller = window.__vessel3d;
+        const dispose = controller.dispose.bind(controller);
+        controller.dispose = () => {
+          dispose();
+          parent.postMessage({ type: 'test-disposed' }, '*');
+        };
+      });
+      await w.evaluate(() => {
+        window.disposed = false;
+        window.addEventListener('message', function done(e) {
+          if (e.data?.type !== 'test-disposed') return;
+          window.disposed = true;
+          window.removeEventListener('message', done);
+        });
+      });
+      await immersiveExit().click();
+      await w.waitForFunction(() => window.disposed && !document.querySelector('.pk-immersive-frame'));
+      assert.ok(f.isDetached());
+      if (i % 4) continue;
+      await w.waitForTimeout(800);
+      await cdp.send('HeapProfiler.collectGarbage');
+      const dom = await cdp.send('Memory.getDOMCounters');
+      const gpu = await memory('3D closed ' + i);
+      assert.ok(gpu);
+      console.log(dom);
+      baseline ??= { gpu, dom };
+      assert.equal(gpu.pid, baseline.gpu.pid);
+      assert.ok(dom.nodes <= baseline.dom.nodes + 350);
+      assert.ok(gpu.rss < baseline.gpu.rss + 192);
+      if (baseline.gpu.dedicated != null) assert.ok(gpu.dedicated < baseline.gpu.dedicated + 192);
+    }
+    await cdp.detach();
+    return;
+  }
   if (process.env.PICKER_FX_MEMORY) {
     // Dedicated fixture, no theme switch or flips. Compare warm samples in one renderer.
     let warm;
@@ -1252,6 +1294,7 @@ async function stressImmersive() {
       assert.ok(rss);
       console.log('reopens', i, Math.round(rss / 1024), 'MiB', dom);
       warm ??= { rss, ...dom };
+      assert.ok(dom.nodes <= warm.nodes + 350, 'retained DOM nodes');
       assert.ok(dom.documents <= warm.documents + 12, 'unbounded pack SVG documents');
       assert.ok(dom.jsEventListeners <= warm.jsEventListeners + 10, 'retained frame listeners');
       assert.ok(rss - warm.rss < 192 * 1024, 'renderer grew by 192 MiB since warmup');
