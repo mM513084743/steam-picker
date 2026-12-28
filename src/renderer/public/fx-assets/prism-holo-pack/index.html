@@ -8,6 +8,17 @@
   <meta property="og:description" content="纯原生网页全息拆包交互实验：镀铝封口物理撕裂、实时合成声效、3D 角色渲染与 12 卡典藏图鉴。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1511'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%2332ad62'/></svg>">
   <title>Steam Picker · 典藏全息撕包（prism-holo-pack 改造版）</title>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var t = q.get('theme');
+      var r = document.documentElement;
+      if (t) r.dataset.packTheme = t;
+      if (t === 'endfield' || t === 'rhine') r.dataset.studioLight = 'day';
+      if (q.get('embed') === '1') r.dataset.packWaiting = '1';
+      if (t === 'rhine' || t === 'apple' || t === 'balatro') r.dataset.vessel3d = '1';
+    })();
+  </script>
   <script type="importmap">
     {
     "imports": {

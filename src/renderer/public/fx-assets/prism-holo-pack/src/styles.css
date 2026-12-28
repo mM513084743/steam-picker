@@ -2276,6 +2276,7 @@ html[data-pack-theme="prism"] {
 }
 
 html[data-pack-theme="endfield"] {
+  --stage-bg: #eaeae5;
   --emblem-a: #fffd9e;
   --emblem-b: #fffa00;
   --emblem-c: #b8b000;
@@ -2325,6 +2326,9 @@ html[data-pack-theme="endfield"] .action-btn {
 }
 
 /* ---------- 3. RHINE LAB (Alabaster Frosted Optical Sleeve + Amber Seal) ---------- */
+html[data-pack-theme="rhine"] {
+  --stage-bg: #eae5e1;
+}
 html[data-pack-theme="rhine"] .stage {
   background: radial-gradient(ellipse at 50% 42%, #f4efe9 0%, #eae5e1 62%, #ddd5cc 100%);
 }
@@ -3068,7 +3072,13 @@ html[data-pack-theme="apple"] .action-btn {
   pointer-events: none;
 }
 
-/* When using a real 3D physical vessel, hide the 2D foil booster pouch, tear flap, blur aura & shadow cleanly */
+/* When using a real 3D physical vessel, or waiting for initial embed cards, hide the unpositioned 2D pouch cleanly */
+html[data-pack-waiting="1"] #pack,
+html[data-pack-waiting="1"] #tearFlap,
+html[data-pack-waiting="1"] #grabZone,
+html[data-pack-waiting="1"] #jetAnchor,
+html[data-pack-waiting="1"] #packAura,
+html[data-pack-waiting="1"] #groundShadow,
 html[data-vessel3d="1"] #pack,
 html[data-vessel3d="1"] #tearFlap,
 html[data-vessel3d="1"] #grabZone,

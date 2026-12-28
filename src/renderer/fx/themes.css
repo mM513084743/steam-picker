@@ -62,34 +62,91 @@
   background: rgba(246, 187, 86, 0.24) !important;
 }
 
-/* Vivid vs Soft Rarity Outer Halo Aura (strictly deferred until landing!) */
-.pk-cards:not(.revealing) article[data-rarity='UR'] {
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.46),
-    0 0 0 1.5px rgba(246, 187, 86, 0.72),
-    0 0 26px -4px rgba(246, 187, 86, 0.46);
+/* 5-Tier Theme-Adaptive Card Rarity (N / R / SR / SSR / UR — uses theme accent, no fixed per-skin colors!)
+   Strictly deferred until landing (`:not(.revealing)`) and yields to locked/picked borders. */
+.pk-cards:not(.revealing) article[data-rarity='N'] .pk-foil-sheen {
+  opacity: 0 !important;
 }
 
-.pk-cards:not(.revealing) article[data-rarity='SSR'] {
+.pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='N'] .pk-card-front {
   box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.42),
-    0 0 0 1.5px rgba(167, 139, 250, 0.65),
-    0 0 22px -5px rgba(167, 139, 250, 0.4);
+    0 8px 22px rgba(0, 0, 0, 0.3),
+    0 0 0 1px color-mix(in srgb, var(--text, #f6f6f7) 14%, transparent);
 }
 
-.pk-cards:not(.revealing) article[data-rarity='SR'] {
+.pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='R'] .pk-card-front {
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.38),
-    0 0 0 1px rgba(96, 165, 250, 0.52),
-    0 0 16px -6px rgba(96, 165, 250, 0.34);
+    0 9px 24px rgba(0, 0, 0, 0.34),
+    0 0 0 1px color-mix(in srgb, var(--text, #f6f6f7) 26%, transparent);
 }
 
-body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='UR'],
-body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='SSR'],
-body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='SR'] {
+.pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SR'] .pk-card-front {
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.3),
-    0 0 0 1px rgba(255, 255, 255, 0.22);
+    0 10px 26px rgba(0, 0, 0, 0.38),
+    0 0 0 1px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 44%, transparent),
+    0 0 12px -4px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 28%, transparent);
+}
+
+.pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SSR'] .pk-card-front {
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.44),
+    0 0 0 1.5px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 74%, transparent),
+    0 0 22px -4px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 46%, transparent);
+}
+
+.pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    0 0 0 2px var(--v56-accent-primary, #e0a23b),
+    0 0 30px -3px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 62%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, #ffffff 34%, transparent);
+}
+
+/* Die-cut pass cards (`data-pass='1'`): use contour-safe drop-shadow only on SSR / UR */
+.pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='SSR'] {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--v56-accent-primary, #f5d000) 48%, transparent))
+          drop-shadow(0 12px 24px rgba(0, 0, 0, 0.22));
+}
+
+.pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='UR'] {
+  filter: drop-shadow(0 0 1.5px var(--v56-accent-primary, #f5d000))
+          drop-shadow(0 0 7px color-mix(in srgb, var(--v56-accent-primary, #f5d000) 68%, transparent))
+          drop-shadow(0 14px 28px rgba(0, 0, 0, 0.28));
+}
+
+/* Soft foil mode: keep restrained rim without heavy outer bloom */
+body[data-foil='soft'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SR'] .pk-card-front {
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.3),
+    0 0 0 1px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 32%, transparent);
+}
+body[data-foil='soft'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SSR'] .pk-card-front {
+  box-shadow:
+    0 9px 24px rgba(0, 0, 0, 0.34),
+    0 0 0 1.5px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 56%, transparent);
+}
+body[data-foil='soft'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.38),
+    0 0 0 2px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 82%, transparent);
+}
+body[data-foil='soft'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='SSR'],
+body[data-foil='soft'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='UR'] {
+  filter: drop-shadow(0 0 1.2px var(--v56-accent-primary, #f5d000));
+}
+
+/* Low-performance degradation: strip outer blur glows, keep crisp flat borders on SSR/UR */
+html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SR'] .pk-card-front,
+html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SSR'] .pk-card-front,
+html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 72%, transparent);
+}
+html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
+  box-shadow: 0 0 0 2px var(--v56-accent-primary, #e0a23b);
+}
+html[data-perf='low'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='SSR'],
+html[data-perf='low'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='UR'] {
+  filter: none;
 }
 
 /* Theme Ripple Click Transition (clean pulse, zero lingering dot!) */
@@ -153,6 +210,17 @@ body[data-foil='soft'] .pk-cards:not(.revealing) article[data-rarity='SR'] {
   border: none;
   display: block;
   background: #070a10;
+}
+
+/* Match light-theme stage backdrop immediately on immersive entry to eliminate dark flash */
+body[data-theme='endfield'] .pk-immersive-overlay,
+body[data-theme='endfield'] .pk-immersive-frame {
+  background: #eaeae5;
+}
+
+body[data-theme='rhine'] .pk-immersive-overlay,
+body[data-theme='rhine'] .pk-immersive-frame {
+  background: #eae5e1;
 }
 
 .pk-immersive-bar {
@@ -1073,14 +1141,6 @@ body[data-theme='prism'] {
   --t-nav-active-border: rgba(103, 232, 249, 0.45);
   --t-btn-primary: linear-gradient(135deg, #67e8f9, #38bdf8);
   color-scheme: dark;
-}
-
-body[data-theme='prism'] .pk-cards:not(.revealing) article[data-rarity='UR'] {
-  box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.54),
-    0 0 0 1.5px rgba(103, 232, 249, 0.78),
-    0 0 28px -4px rgba(103, 232, 249, 0.46),
-    0 0 42px -12px rgba(192, 132, 252, 0.38);
 }
 
 /* ==========================================================================

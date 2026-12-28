@@ -2004,6 +2004,7 @@ function enterFreshPack(fallback = false) {
       groundShadow.style.opacity = '0';
     }
   }
+  delete document.documentElement.dataset.packWaiting;
 
   clearTimeout(enterTimer);
   enterTimer = setTimeout(() => {
