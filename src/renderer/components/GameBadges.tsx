@@ -3,7 +3,7 @@ import type { GameView } from '../../shared/types';
 export function OwnerBadges({ game }: { game: GameView }) {
   return (
     <>
-      {game.ownedByMe && <span className="badge badge-owned">自有</span>}
+      {game.ownedByMe && <span className="badge badge-owned">自己拥有</span>}
       {game.familyOnly && <span className="badge badge-family">家庭共享</span>}
       {game.both && (
         <span className="badge badge-both" title={`${game.ownerCount} 位家庭成员拥有`}>
@@ -16,8 +16,8 @@ export function OwnerBadges({ game }: { game: GameView }) {
         </span>
       )}
       {game.familyOnly && !game.playable && (
-        <span className="badge badge-danger" title={`exclude_reason = ${game.excludeReason}，家庭共享不可用`}>
-          共享排除
+        <span className="badge badge-danger" title="只有家庭成员拥有，且该游戏暂不支持家庭共享">
+          暂不支持共享
         </span>
       )}
     </>
@@ -35,8 +35,8 @@ export function InstalledBadge({ game }: { game: GameView }) {
 export function UserBadges({ game }: { game: GameView }) {
   return (
     <>
-      {game.blacklisted && <span className="badge badge-danger">黑名单</span>}
-      {game.completed && <span className="badge badge-ok">已完成</span>}
+      {game.blacklisted && <span className="badge badge-danger">永久排除</span>}
+      {game.completed && <span className="badge badge-ok">已通关</span>}
       {!game.steamNameHasCjk && game.hasChineseName && <span className="badge badge-alias">别名中文名</span>}
     </>
   );

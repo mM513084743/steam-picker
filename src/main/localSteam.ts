@@ -163,7 +163,7 @@ export function syncHiddenGamesForProfile(
     ok: true,
     hiddenFound: data.hiddenAppids.size,
     newlyBlacklisted,
-    message: `本机共检测到 ${data.hiddenAppids.size} 款 Steam 隐藏游戏，本次新加入抽选排除（黑名单）${newlyBlacklisted} 款。`,
+    message: `本机共检测到 ${data.hiddenAppids.size} 款 Steam 隐藏游戏，本次新加入抽卡排除 ${newlyBlacklisted} 款。`,
   };
 }
 
@@ -242,7 +242,7 @@ export function runLocalQuickSync(opts: {
   if (appMap.size === 0) {
     return {
       ok: false,
-      error: '本机未扫描到已安装或游玩过的 Steam 游戏记录；请使用内嵌登录、Web API 或快照导入。',
+      error: '本机未扫描到已安装或游玩过的 Steam 游戏记录；请改用内嵌登录、Web API 或游戏库文件导入。',
     };
   }
 
@@ -278,6 +278,6 @@ export function runLocalQuickSync(opts: {
     appCount: appMap.size,
     hiddenSynced,
     diff: imported.diff,
-    message: `本机离线同步完成：共收录 ${appMap.size} 款游戏（新增 ${imported.diff.added} 款${hiddenSynced ? `，自动排除隐藏游戏 ${hiddenSynced} 款` : ''}）。可点“一键同步”联网补齐游戏名与标签。`,
+    message: `本机离线同步完成：共收录 ${appMap.size} 款游戏（新增 ${imported.diff.added} 款${hiddenSynced ? `，自动排除隐藏游戏 ${hiddenSynced} 款` : ''}）。可点「一键同步」联网补齐游戏名与标签。`,
   };
 }

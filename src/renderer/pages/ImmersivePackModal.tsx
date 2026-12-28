@@ -134,16 +134,16 @@ export function ImmersivePackModal({
   };
 
   return createPortal(
-    <div className="pk-immersive-overlay" role="dialog" aria-modal="true" aria-label="沉浸式物理撕包舞台">
+    <div className="pk-immersive-overlay" role="dialog" aria-modal="true" aria-label="沉浸开包舞台">
       <iframe
         ref={frameRef}
         className="pk-immersive-frame"
         src={iframeSrc}
-        title="Steam Picker 沉浸式物理撕包"
+        title="Steam 游戏抽选器 · 沉浸开包"
       />
       <div className="pk-immersive-bar">
-        <span className="pk-immersive-tag">沉浸撕包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
-        <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸撕包风格">
+        <span className="pk-immersive-tag">沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
+        <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸开包风格">
           {THEME_BUNDLES.map((b) => (
             <button
               key={b.key}
@@ -156,7 +156,7 @@ export function ImmersivePackModal({
           ))}
         </div>
         <button type="button" className="pk-immersive-exit" onClick={onClose}>
-          退出沉浸 · 返回选卡 (Esc)
+          退出沉浸 · 返回选卡（Esc）
         </button>
       </div>
       {zoomedGame && (

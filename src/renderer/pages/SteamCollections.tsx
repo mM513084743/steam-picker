@@ -11,8 +11,8 @@ import { Modal } from '../components/Modal';
 
 export const sourceLabel = {
   plain: '普通收藏夹',
-  empty: '空规则 · 仅手动成员',
-  unsupported: '不支持的规则 · 仅手动成员',
+  empty: 'Steam 未设置筛选条件 · 只导入手动成员',
+  unsupported: 'Steam 的筛选条件暂不支持 · 只导入手动成员',
   tags: '动态 · 本地标签匹配',
 };
 
@@ -80,7 +80,7 @@ export function SteamCollections({
         </div>
         <div className="muted small">
           {copy
-            ? '只复制当前库存中匹配的游戏，之后可独立编辑，不再跟随更新。'
+            ? '只复制当前游戏库中匹配的游戏，之后可独立编辑，不再跟随更新。'
             : '每次进入游戏库时从本机 Steam 更新所选分组。同步组只读，可另存为手动组。'}
           不会修改 Steam。
         </div>
@@ -117,7 +117,7 @@ export function SteamCollections({
           {!rows.length && <p className="muted">当前 Steam 账号暂无可导入的收藏夹。</p>}
         </div>
         <div className="muted small">
-          数量仅统计当前库存。动态标签匹配依赖本地商店数据，可能与 Steam 显示的数量不同。
+          数量仅统计当前游戏库。动态标签匹配依赖本地商店数据，可能与 Steam 显示的数量不同。
         </div>
         <div className="group-actions">
           <button className="btn btn-ghost" onClick={close}>

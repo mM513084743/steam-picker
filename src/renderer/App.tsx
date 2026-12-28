@@ -139,7 +139,7 @@ export default function App() {
       setLibrary(lib);
       setRefreshKey((k) => k + 1);
       setDrawerAppid(null);
-      notify('已切换账号档案，数据完全隔离', 'success');
+      notify('已切换账号，两个账号的数据不会混在一起', 'success');
     } catch (error) {
       notify(cleanError(error), 'error');
     }
@@ -150,7 +150,7 @@ export default function App() {
     const label = target ? maskSteamId(target.steamid) : '该档案';
     if (
       !window.confirm(
-        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、黑名单/已完成标记、自定义标签/备注、抽选与库存历史，且无法恢复（不影响你的 Steam 账号）。`,
+        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、永久排除与已通关标记、自定义标签和备注、抽卡与游戏库历史，且无法恢复（不影响你的 Steam 账号）。`,
       )
     ) {
       return;
@@ -182,8 +182,8 @@ export default function App() {
       setRefreshKey((k) => k + 1);
       notify(
         trusted
-          ? '已启用“家庭共享时长可信”：家庭独有游戏的网关时长现在参与筛选与加成。'
-          : '已关闭“家庭共享时长可信”：家庭独有游戏时长恢复为未知。',
+          ? '已开启「把家庭共享时长算作我的」：家庭共享游戏的时长现在也会参与筛选和推荐。'
+          : '已关闭「把家庭共享时长算作我的」：家庭共享游戏的时长恢复为未知。',
         'success',
       );
     } catch (error) {
@@ -201,7 +201,7 @@ export default function App() {
       setRefreshKey((k) => k + 1);
       if (res.install.ok) {
         notify(
-          `安装扫描完成：${res.install.manifestCount} 个清单，${res.install.fullyInstalledCount} 个完整安装，匹配当前档案 ${res.install.matchedProfileGames} 个`,
+          `安装扫描完成：找到 ${res.install.manifestCount} 个安装记录，其中 ${res.install.fullyInstalledCount} 款已完整安装，${res.install.matchedProfileGames} 款属于当前账号`,
           'success',
         );
       } else {
@@ -217,7 +217,7 @@ export default function App() {
       <div className="splash">
         <Loader2 size={30} className="spin text-blue" />
         <div className="splash-title">Steam 游戏抽选器</div>
-        <div className="muted small">正在读取本地游戏库…</div>
+        <div className="muted small">正在读取本地游戏库……</div>
       </div>
     );
   }
@@ -228,7 +228,7 @@ export default function App() {
         <TriangleAlert size={30} className="text-red" />
         <div className="splash-title">启动失败</div>
         <div className="muted" style={{ maxWidth: 560, textAlign: 'center' }}>
-          {fatal || '无法连接主进程'}
+          {fatal || '应用内部服务没有启动，请重试'}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => void initialLoad()}>
           <RefreshCw size={15} /> 重试
@@ -241,11 +241,11 @@ export default function App() {
   const hasData = !!active && !!library;
 
   const navItems: { id: Page; label: string; icon: React.ReactNode; hint: string; badge?: number }[] = [
-    { id: 'picker', label: '抽选', icon: <Dices size={18} />, hint: '按标签与权重抽一款' },
+    { id: 'picker', label: '抽卡', icon: <Dices size={18} />, hint: '按标签与权重抽卡' },
     { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
-    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部应用与详情' },
-    { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '抓取并确认社区译名候选' },
-    { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '快照、登录、标签、数据' },
+    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部游戏条目与详情' },
+    { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '查找并确认社区译名候选' },
+    { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '同步游戏库、标签和偏好设置' },
   ];
 
   return (
@@ -258,7 +258,7 @@ export default function App() {
           </div>
           <div>
             <div className="brand-name">Steam 游戏抽选器</div>
-            <div className="brand-sub">本地游戏库 · 标签抽选</div>
+            <div className="brand-sub">本地游戏库 · 标签抽卡</div>
           </div>
         </div>
 
@@ -276,7 +276,7 @@ export default function App() {
               <span className="nav-label">{item.label}</span>
               {item.id === 'library' && library && <span className="nav-badge">{library.stats.total}</span>}
               {item.id === 'names' && nameSummary && nameSummary.gapTotal > 0 && (
-                <span className="nav-badge" title={`${nameSummary.gapTotal} 款缺少中文显示名`}>
+                <span className="nav-badge" title={`${nameSummary.gapTotal} 款缺少中文名`}>
                   {nameSummary.gapTotal}
                 </span>
               )}
@@ -295,8 +295,8 @@ export default function App() {
               </div>
               <div className="sp-id">{maskSteamId(active.steamid)}</div>
               <div className="sp-meta">
-                {library ? `${library.stats.playable} 可玩 / ${library.stats.total} 应用` : '—'}
-                {active.familyGroupId ? ` · 家庭组 ${active.familyGroupId}` : ''}
+                {library ? `${library.stats.playable} 款可玩 / 共 ${library.stats.total} 款` : '—'}
+                {active.familyGroupId ? ` · Steam 家庭 ${active.familyGroupId}` : ''}
               </div>
               <div className="sp-meta muted">最近同步 {formatDateTime(active.lastSyncedAt)}</div>
             </>
@@ -306,7 +306,7 @@ export default function App() {
                 <ShieldCheck size={15} className="text-amber" />
                 <span>尚未导入账号档案</span>
               </div>
-              <div className="sp-meta">点击前往“同步与设置”导入快照或登录 Steam</div>
+              <div className="sp-meta">点击前往「同步与设置」导入或同步 Steam 游戏库</div>
             </>
           )}
         </button>
@@ -371,11 +371,11 @@ export default function App() {
                 <LibraryBig size={40} className="text-blue" />
                 <h2>游戏库还是空的</h2>
                 <p className="muted">
-                  先导入家庭库快照（探针报告、书签/油猴脚本导出，或内嵌 Steam 登录同步），这里就会显示全部自有与家庭共享游戏。
+                  先同步或导入你的 Steam 游戏库，就能在这里浏览所有自己买的和家庭共享的游戏。
                 </p>
                 <div className="row gap-10">
                   <button type="button" className="btn btn-primary" onClick={() => setPage('picker')}>
-                    去导入快照
+                    去导入游戏库
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => setPage('sync')}>
                     打开同步与设置
@@ -397,7 +397,7 @@ export default function App() {
               <div className="empty-state">
                 <Languages size={40} className="text-blue" />
                 <h2>还没有游戏库</h2>
-                <p className="muted">先导入家庭库快照或登录 Steam 同步，才能统计中文名缺口。</p>
+                <p className="muted">先同步或导入你的 Steam 游戏库，就能在这里补全缺少的中文名。</p>
                 <button type="button" className="btn btn-primary" onClick={() => setPage('sync')}>
                   打开同步与设置
                 </button>
@@ -433,7 +433,7 @@ export default function App() {
       )}
 
       {scriptsOpen && (
-        <Modal title="兜底导出脚本（在普通浏览器中使用）" onClose={() => setScriptsOpen(false)} size="lg">
+        <Modal title="浏览器备用导出工具" onClose={() => setScriptsOpen(false)} size="lg">
           <FallbackScriptsCard />
         </Modal>
       )}

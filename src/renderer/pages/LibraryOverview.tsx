@@ -75,7 +75,7 @@ export function LibraryTabs({
         }}
       >
         <LayoutDashboard size={14} aria-hidden="true" />
-        <span>库存概览</span>
+        <span>游戏库概览</span>
       </button>
     </div>
   );
@@ -103,7 +103,7 @@ export function LibraryDrawBar({
   return (
     <section
       className={`lo-draw-bar${isZero ? ' is-warn' : ''}`}
-      aria-label="当前筛选与抽选入口"
+      aria-label="当前筛选与抽卡入口"
       data-testid="library-draw-bar"
     >
       <div className="lo-draw-left">
@@ -113,10 +113,10 @@ export function LibraryDrawBar({
             匹配 <strong>{matched.toLocaleString()}</strong> 款
             <span className="lo-sep" aria-hidden="true">·</span>
             {drawable === null ? (
-              <span className="lo-draw-muted">可抽计算中…</span>
+              <span className="lo-draw-muted">可抽卡计算中……</span>
             ) : (
               <>
-                可抽 <strong>{drawable.toLocaleString()}</strong> 款
+                可抽卡 <strong>{drawable.toLocaleString()}</strong> 款
               </>
             )}
           </span>
@@ -148,18 +148,18 @@ export function LibraryDrawBar({
           className="lo-btn lo-btn-primary"
           data-testid="library-draw-normal"
           disabled={disabled}
-          title={disabled && reason ? reason : '从当前列表可抽池发起普通抽选'}
+          title={disabled && reason ? reason : '从当前列表的可抽卡游戏里发起普通抽卡'}
           onClick={() => onDraw(false)}
         >
           <Dices size={14} aria-hidden="true" />
-          <span>普通抽选{drawable !== null ? ` (${drawable})` : ''}</span>
+          <span>普通抽卡{drawable !== null ? ` (${drawable})` : ''}</span>
         </button>
         <button
           type="button"
           className="lo-btn lo-btn-immersive"
           data-testid="library-draw-immersive"
           disabled={disabled}
-          title={disabled && reason ? reason : '使用同一可抽池发起沉浸开包'}
+          title={disabled && reason ? reason : '用同一批可抽卡游戏发起沉浸开包'}
           onClick={() => onDraw(true)}
         >
           <Sparkles size={14} aria-hidden="true" />
@@ -209,7 +209,7 @@ export function LibraryOverview({
     <div className="lo-scroll" data-testid="library-overview">
       <div className="lo-inner">
         {/* 1. Top 4 Compact KPI Cards */}
-        <section className="lo-kpi-grid" aria-label="核心库存指标">
+        <section className="lo-kpi-grid" aria-label="核心游戏库指标">
           {metrics.map((m) => (
             <button
               key={m.key}
@@ -241,10 +241,10 @@ export function LibraryOverview({
                     共 <strong>{total.toLocaleString()}</strong> 款匹配
                     <span className="lo-sep" aria-hidden="true">·</span>
                     {drawable === null ? (
-                      '可抽计算中…'
+                      '可抽卡计算中……'
                     ) : (
                       <>
-                        可抽 <strong>{drawable.toLocaleString()}</strong> 款
+                        可抽卡 <strong>{drawable.toLocaleString()}</strong> 款
                       </>
                     )}
                     {reason && (
@@ -283,11 +283,11 @@ export function LibraryOverview({
                 className="lo-btn lo-btn-primary lo-btn-sm"
                 data-testid="overview-treasure-draw"
                 disabled={drawDisabled}
-                title={drawDisabled && reason ? reason : '从整个宝藏可抽池发起抽选'}
+                title={drawDisabled && reason ? reason : '从全部宝藏里发起抽卡'}
                 onClick={onDraw}
               >
                 <Dices size={13} aria-hidden="true" />
-                <span>从整个宝藏池抽选{drawable !== null ? ` (${drawable})` : ''}</span>
+                <span>从全部宝藏里抽卡{drawable !== null ? ` (${drawable})` : ''}</span>
               </button>
             </div>
           </div>
@@ -306,7 +306,7 @@ export function LibraryOverview({
                   <div className="lo-treasure-cover">
                     <GameCover appid={game.appid} name={game.name} className="lo-cover-img" />
                     <div className="lo-cover-badges">
-                      <span className="lo-chip">{game.ownedByMe ? '自有' : '家庭共享'}</span>
+                      <span className="lo-chip">{game.ownedByMe ? '自己拥有' : '家庭共享'}</span>
                       {game.installed && <span className="lo-chip is-installed">已安装</span>}
                     </div>
                     {game.metadata?.positive != null && (
@@ -341,7 +341,7 @@ export function LibraryOverview({
         </section>
 
         {/* 3. Below-the-Fold 2x2 Lightweight Analytics Panels */}
-        <section className="lo-panels-grid" aria-label="库存分布与整理">
+        <section className="lo-panels-grid" aria-label="游戏库分布与整理">
           {panels.map((panel) => {
             const maxCount = Math.max(0, ...panel.items.map((item) => Math.max(0, item.count)));
             return (

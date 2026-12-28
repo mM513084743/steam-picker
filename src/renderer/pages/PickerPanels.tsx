@@ -155,24 +155,24 @@ export function Odds({ list, open }: { list: (Item & {chance:number})[]; open: (
   return (
     <>
       <p>
-        下一次抽取的候选共 {list.length} 款。概率已计入情景分层和锁定卡牌。每抽出一款，剩余概率会重新计算。
+        下一次抽卡的候选共 {list.length} 款。概率已计入当前情景的偏好和你锁定的卡牌。每抽卡一款，剩余概率会重新计算。
       </p>
       <input type="search" value={q} placeholder="搜索游戏" onChange={(e) => set(e.target.value)} />
       <Labeled label="排序">
         <select value={order} onChange={(e) => sort(e.target.value)}>
-          <option value="high">首抽概率从高到低</option>
-          <option value="low">首抽概率从低到高</option>
+          <option value="high">抽卡概率从高到低</option>
+          <option value="low">抽卡概率从低到高</option>
           <option value="name">游戏名称</option>
         </select>
       </Labeled>
       {result.slice(0, limit).map((g) => (
         <details key={g.id}>
           <summary>
-            {g.name}　{((g.chance / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
+            {g.name} · {((g.chance / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
           </summary>
           <p>
-            基础 1　
-            {g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join('　') || '无额外倍率'}
+            基础 1 ·{' '}
+            {g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join(' · ') || '无额外倍率'}
           </p>
           <button onClick={() => open(g.id)}>
             基础权重 {Number(g.weight.toFixed(4))} · 查看详情 <ChevronRight />
@@ -285,7 +285,7 @@ export function FeedbackMenu({
           disabled={!(Date.parse(date) > Date.now())}
           onClick={() => save(id, { until: Math.floor(Date.parse(date) / 1000) })}
         >
-          暂停至此时
+          暂停到这个时间
         </button>
       </div>
       <h3>我的标记</h3>
@@ -296,7 +296,7 @@ export function FeedbackMenu({
       <button className="pk-link negative" onClick={() => save(id, {}, { blacklisted: true })}>
         永久排除（加入黑名单）
       </button>
-      <p>可在推荐管理中恢复。临时暂停到期后保留个人倍率。</p>
+      <p>可在「排除与推荐管理」中恢复。临时暂停到期后保留个人偏好。</p>
     </>
   );
 }
@@ -332,14 +332,14 @@ export function Manage({
   return (
     <>
       <div className="pk-tags">
-        {['暂停中', '优先', '减少', '黑名单'].map((k) => (
+        {['暂停中', '优先', '减少', '永久排除'].map((k) => (
           <button className={k === kind ? 'marked' : ''} key={k} onClick={() => pick(k)}>
             {k}
           </button>
         ))}
       </div>
       <input type="search" placeholder="按名称搜索" value={q} onChange={(e) => set(e.target.value)} />
-      {kind !== '黑名单' && list.length > 0 && (
+      {kind !== '永久排除' && list.length > 0 && (
         <details>
           <summary>批量恢复筛选出的 {list.length} 款</summary>
           <button
@@ -366,7 +366,7 @@ export function Manage({
                 <small>
                   {kind === '暂停中'
                     ? formatDateTime(a.until) + ' 恢复'
-                    : kind === '黑名单'
+                    : kind === '永久排除'
                       ? '永久排除'
                       : '×' + a.mult}
                 </small>
@@ -374,7 +374,7 @@ export function Manage({
               {kind === '暂停中' && <button onClick={() => edit(id)}>修改</button>}
               <button
                 onClick={() =>
-                  kind === '黑名单'
+                  kind === '永久排除'
                     ? save(id, {}, { blacklisted: false })
                     : save(id, kind === '暂停中' ? { until: 0 } : { mult: 1 })
                 }

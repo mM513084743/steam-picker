@@ -50,6 +50,7 @@ describe('动态权重', () => {
     const mixed = rankPool([games[0], unknown], p, {}, {}, now);
     expect(mixed.items.map((x) => x.weight)).toEqual([1.5, 1]);
     expect(mixed.items[1].reasons.join()).not.toContain('未玩');
+    expect(mixed.items[1].reasons.join()).not.toContain('没玩过');
   });
   it('完全随机忽略权重，不忽略硬性排除', () => {
     const p = defaults();

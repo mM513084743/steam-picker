@@ -311,7 +311,7 @@ async function runOnce(deps: Required<Pick<FamilyExportDeps, 'fetchImpl' | 'stea
     throw new GatewayError('parse', 'SteamID64 格式不正确');
   }
 
-  onProgress?.('读取家庭组信息…');
+  onProgress?.('读取 Steam 家庭信息……');
   const groupResult = await callUm(
     fetchImpl,
     baseUrl,
@@ -324,10 +324,10 @@ async function runOnce(deps: Required<Pick<FamilyExportDeps, 'fetchImpl' | 'stea
   try {
     group = parseFamilyGroup(groupResult.bytes);
   } catch (error) {
-    throw new GatewayError('parse', `解析家庭组响应失败：${error instanceof Error ? error.message : String(error)}`, groupResult.diagnostics);
+    throw new GatewayError('parse', `解析 Steam 家庭响应失败：${error instanceof Error ? error.message : String(error)}`, groupResult.diagnostics);
   }
   if (!group.familyGroupId || group.familyGroupId === '0' || group.isNotMember) {
-    throw new GatewayError('no_family_group', '接口已响应，但当前账号没有家庭组或未被识别为成员', groupResult.diagnostics);
+    throw new GatewayError('no_family_group', '接口已响应，但当前账号没有 Steam 家庭，或未被识别为成员', groupResult.diagnostics);
   }
 
   const variants: { encoding: IdEncoding; transport: string; diagnostics: GatewayDiagnostic[]; apps: ProbeApp[] }[] = [];
@@ -362,7 +362,7 @@ async function runOnce(deps: Required<Pick<FamilyExportDeps, 'fetchImpl' | 'stea
     if (networkOnly) {
       throw new GatewayError('network', '读取共享游戏库失败：无法连接 Steam 商店', variantErrors.flatMap((v) => v.diagnostics));
     }
-    throw new GatewayError('empty_library', '家庭组接口已调用，但没有读取到任何共享应用', variantErrors.flatMap((v) => v.diagnostics));
+    throw new GatewayError('empty_library', 'Steam 家庭接口已调用，但没有读取到任何共享游戏', variantErrors.flatMap((v) => v.diagnostics));
   }
 
   const apps = best.apps;
@@ -464,9 +464,9 @@ export function describeGatewayError(error: unknown): { code: GatewayErrorCode |
       case 'session_expired':
         return { code: error.code, message: 'Steam 登录会话无效或已过期，请在登录窗口重新登录后再试。' };
       case 'no_family_group':
-        return { code: error.code, message: '当前账号没有 Steam 家庭组，或未被识别为家庭成员。' };
+        return { code: error.code, message: '当前账号没有 Steam 家庭，或未被识别为家庭成员。' };
       case 'empty_library':
-        return { code: error.code, message: '家庭组接口已响应，但没有返回共享游戏。请稍后重试或在 Steam 客户端确认家庭组状态。' };
+        return { code: error.code, message: 'Steam 家庭接口已响应，但没有返回共享游戏。请稍后重试，或在 Steam 客户端确认家庭状态。' };
       case 'parse':
         return { code: error.code, message: `解析 Steam 返回数据失败：${error.message}` };
       default:

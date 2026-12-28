@@ -20,7 +20,7 @@ export function diskBytes(g: GameView) {
 export function formatDisk(bytes: number | null) {
   if (!bytes) return '—';
   const i = Math.min(4, Math.floor(Math.log2(bytes) / 10));
-  return +(bytes / 1024 ** i).toFixed(1) + ' ' + ['B','KiB','MiB','GiB','TiB'][i];
+  return +(bytes / 1024 ** i).toFixed(1) + ' ' + ['B','KB','MB','GB','TB'][i];
 }
 
 function treasure(g: GameView, now: number) {
@@ -34,9 +34,9 @@ function treasure(g: GameView, now: number) {
   if (rated && reviews >= 50 && positive < 80) return;
   const trusted = rated && positive >= 85 && reviews >= 200;
   const tier = !fresh ? 4 : !trusted ? 5 : !g.ownedByMe ? 3 : g.installed ? 0 : old ? 1 : 2;
-  const why = dormant ? '试玩不足 2 小时 · 90 天未启动' :
-    g.installed ? '已安装未玩' : old ? '入库满一年未玩' : '确认未玩';
-  const score = rated ? '好评 ' + positive + '%（' + reviews.toLocaleString() + ' 条）' : '评价资料不足';
+  const why = dormant ? '游玩不足 2 小时 · 90 天未启动' :
+    g.installed ? '已安装没玩' : old ? '入库满一年没玩' : '没玩过';
+  const score = rated ? '好评 ' + positive + '%（' + reviews.toLocaleString() + ' 条）' : '暂无评分';
   return { game: g, reason: why + ' · ' + score, tier };
 }
 
@@ -48,21 +48,21 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
     matches.set(key, ids);
     return { key, label, count: ids.size, hint };
   }
-  const total = metric('all', '库存总量', () => true, '按 AppID 去重');
+  const total = metric('all', '游戏库总量', () => true, '已自动去重');
   const time = ['unknown','zero','trial','short','long'].map((key,i) =>
-    metric(key, ['时长未知','确认未玩','1–119 分钟','120–599 分钟','600 分钟以上'][i], g => timeBucket(g) === key));
-  const installed = metric('installed', '已安装', g => scanAvailable && g.installed, '完整安装');
+    metric(key, ['时长未知','没玩过','不到 2 小时','2–10 小时','10 小时以上'][i], g => timeBucket(g) === key));
+  const installed = metric('installed', '已安装', g => scanAvailable && g.installed, '本机已完整安装');
   const known = metric('disk', '已知安装占用', g => scanAvailable && diskBytes(g) !== null);
   const knownIds = matches.get('disk')!;
   const disk = games.filter(g => knownIds.has(g.appid)).sort((a,b) => diskBytes(b)! - diskBytes(a)!);
   const bytes = disk.reduce((sum,g) => sum + diskBytes(g)!, 0);
-  const coverage = !scanAvailable ? '安装扫描不可用，请重新扫描' : '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
-  const metrics = [total, { ...time[1], hint: '仅 0 分钟 · 另有 ' + time[0].count + ' 款未知' }, installed,
+  const coverage = !scanAvailable ? '本机安装扫描暂不可用，请重新扫描' : '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
+  const metrics = [total, { ...time[1], hint: '完全没玩过 · 另有 ' + time[0].count + ' 款时长未知' }, installed,
     { ...known, value: formatDisk(bytes), hint: coverage }];
   if (!scanAvailable) {
     for (const m of [installed, metrics[3]]) {
       m.value = '—';
-      m.hint = '安装扫描不可用';
+      m.hint = '本机安装扫描暂不可用';
     }
   }
   const drives = new Map<string, { ids:Set<number>; bytes:number }>();
@@ -80,23 +80,23 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
   });
   const ownership = [
     metric('owned', '自己拥有', g => g.ownedByMe),
-    metric('family', '家庭独有', g => g.familyOnly),
-    metric('familyPlayable', '家庭独有可玩', g => g.familyOnly && g.playable),
-    metric('unavailable', '共享受限不可玩', g => !g.playable),
-    metric('private', '自有不参与共享', g => g.ownedByMe && g.sharingExcluded),
+    metric('family', '家庭共享（他人拥有）', g => g.familyOnly),
+    metric('familyPlayable', '家庭共享可玩', g => g.familyOnly && g.playable),
+    metric('unavailable', '家庭共享受限不可玩', g => !g.playable),
+    metric('private', '自己拥有但不参与共享', g => g.ownedByMe && g.sharingExcluded),
     metric('playable','可玩',g => g.playable),
   ];
   const ratio = (count: number, base: number) => base ? +(100 * count / base).toFixed(1) + '%' : '—';
-  const complete = metric('completed', '手动标记完成', g => g.completed);
+  const complete = metric('completed', '已标记通关', g => g.completed);
   const tracked = games.length - time[0].count;
   const panels = [
-    {title: '游玩时长', summary: '探索率 ' + ratio(tracked - time[1].count, tracked) + ' · 仅计已知时长', items: time},
-    {title: '库存归属', summary: '部分指标重叠', items: ownership},
-    {title: '安装占用 Top 5', summary: coverage, volumes, items: disk.slice(0,5).map(g => ({
+    {title: '游玩时长', summary: '玩过比例 ' + ratio(tracked - time[1].count, tracked) + ' · 仅计已知时长', items: time},
+    {title: '游戏库归属', summary: '这些分类有重叠，合计会超过总数', items: ownership},
+    {title: '安装占用最多的 5 款', summary: coverage, volumes, items: disk.slice(0,5).map(g => ({
       key: 'game:' + g.appid, label: g.name, count: diskBytes(g)!, value: formatDisk(diskBytes(g)),
       hint: g.libraryPath ?? undefined,
     }))},
-    {title: '库存整理', summary: '手动完成率 ' + ratio(complete.count, games.length), items: [
+    {title: '游戏库整理', summary: '通关标记率 ' + ratio(complete.count, games.length), items: [
       metric('missingZh','缺少中文名',g => !g.hasChineseName),
       metric('tagsMissing','标签待同步',g => g.tagsSyncedAt === null),
       ...(ungrouped ? [metric('ungrouped','未分组',g => ungrouped.has(g.appid))] : []),
@@ -118,12 +118,12 @@ export function libraryPreferences(saved: Preferences | null): Preferences {
 }
 
 export function drawSummary(games: GameView[], state: PickState | null, now: number) {
-  if (!state) return { drawable: null, reason: '正在读取抽选偏好…' };
+  if (!state) return { drawable: null, reason: '正在读取抽卡偏好…' };
   const pool = rankPool(games, libraryPreferences(state.prefs), state.personal, state.recent, now);
   const reasons = new Map<string,number>();
   for (const g of games) {
-    const reason = g.blacklisted ? '黑名单' : !g.playable ? '不可玩' : !isGameLike(g) ? '非游戏' :
-      g.completed ? '已完成' : '';
+    const reason = g.blacklisted ? '永久排除' : !g.playable ? '不可玩' : !isGameLike(g) ? '非游戏' :
+      g.completed ? '已通关' : '';
     if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
   }
   reasons.set('暂停推荐',pool.snoozed);

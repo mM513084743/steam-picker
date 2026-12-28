@@ -1,4 +1,4 @@
-/** 内置抽选预设（解析标签名 → tagid，缺标签时降级并提示）。 */
+/** 内置抽卡预设（解析标签名 → tagid，缺标签时降级并提示）。 */
 import type { PickerInstall, PickerMode, PickerPlay, PickerSource, PresetView } from '../shared/types';
 
 export interface PresetDefinition {
@@ -35,7 +35,7 @@ export const BUILT_IN_PRESETS: PresetDefinition[] = [
   },
   {
     id: 'coop',
-    label: '和朋友联机',
+    label: '朋友联机',
     description: '在线合作、本地合作或多人',
     mode: 'or',
     tagNames: ['在线合作', '本地合作', '多人'],
@@ -45,8 +45,8 @@ export const BUILT_IN_PRESETS: PresetDefinition[] = [
   },
   {
     id: 'backlog',
-    label: '清库存未玩',
-    description: '只抽时长已知且为 0 的游戏（家庭共享时长未知时不参与）',
+    label: '清理没玩过的',
+    description: '只从时长已知且为 0 的游戏里抽卡（家庭共享时长未知时不参与）',
     mode: 'and',
     tagNames: [],
     play: 'unplayed',
