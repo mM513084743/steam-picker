@@ -197,7 +197,7 @@ function OneClickHubPanel({
       id="one-click"
       icon={<Sparkles size={18} />}
       title="一键全量同步中心"
-      subtitle="自动串联：静默复用登录态/API/本机增量 → 扫描本机安装 → 排除 Steam 隐藏游戏 → 差量补齐标签与简中名 → 复用本机 Steam 封面。"
+      subtitle="一键刷新全部内容：更新游戏库、扫描本机安装、同步隐藏游戏、补齐标签与中文名，并复用本机 Steam 封面。"
       right={
         <button
           type="button"
@@ -429,12 +429,11 @@ function ProfilePanel({
                       }}
                     />
                     <span>
-                      <strong>家庭共享时长可信</strong>：把家庭独有游戏的 <code>rt_playtime_raw</code> 直接视为“我的游玩时长”
+                      <strong>把家庭共享时长算作我的</strong>：把家庭共享游戏的游玩时长直接当作你本人的时长
                     </span>
                   </label>
                   <div className="muted small">
-                    关闭时（默认），家庭独有游戏的时长视为“未知”：不能按“未玩过 / 少于 2 小时”筛选，不享受未玩过加成。
-                    开启后它们会按网关返回值参与时长筛选与未玩过加成。可选 Web API 同步若交叉验证通过会自动开启；验证不通过会自动关闭。关闭不会清除已由 API 写入的自有游戏时长。
+                    默认关闭，家庭共享游戏的时长视为“未知”，不参与“未玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。
                   </div>
                 </div>
               )}
@@ -915,9 +914,7 @@ function TagSyncPanel({
       )}
 
       <div className="muted small">
-        同步策略：<code>IStoreService/GetTagList</code> 获取简中与英文标签字典（中文名缺失时用英文回退，绝不把英文当官方简中名）；
-        <code>IStoreBrowseService/GetItems</code> 按每批 50 个应用、3 并发请求（<code>include_tag_count=20</code>，语言 schinese，商店地区{' '}
-        {boot.settings.storeCountry}），1000 款约 20 批。Steam 接口偶发超时/失败会自动重试，部分失败时保留已成功数据，增量同步会补齐缺失项，并刷新超过 7 天的商店数据，包括开发商、发行商、好评率、手柄、创意工坊和云存档支持。
+        从 Steam 商店同步游戏标签、官方中文名、开发商、好评率、手柄、创意工坊和云存档等信息（当前地区 {boot.settings.storeCountry}）。遇到网络波动会自动重试，部分失败也会保留已同步好的数据；日常只需点“增量同步”补齐缺少或超过 7 天的条目。
       </div>
 
       <div className="row gap-8 wrap">

@@ -130,9 +130,9 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       <div className="alert alert-warn small-alert">
         <ShieldAlert size={16} />
         <div>
-          <strong>家庭库 + 单人自有库双兼容：</strong>
-          首次在独立窗口登录一次 Steam 商店后，Cookie 安全保存在应用独立分区；后续可直接点
-          <strong>「后台静默刷新」</strong>免弹窗增量更新。若账号未加入 Steam 家庭组，会自动回退读取同源商店个人自有游戏库。
+          <strong>家庭库 + 个人库通用：</strong>
+          在独立窗口登录一次 Steam 后，后续可以直接点
+          <strong>「后台直接刷新」</strong>免弹窗更新。没加入家庭组的账号会自动同步个人游戏库。
         </div>
       </div>
 
@@ -142,7 +142,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
           <div className="steam-status-title">
             {STATE_LABEL[status.state] ?? status.state}
             {status.steamidMasked && (
-              <span className="badge badge-owned" title="脱敏显示的 SteamID64">
+              <span className="badge badge-owned" title="已隐藏部分号码的 SteamID">
                 当前登录 {status.steamidMasked}
               </span>
             )}
@@ -156,7 +156,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       <div className="row gap-8 wrap">
         <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null} onClick={() => void syncSilent()}>
           {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          后台静默刷新（免弹窗）
+          后台直接刷新（免弹窗）
         </button>
         <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}

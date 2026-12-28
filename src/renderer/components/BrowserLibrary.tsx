@@ -76,7 +76,7 @@ export function BrowserLibrary({ boot, onChanged }: {
       <div>
         <strong>安全说明 · 只在自己的浏览器登录 Steam</strong>
         <p>无需在本软件输入密码、验证码或 API Key，也不用运行脚本。请认准 store.steampowered.com。</p>
-        <p>文件可能含愿望单等私人信息，请勿分享。软件在本机解析文件，只提取自有应用编号（rgOwnedApps），不上传原文件，不读取浏览器 Cookie。</p>
+        <p>文件可能含愿望单等私人信息，请勿分享。软件只在本地读取你拥有的游戏列表，不上传原文件，也不读取浏览器 Cookie。</p>
         <p>文件在本机导入。勾选联网补全后会向 Steam 发送应用编号、语言和商店地区。封面仍按现有缓存设置加载。</p>
       </div>
     </div>
@@ -94,7 +94,7 @@ export function BrowserLibrary({ boot, onChanged }: {
     </div>
     <div>
       <strong>2　选择目标账号和文件</strong>
-      <div className="muted small">文件不提供可验证的账号信息。请选择同一账号，或填写 17 位 SteamID64、数字格式的个人主页链接。</div>
+      <div className="muted small">这个文件里不含账号信息，请选择对应的账号，或粘贴你的 17 位 SteamID / 个人主页链接。</div>
       <div className="row gap-8 wrap align-center" style={{marginTop: 10}}>
         <input className="input grow mono" aria-label="导入目标 SteamID64" placeholder="SteamID64 或 https://steamcommunity.com/profiles/…"
           list="browser-library-accounts" value={target} disabled={!!busy} maxLength={100}

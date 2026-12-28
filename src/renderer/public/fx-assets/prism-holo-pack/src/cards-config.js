@@ -17,12 +17,12 @@ export const PACK_BRAND = {
 };
 
 export const PACK_THEMES = [
-  { key: 'forest',   label: '暮色森林 · 金光',   name: 'DUSK FOREST',    code: 'DF-01', color: '#2b241c', highlight: '#f5be5b', shadow: '#0d0905', light: 'dark',  hint: '按住金箔封口横向拖动撕开 · 可先摇包透视稀有度' },
-  { key: 'prism',    label: '棱镜极光 · 银光',   name: 'PRISM AURORA',   code: 'PA-02', color: '#1b2b4a', highlight: '#76e4ff', shadow: '#080e24', light: 'dark',  hint: '按住极光封口横向拖动撕开 · 可先摇包透视稀有度' },
-  { key: 'balatro',  label: '小丑牌 · 像素包',   name: 'BALATRO DECK',   code: 'BL-03', color: '#8e1b1a', highlight: '#ffd15c', shadow: '#14191c', light: 'dark',  hint: '按住像素卡包封口横向撕开 · 准备翻开 3 张小丑牌' },
-  { key: 'endfield', label: '终末地 · 工业密封', name: 'ENDFIELD PROTO', code: 'EF-04', color: '#222428', highlight: '#fffa00', shadow: '#0c0d10', light: 'day',   hint: '按住黄黑警戒封条横向撕开 · 协议通行证解封中' },
-  { key: 'rhine',    label: '莱茵生命 · 光学封套', name: 'RHINE ARCHIVE',  code: 'RL-05', color: '#e5dfd8', highlight: '#e08a3c', shadow: '#322d29', light: 'day',   hint: '按住机密封条横向拆封 · 抽出磨砂玻璃档案' },
-  { key: 'apple',    label: '苹果流体 · 液态胶囊', name: 'SPATIAL GLASS',  code: 'AP-06', color: '#1b2a44', highlight: '#67e8f9', shadow: '#090d16', light: 'dark',  hint: '按住液态玻璃封口横向轻滑开启 · 逐张翻阅' },
+  { key: 'forest',   label: '暮色 · 金光',     name: 'DUSK EDITION',    code: 'DF-01', color: '#2b241c', highlight: '#f5be5b', shadow: '#0d0905', light: 'dark',  hint: '按住金箔封口横向拖动撕开 · 可先摇包看稀有度' },
+  { key: 'prism',    label: '极光 · 银光',     name: 'AURORA EDITION',  code: 'PA-02', color: '#1b2b4a', highlight: '#76e4ff', shadow: '#080e24', light: 'dark',  hint: '按住极光封口横向拖动撕开 · 可先摇包看稀有度' },
+  { key: 'balatro',  label: '像素 · 牌盒',     name: 'PIXEL DECK',      code: 'PX-03', color: '#8e1b1a', highlight: '#ffd15c', shadow: '#14191c', light: 'dark',  hint: '按住像素封口横向撕开 · 准备翻开今日候选' },
+  { key: 'endfield', label: '终末 · 工业密封', name: 'SECTOR PROTO',    code: 'ZM-04', color: '#222428', highlight: '#fffa00', shadow: '#0c0d10', light: 'day',   hint: '按住警戒封条横向撕开 · 通行证解封中' },
+  { key: 'rhine',    label: '莱茵 · 光学封套', name: 'OPTICAL ARCHIVE', code: 'LY-05', color: '#e5dfd8', highlight: '#e08a3c', shadow: '#322d29', light: 'day',   hint: '按住封条横向拆封 · 抽出磨砂档案卡' },
+  { key: 'apple',    label: '流体 · 液态胶囊', name: 'LIQUID GLASS',    code: 'FL-06', color: '#1b2a44', highlight: '#67e8f9', shadow: '#090d16', light: 'dark',  hint: '按住流体玻璃封口横向轻滑开启 · 逐张翻阅' },
 ];
 
 export const RARITY_META = {

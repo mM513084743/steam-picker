@@ -254,7 +254,7 @@ export function GameDetailDrawer({
                   href={`https://www.protondb.com/app/${game.appid}`}
                   target="_blank"
                   rel="noreferrer"
-                  title="ProtonDB 社区兼容性报告（Steam Deck / Proton 实测参考，不等同于官方 Linux 原生支持）"
+                  title="查看玩家实测的 Steam Deck / Linux 兼容情况（社区参考，非官方原生支持）"
                 >
                   <ExternalLink size={14} /> ProtonDB（社区兼容）
                 </a>
@@ -303,11 +303,11 @@ export function GameDetailDrawer({
                     <span className="kv-val">
                       {game.familyOnly
                         ? game.excludeReason === 0
-                          ? '家庭独有，可共享游玩'
-                          : `家庭独有，已被共享排除（exclude_reason=${game.excludeReason}）`
+                          ? '家庭共享，可正常游玩'
+                          : '家庭独有，但该游戏暂不支持共享'
                         : game.excludeReason === 0
-                          ? '自有，可参与家庭共享'
-                          : `自有，但不参与家庭共享（exclude_reason=${game.excludeReason}）；自己仍可游玩`}
+                          ? '自己拥有，可参与家庭共享'
+                          : '自己拥有（不参与家庭共享，自己可正常玩）'}
                     </span>
                   </div>
                   <div className="kv">
@@ -323,9 +323,8 @@ export function GameDetailDrawer({
                   <div className="alert alert-info small-alert">
                     <Clock size={15} />
                     <div>
-                      家庭独有游戏的时长未知：<code>rt_playtime_raw</code> 目前只在自有游戏上确认代表自己的时长。
-                      该游戏暂不能按“未玩过 / 少于 2 小时”筛选，也不享受未玩过加成。
-                      可在“同步与设置”中启用“家庭共享时长可信”，或用可选 Web API 同步交叉验证。
+                      家庭共享游戏的游玩时长暂不确定：目前只确认自己购买的游戏时长属于你本人，
+                      所以默认不参与“未玩过 / 少于 2 小时”筛选。如果确认是你自己的时长，可在“同步与设置”中开启“把家庭共享时长算作我的”。
                     </div>
                   </div>
                 )}
@@ -336,7 +335,7 @@ export function GameDetailDrawer({
                   <Tag size={15} /> 中文别名
                 </h4>
                 <div className="muted small">
-                  显示名优先级：手动别名 &gt; 导入别名（已确认）&gt; Steam 官方简中名 &gt; 家庭网关名。保存空内容会删除手动别名并回退到其它别名或官方名称。
+                  名称优先顺序：手动改名 &gt; 导入译名 &gt; Steam 中文名 &gt; 原始名称。留空保存即可恢复默认名称。
                 </div>
                 <div className="row gap-8">
                   <input
@@ -457,7 +456,7 @@ export function GameDetailDrawer({
 
               <section className="detail-section">
                 <h4>
-                  <HardDrive size={15} /> 所有者（全部显示为脱敏 SteamID）
+                  <HardDrive size={15} /> 拥有该游戏的账号（已隐藏部分号码）
                 </h4>
                 {detail ? (
                   <div className="owner-list">

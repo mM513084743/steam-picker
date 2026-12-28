@@ -348,7 +348,7 @@ export function Showcase({
                 href={'https://www.protondb.com/app/' + id}
                 target="_blank"
                 rel="noreferrer"
-                title="ProtonDB 社区兼容性报告（Steam Deck / Proton 实测参考，不等同于官方 Linux 原生支持）"
+                title="查看玩家实测的 Steam Deck / Linux 兼容情况（社区参考，非官方原生支持）"
               >
                 ProtonDB 社区兼容 ↗
               </a>

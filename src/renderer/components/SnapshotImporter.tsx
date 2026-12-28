@@ -132,9 +132,9 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
             onDrop={onDrop}
           >
             <FileJson size={30} className="drop-icon" />
-            <div className="drop-title">把家庭库快照 JSON 拖到这里</div>
+            <div className="drop-title">把游戏库文件（JSON）拖到这里</div>
             <div className="drop-sub">
-              支持探针报告、书签/油猴/控制台脚本导出、或本应用同步得到的 steam_family_probe_report.json
+              支持浏览器导出工具生成的清单，或本应用导出的 steam_family_probe_report.json
             </div>
             <div className="drop-actions">
               <button
@@ -143,7 +143,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Upload size={15} /> {busy ? '正在校验…' : '选择快照 JSON 文件'}
+                <Upload size={15} /> {busy ? '正在检查…' : '选择 JSON 文件'}
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setPasteMode((v) => !v)}>
                 {pasteMode ? '收起文本框' : '或粘贴 JSON 内容'}

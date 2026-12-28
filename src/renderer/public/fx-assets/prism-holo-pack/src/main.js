@@ -1306,7 +1306,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `${newHtml}${stampHtml}` +
         `<i class="rh-lightguide" aria-hidden="true"></i>` +
         `<div class="rh-head">` +
-        `<span class="rh-org"><i class="rh-dot"></i>RHINE LAB // ARCHIVE</span>` +
+        `<span class="rh-org"><i class="rh-dot"></i>OPTICAL // ARCHIVE</span>` +
         `<span class="rh-code">X-${serialNum}</span>` +
         `</div>` +
         `<div class="rh-window">` +

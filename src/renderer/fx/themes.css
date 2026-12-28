@@ -711,7 +711,7 @@ body[data-theme='rhine'] .pk-card-back {
   border-radius: 8px;
 }
 body[data-theme='rhine'] .pk-card-back::before {
-  content: 'RHINE LAB · ARCHIVE';
+  content: 'OPTICAL ARCHIVE';
   position: absolute;
   top: 16px;
   left: 14px;

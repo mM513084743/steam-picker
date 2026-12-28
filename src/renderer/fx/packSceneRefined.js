@@ -657,7 +657,7 @@ export function createPack(canvas, overlay, skin = 'forest') {
     compassRose(m, cx, cy - medR - 12, 34, stamp(1, 248, 200), null, 4);
 
     // 6. Collector Typography & Industrial Micro-Spec Footer (crisp, high-contrast)
-    const titleStr = ice ? '棱镜极光' : '暮色森林';
+    const titleStr = ice ? '极光' : '暮色';
     const subStr = ice ? 'AURORA  EDITION' : 'DUSK  EDITION';
 
     txt(a, titleStr, cx, 1188, 98, 'rgba(4, 6, 12, 0.72)', '"Microsoft YaHei UI", sans-serif', 700, 22);

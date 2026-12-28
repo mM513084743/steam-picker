@@ -40,7 +40,7 @@ describe('库存洞察', () => {
     expect(t.map(x=>x.game.appid)).toEqual([4,5,1]);
     expect(t[0].reason).toContain('520');
     expect(t[1].reason).toContain('90 天');
-    expect(t[2].reason).toContain('资料不足');
+    expect(t[2].reason).toContain('暂无评分');
   });
 
   it('uses identical preview and draw pools without inheriting stale picker filters', () => {
@@ -86,7 +86,7 @@ describe('库存洞察', () => {
       const profile=db.importSnapshot(makeSnapshot(ME,[101,102,103].map(appid=>makeApp({appid}))),{source:'import'}).profileId;
       db.replaceInstallState(entries,now);
       const result=overviewOf(db.getLibrary(profile).games,undefined,now);
-      expect(result.metrics[3]).toMatchObject({value:'1 GiB',count:1});
+      expect(result.metrics[3]).toMatchObject({value:'1 GB',count:1});
       expect(result.metrics[3].hint).toContain('1/2');
       expect(result.matches.get('missingDisk')).toEqual(new Set([102]));
       expect(result.panels[2].items[0].key).toBe('game:101');
