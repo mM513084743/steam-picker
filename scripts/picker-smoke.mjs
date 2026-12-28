@@ -1098,8 +1098,23 @@ async function checkImmersivePerformance() {
     win.setContentSize(1440,900);
   });
   const prefs = (await load()).prefs;
-  for (const [index, pack] of ['forest','forest','prism','endfield','rhine','apple','balatro','forest'].entries()) {
-    const lowPerf = index >= 6;
+  // Use real-sized synthetic JPEGs so decoding and first paint are exercised offline.
+  const jpeg = await app.evaluate(({nativeImage}) => {
+    const pixels = Buffer.alloc(600*900*4);
+    for (let i=0; i<pixels.length; i+=4) {
+      const x = (i>>2)%600, y = Math.floor(i/2400);
+      pixels[i] = (x+y*3)%256;
+      pixels[i+1] = (y^x)%256;
+      pixels[i+2] = x>>2;
+      pixels[i+3] = 255;
+    }
+    return nativeImage.createFromBitmap(pixels,{width:600,height:900}).toJPEG(89).toString('base64');
+  });
+  for (const {appid} of JSON.parse(snapshot('76561197960265729')).apps) {
+    fs.writeFileSync(path.join(covers,'library_600x900-'+appid+'.jpg'),Buffer.from(jpeg,'base64'));
+  }
+  const themes = ['forest','forest','prism','endfield','rhine','apple','balatro'];
+  for (const [pack,lowPerf] of [...themes.map(key => [key,false]), ['balatro',true], ['forest',true]]) {
     await w.evaluate(async value => {
       const a = window.steamPicker;
       await a.batchCommand((await a.getBootstrap()).activeProfile.id,{op:'prefs',value});
@@ -1146,6 +1161,20 @@ async function checkImmersivePerformance() {
     await frame.waitForFunction(() => document.querySelectorAll('.card.revealed').length === 5);
     await w.waitForTimeout(800);
     const flip = await sample();
+    assert.equal(await frame.locator('.card img.card-full-art').evaluateAll(images =>
+      images.length === 5 && images.every(img => img.naturalWidth === 600)), true);
+    if (pack === 'prism') {
+      const history = (await load()).history.length;
+      const switcher = w.locator('.pk-immersive-switcher');
+      await switcher.getByText('苹果流体').click();
+      await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:12000});
+      await switcher.getByText('暮色森林').click();
+      await frame.locator('html[data-vessel3d="0"][data-pack-theme="forest"]').waitFor();
+      await w.waitForTimeout(1050);
+      await frame.locator('#grabZone').press('Enter');
+      await frame.locator('#againBtn').waitFor({timeout:12000});
+      assert.equal((await load()).history.length, history);
+    }
     console.log('FX count/p95ms/maxMs',JSON.stringify({pack,lowPerf,readyMs,enter,drag,fly,flip}));
     await immersiveExit().click();
   }

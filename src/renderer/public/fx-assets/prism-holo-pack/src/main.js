@@ -2534,7 +2534,7 @@ function tick(nowMs) {
     tearState.xAngle,
     squeezeSpring,
     jetGlowSpring,
-    ...jetRibbons.map((r) => r.growth),
+    ...(jetDrained ? [] : jetRibbons.map((r) => r.growth)),
     ...cards.flatMap((c) => [...Object.values(c.pose), c.flip]),
     ...(showcaseCard ? Object.values(showcaseCard.pose) : []),
   ];
@@ -2648,7 +2648,7 @@ function tick(nowMs) {
     if (fallY > window.innerHeight) pack.style.visibility = 'hidden';
   }
 
-  if (!packFall && !tearState.p.x) {
+  if (!packFall) {
     jetAnchorFrozen = { y: packPose.y.x, rx: packPose.rx.x, ry: packPose.ry.x, rz: packPose.rz.x, sq: squeezeSpring.x };
     jetAnchor.style.transform = pack.style.transform;
   } else if (Math.abs(jetAnchorFrozen.rz) + Math.abs(jetAnchorFrozen.rx) + Math.abs(jetAnchorFrozen.sq) > 0.01) {
@@ -2800,8 +2800,11 @@ function tick(nowMs) {
     c.el.style.zIndex = String(zoomedCard === c ? 20 : c.elevated ? 10 : c.phase === 'orbit' || isPortraitLayout ? c.depthRank : cards.length - c.idx);
 
     if (c.phase === 'fanned' && c.frontShown) {
-      const nx = clamp(tiltRy / 24, -1, 1);
-      const ny = clamp(rx / 24, -1, 1);
+      const staticFoil = economical && !c.elevated && !c.kbFocused && clockSec >= c.touchHoldUntil;
+      if (staticFoil && c.foilResting) continue;
+      c.foilResting = staticFoil;
+      const nx = staticFoil ? 0 : clamp(tiltRy / 24, -1, 1);
+      const ny = staticFoil ? 0 : clamp(rx / 24, -1, 1);
       c.faceEl.style.setProperty('--px', (50 + nx * 50).toFixed(1));
       c.faceEl.style.setProperty('--py', (50 - ny * 50).toFixed(1));
       c.faceEl.style.setProperty('--hyp', Math.min(1, Math.hypot(nx, ny)).toFixed(3));
