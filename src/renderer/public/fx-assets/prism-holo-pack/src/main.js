@@ -47,8 +47,13 @@ async function mountBox(theme, id) {
         },
       });
     }
-    gestureHint.textContent = vessel3d.getHint(theme);
-    if (await vessel3d.mount(theme)) return;
+    if (await vessel3d.mount(theme)) {
+      if (id === mountId) {
+        gestureHint.textContent = vessel3d.getHint(theme);
+        gestureHint.classList.remove('hidden');
+      }
+      return;
+    }
   } catch (err) {
     console.warn('3D 卡盒不可用，切换为撕包', err);
   }
@@ -108,6 +113,7 @@ const urlParams = new URLSearchParams(window.location.search);
 const lowPerf = urlParams.get('perf') === 'low';
 let economical = lowPerf;
 let slowFrames = 0;
+let flipUntil = 0;
 let requestedThemeKey = urlParams.get('theme') || '';
 const isEmbedMode = urlParams.get('embed') === '1';
 if (isEmbedMode) {
@@ -712,9 +718,16 @@ let packHeight = 406;
 function measureStage() {
   packWidth = pack.offsetWidth || 280;
   packHeight = pack.offsetHeight || 406;
-  const dpr = Math.min(economical ? 0.75 : 1, window.devicePixelRatio || 1);
-  confettiCanvas.width = Math.floor(window.innerWidth * dpr);
-  confettiCanvas.height = Math.floor(window.innerHeight * dpr);
+  sizeParticles();
+}
+
+function sizeParticles() {
+  document.documentElement.dataset.fxQuality = economical ? 'low' : 'normal';
+  const dpr = Math.min(economical ? 0.75 : 1.5, window.devicePixelRatio || 1);
+  const width = Math.floor(window.innerWidth * dpr);
+  const height = Math.floor(window.innerHeight * dpr);
+  if (confettiCanvas.width !== width) confettiCanvas.width = width;
+  if (confettiCanvas.height !== height) confettiCanvas.height = height;
 }
 
 function updateTearClips(p) {
@@ -1458,6 +1471,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   if (!cardObj || cardObj.revealed) return;
   cardObj.revealed = true;
   cardObj.flippedAt = clockSec;
+  flipUntil = clockSec + 0.65;
   cardObj.el.classList.remove('unrevealed');
   cardObj.el.classList.add('revealed');
 
@@ -1883,6 +1897,10 @@ function syncPackGodVisual() {
 /* ---------- 新卡包入场与撕包事件 ---------- */
 function enterFreshPack(fallback = false) {
   const id = ++mountId;
+  slowFrames = 0;
+  flipUntil = 0;
+  economical = lowPerf;
+  sizeParticles();
   stageState = 'enter';
   zoomedCard = null;
   dismissShowcaseCard();
@@ -1925,15 +1943,15 @@ function enterFreshPack(fallback = false) {
   const useVessel = !fallback && vesselCanvas && ['rhine', 'apple', 'balatro'].includes(currentTheme.key);
   document.documentElement.dataset.vessel3d = useVessel ? '1' : '0';
   if (useVessel) {
-    gestureHint.textContent = '正在准备卡盒…';
+    gestureHint.classList.add('hidden');
     void mountBox(currentTheme.key, id);
     shakeBtn.hidden = true;
   } else {
     vessel3d?.unmount();
     gestureHint.textContent = currentTheme.hint || '按住封口横向拖动撕开 · 可先摇包透视稀有度';
     shakeBtn.hidden = false;
+    gestureHint.classList.remove('hidden');
   }
-  gestureHint.classList.remove('hidden');
   flipAllBtn.hidden = true;
   againBtn.hidden = true;
 
@@ -2461,10 +2479,18 @@ function tick(nowMs) {
   const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
   clockSec += dt;
-  // Ignore isolated startup stalls. Only reduce decorative work for this open stage.
-  if (!economical && !document.hidden && (dragSession || stageState === 'open')) {
+  // Count only active animation, never idle time or a single cold frame.
+  const animating = dragSession || stageState === 'open' || clockSec < flipUntil;
+  if (!economical && !document.hidden && animating) {
     slowFrames = Math.max(0, slowFrames + (dt > 0.024 ? 2 : -1));
-    if (slowFrames >= 10) economical = true;
+    if (slowFrames >= 10) {
+      economical = true;
+      sizeParticles();
+      if (!jetDrained) fitLightJetBounds();
+      if (confettiBits.length > 80) confettiBits.length = 80;
+    }
+  } else {
+    slowFrames = 0;
   }
   pointerShakeEnergy *= Math.exp(-dt * 4.5);
 

@@ -146,7 +146,10 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
-  if (process.env.PICKER_FX_ONLY) {
+  if (process.env.PICKER_FX_STRESS) {
+    await stressImmersive();
+    assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_FX_ONLY) {
     await checkImmersivePerformance();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_OVERVIEW_ONLY) {
@@ -1178,4 +1181,108 @@ async function checkImmersivePerformance() {
     console.log('FX count/p95ms/maxMs',JSON.stringify({pack,lowPerf,readyMs,enter,drag,fly,flip}));
     await immersiveExit().click();
   }
+}
+
+// Isolated Electron run. Simulate slow animation ticks only while flipping.
+async function stressImmersive() {
+  await app.evaluate(({BrowserWindow}) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.webContents.setBackgroundThrottling(false);
+    win.setContentSize(1080,680);
+  });
+  const prefs = (await load()).prefs;
+  await w.evaluate(async value => {
+    const api = window.steamPicker;
+    await api.batchCommand((await api.getBootstrap()).activeProfile.id,{op:'prefs',value});
+  }, {...prefs,pack:'forest',size:5,sound:false,lowPerf:false});
+  await w.reload();
+  await w.getByTestId('picker-page').waitFor();
+  const memory = async label => console.log(label, await app.evaluate(({app}) =>
+    app.getAppMetrics().filter(m => ['GPU','Tab'].includes(m.type))
+      .map(m => [m.type,Math.round(m.memory.workingSetSize/1024)])));
+  const open = async () => {
+    await btn('沉浸撕包').click();
+    await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
+    return w.frames().find(f => f.url().includes('/prism-holo-pack/'));
+  };
+  const switchTo = (...themes) => w.evaluate(keys => {
+    const stage = document.querySelector('.pk-immersive-frame').contentWindow;
+    for (const theme of keys) stage.postMessage({type:'prism-set-theme',theme},'*');
+  },themes);
+  const ready = f => f.waitForFunction(() => window.__vessel3d?.isReady() &&
+    !document.querySelector('#gestureHint').classList.contains('hidden'),null,{timeout:15000});
+  const before = (await load()).history.length;
+  await memory('start MiB');
+  for (const failure of ['webgl','model']) {
+    const f = await open();
+    await f.evaluate(kind => {
+      window.failedTest = false;
+      if (kind === 'webgl') {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type,...args) {
+          if (type.startsWith('webgl')) { window.failedTest = true; return null; }
+          return get.call(this,type,...args);
+        };
+      } else {
+        const fetch = window.fetch;
+        window.fetch = (input,...args) => {
+          if (String(input.url || input).includes('.glb')) {
+            window.failedTest = true;
+            return Promise.resolve(new Response('',{status:404}));
+          }
+          return fetch(input,...args);
+        };
+      }
+    },failure);
+    await switchTo('apple');
+    await f.waitForFunction(() => window.failedTest && document.documentElement.dataset.vessel3d === '0',null,{timeout:10000});
+    await openImmersiveCards((await load()).history[0]);
+    await immersiveExit().click();
+    console.log('PASS fallback',failure);
+  }
+  const stage = await open();
+  await switchTo(...Array.from({length:12},()=>['apple','forest','rhine','prism']).flat(),'balatro');
+  await ready(stage);
+  assert.equal(await stage.evaluate(() => document.documentElement.dataset.packTheme),'balatro');
+  const dims = () => stage.evaluate(() => {
+    const c = document.querySelector('#confettiCanvas');
+    return [document.documentElement.dataset.fxQuality,c.width,innerWidth,devicePixelRatio];
+  });
+  for (let i=0;i<12;i++) {
+    await ready(stage);
+    const [quality,width,viewport,dpr] = await dims();
+    assert.equal(quality,'normal');
+    assert.equal(width,Math.floor(viewport*Math.min(1.5,dpr)));
+    await stage.locator('#vesselCanvas').press('Enter');
+    await stage.locator('#againBtn').waitFor({timeout:10000});
+    if (!i) {
+      await stage.evaluate(() => {
+        const raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()),36);
+        window.restoreFrames = () => { window.requestAnimationFrame = raf; };
+        document.querySelector('#flipAllBtn').click();
+      });
+      await stage.waitForFunction(() => document.documentElement.dataset.fxQuality === 'low');
+      assert.equal((await dims())[1], Math.floor(viewport*Math.min(0.75,dpr)));
+      await stage.evaluate(() => window.restoreFrames());
+    } else await stage.locator('#flipAllBtn').evaluate(el => el.click());
+    await stage.waitForFunction(() => document.querySelectorAll('.card.revealed').length === 5);
+    if (i % 4 === 3) await memory('pack '+(i+1));
+    if (i < 11) {
+      await stage.locator('#againBtn').click();
+      await stage.locator('.card[data-card-id]').first().waitFor({state:'detached'});
+    }
+  }
+  await immersiveExit().click();
+  for (let i=0;i<6;i++) {
+    const f=await open();
+    await switchTo('apple');
+    await ready(f);
+    await immersiveExit().click();
+    await w.waitForFunction(() => !document.querySelector('.pk-immersive-frame'));
+    assert.ok(f.isDetached());
+  }
+  assert.equal((await load()).history.length,before+20);
+  await memory('closed MiB');
+  console.log('PASS rapid switches, flip downgrade, recovery, 12 packs, 6 reopens, history');
 }
