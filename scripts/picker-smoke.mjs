@@ -26,7 +26,7 @@ function snapshot(steamid) {
     export_kind: 'steam-picker-family-v1',
     family_groupid: '900001',
     members: [{ steamid, role: 1 }],
-    apps: Array.from({ length: 18 }, (_, i) => ({
+    apps: Array.from({ length: process.env.PICKER_FX_STRESS ? 128 : 18 }, (_, i) => ({
       appid: ids[i] || 2800000 + i,
       name: names[i] || '游戏 ' + (i + 1),
       owner_steamids: [steamid],
@@ -1197,9 +1197,25 @@ async function stressImmersive() {
   }, {...prefs,pack:'forest',size:5,sound:false,lowPerf:false});
   await w.reload();
   await w.getByTestId('picker-page').waitFor();
-  const memory = async label => console.log(label, await app.evaluate(({app}) =>
-    app.getAppMetrics().filter(m => ['GPU','Tab'].includes(m.type))
-      .map(m => [m.type,Math.round(m.memory.workingSetSize/1024)])));
+  const memory = async label => {
+    const metrics = await app.evaluate(({app}) => app.getAppMetrics()
+      .filter(m => ['GPU','Tab'].includes(m.type))
+      .map(m => ({pid:m.pid, type:m.type, rss:Math.round(m.memory.workingSetSize/1024)})));
+    const gpu = metrics.find(m => m.type === 'GPU');
+    if (gpu && process.platform === 'win32') {
+      // Dedicated GPU bytes are distinct from the GPU process working set.
+      const {execFileSync} = await import('node:child_process');
+      const command = "Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory " +
+        "-Filter \"Name LIKE 'pid_" + gpu.pid + "_%'\" | Where-Object { $_.Name.StartsWith('pid_" +
+        gpu.pid + "_') } | Measure-Object DedicatedUsage -Sum | ForEach-Object { if ($_.Count) { $_.Sum } }";
+      try {
+        const bytes = execFileSync('powershell.exe',['-NoProfile','-Command',command],
+          {encoding:'utf8',windowsHide:true,timeout:15000}).trim();
+        if (bytes) gpu.dedicated = Math.round(Number(bytes)/1048576);
+      } catch { console.warn('GPU memory counter unavailable'); }
+    }
+    console.log(label, JSON.stringify(metrics));
+  };
   const open = async () => {
     await btn('沉浸撕包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
