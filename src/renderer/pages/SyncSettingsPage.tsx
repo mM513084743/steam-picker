@@ -1368,7 +1368,7 @@ function InstallPanel({
               <strong className="mono">{install.steamRoot}</strong>
             </div>
             <div className="info-pill">
-              <span className="muted">steam.exe</span>
+              <span className="muted">Steam 客户端</span>
               <strong>{boot.steamAvailable ? '可用' : '未找到'}</strong>
             </div>
             <div className="info-pill">
