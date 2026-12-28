@@ -15,6 +15,10 @@ export function createPickerTables(db: Database.Database) {
       profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, key TEXT NOT NULL,
       at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(profile,key));
     CREATE INDEX IF NOT EXISTS by_picker_time ON draw_batches(profile,at);
+    CREATE TABLE IF NOT EXISTS picker_activity(
+      profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
+      kind TEXT NOT NULL, at INTEGER NOT NULL, local_day TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS by_activity_day ON picker_activity(profile,local_day);
     CREATE TABLE IF NOT EXISTS picker_events(
       profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
       kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(profile,appid,kind));
@@ -29,8 +33,10 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
   if (!profile || app.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
   const db = app.raw(),
     now = Math.floor(Date.now() / 1000);
-  const event = (id: number, kind: string) =>
+  const event = (id: number, kind: string) => {
+    db.prepare("INSERT INTO picker_activity VALUES(?,?,?,?,date(?,'unixepoch','localtime'))").run(profile,id,kind,now,now);
     db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, now);
+  };
   function withoutFocus<T extends object>(value: T) {
     const { focus, focusMode, ...rest } = value as T & { focus?: boolean; focusMode?: boolean };
     return rest as T;
@@ -44,6 +50,25 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
     switch (cmd.op) {
       case 'preview':
       case 'load': {
+        if (cmd.op === 'load' && cmd.month) {
+          const { month, date = '', offset = 0 } = cmd;
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+              (date && (!date.startsWith(month+'-') || !/^\d{4}-\d{2}-\d{2}$/.test(date))) ||
+              !Number.isSafeInteger(offset) || offset < 0) throw Error('日期无效');
+          const start = new Date(month + '-01T00:00:00');
+          const end = new Date(start);
+          end.setMonth(end.getMonth()+1);
+          const args = [profile,start.getTime()/1000,end.getTime()/1000];
+          const range = 'FROM draw_batches WHERE profile=? AND at>=? AND at<?';
+          const days = db.prepare(`SELECT date(at,'unixepoch','localtime') AS day, count(*) draws,
+            count(json_extract(value,'$.chosen')) chosen, count(json_extract(value,'$.launched')) launched
+            ${range} GROUP BY day`).all(...args) as {day:string;draws:number;chosen:number;launched:number}[];
+          const rows = db.prepare(`SELECT value ${range}
+            AND (?='' OR date(at,'unixepoch','localtime')=?)
+            ORDER BY at DESC,rowid DESC LIMIT 51 OFFSET ?`).all(...args,date,date,offset) as {value:string}[];
+          return { prefs:null, personal:{}, recent:{}, days:Object.fromEntries(days.map(d => [d.day,d])),
+            more: rows.length > 50, history:rows.slice(0,50).map(parseBatch) };
+        }
         const pref = db.prepare('SELECT value FROM picker_preferences WHERE profile=?').get(profile) as
           | { value: string }
           | undefined;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { type GameView, type UserStatePatch } from '../../shared/types';
-import { normal, untilTime, type Item, type Personal, type Preferences } from '../../core/batch';
+import { normal, untilTime, type Personal, type Preferences } from '../../core/batch';
 import { formatDateTime } from '../lib/format';
 import { Labeled } from './PickerSettings';
 import { getApi, cleanError } from '../api';
@@ -136,51 +136,6 @@ export function Skyline({ id, mode }: { id?: number; mode: Preferences['backdrop
         style={{ backgroundImage: url ? 'url(' + url + ')' : undefined, opacity: url ? 1 : 0 }}
       />
     </div>
-  );
-}
-export function Odds({ list, open }: { list: (Item & {chance:number})[]; open: (id: number) => void }) {
-  const [q, set] = useState(''),
-    [order, sort] = useState('high'),
-    [limit, more] = useState(60);
-  const total = list.reduce((a, b) => a + b.chance, 0);
-  const result = list
-    .filter((x) => x.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) =>
-      order === 'name'
-        ? a.name.localeCompare(b.name, 'zh')
-        : order === 'high'
-          ? b.chance - a.chance
-          : a.chance - b.chance,
-    );
-  return (
-    <>
-      <p>
-        下一次抽卡的候选共 {list.length} 款。概率已计入当前情景的偏好和你锁定的卡牌。每抽卡一款，剩余概率会重新计算。
-      </p>
-      <input type="search" value={q} placeholder="搜索游戏" onChange={(e) => set(e.target.value)} />
-      <Labeled label="排序">
-        <select value={order} onChange={(e) => sort(e.target.value)}>
-          <option value="high">抽卡概率从高到低</option>
-          <option value="low">抽卡概率从低到高</option>
-          <option value="name">游戏名称</option>
-        </select>
-      </Labeled>
-      {result.slice(0, limit).map((g) => (
-        <details key={g.id}>
-          <summary>
-            {g.name} · {((g.chance / total) * 100).toLocaleString('zh', { maximumSignificantDigits: 4 })}%
-          </summary>
-          <p>
-            基础 1 ·{' '}
-            {g.parts.map(([name, m]) => name + ' ×' + Number(m.toFixed(3))).join(' · ') || '无额外倍率'}
-          </p>
-          <button onClick={() => open(g.id)}>
-            基础权重 {Number(g.weight.toFixed(4))} · 查看详情 <ChevronRight />
-          </button>
-        </details>
-      ))}
-      {result.length > limit && <button onClick={() => more(limit + 60)}>显示更多</button>}
-    </>
   );
 }
 export function Multiplier({ value, change }: { value: number; change: (n: number) => void }) {

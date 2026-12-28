@@ -174,6 +174,9 @@ try {
   }
   await waitForBatch(3);
   const initial = await cards();
+  const grades = () => w.getByTestId('pick-card').evaluateAll(nodes => nodes.map(n => n.dataset.rarity));
+  const firstGrades = await grades();
+  assert.deepEqual(firstGrades, (await load()).history[0].items.map(i => i.rarity));
   console.log('initial', initial);
   assert.equal(initial.length, 3);
   if (process.env.PICKER_IMAGES)
@@ -246,10 +249,22 @@ try {
   await btn('换掉其余 2 款').click();
   await waitForBatch(3, initial[1]);
   const changed = await cards();
+  assert.equal((await grades())[0], firstGrades[0]);
   assert.equal(initial[0], changed[0]);
   assert.notEqual(initial[1], changed[1]);
+  await w.keyboard.press('?');
+  await w.getByText('键盘快捷键', {exact:true}).waitFor();
+  await w.keyboard.press('Escape');
   await btn('抽卡历史').click();
+  await btn('日历').click();
+  await w.locator('.pk-rule').first().waitFor();
+  await btn('上个月').click();
+  await w.getByText('这段时间没有抽卡记录。').waitFor();
+  await btn('下个月').click();
+  await w.locator('.pk-rule').first().waitFor();
+  await btn('最近记录').click();
   await btn('跳至本批').click();
+  assert.deepEqual(await grades(),firstGrades);
   assert.deepEqual(await cards(), initial);
   assert.equal(await w.locator('.pk-pick').first().getAttribute('aria-pressed'), 'true');
   await btn('下一批').click();
@@ -512,7 +527,7 @@ try {
   await btn('排除与推荐管理').click();
   await btn('抽卡权重偏好').click();
   await w.keyboard.press('Escape');
-  await w.getByTestId('candidate-count').click();
+  await btn('筛选').click();
   await w.locator('dialog details').first().click();
   await w.keyboard.press('Escape');
   await w.locator('.pk-cards article').first().hover();

@@ -5,7 +5,10 @@ import type { GameView } from '../../shared/types';
 import { BUNDLE_MAP, THEME_BUNDLES, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 
+import type { Rarity } from '../../core/cardRarity';
+
 interface Props {
+  grades: Rarity[];
   initialTheme: ThemeBundle;
   batchKey: string;
   games: GameView[];
@@ -18,20 +21,15 @@ interface Props {
   onClose: () => void;
 }
 
-function mapGameToPrismCard(g: GameView, index: number) {
-  const pos = g.metadata?.positive ?? 0;
-  const rev = g.metadata?.reviews ?? 0;
-  let rarity: 'secret' | 'ultra' | 'holo' | 'rare' = 'rare';
-  if (pos >= 95 && rev >= 50000) rarity = 'secret';
-  else if (pos >= 90 || index === 0) rarity = 'ultra';
-  else if (pos >= 80 || index === 1) rarity = 'holo';
+function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
+  const rarity = ({N:'common',R:'rare',SR:'holo',SSR:'ultra',UR:'secret'} as const)[grade];
   return {
     id: `steam-${g.appid}`,
     appid: g.appid,
     installed: g.installed,
     serial: String(index + 1).padStart(2, '0'),
     rarity,
-    rarityLabel: { secret: 'UR', ultra: 'SSR', holo: 'SR', rare: 'R' }[rarity],
+    rarityLabel: grade,
     name: g.name,
     tag: g.tags[0]?.name || (g.installed ? '已安装' : 'Steam 游戏'),
     fullArtImage: `steamcover://poster/${g.appid}`,
@@ -40,6 +38,7 @@ function mapGameToPrismCard(g: GameView, index: number) {
 }
 
 export function ImmersivePackModal({
+  grades,
   initialTheme,
   batchKey,
   games,
@@ -55,7 +54,7 @@ export function ImmersivePackModal({
   const [zoomedAppid, setZoomedAppid] = useState<number | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
-  const cardPayloads = useMemo(() => games.map(mapGameToPrismCard), [games]);
+  const cardPayloads = useMemo(() => games.map((g,i) => mapGameToPrismCard(g,i,grades[i])), [games, grades]);
   const zoomedGame = useMemo(
     () => (zoomedAppid ? games.find((g) => g.appid === zoomedAppid) ?? null : null),
     [games, zoomedAppid],

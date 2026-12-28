@@ -110,6 +110,12 @@ export function Settings({
     <>
       {tab === 'filters' && (
         <>
+          <p>当前范围 {games.length} 款 · 符合条件 {preview.items.length} 款</p>
+          <details>
+            <summary>为什么有 {games.length - preview.items.length} 款不参与？</summary>
+            <p>暂停推荐 {preview.snoozed} 款 · 冷却中 {preview.blocked} 款 · 其他筛选和游戏状态限制 {games.length - preview.items.length - preview.snoozed - preview.blocked} 款</p>
+            <p>应用筛选后开始新一轮，已抽过的游戏可再次出现。</p>
+          </details>
           <div className="pk-tags">
             {[...builtins, ...p.custom].map((s) => (
               <button

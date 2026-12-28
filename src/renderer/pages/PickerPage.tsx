@@ -1,3 +1,5 @@
+import { HistoryCalendar } from './HistoryCalendar';
+import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
@@ -34,7 +36,6 @@ import {
   emptyFilters,
   normal,
   rankPool,
-  drawWeights,
   sample,
   type Batch,
   type Command,
@@ -49,7 +50,7 @@ import { formatDateTime, formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
 import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
-import { Art, PosterArt, Skyline, Panel, Odds, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
+import { Art, PosterArt, Skyline, Panel, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
 import './picker.css';
 
 const titles = {
@@ -57,7 +58,6 @@ const titles = {
   weights: '抽卡偏好',
   history: '抽卡历史',
   scenes: '情景管理',
-  odds: '下一次抽卡概率',
   feedback: '更多操作',
   manage: '排除与推荐管理',
   size: '自定义抽卡数量',
@@ -168,6 +168,22 @@ function Picker({
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
+  const [calendar, showCalendar] = useState(false);
+  const [month, setMonth] = useState(() => localDay(new Date()).slice(0, 7));
+  const [date, setDate] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [archive, setArchive] = useState<PickState | null>(null);
+  const [archiveError, setArchiveError] = useState('');
+  useEffect(() => {
+    if (tab !== 'history' || !calendar) return;
+    let live = true;
+    setArchive(null);
+    setArchiveError('');
+    api.batchCommand(profile, {op:'load', month, date, offset})
+      .then(result => { if (live) setArchive(result); })
+      .catch(error => { if (live) setArchiveError(cleanError(error)); });
+    return () => { live = false; };
+  }, [profile, tab, calendar, month, date, offset]);
   const lockQueue = useRef<number[] | null>(null);
   const [lockUses, setLockUses] = useState(() => lockCount(profile));
   const [roundSeen, markSeen] = useState<number[]>([]);
@@ -184,7 +200,7 @@ function Picker({
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
     [revealPhase, setRevealPhase] = useState<'idle' | 'emerging' | 'fanning'>('idle'),
     [flippedIds, setFlippedIds] = useState<number[]>([]),
-    [immersivePack, setImmersivePack] = useState<{ key: string; games: GameView[] }>(),
+    [immersivePack, setImmersivePack] = useState<{ key: string; grades: Rarity[]; games: GameView[] }>(),
     [custom, setCustom] = useState(4);
   const immersiveClosed = useRef(false);
   const flipTimers = useRef<number[]>([]);
@@ -267,13 +283,6 @@ function Picker({
       p.filters.includeCompleted,
       range.length,
     ].filter(Boolean).length;
-  const odds =
-    tab === 'odds'
-      ? drawWeights(
-          remaining,
-          cards.filter((c) => activeLocks.includes(c.id)),
-        )
-      : [];
   const included = tabs.some((s) => s.id === scene.id);
   const reduced = !!p.lowPerf || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
@@ -551,13 +560,18 @@ function Picker({
       return;
     }
     const { custom, plans, votes, badge, lowPerf, ...options } = p;
+    const fresh = new Set(shown);
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
       scene,
       options,
       count,
-      items,
+      items: items.map(item => {
+        if (!fresh.has(item.id)) return item;
+        const meta = byId.get(item.id)?.metadata;
+        return { ...item, rarity: rollRarity(meta?.positive ?? undefined, meta?.reviews ?? 0) };
+      }),
       locks: restart ? [] : activeLocks.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
@@ -578,7 +592,7 @@ function Picker({
     tick(seconds());
     if (presentation === 'immersive') {
       if (!immersiveClosed.current) {
-        setImmersivePack({ key: next.key, games: next.items.map(({ id }) => byId.get(id)!) });
+        setImmersivePack({ key: next.key, grades: next.items.map(x => x.rarity ?? 'N'), games: next.items.map(({ id }) => byId.get(id)!) });
       }
     } else {
       reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
@@ -752,7 +766,8 @@ function Picker({
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
       if (outsideRange(h)) setRestoredOutside(true);
-      setStore((s) => ({ ...s, prefs: config }));
+      setStore((s) => ({ ...s, prefs: config,
+        history: s.history.slice(0,200).some(b => b.key === h.key) ? s.history.slice(0,200) : [...s.history.slice(0,200), h] }));
       resetSelection();
       skipIds([]);
       markSeen(h.items.map((x) => x.id));
@@ -808,6 +823,7 @@ function Picker({
         (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')
       )
         return;
+      if (e.key === '?' && !e.ctrlKey) { e.preventDefault(); open('help'); return; }
       if (e.key === 'Escape') {
         if (motion || revealPhase !== 'idle') {
           animate(false);
@@ -912,6 +928,7 @@ function Picker({
         <ImmersivePackModal
           initialTheme={activeTheme}
           batchKey={immersivePack.key}
+          grades={immersivePack.grades}
           games={immersivePack.games}
           lowPerf={!!p.lowPerf}
           sound={p.sound}
@@ -1083,13 +1100,8 @@ function Picker({
                         对比候选
                       </button>
                     )}
-                    <button title="查看下一次抽卡概率" data-testid="candidate-count" onClick={() => open('odds')}>
-                      候选 <span className="candidate-num">{remaining.length}</span> 款 <ChevronRight />
-                    </button>
-                    <button className="pk-outline" onClick={() => open('filters')}>
-                      <SlidersHorizontal />
-                      筛选
-                      {filterCount ? ' · ' + filterCount : ''}
+                    <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
+                      <SlidersHorizontal /> 筛选 · <span data-testid="candidate-count"><span className="candidate-num">{remaining.length}</span> 款</span>{filterCount > 0 ? '（已筛选）' : ''}
                     </button>
                   </div>
                 </div>
@@ -1188,8 +1200,7 @@ function Picker({
                       g = byId.get(id)!,
                       locked = activeLocks.includes(id),
                       chosen = selected === id,
-                      pos = g.metadata?.positive ?? 0,
-                      rarity = pos >= 94 || index === 0 ? 'UR' : pos >= 82 || index === 1 ? 'SSR' : 'SR',
+                      rarity = item.rarity ?? 'N',
                       isEndfieldPass = activeTheme === 'endfield',
                       isBackShown =
                         revealPhase === 'emerging' ||
@@ -1281,6 +1292,7 @@ function Picker({
                               <span className="pk-info">
                             <strong title={g.name}>{g.name}</strong>
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
+                              {item.rarity && <b title="卡面稀有度，不影响游戏抽中概率">{item.rarity} · </b>}
                               <Monitor />
                               {g.installed ? '已安装' : '未安装'}
                               {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自己拥有' : '家庭共享'}
@@ -1471,9 +1483,7 @@ function Picker({
               </>
             )}
               <footer>
-                <div>
-                  <button onClick={() => open('help')}>快捷键</button>
-                </div>
+
                 <span title="候选数指本轮尚未展示、下一次可抽卡的游戏数">
                   本轮看过 {seen.length} / {total} 款 · 剩余 {remaining.length} 款
                 </span>
@@ -1520,6 +1530,7 @@ function Picker({
             />
             </div>
           )}
+          {tab === 'weights' && <button className="pk-link" onClick={() => open('help')}>键盘快捷键（?）</button>}
           {tab === 'size' && (
             <>
               <p>每批抽卡 2–10 款。候选不足时只展示剩余游戏。</p>
@@ -1623,9 +1634,6 @@ function Picker({
               />
             </>
           )}
-          {tab === 'odds' && (
-            <Odds list={remaining.map((item, i) => ({ ...item, chance: odds[i] }))} open={detail} />
-          )}
           {tab === 'manage' && (
             <Manage
               personal={store.personal}
@@ -1647,9 +1655,24 @@ function Picker({
           )}
           {tab === 'history' && (
             <>
-              <p>最近 200 批 · 本轮可直接跳转，恢复其他批次会载入当时的抽卡条件。</p>
-              {!store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
-              {store.history.map((h) => (
+              <div className="pk-tags">
+                <button aria-pressed={!calendar} onClick={() => showCalendar(false)}>最近记录</button>
+                <button aria-pressed={calendar} onClick={() => showCalendar(true)}>日历</button>
+              </div>
+              {calendar ? <>
+                <HistoryCalendar month={month} selected={date} days={archive?.days ?? {}}
+                  onMonth={m => { setMonth(m); setDate(''); setOffset(0); }}
+                  onSelect={d => { setDate(d === date ? '' : d); setOffset(0); }} />
+                <p>按抽卡日期统计批次，记录按时间从新到旧排列。</p>
+                {archiveError || (!archive ? '读取中……' : !archive.history.length ? '这段时间没有抽卡记录。' : null)}
+                {(offset > 0 || archive?.more) && <div className="pk-tags">
+                  <button disabled={!offset} onClick={() => setOffset(offset-50)}>上一页</button>
+                  <span>第 {1 + offset/50} 页</span>
+                  <button disabled={!archive?.more} onClick={() => setOffset(offset+50)}>下一页</button>
+                </div>}
+              </> : <p>最近 200 批 · 恢复其他批次会载入当时的抽卡条件。</p>}
+              {!calendar && !store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
+              {(calendar ? archive?.history ?? [] : store.history.slice(0,200)).map((h) => (
                 <div className="pk-rule" key={h.key}>
                   <small>
                     {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
@@ -1663,7 +1686,7 @@ function Picker({
                         onClick={() => (byId.has(x.id) ? detail(x.id) : notify('游戏已移出本地库'))}
                       >
                         {x.name}
-                        {h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
+                        {x.rarity && ' · ' + x.rarity}{h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
                       </button>
                     ))}
                   </div>
@@ -1673,8 +1696,8 @@ function Picker({
                   </button>
                 </div>
               ))}
-              {!!meta.history.length && <h3>旧版单款抽卡</h3>}
-              {meta.history.map((x) => (
+              {!calendar && !!meta.history.length && <h3>旧版单款抽卡</h3>}
+              {!calendar && meta.history.map((x) => (
                 <button
                   key={x.id}
                   className="pk-link"

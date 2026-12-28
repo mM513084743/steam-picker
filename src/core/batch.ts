@@ -203,6 +203,7 @@ export type Personal = { mult: number; until: number };
 export type EventKind = 'view' | 'choose' | 'launch';
 export type Recent = Record<number, Partial<Record<EventKind, number>>>;
 export interface Item {
+  rarity?: import('./cardRarity').Rarity;
   tier?: number;
   share?: number;
   signature?: number[];
@@ -224,6 +225,8 @@ export interface Batch {
   launched?: number;
 }
 export type PickState = {
+  days?: Record<string, {draws:number;chosen:number;launched:number}>;
+  more?: boolean;
   groups?: Group[];
   prefs: Preferences | null;
   personal: Record<number, Personal>;
@@ -232,7 +235,7 @@ export type PickState = {
 };
 export type Command =
   | { op: 'started'; id: number }
-  | { op: 'load' | 'preview' }
+  | { op: 'load' | 'preview'; month?: string; date?: string; offset?: number }
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }
   | { op: 'locks'; key: string; ids: number[] }

@@ -137,3 +137,44 @@ it('升级中途出现表冲突，事务回滚并保留 v2', () => {
     }
   });
 });
+
+it('按本地日期查看超过 200 批的历史，保留卡面和独立事件', () => {
+  db = new AppDatabase(':memory:');
+  const profile = seed(db);
+  const at = new Date(2024,1,29,23,59).getTime()/1000;
+  const p = defaults();
+  const items = rankPool([makeGame({appid:10})],p,{}, {},at).items;
+  items[0].rarity = 'UR';
+  const insert = db.raw().prepare('INSERT INTO draw_batches VALUES(?,?,?,?)');
+  for(let i=0;i<202;i++) insert.run(profile,String(i),at,JSON.stringify({
+    key:String(i),at,items,options:p,scene:builtins[0],locks:[],count:1
+  }));
+  pickerCommand(db,profile,{op:'choose',key:'0',id:10});
+  pickerCommand(db,profile,{op:'launch',key:'0',id:10});
+  const query = {op:'load',month:'2024-02',date:'2024-02-29'} as const;
+  const result = pickerCommand(db,profile,query)!;
+  expect(result.days?.[query.date]).toMatchObject({draws:202,chosen:1,launched:1});
+  expect(result.more).toBe(true);
+  const last = pickerCommand(db,profile,{...query,offset:200})!;
+  expect(last.history).toHaveLength(2);
+  expect(last.history[1].items[0].rarity).toBe('UR');
+  expect(pickerCommand(db,profile,{op:'load',month:'2024-03'})?.history).toHaveLength(0);
+  expect(db.raw().prepare('SELECT kind FROM picker_activity ORDER BY rowid').all()).toEqual([{kind:'choose'},{kind:'launch'}]);
+});
+
+it('已有 v3 档案首次打开补建活动表，重复启动事件不互相覆盖', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-v3-'));
+  const file = path.join(dir, 'test.db');
+  const old = new AppDatabase(file);
+  const profile = seed(old);
+  old.raw().exec('DROP TABLE picker_activity');
+  old.close();
+  const current = new AppDatabase(file);
+  try {
+    for (let i=0;i<2;i++) pickerCommand(current,profile,{op:'started',id:10});
+    expect(current.raw().prepare('SELECT appid FROM picker_activity').all()).toHaveLength(2);
+  } finally {
+    current.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

@@ -19,7 +19,7 @@ assert.ok(notes.split(/\s/)[0] === tag, 'First changelog entry must match ' + ta
 const guide = read('README.md');
 // On a development branch keep the public download table pinned to the last published release.
 const downloadVersion = !process.env.PICKER_RELEASE_TAG && notes.split('\n')[0].includes('开发中')
-  ? read('CHANGELOG.md').split(/^## v/m)[2]?.split(/\s/)[0] : version;
+  ? read('CHANGELOG.md').split(/^## v/m).slice(1).find(entry => !entry.split('\n')[0].includes('开发中'))?.split(/\s/)[0] : version;
 assert.match(downloadVersion, /^\d+\.\d+\.\d+$/);
 for (const name of ['Setup.exe', 'Portable.exe', 'SHA256SUMS.txt']) {
   const file = name.endsWith('.exe') ? 'Steam-Picker-' + downloadVersion + '-win-x64-' + name : name;

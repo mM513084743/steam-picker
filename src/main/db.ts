@@ -109,6 +109,7 @@ export class AppDatabase {
     this.db.pragma('synchronous = NORMAL');
     try {
       this.migrate();
+      createPickerTables(this.db); // Additive tables for existing v3 profiles.
       createGroupTable(this.db);
       this.db.exec(`CREATE TABLE IF NOT EXISTS library_daily (
         profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
