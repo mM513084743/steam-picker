@@ -322,7 +322,7 @@ export function Showcase({
             {!!features.length && <p>{features.join('　·　')}</p>}
             <h3>我的记录</h3>
             <p>
-              {game.installed ? '已安装' : '未安装'} · 
+              {game.installed ? '已安装' : '未安装'}{' · '}
               {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
               {game.lastPlayed ? ' · 上次 ' + formatDate(game.lastPlayed) : ''}
               {game.rtTimeAcquired ? ' · 入库 ' + formatDate(game.rtTimeAcquired) : ''}

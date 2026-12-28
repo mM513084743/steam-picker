@@ -158,7 +158,7 @@ export function ImageSettings() {
             已集齐 {s.complete} / {s.total} 款
           </strong>
           <span>
-            {busy ? labels[s.phase] : n === total && total ? '已全部缓存' : '还缺 ' + (total - n) + ' 张'} · 
+            {busy ? labels[s.phase] : n === total && total ? '已全部缓存' : '还缺 ' + (total - n) + ' 张'}{' · '}
             {total ? Math.floor((n / total) * 100) : 0}%
           </span>
         </div>

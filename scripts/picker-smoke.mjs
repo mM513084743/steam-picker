@@ -466,7 +466,7 @@ try {
   await btn('应用筛选').click();
   await setSizeMode('自定义',0);
   await btn('10 款').click();
-  await btn('应用数量').click();
+  await btn('每批抽卡 10 款').click();
   if (process.env.PICKER_LAYOUT) {
     await btn('沉浸撕包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
