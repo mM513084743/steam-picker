@@ -1244,17 +1244,19 @@ async function stressImmersive() {
       await ready(f);
       await f.evaluate(() => {
         const controller = window.__vessel3d;
+        const gl = document.querySelector('#vesselCanvas').getContext('webgl2');
+        if (!gl || gl.isContextLost()) throw new Error('missing live WebGL2 context');
         const dispose = controller.dispose.bind(controller);
         controller.dispose = () => {
           dispose();
-          parent.postMessage({ type: 'test-disposed' }, '*');
+          parent.postMessage({ type: 'test-disposed', lost: gl.isContextLost() }, '*');
         };
       });
       await w.evaluate(() => {
         window.disposed = false;
         window.addEventListener('message', function done(e) {
           if (e.data?.type !== 'test-disposed') return;
-          window.disposed = true;
+          window.disposed = e.data.lost;
           window.removeEventListener('message', done);
         });
       });
@@ -1262,7 +1264,8 @@ async function stressImmersive() {
       await w.waitForFunction(() => window.disposed && !document.querySelector('.pk-immersive-frame'));
       assert.ok(f.isDetached());
       if (i % 4) continue;
-      await w.waitForTimeout(800);
+      // Allow driver cleanup before each dedicated-memory sample.
+      await w.waitForTimeout(3000);
       await cdp.send('HeapProfiler.collectGarbage');
       const dom = await cdp.send('Memory.getDOMCounters');
       const gpu = await memory('3D closed ' + i);

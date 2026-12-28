@@ -6,7 +6,6 @@ import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
-import fs from 'node:fs';
 import path from 'node:path';
 import { buildAliasCsv, buildAliasJson, parseAliasImport } from '../core/aliases';
 import type { FetchLike } from '../core/familyGateway';
@@ -61,7 +60,7 @@ import {
 } from '../shared/types';
 import type { AppContext } from './context';
 import type { ImportSnapshotResult } from './db';
-import { buildSteamLaunchUrl } from './installScanner';
+import { buildSteamLaunchUrl, steamClientAvailable } from './installScanner';
 import { discoverLocalSteamAccounts, runLocalQuickSync, syncHiddenGamesForProfile } from './localSteam';
 import { runNameProbe } from './nameProbe';
 import { syncOwnedGames } from './ownedSync';
@@ -208,7 +207,7 @@ function buildBootstrap(ctx: AppContext): BootstrapData {
     settings: ctx.settings.getSettings(),
     steamStatus: status,
     install,
-    steamAvailable: !!steamExe && fs.existsSync(steamExe),
+    steamAvailable: steamClientAvailable(steamExe),
     steamExe,
     dbPath: ctx.dbPath,
     appVersion: ctx.appVersion,

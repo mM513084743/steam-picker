@@ -65,21 +65,27 @@ function queryRegistryValue(key: string, valueName: string): string | null {
 }
 
 export function linuxSteamRoots(home: string): string[] {
-  return ['.steam/steam', '.local/share/Steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam']
+  return ['.steam/steam', '.local/share/Steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam',
+    '.var/app/com.valvesoftware.Steam/data/Steam']
     .map(relative => path.join(home, relative));
+}
+
+export function steamClientAvailable(file: string | null, platform: NodeJS.Platform = process.platform): boolean {
+  if (!file) return false;
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    if (platform === 'linux') fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function findSteamClient(root: string, platform: NodeJS.Platform = process.platform): string | null {
   const names = platform === 'linux' ? ['steam.sh', 'ubuntu12_32/steam'] : ['steam.exe'];
   for (const name of names) {
     const file = path.join(root, name);
-    try {
-      if (!fs.statSync(file).isFile()) continue;
-      if (platform === 'linux') fs.accessSync(file, fs.constants.X_OK);
-      return file;
-    } catch {
-      // Absent or inaccessible launcher. Library scanning still works.
-    }
+    if (steamClientAvailable(file, platform)) return file;
   }
   return null;
 }
