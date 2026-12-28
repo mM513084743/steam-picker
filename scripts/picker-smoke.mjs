@@ -1216,9 +1216,9 @@ async function stressImmersive() {
     }
     console.log(label, JSON.stringify(metrics));
   };
-  const open = async () => {
+  const open = async (count = 5) => {
     await btn('沉浸撕包').click();
-    await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
+    await immersiveFrame().locator(`#grabZone[aria-label^="卡包内有 ${count}"]`).waitFor({state:'attached',timeout:12000});
     return w.frames().find(f => f.url().includes('/prism-holo-pack/'));
   };
   const switchTo = (...themes) => w.evaluate(keys => {
@@ -1298,7 +1298,7 @@ async function stressImmersive() {
   }
   await immersiveExit().click();
   for (let i=0;i<12;i++) {
-    const f=await open();
+    const f=await open(i === 11 ? 3 : 5); // 128 games, 25 full packs and a partial final pack.
     await switchTo('apple');
     await ready(f);
     await immersiveExit().click();
@@ -1307,6 +1307,8 @@ async function stressImmersive() {
     if (i % 4 === 3) await settled('closed '+(i+1));
   }
   assert.equal((await load()).history.length,before+26);
+  await w.waitForTimeout(3000);
+  await settled('idle');
   await cdp.detach();
   console.log('PASS rapid switches, flip downgrade, recovery, 12 packs, 12 reopens, history');
 }
