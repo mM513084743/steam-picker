@@ -1228,7 +1228,14 @@ async function stressImmersive() {
   const ready = f => f.waitForFunction(() => window.__vessel3d?.isReady() &&
     !document.querySelector('#gestureHint').classList.contains('hidden'),null,{timeout:15000});
   const before = (await load()).history.length;
-  await memory('start MiB');
+  const cdp = await w.context().newCDPSession(w);
+  const settled = async label => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    await w.waitForTimeout(700);
+    console.log(label, await cdp.send('Memory.getDOMCounters'));
+    await memory(label+' MiB');
+  };
+  await settled('start');
   for (const failure of ['webgl','model']) {
     const f = await open();
     await f.evaluate(kind => {
@@ -1290,15 +1297,16 @@ async function stressImmersive() {
     }
   }
   await immersiveExit().click();
-  for (let i=0;i<6;i++) {
+  for (let i=0;i<12;i++) {
     const f=await open();
     await switchTo('apple');
     await ready(f);
     await immersiveExit().click();
     await w.waitForFunction(() => !document.querySelector('.pk-immersive-frame'));
     assert.ok(f.isDetached());
+    if (i % 4 === 3) await settled('closed '+(i+1));
   }
-  assert.equal((await load()).history.length,before+20);
-  await memory('closed MiB');
-  console.log('PASS rapid switches, flip downgrade, recovery, 12 packs, 6 reopens, history');
+  assert.equal((await load()).history.length,before+26);
+  await cdp.detach();
+  console.log('PASS rapid switches, flip downgrade, recovery, 12 packs, 12 reopens, history');
 }
