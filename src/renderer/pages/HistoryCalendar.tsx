@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
+import { HelpTip } from '../components/HelpTip';
 import './historyCalendar.css';
 
 export type HistoryDayStats = {
@@ -278,8 +279,11 @@ export function HistoryCalendar({
             <i className="hc-swatch" data-heat="4" />
             多
           </span>
+          <HelpTip label="日历统计说明" title="日历统计说明">
+            <p>汇总按批次统计；“发起启动”仅指在本应用内发起启动请求的批次，不代表实际游玩记录。</p>
+            <p>再次点击已选日期或点上方“查看全部”即可恢复显示全部历史。</p>
+          </HelpTip>
         </div>
-        <p className="hc-note">汇总按批次统计；“发起启动”仅指发起启动请求的批次，不代表实际游玩记录。再次点击已选日期可查看全部。</p>
       </div>
     </section>
   );

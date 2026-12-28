@@ -47,6 +47,7 @@ import type {
 import { cleanError, getApi } from '../api';
 import { copyText, downloadText, formatDateTime, formatIso, maskSteamId, storeTypeLabel } from '../lib/format';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
+import { HelpTip } from '../components/HelpTip';
 import { SnapshotImporter } from '../components/SnapshotImporter';
 import { SteamPanel } from '../components/SteamPanel';
 import { useToast } from '../components/Toast';
@@ -74,8 +75,14 @@ function Section({
         <div className="section-title">
           <span className="section-icon">{icon}</span>
           <div>
-            <h2>{title}</h2>
-            {subtitle && <div className="muted small">{subtitle}</div>}
+            <h2>
+              {title}
+              {subtitle && (
+                <HelpTip label={`${title}说明`} title={title}>
+                  <p>{subtitle}</p>
+                </HelpTip>
+              )}
+            </h2>
           </div>
         </div>
         {right}
@@ -429,12 +436,13 @@ function ProfilePanel({
                       }}
                     />
                     <span>
-                      <strong>把家庭共享时长算作我的</strong>：把家庭共享游戏的游玩时长直接当作你本人的时长
+                      <strong>把家庭共享时长算作我的</strong>
+                      <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
+                        <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
+                        <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
+                      </HelpTip>
                     </span>
                   </label>
-                  <div className="muted small">
-                    默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。
-                  </div>
                 </div>
               )}
             </div>
@@ -603,12 +611,12 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
         <div className="alias-col">
           <h3>
             <FileUp size={15} /> 批量导入
+            <HelpTip label="批量导入格式说明" title="CSV / JSON 导入格式">
+              <p>CSV 表头需包含 <code>appid,name_zh</code>（可选 <code>source,confirmed</code>）；也可用导出文件直接编辑后再导入。</p>
+              <p>JSON 为对象数组 <code>[{'{'}"appid": 220, "name_zh": "半衰期2"{'}'}]</code> 或 <code>{'{'}"aliases": [...]{'}'}</code>。</p>
+              <p>仅导入当前档案中存在的 AppID，其余行会被跳过；<code>source</code> 可为 <code>import</code>（默认）或 <code>community</code>。</p>
+            </HelpTip>
           </h3>
-          <div className="muted small">
-            CSV 表头需包含 <code>appid,name_zh</code>（可选 <code>source,confirmed</code>）；也可用导出文件直接编辑后再导入。
-            JSON 为对象数组 <code>[{'{'}"appid": 220, "name_zh": "半衰期2"{'}'}]</code> 或 <code>{'{'}"aliases": [...]{'}'}</code>。
-            仅导入当前档案中存在的 AppID，其余行会被跳过；<code>source</code> 可为 <code>import</code>（默认）或 <code>community</code>。
-          </div>
           <input
             ref={fileRef}
             type="file"
@@ -913,11 +921,7 @@ function TagSyncPanel({
         </div>
       )}
 
-      <div className="muted small">
-        从 Steam 商店同步游戏标签、官方中文名、开发商、发行商、好评率、手柄、创意工坊和云存档等信息（当前地区 {boot.settings.storeCountry}）。遇到网络波动会自动重试，部分失败也会保留已同步好的数据；日常只需点「只同步缺失或过期的」补齐缺少或超过 7 天的条目。
-      </div>
-
-      <div className="row gap-8 wrap">
+      <div className="row gap-8 wrap align-center">
         <button
           type="button"
           className="btn btn-primary"
@@ -940,6 +944,13 @@ function TagSyncPanel({
           {syncing === 'force' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           全部重新同步
         </button>
+        <HelpTip label="标签同步策略说明" title="标签与商店数据同步说明">
+          <p>
+            从 Steam 商店同步游戏标签、官方中文名、开发商、发行商、好评率、手柄、创意工坊和云存档等信息（当前地区{' '}
+            {boot.settings.storeCountry}）。
+          </p>
+          <p>遇到网络波动会自动重试，部分失败也会保留已同步好的数据；日常只需点「只同步缺失或过期的」补齐缺少或超过 7 天的条目。</p>
+        </HelpTip>
         {!hasProfile && <span className="muted small">导入账号档案后可同步。</span>}
       </div>
 

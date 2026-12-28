@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
-  Clock,
   Download,
   ExternalLink,
   HardDrive,
@@ -27,6 +26,7 @@ import {
 } from '../lib/format';
 import {DetailPreference} from '../pages/PickerPanels';
 import { GameCover } from './GameCover';
+import { HelpTip } from './HelpTip';
 import { InstalledBadge, OwnerBadges, UserBadges } from './GameBadges';
 import { useToast } from './Toast';
 
@@ -273,6 +273,12 @@ export function GameDetailDrawer({
                     <span className="kv-val">
                       {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
                       <span className="muted small"> · 来源：{playtimeSourceLabel(game.playtimeSource)}</span>
+                      {game.playtimeSource === 'unknown' && (
+                        <HelpTip label="家庭共享时长说明" title="为什么显示时长未知？">
+                          <p>家庭共享游戏的游玩时长暂不确定：目前只确认自己购买的游戏时长属于你本人，所以默认不参与“没玩过 / 少于 2 小时”筛选。</p>
+                          <p>如果确认是你自己的时长，可在「同步与设置」中开启「把家庭共享时长算作我的」。</p>
+                        </HelpTip>
+                      )}
                     </span>
                   </div>
                   <div className="kv">
@@ -319,25 +325,16 @@ export function GameDetailDrawer({
                     </span>
                   </div>
                 </div>
-
-                {game.playtimeSource === 'unknown' && (
-                  <div className="alert alert-info small-alert">
-                    <Clock size={15} />
-                    <div>
-                      家庭共享游戏的游玩时长暂不确定：目前只确认自己购买的游戏时长属于你本人，
-                      所以默认不参与“没玩过 / 少于 2 小时”筛选。如果确认是你自己的时长，可在「同步与设置」中开启「把家庭共享时长算作我的」。
-                    </div>
-                  </div>
-                )}
               </section>
 
               <section className="detail-section">
                 <h4>
                   <Tag size={15} /> 中文别名
+                  <HelpTip label="名称显示优先顺序" title="名称显示优先顺序">
+                    <p>手动改名 &gt; 导入译名 &gt; Steam 官方中文名 &gt; 原始名称。</p>
+                    <p>留空保存即可删除手动别名并恢复默认名称。</p>
+                  </HelpTip>
                 </h4>
-                <div className="muted small">
-                  名称优先顺序：手动改名 &gt; 导入译名 &gt; Steam 官方中文名 &gt; 原始名称。留空保存即可恢复默认名称。
-                </div>
                 <div className="row gap-8">
                   <input
                     type="text"

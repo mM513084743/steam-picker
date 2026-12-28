@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Check,
+  CircleHelp,
   Dices,
   Download,
   History,
@@ -996,6 +997,14 @@ function Picker({
             </div>
             <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
             <button onClick={() => open('history')}><History />抽卡历史</button>
+            <button
+              type="button"
+              aria-label="快捷键与帮助"
+              title="键盘快捷键"
+              onClick={() => open('help')}
+            >
+              <CircleHelp />
+            </button>
           </div>
         </header>
         {final && selectedVisible ? (

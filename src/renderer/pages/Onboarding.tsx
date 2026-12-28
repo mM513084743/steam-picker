@@ -1,6 +1,7 @@
 import { BookOpen, Dices, FileCode2, HardDrive, Layers, ShieldCheck } from 'lucide-react';
 import type { BootstrapData } from '../../shared/types';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
+import { HelpTip } from '../components/HelpTip';
 import { SnapshotImporter } from '../components/SnapshotImporter';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { SteamPanel } from '../components/SteamPanel';
@@ -20,7 +21,14 @@ export function Onboarding({
         <div className="eyebrow">
           <ShieldCheck size={14} /> 本地优先 · Windows · 不需要注册任何云端账号
         </div>
-        <h1>欢迎使用 Steam 游戏抽选器</h1>
+        <h1>
+          欢迎使用 Steam 游戏抽选器
+          <HelpTip label="使用前的小提示" title="使用前的小提示">
+            <p><strong>1. 哪些游戏能玩？</strong>部分游戏不支持家庭共享，只有家庭成员拥有时会标为不可玩、不参与抽卡；你自己买的仍然可以正常玩。</p>
+            <p><strong>2. 家庭共享时长默认未知：</strong>家庭共享游戏的游玩时长不一定属于你本人，默认不参与“没玩过 / 少于 2 小时”筛选；确认是自己玩的，可在「同步与设置」里开启「把家庭共享时长算作我的」。</p>
+            <p><strong>3. 多账号彼此独立：</strong>每个 Steam 账号都有独立档案，游戏、改名、永久排除、已通关和抽卡记录互不干扰。</p>
+          </HelpTip>
+        </h1>
         <p className="hero-sub">
           把你在 Steam 上<strong>自己拥有</strong>以及<strong>家庭共享</strong>的游戏整理成一份本地的可视化游戏库：
           看清“哪些真正能玩”，再按 Steam 商店用户标签用加权随机抽卡，治好选择困难症。
@@ -106,32 +114,6 @@ export function Onboarding({
           <summary>也可以在这里直接展开查看书签 / 油猴 / 控制台脚本</summary>
           <FallbackScriptsCard />
         </details>
-      </section>
-
-      <section className="card explain-card">
-        <h2>使用前的小提示</h2>
-        <div className="explain-grid">
-          <div>
-            <strong>1. 哪些游戏能玩？</strong>
-            <p className="muted small">
-              部分游戏不支持家庭共享，如果只有家庭成员拥有，就会标为不可玩、不参与抽卡；
-              但<strong>你自己买的</strong>仍然可以正常玩，只是“不参与家庭共享”。界面会分别标出。
-            </p>
-          </div>
-          <div>
-            <strong>2. 家庭共享游戏的时长默认算作“未知”</strong>
-            <p className="muted small">
-              家庭共享游戏的游玩时长不一定属于你本人，所以默认不参与“没玩过 / 少于 2 小时”筛选；
-              如果确认是你自己的时长，可在「同步与设置」中开启「把家庭共享时长算作我的」。
-            </p>
-          </div>
-          <div>
-            <strong>3. 多账号彼此独立</strong>
-            <p className="muted small">
-              每个 Steam 账号都有独立档案，游戏、改名、永久排除、已通关和抽卡记录互不干扰。切换账号只会更新或新建它自己的档案，不会合并数据。
-            </p>
-          </div>
-        </div>
       </section>
     </div>
   );

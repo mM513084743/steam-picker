@@ -20,6 +20,7 @@ import type {
   NameSourceId,
 } from '../../shared/types';
 import { cleanError, getApi } from '../api';
+import { HelpTip } from '../components/HelpTip';
 import { useToast } from '../components/Toast';
 import { aliasSourceLabel, formatPlaytime } from '../lib/format';
 
@@ -271,10 +272,13 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
     <div className="page-scroll name-page" data-testid="name-page">
       <div className="page-head">
         <div>
-          <h1>中文名补全</h1>
-          <div className="page-sub">
-            对缺少中文名的游戏，从公开接口查找社区译名候选。<strong>候选永远不会自动写入</strong>——只有你逐条确认后才会成为别名，且不会覆盖手动别名与 Steam 官方中文名。
-          </div>
+          <h1>
+            中文名补全
+            <HelpTip label="中文名补全说明与隐私" title="中文名补全说明">
+              <p>对缺少中文名的游戏，从公开接口查找社区译名候选。<strong>候选永远不会自动写入</strong>——只有你逐条确认后才会成为别名，且不会覆盖手动别名与 Steam 官方中文名。</p>
+              <p>隐私：请求只携带 AppID 与游戏原名，不发送 SteamID、Steam 家庭、游戏库清单或任何账号凭据；结果缓存在本机数据库。</p>
+            </HelpTip>
+          </h1>
         </div>
         <div className="head-stats">
           <span className="chip">
@@ -382,10 +386,6 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
             )}
           </div>
         )}
-
-        <div className="muted small">
-          隐私：请求只携带 AppID 与游戏原名，不发送 SteamID、Steam 家庭、游戏库清单或任何账号凭据；结果缓存在本机数据库。
-        </div>
       </div>
 
       <div className="name-filter-row">
