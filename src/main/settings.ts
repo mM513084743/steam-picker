@@ -82,7 +82,7 @@ export class SettingsService {
 
   private encrypt(apiKey: string): string {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('当前系统无法使用安全加密存储（safeStorage 不可用），请取消“记住 API Key”仅本次使用。');
+      throw new Error('当前系统无法使用安全加密存储，请取消勾选「记住 API Key」，仅本次使用。');
     }
     return safeStorage.encryptString(apiKey).toString('base64');
   }

@@ -23,6 +23,7 @@ import {
   isNonGame,
   maskSteamId,
   playtimeSourceLabel,
+  storeTypeLabel,
 } from '../lib/format';
 import {DetailPreference} from '../pages/PickerPanels';
 import { GameCover } from './GameCover';
@@ -134,11 +135,11 @@ export function GameDetailDrawer({
       notify(
         key === 'blacklisted'
           ? updated?.game.blacklisted
-            ? '已加入黑名单：不再参与抽选'
-            : '已移出黑名单'
+            ? '已永久排除：不再参与抽卡'
+            : '已取消永久排除'
           : updated?.game.completed
-            ? '已标记为已完成（默认不参与抽选，可勾选“包含已完成”）'
-            : '已取消完成标记',
+            ? '已标记为已通关（默认不参与抽卡，可勾选「包含已通关」）'
+            : '已取消通关标记',
         'success',
       );
       await onChanged();
@@ -187,7 +188,7 @@ export function GameDetailDrawer({
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={game ? `游戏详情：${game.name}` : '游戏详情'}>
         {!game ? (
           <div className="drawer-empty">
-            <p>未找到该游戏（可能已从快照中移除）。</p>
+            <p>未找到该游戏（可能已从游戏库中移除）。</p>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               关闭
             </button>
@@ -206,9 +207,9 @@ export function GameDetailDrawer({
                 {game.metadata && <div className="small">
                   {!!game.metadata.developers?.length && <div>开发商 · {game.metadata.developers.join("、")}</div>}
                   {!!game.metadata.publishers?.length && <div>发行商 · {game.metadata.publishers.join("、")}</div>}
-                  {game.metadata.positive != null && <div>Steam 好评率 {game.metadata.positive}% · {game.metadata.label}（{game.metadata.reviews?.toLocaleString()} 条评价）</div>}
+                  {game.metadata.positive != null && <div>Steam 好评率 {game.metadata.positive}% · {game.metadata.label}（{game.metadata.reviews?.toLocaleString()} 条评测）</div>}
                   {!!game.metadata.features?.length && <div>{game.metadata.features.join(' · ')}</div>}
-                  {!!game.metadata.updated && <div className="muted">商店数据更新于 {new Date(game.metadata.updated*1000).toLocaleDateString()}</div>}
+                  {!!game.metadata.updated && <div className="muted">商店数据更新于 {formatDate(game.metadata.updated)}</div>}
                 </div>}
                 {game.nameOriginal && game.nameOriginal !== game.name && (
                   <div className="muted small">原名 / 商店名：{game.nameOriginal}</div>
@@ -217,7 +218,7 @@ export function GameDetailDrawer({
                   <OwnerBadges game={game} />
                   <InstalledBadge game={game} />
                   <UserBadges game={game} />
-                  {isNonGame(game.storeType) && <span className="badge badge-dim">非游戏（{game.storeType}）</span>}
+                  {isNonGame(game.storeType) && <span className="badge badge-dim">非游戏（{storeTypeLabel(game.storeType)}）</span>}
                   {game.storeVisible === 0 && <span className="badge badge-dim">商店不可见</span>}
                 </div>
               </div>
@@ -232,14 +233,14 @@ export function GameDetailDrawer({
                   className={`btn ${game.completed ? 'btn-green' : 'btn-secondary'}`}
                   onClick={() => void toggleState('completed')}
                 >
-                  <CheckCircle2 size={15} /> {game.completed ? '已完成 ✓' : '标记已完成'}
+                  <CheckCircle2 size={15} /> {game.completed ? '已通关 ✓' : '标记已通关'}
                 </button>
                 <button
                   type="button"
                   className={`btn ${game.blacklisted ? 'btn-danger' : 'btn-secondary'}`}
                   onClick={() => void toggleState('blacklisted')}
                 >
-                  <Ban size={15} /> {game.blacklisted ? '移出黑名单' : '加入黑名单'}
+                  <Ban size={15} /> {game.blacklisted ? '取消永久排除' : '永久排除'}
                 </button>
                 <a
                   className="btn btn-ghost"
@@ -292,7 +293,7 @@ export function GameDetailDrawer({
                   <div className="kv">
                     <span className="kv-key">商店类型</span>
                     <span className="kv-val">
-                      {game.storeType ?? '尚未同步（商店数据未知）'}
+                      {game.storeType ? storeTypeLabel(game.storeType) : '尚未同步（商店数据未知）'}
                       {game.storeVisible !== null && (
                         <span className="muted small"> · 可见性 {game.storeVisible === 1 ? '可见' : '不可见'}</span>
                       )}
@@ -304,16 +305,16 @@ export function GameDetailDrawer({
                       {game.familyOnly
                         ? game.excludeReason === 0
                           ? '家庭共享，可正常游玩'
-                          : '家庭独有，但该游戏暂不支持共享'
+                          : '只有家庭成员拥有，且该游戏暂不支持家庭共享'
                         : game.excludeReason === 0
                           ? '自己拥有，可参与家庭共享'
                           : '自己拥有（不参与家庭共享，自己可正常玩）'}
                     </span>
                   </div>
                   <div className="kv">
-                    <span className="kv-key">商店名 / 简中名</span>
+                    <span className="kv-key">商店名 / 中文名</span>
                     <span className="kv-val">
-                      {game.nameSchinese || '（尚无简中名）'}
+                      {game.nameSchinese || '（尚无中文名）'}
                       <span className="muted small"> · 标签同步 {formatDateTime(game.tagsSyncedAt)}</span>
                     </span>
                   </div>
@@ -324,7 +325,7 @@ export function GameDetailDrawer({
                     <Clock size={15} />
                     <div>
                       家庭共享游戏的游玩时长暂不确定：目前只确认自己购买的游戏时长属于你本人，
-                      所以默认不参与“未玩过 / 少于 2 小时”筛选。如果确认是你自己的时长，可在“同步与设置”中开启“把家庭共享时长算作我的”。
+                      所以默认不参与“没玩过 / 少于 2 小时”筛选。如果确认是你自己的时长，可在「同步与设置」中开启「把家庭共享时长算作我的」。
                     </div>
                   </div>
                 )}
@@ -335,7 +336,7 @@ export function GameDetailDrawer({
                   <Tag size={15} /> 中文别名
                 </h4>
                 <div className="muted small">
-                  名称优先顺序：手动改名 &gt; 导入译名 &gt; Steam 中文名 &gt; 原始名称。留空保存即可恢复默认名称。
+                  名称优先顺序：手动改名 &gt; 导入译名 &gt; Steam 官方中文名 &gt; 原始名称。留空保存即可恢复默认名称。
                 </div>
                 <div className="row gap-8">
                   <input
@@ -379,7 +380,7 @@ export function GameDetailDrawer({
                     ))}
                   </div>
                 ) : (
-                  <div className="muted small">尚无已保存的别名。可在“同步与设置 → 别名批量导入/导出”中一次导入多款游戏的中文名。</div>
+                  <div className="muted small">尚无已保存的别名。可在「同步与设置 → 别名批量导入/导出」中一次导入多款游戏的中文名。</div>
                 )}
               </section>
 
@@ -397,8 +398,8 @@ export function GameDetailDrawer({
                 ) : (
                   <div className="muted small">
                     {game.tagsSyncedAt
-                      ? '该应用在 Steam 商店没有返回用户标签。'
-                      : '尚未同步标签与简中名。请到“同步与设置 → 标签与简中名同步”执行同步。'}
+                      ? '这款游戏在 Steam 商店没有返回用户标签。'
+                      : '尚未同步标签与中文名。请到「同步与设置 → 标签与中文名同步」执行同步。'}
                   </div>
                 )}
               </section>
@@ -425,7 +426,7 @@ export function GameDetailDrawer({
                   id="detail-note"
                   className="textarea"
                   rows={3}
-                  placeholder="记录值得回忆的瞬间、通关目标、联机安排…"
+                  placeholder="记录值得回忆的瞬间、通关目标、联机安排……"
                   value={note}
                   maxLength={500}
                   onChange={(e) => setNote(e.target.value)}
@@ -468,7 +469,7 @@ export function GameDetailDrawer({
                     ))}
                   </div>
                 ) : (
-                  <div className="muted small">正在读取所有者…</div>
+                  <div className="muted small">正在读取拥有者……</div>
                 )}
                 {game.both && (
                   <div className="muted small">

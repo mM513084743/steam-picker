@@ -510,7 +510,7 @@ describe('describeGatewayError', () => {
   it('把错误码翻译成中文提示', () => {
     expect(describeGatewayError(new GatewayError('network', 'x')).message).toMatch(/无法连接 Steam 商店/);
     expect(describeGatewayError(new GatewayError('session_expired', 'x')).message).toMatch(/重新登录/);
-    expect(describeGatewayError(new GatewayError('no_family_group', 'x')).message).toMatch(/没有 Steam 家庭组/);
+    expect(describeGatewayError(new GatewayError('no_family_group', 'x')).message).toMatch(/没有 Steam 家庭/);
     expect(describeGatewayError(new GatewayError('empty_library', 'x')).message).toMatch(/没有返回共享游戏/);
     expect(describeGatewayError(new GatewayError('parse', '坏数据')).message).toMatch(/坏数据/);
     expect(describeGatewayError(new Error('boom'))).toEqual({ code: 'unknown', message: '同步失败：boom' });

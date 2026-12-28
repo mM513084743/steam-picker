@@ -22,7 +22,7 @@ export function createPickerTables(db: Database.Database) {
 }
 function encode(x: unknown) {
   const value = JSON.stringify(x);
-  if (!value || value.length > 256000) throw Error('抽选配置过大');
+  if (!value || value.length > 256000) throw Error('抽卡配置过大，请减少自定义内容后重试');
   return value;
 }
 export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): PickState | null {
@@ -88,20 +88,20 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           !Array.isArray(cfg.filters.tagIds) ||
           !cfg.factors
         )
-          throw Error('无效配置');
+          throw Error('抽卡配置无效，请重置偏好后重试');
         db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
         break;
       }
       case 'personal': {
         if (!Array.isArray(cmd.ids) || !cmd.ids.every((x) => Number.isInteger(x) && x > 0))
-          throw Error('无效游戏');
+          throw Error('游戏无效，请刷新后重试');
         for (const id of cmd.ids) {
           const prev = db
             .prepare('SELECT mult,until_sec AS until FROM game_preferences WHERE profile=? AND appid=?')
             .get(profile, id) as Personal | undefined;
           const { mult, until } = { ...(prev ?? normal), ...cmd.value };
           if (!Number.isFinite(mult) || mult < 0.25 || mult > 5 || !Number.isSafeInteger(until) || until < 0)
-            throw Error('偏好超出范围');
+            throw Error('偏好设置超出范围，请重置后重试');
           if (mult === 1 && until <= now)
             db.prepare('DELETE FROM game_preferences WHERE profile=? AND appid=?').run(profile, id);
           else db.prepare('INSERT OR REPLACE INTO game_preferences VALUES(?,?,?,?)').run(profile, id, mult, until);
@@ -115,13 +115,13 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
       case 'batch': {
         const b = cmd.batch;
         if (!b.items.length || b.items.length > 10 || !cmd.shown.every((id) => b.items.some((x) => x.id === id)))
-          throw Error('无效批次');
+          throw Error('这一批已经失效，请重新抽卡');
         db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, now, encode(b));
         for (const id of cmd.shown) event(id, 'view');
         break;
       }
       case 'started': {
-        if (!Number.isInteger(cmd.id) || cmd.id <= 0) throw Error('无效游戏');
+        if (!Number.isInteger(cmd.id) || cmd.id <= 0) throw Error('游戏无效，请刷新后重试');
         event(cmd.id, 'launch');
         break;
       }
@@ -131,14 +131,14 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         const row = db
           .prepare('SELECT value FROM draw_batches WHERE profile=? AND key=?')
           .get(profile, cmd.key) as { value: string } | undefined;
-        if (!row) throw Error('找不到原批次');
+        if (!row) throw Error('找不到这一批，请重新抽卡');
         const b = parseBatch(row);
         if (cmd.op === 'locks') {
           if (!Array.isArray(cmd.ids) || cmd.ids.length > b.items.length ||
-              !cmd.ids.every(id => b.items.some(item => item.id === id))) throw Error('无效锁定');
+              !cmd.ids.every(id => b.items.some(item => item.id === id))) throw Error('锁定的游戏已不在这一批，请重新抽卡');
           b.locks = [...new Set(cmd.ids)];
         } else {
-          if (!b.items.some((x) => x.id === cmd.id)) throw Error('该游戏不属于本批');
+          if (!b.items.some((x) => x.id === cmd.id)) throw Error('这款游戏不属于这一批');
           if (cmd.op === 'choose') b.chosen = cmd.id;
           else b.launched = cmd.id;
           event(cmd.id, cmd.op);
@@ -147,7 +147,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         break;
       }
       default:
-        throw Error('未知抽选操作');
+        throw Error('操作无效，请刷新后重试');
     }
     return null;
   })();

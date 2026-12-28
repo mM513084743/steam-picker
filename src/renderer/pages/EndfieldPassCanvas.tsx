@@ -26,7 +26,7 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
 
     const statusLine = [
       game.installed ? '已安装' : '未安装',
-      game.ownedByMe ? '自有' : '共享',
+      game.ownedByMe ? '自己拥有' : '家庭共享',
     ]
       .filter(Boolean)
       .join(' · ');

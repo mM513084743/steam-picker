@@ -142,7 +142,7 @@ export function applyCollections(
       (cmd.mode === 'follow' && cmd.conflict === 'merge')
     )
       throw Error('收藏夹选择或导入选项无效，请重新预览');
-  } else if (cmd.op !== 'refresh') throw Error('无效的同步请求');
+  } else if (cmd.op !== 'refresh') throw Error('操作无效，请重新预览');
   return db.transaction(() => {
     const { groups, reserved } = readProfileGroups(database, profile);
     const now = Date.now();

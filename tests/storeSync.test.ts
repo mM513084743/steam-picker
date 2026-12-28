@@ -73,8 +73,8 @@ describe('syncStoreData', () => {
     expect(first.unavailable).toBe(1);
     expect(first.unavailableAppids).toEqual([200]);
     expect(first.partial).toBe(false);
-    expect(first.message).toContain('已同步 2 个');
-    expect(first.message).toContain('1 个在当前商店地区不可用');
+    expect(first.message).toContain('已同步 2 款');
+    expect(first.message).toContain('1 款在当前商店地区不可用');
     expect(first.message).not.toContain('网络失败');
 
     const lib = db.getLibrary(profileId);

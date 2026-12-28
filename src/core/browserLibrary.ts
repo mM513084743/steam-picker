@@ -11,7 +11,7 @@ export function profileNumber(input: string): string {
 }
 
 export function ownedAppIds(raw: unknown): number[] {
-  if (!Array.isArray(raw)) throw Error('未找到 rgOwnedApps，请保存 Steam 官方数据页的原始 JSON 文件。');
+  if (!Array.isArray(raw)) throw Error('没有在文件里找到游戏列表，请保存 Steam 官方数据页的原始 JSON 文件。');
   if (raw.length > MAX_APPS) throw Error('应用数量超过快照上限，未导入。');
   const ids = new Set<number>();
   for (const id of raw) {
@@ -20,7 +20,7 @@ export function ownedAppIds(raw: unknown): number[] {
     }
     if (id !== 480) ids.add(id);
   }
-  if (!ids.size) throw Error('没有找到自有应用，请确认浏览器已登录正确的 Steam 账号，再重新保存。');
+  if (!ids.size) throw Error('没有找到你拥有的游戏，请确认浏览器已登录正确的 Steam 账号，再重新保存。');
   return [...ids];
 }
 

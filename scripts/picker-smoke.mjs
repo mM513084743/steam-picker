@@ -41,7 +41,7 @@ let app, w;
 const errors = [];
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
 const setSizeMode = async (name, size) => {
-  const compact = w.getByLabel('抽选数量', {exact:true});
+  const compact = w.getByLabel('抽卡数量', {exact:true});
   if (await compact.isVisible()) await compact.selectOption(String(size));
   else await btn(name).click();
 };
@@ -115,10 +115,10 @@ async function boot() {
 try {
   await boot();
   await checkUpdates();
-  await w.getByText(/用自己的浏览器导入个人库存/).click();
+  await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
   await shot('browser-onboarding');
-  await w.getByText(/用自己的浏览器导入个人库存/).click();
+  await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   if (process.env.PICKER_IMAGES) {
     for (let i = 0; i < 3; i++)
       for (const kind of ['library_hero', 'capsule_616x353']) {
@@ -157,7 +157,7 @@ try {
     assert.deepEqual(errors, []);
   } else {
   if (process.env.PICKER_PACK === 'prism') {
-    await btn('抽选偏好').click();
+    await btn('抽卡偏好').click();
     await btn('高级设置').click();
     await w.locator('select:has(option[value="prism"])').selectOption('prism');
     await btn('保存设置').click();
@@ -165,7 +165,7 @@ try {
     assert.equal((await load()).prefs.pack, 'prism');
   }
   await shot('start');
-  await btn('开始抽选').click();
+  await btn('开始抽卡').click();
   if (process.env.PICKER_PACK) {
     await w.locator('.pk-pack[data-ready="true"]').waitFor();
     await shot(process.env.PICKER_PACK === 'prism' ? 'pack-prism' : 'pack');
@@ -208,7 +208,7 @@ try {
   }});
   await btn('外观').click();
   const badge=w.getByLabel('卡牌角标');
-  for(const [mode,expected] of [['index','01'],['mc','MC 81'],['recent','30天 91%']]){
+  for(const [mode,expected] of [['index','01'],['mc','MC 81'],['recent','30 天 91%']]){
     await badge.selectOption(mode);
     await w.locator('.pk-num').filter({hasText:expected}).first().waitFor();
   }
@@ -240,15 +240,15 @@ try {
   await badge.selectOption('total');
   await w.keyboard.press('Escape');
   await w.locator('.pk-pick').first().click();
-  await btn('换其余 2 款').waitFor();
+  await btn('换掉其余 2 款').waitFor();
   assert.equal((await load()).history[0].locks.length, 1);
   assert.equal(await btn('上一批').isDisabled(), true);
-  await btn('换其余 2 款').click();
+  await btn('换掉其余 2 款').click();
   await waitForBatch(3, initial[1]);
   const changed = await cards();
   assert.equal(initial[0], changed[0]);
   assert.notEqual(initial[1], changed[1]);
-  await btn('抽选历史').click();
+  await btn('抽卡历史').click();
   await btn('跳至本批').click();
   assert.deepEqual(await cards(), initial);
   assert.equal(await w.locator('.pk-pick').first().getAttribute('aria-pressed'), 'true');
@@ -284,7 +284,7 @@ try {
   await shot('filter');
   await w.keyboard.press('Escape');
   await setSizeMode('单款',1);
-  await btn('开始抽选').click();
+  await btn('开始抽卡').click();
   await w.locator('.pk-cards.one:not(.revealing)').waitFor();
   assert.ok(await verifySize());
   await shot('one');
@@ -304,7 +304,7 @@ try {
   await btn('返回本批').click();
   await btn('取消选择').click();
   await setSizeMode('五选一',5);
-  await btn('开始抽选').click();
+  await btn('开始抽卡').click();
   await waitForBatch(5);
   assert.equal((await cards()).length, 5);
   await shot('five');
@@ -445,7 +445,7 @@ try {
   );
   assert.ok(await verifySize());
   await shot('small');
-  await btn('抽选偏好').click();
+  await btn('抽卡偏好').click();
   await btn('高级设置').click();
   await w.locator('.pk-sheet input[type=range]').first().fill('2');
   await btn('保存设置').click();
@@ -488,7 +488,7 @@ try {
     await immersiveExit().click();
     assert.deepEqual(await cards(), pack.items.map(item => item.name));
   } else {
-    await btn('开始抽选').click();
+    await btn('开始抽卡').click();
   }
   await waitForBatch(10);
   assert.equal((await cards()).length, 10);
@@ -506,11 +506,11 @@ try {
   await waitForBatch(8);
   assert.equal((await cards()).length, 8);
   await setSizeMode('五选一',5);
-  await btn('开始抽选').click();
+  await btn('开始抽卡').click();
   await waitForBatch(5);
-  await btn('抽选偏好').click();
+  await btn('抽卡偏好').click();
   await btn('排除/推荐管理').click();
-  await btn('抽选权重偏好').click();
+  await btn('抽卡权重偏好').click();
   await w.keyboard.press('Escape');
   await w.getByTestId('candidate-count').click();
   await w.locator('dialog details').first().click();
@@ -529,7 +529,7 @@ try {
   await boot();
   await w.getByTestId('picker-page').waitFor();
   assert.equal((await load()).prefs.size, 5);
-  await btn('抽选历史').click();
+  await btn('抽卡历史').click();
   await btn('恢复本批').click();
   await w.locator('.pk-info strong').nth(4).waitFor();
   assert.equal((await cards()).length, 5);
@@ -672,7 +672,7 @@ try {
     await btn('应用筛选').click();
     await w.locator('dialog').waitFor({state:'hidden'});
     await btn('清理库存').click();
-    await btn('开始抽选').click();
+    await btn('开始抽卡').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('.pk-lock').first().click();
@@ -846,13 +846,13 @@ async function checkOverview() {
     }
     const target = old.items.find(g=>g.id!==overlapId);
     const cross = w.locator('.pk-rule').filter({hasText:target.name}).first().getByRole('button',{name:'退出筛选并恢复本批'});
-    await btn('抽选历史').click();
+    await btn('抽卡历史').click();
     const row = w.locator('.pk-rule').filter({hasText:target.name}).first();
     await row.locator('.pk-tags button').filter({hasText:target.name}).first().click();
     await w.locator('.showcase h1').filter({hasText:target.name}).waitFor();
     await w.keyboard.press('Escape');
     await w.locator('.showcase').waitFor({state:'detached'});
-    await btn('抽选历史').click();
+    await btn('抽卡历史').click();
     const n = (await load()).history.length;
     await cross.click();
     await waitForBatch(3);
@@ -1044,7 +1044,7 @@ async function checkSound() {
   }
 
   await configure(true, true);
-  await btn('开始抽选').click();
+  await btn('开始抽卡').click();
   await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.equal(await w.locator('.pk-pack').count(), 0);
   await configure(false);
@@ -1075,7 +1075,7 @@ async function checkBrowserLibrary() {
   await supply([]);
   await panel.getByRole('alert').waitFor();
   await supply([480, 413150, 413150, 991122]);
-  await btn('预览个人库存').click();
+  await btn('预览个人游戏库').click();
   const submit = btn('确认合并库存');
   await submit.waitFor();
   assert.equal(await submit.isEnabled(), false);
@@ -1086,7 +1086,7 @@ async function checkBrowserLibrary() {
   await submit.scrollIntoViewIfNeeded();
   await shot('browser-preview');
   await submit.click();
-  await panel.getByRole('button', {name:'预览个人库存'}).waitFor();
+  await panel.getByRole('button', {name:'预览个人游戏库'}).waitFor();
   const after = await library();
   assert.equal(after.length,19);
   assert.ok(after.includes(991122) && !after.includes(999999));

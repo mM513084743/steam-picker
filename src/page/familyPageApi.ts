@@ -115,7 +115,7 @@ async function runFamilySync(steamIdOverride?: string): Promise<PageSyncResult> 
             pageSteamId: steamId,
             encoding: 'json',
             transport: 'dynamicstore',
-            warnings: ['当前账号未加入 Steam 家庭组，已自动通过商店同源接口同步个人自有游戏库（可继续执行标签同步补齐游戏名称）'],
+            warnings: ['当前账号未加入 Steam 家庭，已自动同步个人游戏库（可继续执行标签同步补齐游戏名称）'],
           };
         }
       } catch {

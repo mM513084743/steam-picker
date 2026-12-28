@@ -389,7 +389,7 @@ export class SteamSession {
         return {
           ok: false,
           code: 'not_logged_in',
-          message: '尚未保存内嵌 Steam 登录会话（可先点“打开 Steam 登录窗口”登录一次，后续即可后台静默同步）。',
+          message: '尚未保存内嵌 Steam 登录会话（可先点「打开 Steam 登录窗口」登录一次，之后就能后台自动同步）。',
         };
       }
     } catch {
@@ -417,7 +417,7 @@ export class SteamSession {
       this.emitStatus({
         state: 'syncing',
         windowOpen: false,
-        message: '正在后台静默复用已保存的 Steam 会话同步游戏库…',
+        message: '正在用保存的登录状态后台同步游戏库……',
       });
 
       const loaded = await new Promise<boolean>((resolve) => {
@@ -442,7 +442,7 @@ export class SteamSession {
         return {
           ok: false,
           code: 'network',
-          message: '后台静默连接 Steam 商店超时，请检查网络或代理设置。',
+          message: '后台连接 Steam 商店超时，请检查网络或代理设置。',
         };
       }
 
@@ -468,7 +468,7 @@ export class SteamSession {
       if (!result.ok) {
         const code = asSyncCode(result.code);
         this.restoreStatusAfterSync();
-        return { ok: false, code, message: result.message || '后台静默同步失败' };
+        return { ok: false, code, message: result.message || '后台同步失败' };
       }
 
       if (result.countryCode && /^[A-Z]{2}$/.test(result.countryCode)) {
@@ -513,7 +513,7 @@ export class SteamSession {
       return {
         ok: false,
         code: 'unknown',
-        message: `后台静默同步异常：${error instanceof Error ? error.message : String(error)}`,
+        message: `后台同步异常：${error instanceof Error ? error.message : String(error)}`,
       };
     } finally {
       if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
@@ -527,7 +527,7 @@ export class SteamSession {
       return {
         ok: false,
         code: 'not_logged_in',
-        message: '已打开 Steam 登录窗口：请先完成登录（含 Steam Guard / 验证码），再点击“同步家庭库”。',
+        message: '已打开 Steam 登录窗口：请先完成登录（含 Steam Guard / 验证码），再点击「从已打开窗口同步」。',
       };
     }
     const wc = win.webContents;
@@ -542,7 +542,7 @@ export class SteamSession {
     this.emitStatus({
       state: 'syncing',
       windowOpen: true,
-      message: '正在通过商店同源网关读取家庭组与共享游戏库…',
+      message: '正在读取 Steam 家庭与共享游戏库……',
     });
 
     let result: PageScriptResult | null = null;
@@ -585,7 +585,7 @@ export class SteamSession {
     const validation = validateAndNormalizeSnapshot(result.report);
     if (!validation.ok) {
       this.restoreStatusAfterSync();
-      return { ok: false, code: 'invalid', message: `家庭库数据校验失败：${validation.errors.join('；')}` };
+      return { ok: false, code: 'invalid', message: `游戏库数据校验失败：${validation.errors.join('；')}` };
     }
     const snapshot = validation.snapshot;
     const detectedSteamId = snapshot.steamid;
@@ -642,7 +642,7 @@ export class SteamSession {
       return {
         ok: false,
         code: 'unknown',
-        message: `保存家庭库快照失败：${error instanceof Error ? error.message : String(error)}`,
+        message: `保存游戏库文件失败：${error instanceof Error ? error.message : String(error)}`,
       };
     }
   }

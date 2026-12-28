@@ -36,7 +36,7 @@ function showPanel(title: string, lines: string[], kind: 'info' | 'success' | 'e
   hint.textContent = 'Steam 抽选器 · 只向 store.steampowered.com 发送只读请求，不读取密码。';
   panel.appendChild(hint);
   const btn = document.createElement('button');
-  btn.textContent = kind === 'info' ? '请稍候…' : '关闭';
+  btn.textContent = kind === 'info' ? '请稍候……' : '关闭';
   btn.disabled = kind === 'info';
   btn.style.cssText = `margin-top:16px;padding:8px 18px;border-radius:8px;border:none;background:${kind === 'info' ? '#2a3a4a' : accent};color:${kind === 'info' ? '#9fb3c8' : '#04121c'};font-weight:700;cursor:pointer;`;
   if (kind !== 'info') btn.onclick = () => overlay.remove();
@@ -66,7 +66,7 @@ export async function runExporter(): Promise<FamilySnapshot | null> {
   }
   const fetchImpl = window.fetch.bind(window);
   try {
-    showPanel('正在导出 Steam 家庭库…', ['读取家庭组信息与共享游戏列表。', '数据较多时可能需要十几秒，请不要关闭页面。'], 'info');
+    showPanel('正在导出 Steam 游戏库……', ['读取 Steam 家庭信息与共享游戏列表。', '数据较多时可能需要十几秒，请不要关闭页面。'], 'info');
     const steamId = await detectSteamIdOnPage(fetchImpl, document, window as unknown as { g_steamID?: string });
     if (!steamId) {
       showPanel(
@@ -134,10 +134,10 @@ export async function runExporter(): Promise<FamilySnapshot | null> {
     showPanel(
       '导出完成',
       [
-        `共 ${total} 个应用：自己拥有 ${owned} 个，家庭组独有 ${familyOnly} 个（其中可玩 ${familyPlayable} 个）。`,
+        `共 ${total} 款游戏：自己拥有 ${owned} 款，家庭共享 ${familyOnly} 款（其中可玩 ${familyPlayable} 款）。`,
         '已下载 steam_family_probe_report.json。',
-        '请回到 Steam 游戏抽选器，在“同步与设置 → 家庭库快照”中导入该文件。',
-        '快照包含家庭成员 SteamID，请勿公开上传。',
+        '请回到 Steam 游戏抽选器，在「同步与设置 → 游戏库文件导入」中导入该文件。',
+        '文件包含家庭成员 SteamID，请勿公开上传。',
       ],
       'success',
     );

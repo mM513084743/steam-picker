@@ -105,7 +105,7 @@ describe('库存洞察', () => {
       expect(matches({...game,installed:false})).toBe(false);
       expect(matches({...game,playtimeSource:'unknown'})).toBe(false);
       expect(matches({...game,metadata:undefined})).toBe(false);
-      expect(()=>groupCommand(db,id,{op:'save',group:{...saved,libraryRules:['toString' as never]}})).toThrow('库存条件');
+      expect(()=>groupCommand(db,id,{op:'save',group:{...saved,libraryRules:['toString' as never]}})).toThrow('游戏库条件');
       expect(pickerCommand(db,id,{op:'preview'})?.history).toEqual([]);
     } finally {db.close();}
   });

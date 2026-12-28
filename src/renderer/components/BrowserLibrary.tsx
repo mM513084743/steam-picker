@@ -36,7 +36,7 @@ export function BrowserLibrary({ boot, onChanged }: {
   async function loadFile(file: File) {
     reset();
     setIds([]);
-    setBusy('读取中…');
+    setBusy('读取中……');
     try {
       if (file.size > maxBrowserFileSize) throw Error('文件超过 8 MB，请确认选中了 Steam 数据文件。');
       setIds(readBrowserLibrary(await file.text()));
@@ -46,7 +46,7 @@ export function BrowserLibrary({ boot, onChanged }: {
   async function submit() {
     if (busy || !steamid || !ids.length || (preview && !verified)) return;
     fail('');
-    setBusy(preview ? '正在导入…' : '正在预览…');
+    setBusy(preview ? '正在导入……' : '正在预览……');
     try {
       const result = await api.browserLibrary(steamid, ids, preview);
       if (!preview) {
@@ -55,13 +55,13 @@ export function BrowserLibrary({ boot, onChanged }: {
       }
       reset();
       setIds([]);
-      notify('导入完成，新增 ' + result.added + ' 个应用，保留了原有库存。', 'success');
+      notify('导入完成，新增 ' + result.added + ' 款游戏，保留了原有游戏库。', 'success');
       if (metadata) {
-        setBusy('正在从 Steam 补全名称和标签…');
+        setBusy('正在从 Steam 补全名称和标签……');
         try {
           const sync = await api.syncTags(false, steamid);
-          if (!sync.ok || sync.partial) notify('库存已保存。部分名称未补全，可在「数据与标签缓存」重试。', 'info');
-        } catch { notify('库存已保存，联网补全失败，可稍后重试。', 'info'); }
+          if (!sync.ok || sync.partial) notify('游戏库已保存。部分名称未补全，可在「数据与标签缓存」重试。', 'info');
+        } catch { notify('游戏库已保存，联网补全失败，可稍后重试。', 'info'); }
       }
       await onChanged();
     } catch (e) {
@@ -81,7 +81,7 @@ export function BrowserLibrary({ boot, onChanged }: {
       </div>
     </div>
     <div>
-      <strong>1　用浏览器保存 Steam 官方数据</strong>
+      <strong>1 · 用浏览器保存 Steam 官方数据</strong>
       <div className="muted small">确认登录的是目标账号。打开数据页后按 Ctrl + S 保存原始 JSON，也可以复制页面纯文本保存为 .txt 文件。</div>
       <div className="row gap-8 wrap" style={{marginTop: 10}}>
         <a className="btn btn-secondary" href="https://store.steampowered.com/dynamicstore/userdata/" target="_blank" rel="noopener noreferrer">
@@ -93,10 +93,10 @@ export function BrowserLibrary({ boot, onChanged }: {
       </div>
     </div>
     <div>
-      <strong>2　选择目标账号和文件</strong>
+      <strong>2 · 选择目标账号和文件</strong>
       <div className="muted small">这个文件里不含账号信息，请选择对应的账号，或粘贴你的 17 位 SteamID / 个人主页链接。</div>
       <div className="row gap-8 wrap align-center" style={{marginTop: 10}}>
-        <input className="input grow mono" aria-label="导入目标 SteamID64" placeholder="SteamID64 或 https://steamcommunity.com/profiles/…"
+        <input className="input grow mono" aria-label="导入目标 SteamID64" placeholder="SteamID64 或 https://steamcommunity.com/profiles/……"
           list="browser-library-accounts" value={target} disabled={!!busy} maxLength={100}
           onChange={e => { reset(); setTarget(e.target.value); }} />
         <datalist id="browser-library-accounts">
@@ -113,23 +113,23 @@ export function BrowserLibrary({ boot, onChanged }: {
         </label>
       </div>
       {target && !steamid && <div className="small text-amber">请到「查看我的 SteamID」复制数字编号。自定义 /id/ 短链接无法离线识别。</div>}
-      {ids.length > 0 && <p className="small" role="status">已读取 {ids.length} 个自有应用，可能包含 DLC 和工具。文件不含时长和家庭共享清单。</p>}
+      {ids.length > 0 && <p className="small" role="status">已读取 {ids.length} 款你拥有的游戏，可能包含 DLC 和工具。文件不含时长和家庭共享清单。</p>}
     </div>
     {preview && <>
       <div className="alert alert-warn">
         <div>
-          <strong>目标账号 {preview.steamid}　·　{preview.before ? '合并到现有档案' : '创建新档案'}</strong>
-          <p>原有 {preview.before} 个，新增 {preview.added} 个，另有 {preview.alsoOwned} 个共享应用将同时标为自有。合并后共 {preview.total} 个，不删除已有应用。</p>
+          <strong>目标账号 {preview.steamid} · {preview.before ? '合并到现有档案' : '创建新档案'}</strong>
+          <p>原有 {preview.before} 款，新增 {preview.added} 款，另有 {preview.alsoOwned} 款共享游戏会同时标为自己拥有。合并后共 {preview.total} 款，不会删除已有游戏。</p>
         </div>
       </div>
       <label><input type="checkbox" disabled={!!busy} checked={verified} onChange={e => verify(e.target.checked)}/> 我已核对文件和目标账号一致</label>
       <label><input type="checkbox" disabled={!!busy} checked={metadata} onChange={e => setMetadata(e.target.checked)}/> 导入后联网补全名称和标签（可选）</label>
-      <div className="muted small">离线新增的应用先显示为 App 编号。以后可在「同步与设置 → 数据与标签缓存」增量补全。</div>
+      <div className="muted small">离线新增的游戏先显示为 App 编号。以后可在「同步与设置 → 数据与标签缓存」补全。</div>
     </>}
     {error && <div role="alert" className="alert alert-error">{error}</div>}
     <div className="row gap-8">
       <button className="btn btn-primary" type="button" disabled={!!busy || !steamid || !ids.length || (!!preview && !verified)}
-        onClick={() => void submit()}>{busy || (preview ? '确认合并库存' : '预览个人库存')}</button>
+        onClick={() => void submit()}>{busy || (preview ? '确认合并游戏库' : '预览个人游戏库')}</button>
     </div>
   </div>;
 }

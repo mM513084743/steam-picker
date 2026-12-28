@@ -150,7 +150,7 @@ function sanitizeUserState(raw: unknown): UserStatePatch {
 
 function requireActiveProfile(ctx: AppContext): Profile {
   const profile = ctx.db.getActiveProfile();
-  if (!profile) throw new Error('还没有账号档案，请先导入家庭库快照或登录 Steam 同步。');
+  if (!profile) throw new Error('还没有账号档案，请先导入游戏库文件或登录 Steam 同步。');
   return profile;
 }
 
@@ -258,7 +258,7 @@ export function registerIpc(ctx: AppContext): void {
     if (!active) return null;
     const library = ctx.db.getLibrary(active.id);
     try { ctx.db.recordLibraryDay(library); }
-    catch { console.warn('库存历史记录写入失败，仍可正常浏览'); }
+    catch { console.warn('游戏库历史记录写入失败，仍可正常浏览'); }
     return library;
   });
   handle(IPC.scanInstall, (): ScanInstallResult => ctx.scanAndStoreInstall());
@@ -290,7 +290,7 @@ export function registerIpc(ctx: AppContext): void {
     const appid = asInt(rawAppid, 0);
     const mode = rawMode === 'install' ? 'install' : 'run';
     if (appid <= 0) return { ok: false, error: 'AppID 无效' };
-    if (mode === 'run' && !ctx.db.getActiveProfile()) return { ok: false, error: '请先导入家庭库快照' };
+    if (mode === 'run' && !ctx.db.getActiveProfile()) return { ok: false, error: '请先导入游戏库文件' };
     try {
       await shell.openExternal(buildSteamLaunchUrl(appid, mode));
       return { ok: true };
@@ -441,7 +441,7 @@ export function registerIpc(ctx: AppContext): void {
   });
   handle(IPC.previewAliasImport, (rawFormat, rawText): AliasImportPreview => {
     const active = ctx.db.getActiveProfile();
-    if (!active) return { ok: false, totalRows: 0, validRows: 0, errors: ['请先导入家庭库快照'], sample: [] };
+    if (!active) return { ok: false, totalRows: 0, validRows: 0, errors: ['请先导入游戏库文件'], sample: [] };
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const text = typeof rawText === 'string' ? rawText : '';
     const parsed = parseAliasImport(format, text);
@@ -483,7 +483,7 @@ export function registerIpc(ctx: AppContext): void {
   });
   handle(IPC.exportAliases, (rawFormat): AliasExportResult => {
     const active = ctx.db.getActiveProfile();
-    if (!active) return { ok: false, error: '请先导入家庭库快照' };
+    if (!active) return { ok: false, error: '请先导入游戏库文件' };
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const rows = ctx.db.exportAliases(active.id);
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -714,12 +714,12 @@ export function registerIpc(ctx: AppContext): void {
     let addedGames = 0;
 
     // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
-    emitStep('library', 1, '第 1/5 步：正在检查并同步最新 Steam 游戏清单…');
+    emitStep('library', 1, '第 1/5 步：正在检查并同步最新的 Steam 游戏清单……');
     const silent = await ctx.steam.syncSilent();
     if (silent.ok) {
       librarySource = 'silent_steam';
       addedGames = silent.diff?.added ?? 0;
-      libraryMessage = `已静默复用 Steam 登录态更新游戏库（当前共 ${silent.diff?.totalAfter ?? 0} 款，新增 ${addedGames} 款）`;
+      libraryMessage = `已用保存的登录状态更新游戏库（当前共 ${silent.diff?.totalAfter ?? 0} 款，新增 ${addedGames} 款）`;
       const country = ctx.steam.consumeDetectedCountry();
       if (country && /^[A-Z]{2}$/.test(country)) {
         try {
@@ -747,7 +747,7 @@ export function registerIpc(ctx: AppContext): void {
         });
         if (owned.ok) {
           librarySource = 'web_api';
-          libraryMessage = owned.message ?? '已通过 Steam Web API 更新自有游戏与精确时长';
+          libraryMessage = owned.message ?? '已通过 Steam Web API 更新自己购买的游戏与精确时长';
         } else if (owned.error) {
           warnings.push(owned.error);
         }
@@ -765,7 +765,7 @@ export function registerIpc(ctx: AppContext): void {
           if (localRes.ok && (localRes.diff?.added ?? 0) > 0) {
             librarySource = 'local_vdf';
             addedGames = localRes.diff?.added ?? 0;
-            libraryMessage = `已从本机新安装记录增量纳入 ${addedGames} 款游戏`;
+            libraryMessage = `已从本机新安装记录补充 ${addedGames} 款游戏`;
           } else {
             librarySource = 'existing';
             libraryMessage = '沿用当前本地档案清单（登录一次内嵌 Steam 或配置 API Key 后即可自动拉取新购未安装游戏）';
@@ -789,10 +789,10 @@ export function registerIpc(ctx: AppContext): void {
 
     const active = ctx.db.getActiveProfile();
     if (!active) {
-      emitStep('done', 5, '尚未检测到任何 Steam 账号或快照，请先登录、导入快照或检测本机 Steam 目录。');
+      emitStep('done', 5, '尚未检测到任何 Steam 账号或游戏库文件，请先登录、导入文件或检测本机 Steam 目录。');
       return {
         ok: false,
-        error: '尚未建立账号档案：请先通过本机账号快启、内嵌登录、Web API 或快照 JSON 建立档案。',
+        error: '尚未建立账号档案：请先通过本机免登录建库、内嵌登录、Web API 或游戏库文件建立档案。',
         librarySource: 'none',
         libraryMessage: '未找到可用账号',
         addedGames: 0,
@@ -806,13 +806,13 @@ export function registerIpc(ctx: AppContext): void {
     }
 
     // Step 2: 扫描本机安装状态
-    emitStep('install', 2, '第 2/5 步：正在扫描本机 Steam 安装状态…');
+    emitStep('install', 2, '第 2/5 步：正在扫描本机 Steam 安装状态……');
     const scanRes = ctx.scanAndStoreInstall();
     const installedMatched = scanRes.install.matchedProfileGames ?? 0;
 
     // Step 3: 同步本机隐藏游戏（按设置开关）
     let hiddenSynced = 0;
-    emitStep('hidden', 3, '第 3/5 步：正在检查本机 Steam 隐藏游戏标记…');
+    emitStep('hidden', 3, '第 3/5 步：正在检查本机 Steam 隐藏游戏标记……');
     if (ctx.settings.getSyncHiddenGames()) {
       const hid = syncHiddenGamesForProfile(ctx.locateSteam(), ctx.db, active.id, active.steamid);
       if (hid.ok) hiddenSynced = hid.newlyBlacklisted;
@@ -821,7 +821,7 @@ export function registerIpc(ctx: AppContext): void {
     // Step 4: 差量同步新增/缺失游戏的商店标签与简中名
     let tagsSucceeded = 0;
     let tagsFailed = 0;
-    emitStep('tags', 4, '第 4/5 步：正在差量补齐缺失的商店标签与官方简中名…');
+    emitStep('tags', 4, '第 4/5 步：正在补齐缺失的商店标签与官方中文名……');
     if (!ctx.tagSyncRunning) {
       ctx.tagSyncRunning = true;
       try {
@@ -835,7 +835,7 @@ export function registerIpc(ctx: AppContext): void {
           onProgress: (p) => {
             ctx.emit(EVENTS.tagSyncProgress, p);
             if (p.total > 0) {
-              emitStep('tags', 4, `第 4/5 步：同步商店标签与简中名（${p.done}/${p.total}）…`);
+              emitStep('tags', 4, `第 4/5 步：同步商店标签与中文名（${p.done}/${p.total}）……`);
             }
           },
         });
@@ -853,7 +853,7 @@ export function registerIpc(ctx: AppContext): void {
 
     // Step 5: 扫描复用本机 Steam 客户端封面缓存
     let localCoversReused = 0;
-    emitStep('images', 5, '第 5/5 步：正在扫描复用本机 Steam 客户端封面缓存…');
+    emitStep('images', 5, '第 5/5 步：正在扫描复用本机 Steam 客户端封面缓存……');
     try {
       const imgStatus = await ctx.coverCache.command('scan');
       localCoversReused = imgStatus.steamFiles ?? 0;
@@ -861,7 +861,7 @@ export function registerIpc(ctx: AppContext): void {
       /* ignore */
     }
 
-    emitStep('done', 5, '一键全量同步完成！');
+    emitStep('done', 5, '一键同步完成');
     return {
       ok: true,
       librarySource,
@@ -908,7 +908,7 @@ export function registerIpc(ctx: AppContext): void {
 
   handle(IPC.nameProbe, async (rawRequest): Promise<NameProbeRunResult> => {
     const active = requireActiveProfile(ctx);
-    if (ctx.nameProbeAbort) return { ok: false, probed: 0, hits: 0, blockedSources: [], error: '已有抓取任务在运行' };
+    if (ctx.nameProbeAbort) return { ok: false, probed: 0, hits: 0, blockedSources: [], error: '已有查询任务在运行' };
 
     const rec = (rawRequest && typeof rawRequest === 'object' ? rawRequest : {}) as {
       appids?: unknown;
@@ -954,7 +954,7 @@ export function registerIpc(ctx: AppContext): void {
         currentAppid: null,
         hits: 0,
         blockedSources: [],
-        message: toProbe.length === 0 ? '全部缺口已有缓存，无需重新抓取' : `准备抓取 ${toProbe.length} 款…`,
+        message: toProbe.length === 0 ? '全部缺少中文名的游戏都已有缓存，无需重新查询' : `准备查询 ${toProbe.length} 款……`,
         finished: false,
         ok: true,
       });
@@ -973,7 +973,7 @@ export function registerIpc(ctx: AppContext): void {
             currentAppid: tick.appid,
             hits: tick.hits,
             blockedSources: tick.blockedSources,
-            message: `正在抓取 ${tick.done}/${tick.total}`,
+            message: `正在查询 ${tick.done}/${tick.total}`,
             finished: false,
             ok: true,
           });
@@ -993,7 +993,7 @@ export function registerIpc(ctx: AppContext): void {
         currentAppid: null,
         hits,
         blockedSources,
-        message: aborted ? '已取消' : `完成：抓取 ${probed} 款，命中 ${hits} 款`,
+        message: aborted ? '已取消' : `完成：查询 ${probed} 款，找到 ${hits} 款`,
         finished: true,
         ok: true,
       });
@@ -1007,7 +1007,7 @@ export function registerIpc(ctx: AppContext): void {
         currentAppid: null,
         hits,
         blockedSources,
-        message: `抓取失败：${message}`,
+        message: `查询失败：${message}`,
         finished: true,
         ok: false,
       });

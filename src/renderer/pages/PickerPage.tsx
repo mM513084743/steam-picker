@@ -54,13 +54,13 @@ import './picker.css';
 
 const titles = {
   filters: '筛选游戏',
-  weights: '抽选偏好',
-  history: '抽选历史',
+  weights: '抽卡偏好',
+  history: '抽卡历史',
   scenes: '情景管理',
-  odds: '首抽概率',
+  odds: '下一次抽卡概率',
   feedback: '更多操作',
-  manage: '抽选偏好',
-  size: '自定义抽选数量',
+  manage: '排除与推荐管理',
+  size: '自定义抽卡数量',
   help: '键盘快捷键',
 };
 type Tab = keyof typeof titles;
@@ -125,7 +125,7 @@ export function PickerPage(props: Props) {
   return data ? (
     <Picker {...props} initial={data.state} meta={data.meta} />
   ) : (
-    <div className="page-scroll">正在读取抽选偏好…</div>
+    <div className="page-scroll">正在读取抽卡偏好……</div>
   );
 }
 function Picker({
@@ -666,8 +666,8 @@ function Picker({
       open(null);
       if (value === -1) {
         await draw(menu, false, true);
-        notify('已从「' + scene.name + '」排除，可在筛选中恢复');
-      } else notify('已更新「' + scene.name + '」偏好，下次抽取生效');
+        notify('已从「' + scene.name + '」排除，可在「筛选游戏 → 本情景的个人反馈」中恢复');
+      } else notify('已更新「' + scene.name + '」偏好，下次抽卡生效');
     });
   }
   function detail(id: number, compare = false) {
@@ -758,7 +758,7 @@ function Picker({
       markSeen(h.items.map((x) => x.id));
       setTimeline([h.key]);
       go(0);
-      notify('已恢复该批次，移除或暂停推荐的游戏会隐藏');
+      notify('已恢复这一批；被你移出或暂停推荐的游戏不会显示');
     });
   }
   // Both entry points consume a single real batch. Preference reloads must not draw again.
@@ -778,7 +778,7 @@ function Picker({
   const immersiveButton = (
     <button type="button" className="pk-immersive-btn" disabled={!canDrawImmersive} onClick={drawImmersive}>
       <Sparkles />
-      沉浸撕包
+      沉浸开包
     </button>
   );
   const button = () => {
@@ -848,7 +848,7 @@ function Picker({
       ['不限安装状态', { ...p, filters: { ...p.filters, install: 'all' } }],
       ['不限游玩状态', { ...p, filters: { ...p.filters, play: 'all' } }],
       ['放宽标签', { ...p, filters: { ...p.filters, tagIds: [], excludeTagIds: [] } }],
-      ['自由抽选', { ...p, scene: 'any' }],
+      ['自由抽卡', { ...p, scene: 'any' }],
       [
         '重置筛选',
         {
@@ -866,7 +866,7 @@ function Picker({
       const n = rankPool(candidates, v, store.personal, store.recent, now, store.groups).items.length;
       return n ? (
         <button key={label} onClick={() => apply(v)}>
-          {label} · 可抽 {n} 款
+          {label} · 可抽卡 {n} 款
         </button>
       ) : null;
     });
@@ -874,9 +874,7 @@ function Picker({
   const label = motion
     ? '跳过动画'
     : revealPhase !== 'idle'
-      ? activeTheme === 'endfield'
-        ? '全部解封'
-        : '跳过动画'
+      ? '跳过动画'
       : selectedVisible
       ? '就玩这个'
       : allLocked
@@ -884,13 +882,13 @@ function Picker({
         : !pool.items.length
           ? '调整筛选'
           : !remaining.length
-            ? '新一轮抽选'
+            ? '新一轮抽卡'
             : activeLocks.length
-              ? '换其余 ' + count + ' 款'
+              ? '换掉其余 ' + count + ' 款'
               : p.size === 1
-                ? '再抽一次'
+                ? '再抽卡一次'
                 : count < p.size
-                  ? '抽剩余 ' + count + ' 款'
+                  ? '抽卡剩余 ' + count + ' 款'
                   : '换一批';
   const primary = (text: string, icon: ReactNode) => (
     <button className="pk-primary" data-testid="draw-btn" disabled={busy} onClick={button}>
@@ -979,8 +977,8 @@ function Picker({
                 <label>低性能模式<input type="checkbox" disabled={busy} checked={!!p.lowPerf}
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
             </div>
-            <button onClick={() => open('weights')}><Settings2 />抽选偏好</button>
-            <button onClick={() => open('history')}><History />抽选历史</button>
+            <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
+            <button onClick={() => open('history')}><History />抽卡历史</button>
           </div>
         </header>
         {final && selectedVisible ? (
@@ -988,7 +986,7 @@ function Picker({
             <div className="pk-feature">
               <Art key={selected} game={picked} />
               <div>
-                <small>{batch?.scene.name}　/　本次选择</small>
+                <small>{batch?.scene.name} · 本次选择</small>
                 <h2>{picked.name}</h2>
                 <p>{picked.nameOriginal !== picked.name ? picked.nameOriginal : ''}</p>
                 <p>
@@ -1039,7 +1037,7 @@ function Picker({
                   </button>
                 </div>
                 <div className="pk-tools">
-                  <select className="pk-compact-size" aria-label="抽选数量" value={p.size}
+                  <select className="pk-compact-size" aria-label="抽卡数量" value={p.size}
                     onChange={e => Number(e.target.value) ? switchMode(Number(e.target.value)) : open('size')}>
                     <option value="1">单款</option>
                     <option value="3">三选一</option>
@@ -1085,7 +1083,7 @@ function Picker({
                         对比候选
                       </button>
                     )}
-                    <button title="查看下一抽概率" data-testid="candidate-count" onClick={() => open('odds')}>
+                    <button title="查看下一次抽卡概率" data-testid="candidate-count" onClick={() => open('odds')}>
                       候选 <span className="candidate-num">{remaining.length}</span> 款 <ChevronRight />
                     </button>
                     <button className="pk-outline" onClick={() => open('filters')}>
@@ -1117,10 +1115,10 @@ function Picker({
                 {pool.items.length ? (
                   <>
                     <p>
-                      {scene.name}　·　{p.equal ? '完全随机' : '智能加权'}　·　
+                      {scene.name} · {p.equal ? '完全随机' : '智能加权'} ·{' '}
                       {remaining.length
-                        ? '本次抽出 ' + Math.min(p.size, remaining.length) + ' 款'
-                        : '本轮已看完'}
+                        ? '本次抽卡 ' + Math.min(p.size, remaining.length) + ' 款'
+                        : '这一轮已经抽完'}
                     </p>
                     {!p.equal && scene.rules.length > 0 && !meta.tags.length && (
                       <button onClick={onGoSync}>
@@ -1128,15 +1126,15 @@ function Picker({
                       </button>
                     )}
                     <div className="pk-actions">
-                      {primary(remaining.length ? '开始抽选' : '新一轮抽选', <Shuffle />)}
+                      {primary(remaining.length ? '开始抽卡' : '新一轮抽卡', <Shuffle />)}
                       {immersiveButton}
                     </div>
                   </>
                 ) : (
                   <>
                     <p>
-                      {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 ·
-                      冷却排除 {pool.blocked} 款
+                      {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 符合条件 {pool.base} 款 · 已暂停推荐 {pool.snoozed} 款 ·
+                      冷却中 {pool.blocked} 款
                     </p>
                     <p>
                       {pool.unknown ? '其中 ' + pool.unknown + ' 款游玩时长未知。' : ''}
@@ -1162,7 +1160,7 @@ function Picker({
                     <div>{relaxations()}</div>
                     <div>
                       <button onClick={() => open('weights')}>冷却设置</button>
-                      <button onClick={() => open('manage')}>推荐管理</button>
+                      <button onClick={() => open('manage')}>排除与推荐管理</button>
                     </div>
                   </>
                 )}
@@ -1285,7 +1283,7 @@ function Picker({
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
                               <Monitor />
                               {g.installed ? '已安装' : '未安装'}
-                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自有' : '共享'}
+                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自己拥有' : '家庭共享'}
                             </small>
                             <span
                               title={
@@ -1404,11 +1402,11 @@ function Picker({
                         >
                           {locked ? <Lock /> : <LockOpen />}
                         </button>
-                        <button className="pk-confirm-card" aria-label={'就玩这个 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这个</button>
+                        <button className="pk-confirm-card" aria-label={'就玩这款 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这款</button>
                         <div className="pk-foot" onClick={e => e.stopPropagation()}>
                           <button
                             aria-label={"换一个 " + g.name}
-                            title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '本轮已看完'}
+                            title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '这一轮已经抽完'}
                             disabled={locked || !remaining.length || busy}
                             onClick={() => void run(() => draw(id))}
                           >
@@ -1464,7 +1462,7 @@ function Picker({
                     {selectedVisible
                       ? '已选中「' + picked.name + '」'
                       : !remaining.length
-                        ? '本轮已看完，重开将清除锁定'
+                        ? '这一轮已经抽完，重开会清除锁定'
                         : activeLocks.length
                           ? '已锁定 ' + activeLocks.length + ' 款，换批时保留'
                           : lockUses < 3 ? '点击卡片锁定，换一批时保留' : ''}
@@ -1476,8 +1474,8 @@ function Picker({
                 <div>
                   <button onClick={() => open('help')}>快捷键</button>
                 </div>
-                <span title="候选数指本轮尚未展示、下一次可抽的游戏数">
-                  本轮看过 {seen.length} / {total} 款　·　剩余 {remaining.length} 款
+                <span title="候选数指本轮尚未展示、下一次可抽卡的游戏数">
+                  本轮看过 {seen.length} / {total} 款 · 剩余 {remaining.length} 款
                 </span>
               </footer>
           </>
@@ -1503,8 +1501,8 @@ function Picker({
         >
           {(tab === 'weights' || tab === 'manage') && (
             <div className="pk-tags" role="group" aria-label="偏好分类">
-              <button aria-pressed={tab === 'weights'} onClick={() => open('weights')}>抽选权重偏好</button>
-              <button aria-pressed={tab === 'manage'} onClick={() => open('manage')}>排除/推荐管理</button>
+              <button aria-pressed={tab === 'weights'} onClick={() => open('weights')}>抽卡权重偏好</button>
+              <button aria-pressed={tab === 'manage'} onClick={() => open('manage')}>排除与推荐管理</button>
             </div>
           )}
           {['weights', 'manage', 'filters', 'scenes'].includes(tab) && (
@@ -1524,7 +1522,7 @@ function Picker({
           )}
           {tab === 'size' && (
             <>
-              <p>每批抽取 2–10 款。候选不足时只展示剩余游戏。</p>
+              <p>每批抽卡 2–10 款。候选不足时只展示剩余游戏。</p>
               <div className="pk-tags">
                 {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                   <button key={n} className={n === custom ? 'marked' : ''} onClick={() => setCustom(n)}>
@@ -1533,7 +1531,7 @@ function Picker({
                 ))}
               </div>
               <button className="pk-primary" onClick={() => switchMode(custom)}>
-                应用数量
+                每批抽卡 {custom} 款
               </button>
             </>
           )}
@@ -1610,7 +1608,7 @@ function Picker({
                     >
                       很符合
                     </button>
-                    <button onClick={() => rate(-1)}>此情景不再抽</button>
+                    <button onClick={() => rate(-1)}>此情景不再抽卡</button>
                     <button onClick={() => rate(0)}>恢复默认判断</button>
                   </div>
                 </>
@@ -1649,12 +1647,12 @@ function Picker({
           )}
           {tab === 'history' && (
             <>
-              <p>最近 200 批 · 本轮可直接跳转，恢复其他批次会载入当时的抽选条件。</p>
-              {!store.history.length && !meta.history.length && <p>还没有抽选记录。</p>}
+              <p>最近 200 批 · 本轮可直接跳转，恢复其他批次会载入当时的抽卡条件。</p>
+              {!store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
               {store.history.map((h) => (
                 <div className="pk-rule" key={h.key}>
                   <small>
-                    {formatDateTime(h.at)} · {h.scene.name} · 参与抽选 {h.count} 款
+                    {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
                   </small>
                   <div className="pk-tags">
                     {h.items.map((x) => (
@@ -1675,7 +1673,7 @@ function Picker({
                   </button>
                 </div>
               ))}
-              {!!meta.history.length && <h3>旧版单款抽选</h3>}
+              {!!meta.history.length && <h3>旧版单款抽卡</h3>}
               {meta.history.map((x) => (
                 <button
                   key={x.id}
@@ -1691,12 +1689,12 @@ function Picker({
           )}
           {tab === 'help' &&
             [
-              '空格　开始或换批，动画中可跳过',
-              '1–9、0　选择卡片，0 代表第十款',
-              'R　帮我决定',
-              '← / →　上一批 / 下一批',
-              'Esc　关闭面板或返回',
-              'Ctrl + Z　8 秒内撤销反馈',
+              '空格 · 开始或换批，动画中可跳过',
+              '1–9、0 · 选择卡片，0 代表第十款',
+              'R · 帮我决定',
+              '← / → · 上一批 / 下一批',
+              'Esc · 关闭面板或返回',
+              'Ctrl + Z · 8 秒内撤销反馈',
             ].map((t) => <p key={t}>{t}</p>)}
         </Panel>
       )}

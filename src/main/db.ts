@@ -1813,6 +1813,6 @@ export class AppDatabase {
 
   /** 供设置/测试使用：返回脱敏档案列表 */
   profileLabel(profile: Profile): string {
-    return `${maskSteamId(profile.steamid)}${profile.familyGroupId ? ` · 家庭组 ${profile.familyGroupId}` : ''}`;
+    return `${maskSteamId(profile.steamid)}${profile.familyGroupId ? ` · Steam 家庭 ${profile.familyGroupId}` : ''}`;
   }
 }

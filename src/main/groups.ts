@@ -13,12 +13,12 @@ export function createGroupTable(db: Database.Database) {
 }
 const idOk = (v: number) => Number.isSafeInteger(v) && v > 0;
 function ids(arr: number[]) {
-  if (!Array.isArray(arr) || !arr.every(idOk)) throw Error('无效的编号');
+  if (!Array.isArray(arr) || !arr.every(idOk)) throw Error('分组编号无效，请刷新后重试');
   return [...new Set(arr)];
 }
 function companies(arr: string[]) {
   if (!Array.isArray(arr) || arr.some((s) => typeof s !== 'string' || !s.trim() || s.length > 300))
-    throw Error('无效的厂商名');
+    throw Error('厂商名无效，请重新选择');
   return [...new Set(arr.map((s) => s.trim()))];
 }
 function validate(raw: Group): Group {
@@ -44,12 +44,12 @@ function validate(raw: Group): Group {
     g.publishers = companies(raw.publishers);
     if (raw.libraryRules !== undefined) {
       if (!Array.isArray(raw.libraryRules) || raw.libraryRules.some(k => typeof k !== 'string' || !Object.hasOwn(ruleNames,k)))
-        throw Error('无效的库存条件');
+        throw Error('游戏库条件无效，请重新选择');
       g.libraryRules = [...new Set(raw.libraryRules)];
     }
-    if (!hasRule(g)) throw Error('至少选择一个库存条件、包含标签或厂商');
+    if (!hasRule(g)) throw Error('至少选择一个游戏库条件、包含标签或厂商');
     if (g.tags.some((t) => g.exclude.includes(t))) throw Error('标签不能同时包含和排除');
-  } else throw Error('分组类型无效');
+  } else throw Error('分组类型无效，请重新选择');
   return g;
 }
 // Readers before 0.5.10 reject automatic groups without tags or companies.
@@ -72,7 +72,7 @@ function readStoredGroup(row: { id: number; name: string; config: string }): Gro
     // A future or damaged inventory rule must not prevent unrelated groups
     // from loading. Leave the original row untouched, including its snapshot.
     if (rules.mode !== 'auto' || rules.libraryRules === undefined) throw error;
-    console.warn('暂时跳过无法识别库存规则的分组，原始数据已保留', row.id);
+    console.warn('暂时跳过无法识别游戏库规则的分组，原始数据已保留', row.id);
     return null;
   }
   if (raw.steam) group.steam = raw.steam;
@@ -123,8 +123,8 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
       const g = validate(cmd.group);
       if (cmd.group.steam || groups.some((x) => x.id === g.id && x.steam))
         throw Error('同步分组只读，请先复制为手动组');
-      if (g.id && !groups.some(x => x.id === g.id)) throw Error('分组不存在或当前版本不支持');
-      if (reserved.has(g.name.toLowerCase())) throw Error('该名称由当前版本不支持的分组占用，请换一个名称');
+      if (g.id && !groups.some(x => x.id === g.id)) throw Error('该分组不存在或暂不支持操作，请刷新后重试');
+      if (reserved.has(g.name.toLowerCase())) throw Error('该名称已被旧版本创建的分组占用，请换一个名称');
       if (groups.some((x) => x.id !== g.id && x.name.toLowerCase() === g.name.toLowerCase()))
         throw Error('该分组名称已使用');
       const config = encodeGroup(g, () => app.getLibrary(profile).games);
@@ -134,11 +134,11 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
           g.name,
           config,
         );
-      else if (!update.run(g.name, config, profile, g.id).changes) throw Error('分组已不存在');
+      else if (!update.run(g.name, config, profile, g.id).changes) throw Error('分组已不存在，请刷新后重试');
     } else if (cmd.op === 'delete' && idOk(cmd.id)) {
-      if (!groups.some(x => x.id === cmd.id)) throw Error('分组不存在或当前版本不支持');
+      if (!groups.some(x => x.id === cmd.id)) throw Error('该分组不存在或暂不支持操作，请刷新后重试');
       if (!db.prepare('DELETE FROM library_groups WHERE profile_id=? AND id=?').run(profile, cmd.id).changes)
-        throw Error('分组已不存在');
+        throw Error('分组已不存在，请刷新后重试');
     } else if (cmd.op === 'assign' && idOk(cmd.appid)) {
       const selected = new Set(ids(cmd.ids));
       const manual = groups.filter((g) => g.mode === 'manual' && !g.steam);
@@ -150,7 +150,7 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
           : g.members.filter((id) => id !== cmd.appid);
         update.run(g.name, JSON.stringify(g), profile, g.id);
       }
-    } else throw Error('无效的分组操作');
+    } else throw Error('操作无效，请刷新后重试');
     return list();
   })();
 }

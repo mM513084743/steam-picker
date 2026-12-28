@@ -466,7 +466,7 @@ function GroupEditor({
           </label>
         ))}
         {!(manual ? filtered : preview).length && (
-          <p className="muted">{manual ? '没有符合条件的游戏' : '暂无匹配，保存后将随库存和商店数据更新'}</p>
+          <p className="muted">{manual ? '没有符合条件的游戏' : '暂无匹配，保存后将随游戏库和商店数据更新'}</p>
         )}
         {(manual ? filtered : preview).length > max && (
           <button className="btn btn-ghost" onClick={() => expand(max + 100)}>
@@ -585,7 +585,7 @@ function RulePicker({ games, group, set }: { games: GameView[]; group: Group; se
             ＋ {label(field, x)}
           </button>
         ))}
-        {matches.length > max && <button onClick={() => expand(max + 50)}>更多…</button>}
+        {matches.length > max && <button onClick={() => expand(max + 50)}>更多……</button>}
         {!matches.length && (
           <span className="muted">暂无可选项，请更换关键词或在「同步与设置」中增量同步商店数据。</span>
         )}
@@ -600,7 +600,7 @@ function RulePicker({ games, group, set }: { games: GameView[]; group: Group; se
         )}
       </div>
       <div className="muted small">
-        至少选一个库存条件、包含标签或厂商。不同条件同时满足，同类厂商任选其一。命中任一排除标签即移出。
+        至少选一个游戏库条件、包含标签或厂商。不同条件要同时满足，同类厂商满足任一即可。命中任一排除标签就会被移出。
       </div>
     </>
   );

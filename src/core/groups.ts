@@ -37,8 +37,8 @@ export type CollectionResult = {
   skipped: number;
 };
 export const ruleNames = {
-  owned: '自己拥有', family: '家庭独有', installed: '已安装', uninstalled: '未安装',
-  zero: '确认未玩', completed: '已完成', playable: '可玩', high: '好评率 ≥90%',
+  owned: '自己拥有', family: '家庭共享', installed: '已安装', uninstalled: '未安装',
+  zero: '没玩过', completed: '已通关', playable: '可玩', high: '好评率 ≥90%',
 };
 export type LibraryRule = keyof typeof ruleNames;
 export function matchesRule(g: GameView, key: LibraryRule) {

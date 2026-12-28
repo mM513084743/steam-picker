@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { GameView, LibraryResponse } from '../../shared/types';
-import { formatPlaytime, isNonGame } from '../lib/format';
+import { formatPlaytime, isNonGame, storeTypeLabel } from '../lib/format';
 import { GameCover } from '../components/GameCover';
 import { InstalledBadge, OwnerBadges, UserBadges } from '../components/GameBadges';
 
@@ -44,13 +44,13 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'playable', label: '可玩' },
   { value: 'installed', label: '已安装' },
   { value: 'uninstalled', label: '未安装' },
-  { value: 'completed', label: '已完成' },
-  { value: 'blacklisted', label: '黑名单' },
+  { value: 'completed', label: '已通关' },
+  { value: 'blacklisted', label: '永久排除' },
   { value: 'excluded', label: '暂不支持家庭共享' },
   { value: 'unplayable', label: '不可玩（家庭共享受限）' },
-  { value: 'missingZh', label: '缺少中文显示名' },
-  { value: 'tagsMissing', label: '标签/简中名待同步' },
-  { value: 'nonGame', label: '非游戏（原声带 / DLC / 工具等）' },
+  { value: 'missingZh', label: '缺少中文名' },
+  { value: 'tagsMissing', label: '标签/中文名待同步' },
+  { value: 'nonGame', label: '非游戏（原声音乐 / DLC / 工具等）' },
 ];
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
@@ -78,9 +78,9 @@ function useElementWidth<T extends HTMLElement>(enabled: boolean) {
 }
 
 function cardFlag(game: GameView): string | null {
-  if (isNonGame(game.storeType)) return `非游戏 · ${game.storeType}`;
-  if (!game.playable) return '不可用 · 共享排除';
-  if (game.ownedByMe && game.sharingExcluded) return '自有 · 不参与共享';
+  if (isNonGame(game.storeType)) return `非游戏 · ${storeTypeLabel(game.storeType)}`;
+  if (!game.playable) return '不可玩 · 家庭共享受限';
+  if (game.ownedByMe && game.sharingExcluded) return '自己拥有 · 不参与共享';
   return null;
 }
 
@@ -121,7 +121,7 @@ export function LibraryPage({
     setError('');
     getApi().batchCommand(profile, {op:'preview'}).then(state => {
       if (!live) return;
-      if (!state) throw Error('无法读取抽选偏好');
+      if (!state) throw Error('无法读取抽卡偏好');
       setPick({...state, prefs: state.prefs ?? initialPreferences(profile)});
     }).catch(e => { if (live) setError(cleanError(e)); });
     const tick = () => setNow(Math.floor(Date.now()/1000));
@@ -348,7 +348,7 @@ export function LibraryPage({
         >
           <option value="all">全部来源</option>
           <option value="owned">自己拥有</option>
-          <option value="family">家庭独有（共享给我）</option>
+          <option value="family">家庭共享（他人拥有）</option>
         </select>
         <select
           className="select select-wide"
@@ -479,14 +479,14 @@ function GameCard({ game, onOpen }: { game: GameView; onOpen: (appid: number) =>
         <GameCover appid={game.appid} name={game.name} />
         <div className="card-badges-tl">
           <span className={`badge ${game.ownedByMe ? 'badge-owned' : 'badge-family'}`}>
-            {game.ownedByMe ? '自有' : '家庭共享'}
+            {game.ownedByMe ? '自己拥有' : '家庭共享'}
           </span>
           {game.both && <span className="badge badge-both">共有</span>}
         </div>
         <div className="card-badges-tr">
           {game.installed && <span className="badge badge-installed">已安装</span>}
-          {game.blacklisted && <span className="badge badge-danger">黑名单</span>}
-          {game.completed && <span className="badge badge-ok">已完成</span>}
+          {game.blacklisted && <span className="badge badge-danger">永久排除</span>}
+          {game.completed && <span className="badge badge-ok">已通关</span>}
         </div>
         {flag && <div className="card-flag">{flag}</div>}
       </div>

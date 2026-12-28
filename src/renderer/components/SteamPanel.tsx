@@ -19,7 +19,7 @@ const STATE_LABEL: Record<string, string> = {
   idle: '未打开登录窗口',
   window_open: '登录窗口已打开，等待登录',
   logged_in: '已登录 Steam 商店',
-  syncing: '正在同步家庭库…',
+  syncing: '正在同步游戏库……',
   error: '登录窗口加载失败',
 };
 
@@ -68,7 +68,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         const d = res.diff;
         notify(
-          `Steam 同步成功：${d ? `新增 ${d.added}、移除 ${d.removed}、所有者变化 ${d.ownersChanged}、当前共 ${d.totalAfter} 个应用` : '家庭库已更新'}`,
+          `Steam 同步成功：${d ? `新增 ${d.added} 款、移除 ${d.removed} 款、拥有者变化 ${d.ownersChanged} 款、当前共 ${d.totalAfter} 款游戏` : '游戏库已更新'}`,
           'success',
         );
       } else if (res.code === 'account_mismatch') {
@@ -85,13 +85,13 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         const d = res.diff;
         notify(
-          `后台静默同步成功：${d ? `新增 ${d.added}、移除 ${d.removed}、当前共 ${d.totalAfter} 个应用` : '游戏库已更新'}`,
+          `后台自动同步成功：${d ? `新增 ${d.added} 款、移除 ${d.removed} 款、当前共 ${d.totalAfter} 款游戏` : '游戏库已更新'}`,
           'success',
         );
       } else if (res.code === 'account_mismatch') {
         notify('后台会话与当前档案不是同一个 Steam 账号，请在下方确认是否切换。', 'info');
       } else {
-        setError(res.message ?? '静默同步未完成，请先打开登录窗口完成一次登录。');
+        setError(res.message ?? '后台同步未完成，请先打开登录窗口完成一次登录。');
       }
     });
 
@@ -101,7 +101,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         setResult(res);
         notify(
-          `已切换到 ${res.steamidMasked ?? '检测到的账号'} 并导入家庭库（${res.diff?.totalAfter ?? 0} 个应用）`,
+          `已切换到 ${res.steamidMasked ?? '检测到的账号'} 并导入游戏库（${res.diff?.totalAfter ?? 0} 款游戏）`,
           'success',
         );
       } else {
@@ -132,7 +132,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         <div>
           <strong>家庭库 + 个人库通用：</strong>
           在独立窗口登录一次 Steam 后，后续可以直接点
-          <strong>「后台直接刷新」</strong>免弹窗更新。没加入家庭组的账号会自动同步个人游戏库。
+          <strong>「后台自动刷新」</strong>免弹窗更新。没加入 Steam 家庭的账号会自动同步个人游戏库。
         </div>
       </div>
 
@@ -148,7 +148,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             )}
           </div>
           <div className="muted small">
-            {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为“已登录”。' : '尚未打开登录窗口。')}
+            {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为「已登录」。' : '尚未打开登录窗口。')}
           </div>
         </div>
       </div>
@@ -156,7 +156,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       <div className="row gap-8 wrap">
         <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null} onClick={() => void syncSilent()}>
           {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          后台直接刷新（免弹窗）
+          后台自动刷新（免弹窗）
         </button>
         <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
@@ -184,7 +184,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             <strong>检测到另一个 Steam 账号：{pending.steamidMasked ?? '未知'}</strong>
           </div>
           <div className="muted small">
-            本次同步的家庭库属于 {pending.steamidMasked}，与当前档案
+            本次同步的游戏库属于 {pending.steamidMasked}，与当前档案
             {boot.activeProfile ? `（${boot.activeProfile.steamid.slice(0, 5)}…${boot.activeProfile.steamid.slice(-4)}）` : ''}
             不同。账号档案彼此隔离：确认后只会切换到该账号自己的档案（已有则更新，没有则新建），不会把两个账号的数据合并。
           </div>
@@ -231,13 +231,13 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             {result.diff && (
               <div className="small">
                 新增 {result.diff.added} · 移除 {result.diff.removed} · 所有者变化 {result.diff.ownersChanged} · 排除状态变化{' '}
-                {result.diff.excludedChanged} · 当前 {result.diff.totalAfter} 个应用（自有 {result.diff.ownedAfter}，家庭独有可玩{' '}
+                {result.diff.excludedChanged} · 当前共 {result.diff.totalAfter} 款游戏（自己拥有 {result.diff.ownedAfter}，家庭共享可玩{' '}
                 {result.diff.familyPlayableAfter}）
               </div>
             )}
             {result.detectedCountry && (
               <div className="small">
-                <Eye size={12} style={{ verticalAlign: '-2px' }} /> 已从登录页检测商店地区：{result.detectedCountry}（用于标签与简中名同步）
+                <Eye size={12} style={{ verticalAlign: '-2px' }} /> 已从登录页检测商店地区：{result.detectedCountry}（用于标签与中文名同步）
               </div>
             )}
           </div>

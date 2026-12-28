@@ -83,7 +83,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
         const parts = [
           result.created ? '已新建账号档案' : '已更新已有账号档案',
           d ? `新增 ${d.added}、移除 ${d.removed}、所有者变化 ${d.ownersChanged}、排除状态变化 ${d.excludedChanged}` : '',
-          d ? `当前共 ${d.totalAfter} 个应用（自己拥有 ${d.ownedAfter}，家庭独有可玩 ${d.familyPlayableAfter}）` : '',
+          d ? `当前共 ${d.totalAfter} 款游戏（自己拥有 ${d.ownedAfter}，家庭共享可玩 ${d.familyPlayableAfter}）` : '',
         ].filter(Boolean);
         notify(parts.join('；'), 'success');
         reset();
@@ -143,7 +143,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Upload size={15} /> {busy ? '正在检查…' : '选择 JSON 文件'}
+                <Upload size={15} /> {busy ? '正在检查……' : '选择 JSON 文件'}
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setPasteMode((v) => !v)}>
                 {pasteMode ? '收起文本框' : '或粘贴 JSON 内容'}
@@ -155,7 +155,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
               <textarea
                 className="textarea"
                 rows={4}
-                placeholder="在此粘贴快照 JSON 文本…"
+                placeholder="在此粘贴游戏库 JSON 文本……"
                 value={pasteText}
                 onChange={(event) => setPasteText(event.target.value)}
               />
@@ -192,12 +192,12 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
           <div className="snapshot-head">
             <div>
               <div className="snapshot-title">
-                <CheckCircle2 size={17} className="text-green" /> 快照校验通过
+                <CheckCircle2 size={17} className="text-green" /> 文件校验通过
                 {fileName ? <span className="muted"> · {fileName}</span> : null}
               </div>
               <div className="muted small">
                 账号 {preview.steamidMasked}
-                {preview.familyGroupId ? ` · 家庭组 ${preview.familyGroupId}` : ''} · 导出时间{' '}
+                {preview.familyGroupId ? ` · Steam 家庭 ${preview.familyGroupId}` : ''} · 导出时间{' '}
                 {formatIso(preview.generatedAt)}
               </div>
             </div>
@@ -209,7 +209,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
           <div className="stat-grid stat-grid-5">
             <div className="stat-box">
               <div className="stat-num">{preview.appCount ?? 0}</div>
-              <div className="stat-label">应用总数</div>
+              <div className="stat-label">游戏总数</div>
             </div>
             <div className="stat-box">
               <div className="stat-num text-blue">{preview.ownedByMe ?? 0}</div>
@@ -217,32 +217,32 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
             </div>
             <div className="stat-box">
               <div className="stat-num text-violet">{preview.familyOnly ?? 0}</div>
-              <div className="stat-label">家庭组独有</div>
+              <div className="stat-label">家庭共享（他人拥有）</div>
             </div>
             <div className="stat-box">
               <div className="stat-num text-green">{preview.familyPlayable ?? 0}</div>
-              <div className="stat-label">家庭独有且可玩</div>
+              <div className="stat-label">家庭共享且可玩</div>
             </div>
             <div className="stat-box">
               <div className="stat-num text-amber">{preview.sharingExcluded ?? 0}</div>
-              <div className="stat-label">共享排除（家庭独有）</div>
+              <div className="stat-label">暂不支持共享（家庭共享）</div>
             </div>
           </div>
 
           {preview.sameAsActive ? (
             <div className="alert alert-info">
-              该快照属于当前账号档案（{preview.steamidMasked}）：导入会用新快照更新该档案，不会与其他账号合并。
+              该文件属于当前账号档案（{preview.steamidMasked}）：导入会用新文件更新该档案，不会与其他账号合并。
             </div>
           ) : preview.activeSteamidMasked ? (
             <div className="alert alert-warn">
-              当前档案属于 {preview.activeSteamidMasked}，该快照属于 {preview.steamidMasked}。
+              当前档案属于 {preview.activeSteamidMasked}，该文件属于 {preview.steamidMasked}。
               确认导入后会把 {preview.steamidMasked} 设为当前档案
               {preview.targetExists ? '（更新其已有档案）' : '（新建档案）'}；两个账号的数据完全隔离，不会合并。
             </div>
           ) : (
             <div className="alert alert-info">
               {preview.targetExists ? '将更新已有账号档案' : '将新建账号档案'}：{preview.steamidMasked}
-              {preview.familyGroupId ? ` · 家庭组 ${preview.familyGroupId}` : ''}
+              {preview.familyGroupId ? ` · Steam 家庭 ${preview.familyGroupId}` : ''}
             </div>
           )}
 
@@ -250,7 +250,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
             <div className={preview.changes.removed ? 'alert alert-error' : 'alert'}>
               <div>
                 原有 {preview.changes.before} 款，新增 {preview.changes.added} 款，将移除 {preview.changes.removed} 款。
-                {preview.changes.removed > 0 && '请检查快照是否完整。移除前会再次确认。'}
+                {preview.changes.removed > 0 && '请检查文件是否完整。移除前会再次确认。'}
                 更新前会自动备份数据库。
               </div>
             </div>
@@ -275,14 +275,14 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
               disabled={importing}
               onClick={() => void confirmImport()}
             >
-              {importing ? '正在导入…' : `确认导入 ${preview.appCount ?? 0} 个应用`}
+              {importing ? '正在导入……' : `确认导入 ${preview.appCount ?? 0} 款游戏`}
             </button>
             <button type="button" className="btn btn-ghost" disabled={importing} onClick={reset}>
               取消
             </button>
           </div>
           <div className="muted small">
-            提示：快照中包含 SteamID 等隐私信息，只保存在本机数据库；请不要公开分享快照文件。
+            提示：文件中包含 SteamID 等隐私信息，只保存在本机数据库；请不要公开分享这个文件。
           </div>
         </div>
       )}

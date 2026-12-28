@@ -172,19 +172,19 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
       <h1><Folders size={23}/> 分组 <small>{groups.length}</small></h1>
       <div className="groups-tools">
         <div className="groups-switch" role="group" aria-label="分组视图">
-          <button aria-pressed={shelf} disabled={skin.low} onClick={()=>changeView('shelf')}><Box size={15}/>3D 实体架</button>
+          <button aria-pressed={shelf} disabled={skin.low} onClick={()=>changeView('shelf')}><Box size={15}/>3D 收藏架</button>
           <button aria-pressed={!shelf} onClick={()=>changeView('list')}><List size={15}/>列表视图</button>
         </div>
         <button className="btn btn-primary btn-sm group-draw" disabled={!game || model.busy}
-          title={active ? '从「'+active.name+'」抽取' : '从本组抽取'} onClick={()=>active && onDrawGroup(active.id)}>
-          <Dices size={15}/>从「<span>{active?.name || '本组'}</span>」抽取
+          title={active ? '从「'+active.name+'」抽卡' : '从本组抽卡'} onClick={()=>active && onDrawGroup(active.id)}>
+          <Dices size={15}/>从「<span>{active?.name || '本组'}</span>」抽卡
         </button>
         {model.create}
         {shelf && <button className="icon-btn" aria-label="搜索分组或游戏" title="搜索分组或游戏  /" onClick={()=>toggle('search')}><Search size={17}/></button>}
       </div>
     </header>
 
-    {!model.ready ? <div className="empty-state">{model.failed ? '分组读取失败，请重新进入分组页' : '正在读取分组…'}</div>
+    {!model.ready ? <div className="empty-state">{model.failed ? '分组读取失败，请重新进入分组页' : '正在读取分组……'}</div>
       : !active ? <div className="empty-state"><Folders size={40}/><h2>创建你的第一个分组</h2>
         <p>新建手动组、按标签或厂商自动归类，也可以导入 Steam 收藏夹。</p></div>
       : <>
@@ -197,7 +197,7 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
           {input}
         </div>}
         {!shelf && (error || skin.low) && <div className="groups-notice" role="status">
-          {error ? '3D 收藏架加载失败，已切换到列表。点击「3D 实体架」可重试。' : '低性能模式下使用列表视图。'}
+          {error ? '3D 收藏架加载失败，已切换到列表。点击「3D 收藏架」可重试。' : '低性能模式下使用列表视图。'}
         </div>}
         {shelf && !overviewOpen && !listOpen && <>
           <section className="shelf-info" aria-label="当前游戏">
@@ -205,8 +205,8 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
             <h2 title={game?.name}>{game?.name ?? '这个分组还没有游戏'}</h2>
             {game && <>
               {game.nameOriginal && game.nameOriginal !== game.name && <div className="shelf-original">{game.nameOriginal}</div>}
-              <div className="shelf-meta">{game.installed?'已安装':'未安装'}　·　{formatPlaytime(game.playtimeMinutes,game.playtimeSource)}
-                {game.metadata?.positive != null && '　·　好评 '+game.metadata.positive+'%'}</div>
+              <div className="shelf-meta">{game.installed?'已安装':'未安装'} · {formatPlaytime(game.playtimeMinutes,game.playtimeSource)}
+                {game.metadata?.positive != null && ' · 好评 '+game.metadata.positive+'%'}</div>
               <div className="shelf-commands">
                 <button className="btn btn-secondary btn-sm" onClick={()=>toggle('inspect')}>{panel==='inspect'?'返回收藏架':'游戏特写'}</button>
                 <button className="btn btn-ghost btn-sm" onClick={()=>onOpenGame(game.appid)}>查看详情</button>

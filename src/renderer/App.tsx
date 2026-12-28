@@ -139,7 +139,7 @@ export default function App() {
       setLibrary(lib);
       setRefreshKey((k) => k + 1);
       setDrawerAppid(null);
-      notify('已切换账号档案，数据完全隔离', 'success');
+      notify('已切换账号，两个账号的数据不会混在一起', 'success');
     } catch (error) {
       notify(cleanError(error), 'error');
     }
@@ -150,7 +150,7 @@ export default function App() {
     const label = target ? maskSteamId(target.steamid) : '该档案';
     if (
       !window.confirm(
-        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、黑名单/已完成标记、自定义标签/备注、抽选与库存历史，且无法恢复（不影响你的 Steam 账号）。`,
+        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、永久排除与已通关标记、自定义标签和备注、抽卡与游戏库历史，且无法恢复（不影响你的 Steam 账号）。`,
       )
     ) {
       return;
@@ -201,7 +201,7 @@ export default function App() {
       setRefreshKey((k) => k + 1);
       if (res.install.ok) {
         notify(
-          `安装扫描完成：${res.install.manifestCount} 个清单，${res.install.fullyInstalledCount} 个完整安装，匹配当前档案 ${res.install.matchedProfileGames} 个`,
+          `安装扫描完成：找到 ${res.install.manifestCount} 个安装记录，其中 ${res.install.fullyInstalledCount} 款已完整安装，${res.install.matchedProfileGames} 款属于当前账号`,
           'success',
         );
       } else {
@@ -217,7 +217,7 @@ export default function App() {
       <div className="splash">
         <Loader2 size={30} className="spin text-blue" />
         <div className="splash-title">Steam 游戏抽选器</div>
-        <div className="muted small">正在读取本地游戏库…</div>
+        <div className="muted small">正在读取本地游戏库……</div>
       </div>
     );
   }
@@ -228,7 +228,7 @@ export default function App() {
         <TriangleAlert size={30} className="text-red" />
         <div className="splash-title">启动失败</div>
         <div className="muted" style={{ maxWidth: 560, textAlign: 'center' }}>
-          {fatal || '无法连接主进程'}
+          {fatal || '应用内部服务没有启动，请重试'}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => void initialLoad()}>
           <RefreshCw size={15} /> 重试
@@ -241,10 +241,10 @@ export default function App() {
   const hasData = !!active && !!library;
 
   const navItems: { id: Page; label: string; icon: React.ReactNode; hint: string; badge?: number }[] = [
-    { id: 'picker', label: '抽选', icon: <Dices size={18} />, hint: '按标签与权重抽一款' },
+    { id: 'picker', label: '抽卡', icon: <Dices size={18} />, hint: '按标签与权重抽卡' },
     { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
-    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部应用与详情' },
-    { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '抓取并确认社区译名候选' },
+    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部游戏条目与详情' },
+    { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '查找并确认社区译名候选' },
     { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '同步游戏库、标签和偏好设置' },
   ];
 
@@ -258,7 +258,7 @@ export default function App() {
           </div>
           <div>
             <div className="brand-name">Steam 游戏抽选器</div>
-            <div className="brand-sub">本地游戏库 · 标签抽选</div>
+            <div className="brand-sub">本地游戏库 · 标签抽卡</div>
           </div>
         </div>
 
@@ -276,7 +276,7 @@ export default function App() {
               <span className="nav-label">{item.label}</span>
               {item.id === 'library' && library && <span className="nav-badge">{library.stats.total}</span>}
               {item.id === 'names' && nameSummary && nameSummary.gapTotal > 0 && (
-                <span className="nav-badge" title={`${nameSummary.gapTotal} 款缺少中文显示名`}>
+                <span className="nav-badge" title={`${nameSummary.gapTotal} 款缺少中文名`}>
                   {nameSummary.gapTotal}
                 </span>
               )}
@@ -295,8 +295,8 @@ export default function App() {
               </div>
               <div className="sp-id">{maskSteamId(active.steamid)}</div>
               <div className="sp-meta">
-                {library ? `${library.stats.playable} 可玩 / ${library.stats.total} 应用` : '—'}
-                {active.familyGroupId ? ` · 家庭组 ${active.familyGroupId}` : ''}
+                {library ? `${library.stats.playable} 款可玩 / 共 ${library.stats.total} 款` : '—'}
+                {active.familyGroupId ? ` · Steam 家庭 ${active.familyGroupId}` : ''}
               </div>
               <div className="sp-meta muted">最近同步 {formatDateTime(active.lastSyncedAt)}</div>
             </>
@@ -306,7 +306,7 @@ export default function App() {
                 <ShieldCheck size={15} className="text-amber" />
                 <span>尚未导入账号档案</span>
               </div>
-              <div className="sp-meta">点击前往“同步与设置”导入或同步 Steam 游戏库</div>
+              <div className="sp-meta">点击前往「同步与设置」导入或同步 Steam 游戏库</div>
             </>
           )}
         </button>

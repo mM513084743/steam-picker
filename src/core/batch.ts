@@ -4,9 +4,9 @@ import { evaluateCandidates, computeWeight } from './picker';
 import { groupFilter, type Group } from './groups';
 export const goals = {
   any: '随缘',
-  stock: '清理库存',
+  stock: '清理游戏库',
   new: '尝试新游',
-  rediscover: '挖掘遗珠',
+  rediscover: '翻出老游戏',
   return: '重温旧作',
   continue: '继续游玩',
 };
@@ -64,7 +64,7 @@ function scene(
   };
 }
 export const builtins = [
-  scene('any', '自由抽选', '🎲', '不限游戏类型', []),
+  scene('any', '自由抽卡', '🎲', '不限游戏类型', []),
   scene(
     'relax',
     '轻松解压',
@@ -81,7 +81,7 @@ export const builtins = [
     ['剧情丰富', '角色扮演', '冒险', '互动小说'],
     ['竞技', '体育'],
   ),
-  scene('stock', '清理库存', '📦', '优先已知未玩与较早入库的游戏', [], [], { kind: 'stock' }),
+  scene('stock', '清理游戏库', '📦', '优先没玩过与较早入库的游戏', [], [], { kind: 'stock' }),
   scene(
     'fast',
     '来点刺激',
@@ -107,7 +107,7 @@ export const builtins = [
     '卡牌游戏',
     '街机',
   ]),
-  scene('rediscover', '挖掘遗珠', '💎', '偏爱短时体验、长期未玩的游戏', [], [], { kind: 'rediscover' }),
+  scene('rediscover', '翻出老游戏', '💎', '偏爱短时体验、长期没玩的游戏', [], [], { kind: 'rediscover' }),
   scene('coop', '朋友联机', '👥', '优先合作与多人，请在商店确认联机支持', [
     '在线合作',
     '本地合作',
@@ -133,15 +133,15 @@ export const timeTags: Record<string, string[]> = {
   '3 小时以上': ['大型战略', '开放世界', '策略'],
 };
 export const scales = {
-  fresh: ['未游玩', 1, 5],
+  fresh: ['没玩过', 1, 5],
   installed: ['已安装', 1, 3],
-  old: ['入库满一年未玩', 1, 5],
-  stale: ['90 天未玩', 1, 3],
+  old: ['入库满一年没玩', 1, 5],
+  stale: ['90 天没玩', 1, 3],
   short: ['玩过但不足 2 小时', 1, 3],
-  owned: ['自有游戏', 0.1, 3],
+  owned: ['自己拥有', 0.1, 3],
   family: ['家庭共享', 0.1, 3],
   recent: ['7 天内玩过', 0.1, 1],
-  cool: ['冷却期倍率', 0.1, 1],
+  cool: ['冷却期降权', 0.1, 1],
 } as const;
 export type Factor = keyof typeof scales;
 export type Preferences = {
@@ -329,7 +329,7 @@ export function rankPool(
     }
     let tier: number | undefined;
     if (!p.equal) {
-      if (f.play === 'unplayed' && fresh) reasons.push('符合未玩筛选');
+      if (f.play === 'unplayed' && fresh) reasons.push('符合没玩过筛选');
       const tagsWeight = computeWeight(
         g,
         f,
@@ -369,8 +369,8 @@ export function rankPool(
         reasons.unshift('你标记为符合此情景');
       }
       const goal = p.goal && p.goal !== 'any' ? p.goal : s.kind;
-      if (goal === 'stock' && fresh) add(old ? '入库满一年未玩' : '尚未游玩', old ? 3 : 2);
-      if (goal === 'rediscover' && stale && short) add('试玩不足两小时，已搁置 90 天', 3);
+      if (goal === 'stock' && fresh) add(old ? '入库满一年没玩' : '还没玩过', old ? 3 : 2);
+      if (goal === 'rediscover' && stale && short) add('玩过不到两小时，已搁置 90 天', 3);
       if (
         goal === 'new' &&
         fresh &&
@@ -378,7 +378,7 @@ export function rankPool(
         g.rtTimeAcquired > 0 &&
         now - g.rtTimeAcquired <= 30 * day
       )
-        add('近 30 天入库未玩', 3);
+        add('近 30 天入库还没玩', 3);
       if (goal === 'return' && stale && known && g.playtimeMinutes! >= 600)
         add('玩过 10 小时以上，久未启动', 3);
       if (goal === 'continue' && elapsed !== null && elapsed >= 0 && elapsed < 14 && !g.completed)
@@ -389,13 +389,13 @@ export function rankPool(
       const timeMatch = g.tags.find((t) => timeTags[p.time]?.includes(t.name));
       if (timeMatch) add(p.time + '偏好 · ' + timeMatch.name, timeMatch.rank <= 3 ? 1.5 : 1.2);
       const apply = (key: Factor, label: string) => add(label, clamp(w[key], scales[key][1], scales[key][2]));
-      if (fresh) apply('fresh', '尚未游玩');
-      if (fresh && old) apply('old', '入库满一年未玩');
+      if (fresh) apply('fresh', '还没玩过');
+      if (fresh && old) apply('old', '入库满一年没玩');
       if (short) apply('short', '游玩不足 2 小时');
-      if (stale) apply('stale', '已超过 90 天未玩');
+      if (stale) apply('stale', '已超过 90 天没玩');
       if (elapsed !== null && elapsed >= 0 && elapsed < 7) apply('recent', '近期玩过');
       if (g.installed) apply('installed', '已安装');
-      if (g.ownedByMe) apply('owned', '自有游戏');
+      if (g.ownedByMe) apply('owned', '自己拥有');
       else apply('family', '家庭共享');
       add('个人偏好', clamp(pref.mult, 0.25, 5));
       if (cold && p.cooling === 'reduce') apply('cool', '近期冷却');
@@ -406,7 +406,7 @@ export function rankPool(
         stale
           ? '上次游玩已是 ' + elapsed + ' 天前'
           : fresh
-            ? '尚未游玩'
+            ? '还没玩过'
             : g.installed
               ? '已在本机安装'
               : '符合当前筛选条件',
