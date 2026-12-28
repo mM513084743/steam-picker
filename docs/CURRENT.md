@@ -4,7 +4,9 @@
 
 ## 恢复工作
 
-- 最新正式版为 [v0.5.9](versions/v0.5.9.md)，当前本地开发包版本为 0.5.10。
+- C024 [抽卡与日历](versions/v0.5.11.md) 已完成本地验收，未发布。
+
+- 最新正式版为 [v0.5.9](versions/v0.5.9.md)，当前本地开发包版本为 0.5.11。
 - 旧中文名工作目录保留在 archive/name-probe-20261227，原型仍在 feature/fx-holo-pack，release/v0.5.5 为历史发布分支。原目录中的未提交材料仅在本地。开发使用 develop，界面新任务从最新的 origin/develop 起步。
 - 已启用 T3 双后端，Gemini 与大肥鱼已确认分工。按[团队分工](TEAM.md)执行。日常开发、UI 与只读审查使用 WSL，Windows 保留独立桌面验收、Steam 读取和打包检出。
 - C021 [v0.5.10 库存洞察与游戏发现](versions/v0.5.10.md)已按 C020 的验收方案实现。代码从 d4bae8d 起步，Gemini 界面提交 48d4a44 已在 develop 集成。尚未推送、打包或发布。
