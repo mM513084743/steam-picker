@@ -191,7 +191,7 @@ export function createEndfieldReveal(canvas, overlay) {
       fx.fillText(`STATE │ ${openT > 0.08 ? 'BREACHING' : unlatch > 0.25 ? 'UNLATCHED' : 'SEALED'}`, plateX + 20, plateY + plateH - 28);
     } else {
       fx.textAlign = 'right';
-      fx.fillText('AUTH // ENDFIELD PROTOCOL', plateX + plateW - 20, plateY + 56);
+      fx.fillText('AUTH // ACCESS PROTOCOL', plateX + plateW - 20, plateY + 56);
       fx.font = '900 30px "Consolas", monospace';
       fx.fillText('No.03', plateX + plateW - 20, plateY + 102);
       fx.fillStyle = '#5C5C5C';

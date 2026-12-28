@@ -20,7 +20,7 @@ export function diskBytes(g: GameView) {
 export function formatDisk(bytes: number | null) {
   if (!bytes) return '—';
   const i = Math.min(4, Math.floor(Math.log2(bytes) / 10));
-  return +(bytes / 1024 ** i).toFixed(1) + ' ' + ['B','KiB','MiB','GiB','TiB'][i];
+  return +(bytes / 1024 ** i).toFixed(1) + ' ' + ['B','KB','MB','GB','TB'][i];
 }
 
 function treasure(g: GameView, now: number) {
@@ -36,7 +36,7 @@ function treasure(g: GameView, now: number) {
   const tier = !fresh ? 4 : !trusted ? 5 : !g.ownedByMe ? 3 : g.installed ? 0 : old ? 1 : 2;
   const why = dormant ? '试玩不足 2 小时 · 90 天未启动' :
     g.installed ? '已安装未玩' : old ? '入库满一年未玩' : '确认未玩';
-  const score = rated ? '好评 ' + positive + '%（' + reviews.toLocaleString() + ' 条）' : '评价资料不足';
+  const score = rated ? '好评 ' + positive + '%（' + reviews.toLocaleString() + ' 条）' : '暂无评分';
   return { game: g, reason: why + ' · ' + score, tier };
 }
 
@@ -48,16 +48,16 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
     matches.set(key, ids);
     return { key, label, count: ids.size, hint };
   }
-  const total = metric('all', '库存总量', () => true, '按 AppID 去重');
+  const total = metric('all', '库存总量', () => true, '已自动去重');
   const time = ['unknown','zero','trial','short','long'].map((key,i) =>
-    metric(key, ['时长未知','确认未玩','1–119 分钟','120–599 分钟','600 分钟以上'][i], g => timeBucket(g) === key));
-  const installed = metric('installed', '已安装', g => scanAvailable && g.installed, '完整安装');
+    metric(key, ['时长未知','确认未玩','不到 2 小时','2–10 小时','10 小时以上'][i], g => timeBucket(g) === key));
+  const installed = metric('installed', '已安装', g => scanAvailable && g.installed, '本机已完整安装');
   const known = metric('disk', '已知安装占用', g => scanAvailable && diskBytes(g) !== null);
   const knownIds = matches.get('disk')!;
   const disk = games.filter(g => knownIds.has(g.appid)).sort((a,b) => diskBytes(b)! - diskBytes(a)!);
   const bytes = disk.reduce((sum,g) => sum + diskBytes(g)!, 0);
-  const coverage = !scanAvailable ? '安装扫描不可用，请重新扫描' : '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
-  const metrics = [total, { ...time[1], hint: '仅 0 分钟 · 另有 ' + time[0].count + ' 款未知' }, installed,
+  const coverage = !scanAvailable ? '本机安装扫描暂不可用，请重新扫描' : '已统计 ' + disk.length + '/' + installed.count + ' 款 · 缺失 ' + (installed.count - disk.length);
+  const metrics = [total, { ...time[1], hint: '完全没玩过 · 另有 ' + time[0].count + ' 款时长未知' }, installed,
     { ...known, value: formatDisk(bytes), hint: coverage }];
   if (!scanAvailable) {
     for (const m of [installed, metrics[3]]) {

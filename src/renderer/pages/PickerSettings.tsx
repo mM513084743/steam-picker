@@ -304,10 +304,10 @@ export function Settings({
                 {t.missingTags.length ? '（缺部分标签）' : ''}
               </button>
             ))}
-            <Labeled label="信任家庭快照的游玩时长">
+            <Labeled label="把家庭共享时长算作我的">
               <input type="checkbox" checked={meta.playtimeTrusted} onChange={onTrust} />
             </Labeled>
-            <p>请仅在确认快照时长属于当前账号后启用。</p>
+            <p>确认这些时长是你自己玩的再打开。</p>
           </details>
           <Labeled label="包含标签">
             <Select
@@ -484,12 +484,12 @@ export function Settings({
               value={p.pack ?? 'forest'}
               onChange={(e) => put({ pack: e.target.value as typeof p.pack })}
             >
-              <option value="forest">暮色森林 · 金箔卡包</option>
-              <option value="prism">棱镜极光 · 极光箔包</option>
-              <option value="balatro">小丑牌 · 像素扑克与 CRT</option>
-              <option value="endfield">终末地 · 工业通行证与装甲门</option>
-              <option value="rhine">莱茵生命 · 光学档案盒</option>
-              <option value="apple">苹果流体 · 空间液态玻璃</option>
+              <option value="forest">暮色 · 金箔卡包</option>
+              <option value="prism">极光 · 极光箔包</option>
+              <option value="balatro">像素 · 复古扑克与 CRT</option>
+              <option value="endfield">终末 · 工业通行证与装甲门</option>
+              <option value="rhine">莱茵 · 光学档案盒</option>
+              <option value="apple">流体 · 空间液态玻璃</option>
               <option value="off">关闭卡包动画</option>
             </select>
           </Labeled>

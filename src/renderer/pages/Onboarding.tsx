@@ -36,7 +36,7 @@ export function Onboarding({
             <Layers size={19} />
             <div>
               <strong>上千款游戏也一目了然</strong>
-              <span>自有 / 家庭共享 / 共享排除 / 已安装 / 非游戏，全部有明确标记；虚拟滚动流畅浏览。</span>
+              <span>自有 / 家庭共享 / 暂不支持共享 / 已安装 / 非游戏，全都标得清清楚楚，上千款游戏也能流畅翻看。</span>
             </div>
           </div>
           <div className="feature-card">
@@ -66,9 +66,9 @@ export function Onboarding({
           <div className="card-title-row">
             <div className="step-badge">1</div>
             <div>
-              <h2>导入家庭库快照（推荐）</h2>
+              <h2>导入游戏库文件（推荐）</h2>
               <div className="muted small">
-                已有探针报告或脚本导出的 <code>steam_family_probe_report.json</code>？直接选择文件即可，全程离线。
+                已有导出的游戏清单 <code>steam_family_probe_report.json</code>？直接选文件即可，全程离线。
               </div>
             </div>
           </div>
@@ -93,13 +93,13 @@ export function Onboarding({
         <div className="row gap-14 align-center">
           <BookOpen size={22} className="text-blue" />
           <div className="grow">
-            <h2 style={{ marginBottom: 2 }}>没有快照，内嵌登录也用不了？</h2>
+            <h2 style={{ marginBottom: 2 }}>没有备份文件，也不想在这里登录？</h2>
             <div className="muted small">
-              在普通浏览器登录 Steam 商店后，可以用书签脚本、油猴脚本或控制台脚本一键导出快照；不需要打开开发者工具也能用书签/油猴完成。
+              在自己常用的浏览器登录 Steam 商店后，可以用书签、油猴或控制台脚本一键导出游戏清单。
             </div>
           </div>
           <button type="button" className="btn btn-secondary" onClick={onOpenScripts}>
-            <FileCode2 size={15} /> 查看兜底导出脚本
+            <FileCode2 size={15} /> 浏览器备用导出工具
           </button>
         </div>
         <details className="explain-details">
@@ -109,26 +109,24 @@ export function Onboarding({
       </section>
 
       <section className="card explain-card">
-        <h2>先了解三条口径（避免被“总数”误导）</h2>
+        <h2>使用前的小提示</h2>
         <div className="explain-grid">
           <div>
-            <strong>1. 可玩 = 自己拥有，或家庭共享未被排除</strong>
+            <strong>1. 哪些游戏能玩？</strong>
             <p className="muted small">
-              <code>exclude_reason</code> 不为 0 时，<strong>家庭独有</strong>的游戏不可共享游玩，会被排除出抽选；
-              但<strong>自己拥有</strong>的游戏仍然可以玩（例如免费游戏、自己买的受限游戏），只是“不参与家庭共享”。界面会分别标出。
+              部分游戏不支持家庭共享，如果只有家庭成员拥有就会标为不可玩、不参与抽选；但<strong>你自己买的</strong>仍然可以正常玩。
             </p>
           </div>
           <div>
-            <strong>2. 家庭共享游戏的时长默认视为“未知”</strong>
+            <strong>2. 家庭共享游戏的时长默认算作“未知”</strong>
             <p className="muted small">
-              <code>rt_playtime_raw</code> 对自有游戏才是确定的“我的时长”。家庭独有游戏默认不参与“未玩过 / 少于 2 小时”筛选和未玩过加成；
-              可在设置里启用“家庭共享时长可信”或通过可选 Web API 同步交叉验证。
+              家庭共享游戏的游玩时长不一定属于你本人，所以默认不参与“未玩过 / 少于 2 小时”筛选；如果确认是自己的时长，可在设置里开启“把家庭共享时长算作我的”。
             </p>
           </div>
           <div>
-            <strong>3. 账号档案严格隔离</strong>
+            <strong>3. 多账号彼此独立</strong>
             <p className="muted small">
-              每个 SteamID 对应独立档案（游戏、别名、黑名单/已完成、抽选历史互不混合）。切换到另一个账号时，只会更新/新建它自己的档案，不会合并数据。
+              每个 Steam 账号都有独立档案，游戏、改名、黑名单、已完成和抽选记录互不干扰。
             </p>
           </div>
         </div>

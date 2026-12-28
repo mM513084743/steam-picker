@@ -46,8 +46,8 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'uninstalled', label: '未安装' },
   { value: 'completed', label: '已完成' },
   { value: 'blacklisted', label: '黑名单' },
-  { value: 'excluded', label: '有共享排除标记（exclude_reason ≠ 0）' },
-  { value: 'unplayable', label: '不可用（家庭独有且被排除）' },
+  { value: 'excluded', label: '暂不支持家庭共享' },
+  { value: 'unplayable', label: '不可玩（家庭共享受限）' },
   { value: 'missingZh', label: '缺少中文显示名' },
   { value: 'tagsMissing', label: '标签/简中名待同步' },
   { value: 'nonGame', label: '非游戏（原声带 / DLC / 工具等）' },
@@ -329,7 +329,7 @@ export function LibraryPage({
           <input
             type="text"
             data-testid="library-search"
-            placeholder="搜索名称、原名、简中名、AppID、标签、自定义标签或备注…"
+            placeholder="搜游戏名、标签、备注或编号…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

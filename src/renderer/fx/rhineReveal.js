@@ -321,7 +321,7 @@ export function createRhineReveal(canvas, overlay) {
 
     fx.fillStyle = '#1f1d1b';
     fx.font = '600 12px "Segoe UI", system-ui, sans-serif';
-    fx.fillText('RHINE LAB · ARCHIVE ACCESS', pad, pad + 6);
+    fx.fillText('OPTICAL ARCHIVE ACCESS', pad, pad + 6);
     fx.fillStyle = '#E08A3C';
     fx.beginPath();
     fx.arc(pad + 188, pad + 2, 3.5, 0, Math.PI * 2);

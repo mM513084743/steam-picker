@@ -473,7 +473,7 @@ try {
     const pack = (await load()).history[0];
     assert.equal(pack.items.length, 10);
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
-    await w.getByRole('group', {name:'切换沉浸撕包风格'}).getByRole('button', {name:'莱茵生命',exact:true}).click();
+    await w.getByRole('group', {name:'切换沉浸撕包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
     await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
     await openImmersiveCards(pack);
     await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
@@ -1169,9 +1169,9 @@ async function checkImmersivePerformance() {
     if (pack === 'prism') {
       const history = (await load()).history.length;
       const switcher = w.locator('.pk-immersive-switcher');
-      await switcher.getByText('苹果流体').click();
+      await switcher.getByText('流体').click();
       await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:12000});
-      await switcher.getByText('暮色森林').click();
+      await switcher.getByText('暮色').click();
       await frame.locator('html[data-vessel3d="0"][data-pack-theme="forest"]').waitFor();
       await w.waitForTimeout(1050);
       await frame.locator('#grabZone').press('Enter');
