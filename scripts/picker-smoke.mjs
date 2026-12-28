@@ -26,7 +26,7 @@ function snapshot(steamid) {
     export_kind: 'steam-picker-family-v1',
     family_groupid: '900001',
     members: [{ steamid, role: 1 }],
-    apps: Array.from({ length: process.env.PICKER_FX_STRESS ? 128 : 18 }, (_, i) => ({
+    apps: Array.from({ length: process.env.PICKER_FX_MEMORY ? 420 : process.env.PICKER_FX_STRESS ? 128 : 18 }, (_, i) => ({
       appid: ids[i] || 2800000 + i,
       name: names[i] || '游戏 ' + (i + 1),
       owner_steamids: [steamid],
@@ -146,7 +146,7 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
-  if (process.env.PICKER_FX_STRESS) {
+  if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_ONLY) {
@@ -1235,6 +1235,30 @@ async function stressImmersive() {
     console.log(label, await cdp.send('Memory.getDOMCounters'));
     await memory(label+' MiB');
   };
+  if (process.env.PICKER_FX_MEMORY) {
+    // Dedicated fixture, no theme switch or flips. Compare warm samples in one renderer.
+    let warm;
+    for (let i = 1; i <= 84; i++) {
+      const f = await open();
+      await immersiveExit().click();
+      await w.waitForFunction(() => !document.querySelector('.pk-immersive-frame'));
+      assert.ok(f.isDetached());
+      if (i % 12) continue;
+      await w.waitForTimeout(550);
+      await cdp.send('HeapProfiler.collectGarbage');
+      const dom = await cdp.send('Memory.getDOMCounters');
+      const rss = await app.evaluate(({app}) =>
+        app.getAppMetrics().find(m => m.type === 'Tab')?.memory.workingSetSize);
+      assert.ok(rss);
+      console.log('reopens', i, Math.round(rss / 1024), 'MiB', dom);
+      warm ??= { rss, ...dom };
+      assert.ok(dom.documents <= warm.documents + 12, 'unbounded pack SVG documents');
+      assert.ok(dom.jsEventListeners <= warm.jsEventListeners + 10, 'retained frame listeners');
+      assert.ok(rss - warm.rss < 192 * 1024, 'renderer grew by 192 MiB since warmup');
+    }
+    await cdp.detach();
+    return;
+  }
   await settled('start');
   for (const failure of ['webgl','model']) {
     const f = await open();
