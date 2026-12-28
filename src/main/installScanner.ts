@@ -64,6 +64,26 @@ function queryRegistryValue(key: string, valueName: string): string | null {
   }
 }
 
+export function linuxSteamRoots(home: string): string[] {
+  return ['.steam/steam', '.local/share/Steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam']
+    .map(relative => path.join(home, relative));
+}
+
+export function findSteamClient(root: string, platform: NodeJS.Platform = process.platform): string | null {
+  const names = platform === 'linux' ? ['steam.sh', 'ubuntu12_32/steam'] : ['steam.exe'];
+  for (const name of names) {
+    const file = path.join(root, name);
+    try {
+      if (!fs.statSync(file).isFile()) continue;
+      if (platform === 'linux') fs.accessSync(file, fs.constants.X_OK);
+      return file;
+    } catch {
+      // Absent or inaccessible launcher. Library scanning still works.
+    }
+  }
+  return null;
+}
+
 /** 查找 Steam 根目录：手动覆盖 > 注册表 > 常见默认路径。 */
 export function findSteamRoot(override?: string | null): SteamRootResult {
   const trimmed = (override ?? '').trim();
@@ -103,8 +123,7 @@ export function findSteamRoot(override?: string | null): SteamRootResult {
   } else if (process.platform === 'darwin') {
     fallbackCandidates.push(path.join(env.HOME ?? '', 'Library/Application Support/Steam'));
   } else {
-    fallbackCandidates.push(path.join(env.HOME ?? '', '.steam/steam'));
-    fallbackCandidates.push(path.join(env.HOME ?? '', '.local/share/Steam'));
+    if (env.HOME) fallbackCandidates.push(...linuxSteamRoots(env.HOME));
   }
   for (const candidate of fallbackCandidates) {
     if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
@@ -125,7 +144,7 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
   const add = (raw: string) => {
     const dir = normalizeDir(raw);
     if (!dir) return;
-    const key = dir.toLowerCase();
+    const key = process.platform === 'linux' ? dir : dir.toLowerCase();
     if (seen.has(key)) return;
     seen.add(key);
     out.push(dir);
@@ -223,8 +242,7 @@ export function scanInstalledGames(options: ScanOptions = {}): InstallScanResult
   if (!rootResult.root) return { summary: emptySummary, entries: [] };
 
   const steamRoot = rootResult.root;
-  const steamExePath = path.join(steamRoot, 'steam.exe');
-  const steamExe = fs.existsSync(steamExePath) ? steamExePath : null;
+  const steamExe = findSteamClient(steamRoot);
 
   try {
     const { entries, libraries } = scanSteamLibraries(steamRoot);

@@ -462,21 +462,14 @@ mascotSlot.innerHTML =
 const packEyes = [];
 const packPupils = [];
 
-const preloadedImages = [
-  'assets/brand/simplemkt-wordmark-reverse.png',
-  'assets/brand/simplemkt-wordmark.png',
-  'assets/brand/stage-optical-dark.webp',
-  'assets/brand/stage-optical-light.webp',
-  '../balatro-cc0/card-back-red-pixel.png',
-  '../endfield/endfield-sealed-back.svg',
-  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.character?.image].filter(Boolean)),
-].filter(Boolean).map((src) => {
-  const img = new Image();
-  img.src = src;
-  img.decode?.().catch(() => {});
-  return img;
+// Let HTML/CSS load active artwork. Eagerly decoding all themes on every
+// iframe mount retains large decoded bitmaps even after the frame closes.
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  mountId++;
+  vessel3d?.dispose();
+  confettiCanvas.width = lightJet.width = 0;
 });
-void preloadedImages;
 
 /* ---------- 阻尼弹簧求解器 ---------- */
 class SpringValue {
@@ -545,6 +538,12 @@ const inlineSvgUrl = (inner) =>
   `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>${inner}</svg>")`;
 
 function randomizeFoilShading(styleTarget) {
+  // Four stable pairs of SVG URLs across frames. Keep draw randomness independent.
+  let seed = 1 + Math.floor(Math.random() * 4);
+  const rand = (min, max) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return min + (max - min) * (seed / 4294967296);
+  };
   const fmt = (n) => n.toFixed(2);
   let streaks = '';
   for (let x = 0; x < 100; ) {

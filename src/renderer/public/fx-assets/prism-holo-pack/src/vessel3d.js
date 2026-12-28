@@ -998,6 +998,14 @@ export function createVessel3DController({ canvas, lowPerf = false, getFanTarget
     isReady: () => Boolean(parts && activeRoot),
     mount,
     unmount,
+    dispose() {
+      // Only on final page exit. Theme switches still reuse the GPU caches.
+      unmount();
+      builtCache.clear();
+      gltfCache.clear();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
     triggerOpen,
     getHint,
     renderAtProgress(p, enterP = 1) {
