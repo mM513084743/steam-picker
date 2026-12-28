@@ -1056,6 +1056,17 @@ async function checkSound() {
 
   await configure(true);
   const live = await pack();
+  await live.evaluate(async () => {
+    const ctx = new OfflineAudioContext(1, 44100, 44100);
+    for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
+      for (const cue of ['click','flip','open','reveal','rarity_high']) {
+        const url = '../theme-sfx/' + theme + '-' + cue + '.wav';
+        const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        if (!audio.getChannelData(0).some(v => Math.abs(v) > 0.01)) throw new Error(url);
+      }
+    }
+  });
+  console.log('PASS 30 theme samples');
   await live.waitForFunction(() => window.sfxPeak > 0.001);
   await w.waitForTimeout(1750);
   await live.evaluate(() => { window.sfxPeak = 0; });

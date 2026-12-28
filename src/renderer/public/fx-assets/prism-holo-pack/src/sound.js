@@ -1,5 +1,5 @@
 /**
- * 零外部音频文件的 Web Audio 实时音效合成器
+ * 主题采样与 Web Audio 交互音效合成器
  * 含铝箔揉捏、随手速变化的撕裂声、摇包验包声、悬念感应音与高罕翻牌和弦爆发
  */
 
@@ -218,8 +218,72 @@ export function createSoundController(initialMuted) {
 
       let currentRip = 0;
 
+      // Keep samples in this frame's own mix so its mute switch controls every cue.
+      const buffers = new Map();
+      const voices = new Set();
+      let generation = 0;
+      let lastClick = -1;
+      let lastAccent = -1;
+      const theme = () => document.documentElement.dataset.packTheme || 'forest';
+      function resetSamples() {
+        generation++;
+        for (const source of voices) source.stop();
+        voices.clear();
+        lastClick = lastAccent = -1;
+      }
+      const observer = new MutationObserver(resetSamples);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-pack-theme'] });
+      window.addEventListener('pagehide', () => {
+        resetSamples();
+        observer.disconnect();
+      }, { once: true });
+      function sample(cue, volume, delay = 0) {
+        const key = theme();
+        const token = generation;
+        const url = '../theme-sfx/' + key + '-' + cue + '.wav';
+        if (!buffers.has(url)) {
+          buffers.set(url, fetch(url).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b))
+            .catch(() => { buffers.delete(url); return null; }));
+        }
+        buffers.get(url).then(buffer => {
+          if (!buffer || muted || token !== generation || key !== theme()) return;
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          if (cue === 'open' && key === 'prism') source.playbackRate.value = 1.06;
+          const gain = ctx.createGain();
+          gain.gain.value = volume;
+          source.connect(gain).connect(master);
+          if (voices.size >= 4) {
+            const oldest = voices.values().next().value;
+            oldest.stop();
+            voices.delete(oldest);
+          }
+          voices.add(source);
+          source.onended = () => voices.delete(source);
+          source.start(now() + delay);
+        });
+      }
+
       api = {
+        themed(method, rarity) {
+          const t = now();
+          if (method === 'click') {
+            if (t - lastClick >= 0.045) sample('click', 0.52);
+            lastClick = t;
+          } else if (method === 'burst') {
+            sample('open', 0.76);
+          } else if (method === 'cardFlip') {
+            sample('flip', 0.44);
+            const rare = rarity === 'secret' || rarity === 'ultra';
+            if (t - lastAccent > 0.35 || rare) {
+              sample(rare ? 'rarity_high' : 'reveal', 0.5, 0.09);
+              lastAccent = t;
+            }
+          } else return false;
+          return true;
+        },
         setMuted(flag) {
+          if (flag) resetSamples();
           master.gain.setTargetAtTime(flag ? 0 : 0.78, now(), 0.015);
         },
         setRip(intensity) {
@@ -359,7 +423,7 @@ export function createSoundController(initialMuted) {
         window.__smktSfxHook?.(method, args);
         if (muted) return;
         if (!api) initAudio();
-        api?.[method]?.(...args);
+        if (!embedded || !api?.themed(method, args[0])) api?.[method]?.(...args);
       } catch {}
     },
   };

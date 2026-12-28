@@ -1,68 +1,10 @@
-/**
- * Isolated Per-Theme Real Audio SFX Engine (CC0 1.0)
- *
- * Plays real decoded CC0 1.0 samples from wyzowl/sfx-kit (24-bit 48 kHz WAV)
- * & romainsimon/uisfx (MP3), strictly isolated per theme channel.
- *
- * Enhancements:
- * - Zero-lag idle raw ArrayBuffer prefetch before AudioContext unlock
- * - Envelope-shaped steel vault resonance (ef-metal.wav) synced to blast door slide
- * - Perceptually balanced loudness across all 6 themes
- * - Immediate channel mute + timer/source cancellation on theme switch
- */
-
+// CC0 theme samples, see public/fx-assets/theme-sfx/sources.txt.
 const THEMES = ['forest', 'prism', 'balatro', 'endfield', 'rhine', 'apple'];
 
-const SAMPLE_MAP = {
-  forest: {
-    click:  [{ url: './fx-assets/sfx-cc0/forest/select.mp3', gain: 0.72 }],
-    open:   [{ url: './fx-assets/sfx-cc0/forest/open.mp3', gain: 0.86 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/forest/reward.mp3', gain: 0.84 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/forest/swipe.mp3', gain: 0.82 }],
-  },
-  prism: {
-    click:  [{ url: './fx-assets/sfx-cc0/prism/select.mp3', gain: 0.72 }],
-    open:   [{ url: './fx-assets/sfx-cc0/prism/expand.mp3', gain: 0.86 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/prism/achievement.mp3', gain: 0.82 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/prism/swipe.mp3', gain: 0.82 }],
-  },
-  balatro: {
-    click:  [{ url: './fx-assets/sfx-cc0/balatro/press.mp3', gain: 0.74 }],
-    open:   [{ url: './fx-assets/sfx-cc0/balatro/start.mp3', gain: 0.84 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/balatro/level-up.mp3', gain: 0.82 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/balatro/snap.mp3', gain: 0.84 }],
-  },
-  endfield: {
-    click:  [{ url: './fx-assets/sfx-cc0/wyzowl/ef-click.wav', rate: 1.0, gain: 0.88 }],
-    open:   [
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-lock.wav', rate: 0.95, gain: 0.92 },
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-metal.wav', rate: 0.92, gain: 0.48, fadeAfterSec: 0.32, fadeDurSec: 0.24 },
-    ],
-    reveal: [
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-switch.wav', rate: 1.0, gain: 0.90 },
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-latch.wav', rate: 0.96, gain: 0.82 },
-    ],
-    flip:   [{ url: './fx-assets/sfx-cc0/wyzowl/ef-flip.wav', rate: 1.0, gain: 0.88 }],
-  },
-  rhine: {
-    click:  [{ url: './fx-assets/sfx-cc0/wyzowl/rl-click.wav', rate: 1.05, gain: 0.84 }],
-    open:   [
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-gslide.wav', rate: 1.0, gain: 0.82 },
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-pslide.wav', rate: 1.0, gain: 0.74 },
-    ],
-    reveal: [
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-unlock.wav', rate: 1.05, gain: 0.84 },
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-gtouch.wav', rate: 1.08, gain: 0.62 },
-    ],
-    flip:   [{ url: './fx-assets/sfx-cc0/wyzowl/rl-flip.wav', rate: 1.0, gain: 0.84 }],
-  },
-  apple: {
-    click:  [{ url: './fx-assets/sfx-cc0/apple/select.mp3', gain: 0.70 }],
-    open:   [{ url: './fx-assets/sfx-cc0/apple/expand.mp3', gain: 0.82 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/apple/complete.mp3', gain: 0.80 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/apple/swipe.mp3', gain: 0.78 }],
-  },
-};
+const SAMPLE_MAP = Object.fromEntries(THEMES.map(theme => [
+  theme, Object.fromEntries(Object.entries({ click: 0.52, flip: 0.46, open: 0.76, reveal: 0.66 })
+    .map(([cue, gain]) => [cue, [{ cue, gain, url: `./fx-assets/theme-sfx/${theme}-${cue}.wav` }]])),
+]));
 
 class SoundEngine {
   constructor() {
@@ -246,7 +188,19 @@ class SoundEngine {
       const t0 = ctx.currentTime;
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = rate * 1.06;
+      if (entry.cue === 'click') {
+        if (t0 - (ch.lastClick ?? -1) < 0.045) return;
+        ch.lastClick = t0;
+      }
+      if (entry.cue === 'flip') {
+        const flips = [...ch.sources].filter(node => node.isFlip);
+        if (flips.length >= 3) {
+          flips[0].stop();
+          ch.sources.delete(flips[0]);
+        }
+        src.isFlip = true;
+      }
+      src.playbackRate.value = rate * (entry.cue === 'open' && theme === 'prism' ? 1.06 : 1);
       const g = ctx.createGain();
       g.gain.setValueAtTime(gAmt, t0);
       if (fadeAfter > 0) {
@@ -282,28 +236,6 @@ class SoundEngine {
     }
   }
 
-  /** Short latch transient for the Endfield opening */
-  playEndfieldLatch() {
-    const key = 'endfield';
-    if (key !== this.activeTheme || !this.enabled) return;
-    const ch = this.getChannel(key);
-    const ctx = this.ctx;
-    if (!ch || !ctx) return;
-    const t = ctx.currentTime;
-
-    const bolt = ctx.createOscillator();
-    const bg = ctx.createGain();
-    bolt.type = 'triangle';
-    bolt.frequency.setValueAtTime(480, t);
-    bolt.frequency.exponentialRampToValueAtTime(185, t + 0.075);
-    bg.gain.setValueAtTime(0.19, t);
-    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
-    bolt.connect(bg).connect(ch.gain);
-    this.track(key, bolt);
-    bolt.start(t);
-    bolt.stop(t + 0.12);
-  }
-
   /** Unified isolated UI click per theme */
   playUiClick(theme = this.activeTheme) {
     const key = THEMES.includes(theme) ? theme : this.activeTheme;
@@ -330,17 +262,7 @@ class SoundEngine {
     const cue = phase === 'open' ? 'open' : 'reveal';
     const entries = SAMPLE_MAP[key]?.[cue] || [];
 
-    if (key === 'endfield' && phase === 'open') {
-      entries.forEach((entry, i) => {
-        this.playSample(key, entry, i === 0 ? 0 : 0.24, 0.9);
-      });
-      this.playEndfieldLatch();
-      return;
-    }
-
-    entries.forEach((entry, i) => {
-      this.playSample(key, entry, i * (key === 'rhine' ? 0.22 : 0.14), i === 0 ? 0.88 : 0.80);
-    });
+    if (entries[0]) this.playSample(key, entries[0]);
   }
 
   playPackTear(isPrism = false) { this.playThemeStage(isPrism ? 'prism' : 'forest', 'open'); }
