@@ -273,7 +273,7 @@ try {
     single[1],
   );
   await btn('帮我决定').click();
-  await btn('就玩这个').click();
+  await btn('就玩这款').click();
   await w.locator('.pk-final').waitFor();
   await shot('choice');
   await w.locator('.pk-final .pk-primary').click();
@@ -373,7 +373,7 @@ try {
     await w.locator('.pk-pick').first().click();
     await w.locator('.pk-pick[aria-pressed=true]').waitFor();
     const beforeImmersive = (await load()).history[0];
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const firstPack = (await load()).history[0];
     assert.notEqual(firstPack.key, beforeImmersive.key);
@@ -468,12 +468,12 @@ try {
   await btn('10 款').click();
   await btn('每批抽卡 10 款').click();
   if (process.env.PICKER_LAYOUT) {
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const pack = (await load()).history[0];
     assert.equal(pack.items.length, 10);
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
-    await w.getByRole('group', {name:'切换沉浸撕包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
+    await w.getByRole('group', {name:'切换沉浸开包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
     await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
     await openImmersiveCards(pack);
     await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
@@ -502,14 +502,14 @@ try {
         .every(t => t.getBoundingClientRect().bottom < document.querySelector('.pk-actions').getBoundingClientRect().top);
     }));
   }
-  await btn('抽剩余 8 款').click();
+  await btn('抽完剩余 8 款').click();
   await waitForBatch(8);
   assert.equal((await cards()).length, 8);
   await setSizeMode('五选一',5);
   await btn('开始抽卡').click();
   await waitForBatch(5);
   await btn('抽卡偏好').click();
-  await btn('排除/推荐管理').click();
+  await btn('排除与推荐管理').click();
   await btn('抽卡权重偏好').click();
   await w.keyboard.press('Escape');
   await w.getByTestId('candidate-count').click();
@@ -566,7 +566,7 @@ try {
     ]:[]));
     const library = () => w.getByTestId('nav-library').click();
     const manage = () => btn('管理分组 ↗').click();
-    const draw = name => w.getByTitle('从「'+name+'」抽取');
+    const draw = name => w.getByTitle('从「'+name+'」抽卡');
     setCollection('轻松周末',ids[0]);
     await manage();
     await btn('列表视图').click();
@@ -634,7 +634,7 @@ try {
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
     await manage();
     await draw('周末玩').click();
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
     await immersiveExit().click();
@@ -661,7 +661,7 @@ try {
     await shot('scene-settings');
     await w.getByText('首页快捷组合',{exact:false}).click();
     await w.getByPlaceholder('例如 下班半小时').fill('周末清库');
-    await btn('固定当前组合，应用后保存').click();
+    await btn('保存当前组合').click();
     await btn('应用筛选').click();
     await btn('周末清库').waitFor();
     assert.deepEqual((await load()).prefs.scope,savedScope);
@@ -671,7 +671,7 @@ try {
     await w.getByLabel('最低好评率').selectOption('0');
     await btn('应用筛选').click();
     await w.locator('dialog').waitFor({state:'hidden'});
-    await btn('清理库存').click();
+    await btn('清理游戏库').click();
     await btn('开始抽卡').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
@@ -941,12 +941,12 @@ async function checkShelf() {
   await w.keyboard.press('/');
   await w.getByLabel('搜索分组',{exact:true}).fill('一起玩');
   await w.locator('.group-tile').click();
-  await w.getByTitle('从「一起玩」抽取').waitFor();
+  await w.getByTitle('从「一起玩」抽卡').waitFor();
   await w.keyboard.press('ArrowRight');
-  assert.ok(await w.getByTitle('从「待整理」抽取').isDisabled());
+  assert.ok(await w.getByTitle('从「待整理」抽卡').isDisabled());
   await w.keyboard.press('ArrowLeft');
   await ready();
-  await w.getByTitle('从「一起玩」抽取').click();
+  await w.getByTitle('从「一起玩」抽卡').click();
   await btn('返回分组').waitFor();
   assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
   await btn('返回分组').click();
@@ -962,7 +962,7 @@ async function checkShelf() {
   await w.waitForFunction(()=>document.querySelector('.groups-switch button')?.disabled);
   assert.equal(await w.locator('.shelf-frame').count(),0);
   await w.evaluate(()=>document.documentElement.dataset.perf='normal');
-  await btn('3D 实体架').click();
+  await btn('3D 收藏架').click();
   await ready();
   for (const theme of ['prism','rhine','balatro','endfield','apple','forest']) {
     await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
@@ -1036,7 +1036,7 @@ async function checkSound() {
     await w.getByTestId('picker-page').waitFor();
   }
   async function pack() {
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
     const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
     await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
@@ -1076,7 +1076,7 @@ async function checkBrowserLibrary() {
   await panel.getByRole('alert').waitFor();
   await supply([480, 413150, 413150, 991122]);
   await btn('预览个人游戏库').click();
-  const submit = btn('确认合并库存');
+  const submit = btn('确认合并游戏库');
   await submit.waitFor();
   assert.equal(await submit.isEnabled(), false);
   assert.equal(await panel.getByRole('checkbox', {name:/联网补全/}).isChecked(), false);
@@ -1125,7 +1125,7 @@ async function checkImmersivePerformance() {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
     const start = Date.now();
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
     const frame = w.frames().find(f => f.url().includes('/prism-holo-pack/'));
     const box = ['rhine','apple','balatro'].includes(pack);
@@ -1218,7 +1218,7 @@ async function stressImmersive() {
     return gpu;
   };
   const open = async (count = 5) => {
-    await btn('沉浸撕包').click();
+    await btn('沉浸开包').click();
     await immersiveFrame().locator(`#grabZone[aria-label^="卡包内有 ${count}"]`).waitFor({state:'attached',timeout:12000});
     return w.frames().find(f => f.url().includes('/prism-holo-pack/'));
   };

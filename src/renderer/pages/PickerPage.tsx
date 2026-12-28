@@ -888,7 +888,7 @@ function Picker({
               : p.size === 1
                 ? '再抽卡一次'
                 : count < p.size
-                  ? '抽卡剩余 ' + count + ' 款'
+                  ? '抽完剩余 ' + count + ' 款'
                   : '换一批';
   const primary = (text: string, icon: ReactNode) => (
     <button className="pk-primary" data-testid="draw-btn" disabled={busy} onClick={button}>
