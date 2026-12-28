@@ -876,9 +876,9 @@ function Picker({
     : revealPhase !== 'idle'
       ? '跳过动画'
       : selectedVisible
-      ? '就玩这个'
+      ? '就玩这款'
       : allLocked
-        ? cards.length === 1 ? '就玩这个' : '帮我决定'
+        ? cards.length === 1 ? '就玩这款' : '帮我决定'
         : !pool.items.length
           ? '调整筛选'
           : !remaining.length
