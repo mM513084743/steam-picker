@@ -44,13 +44,19 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
   const profileRevision = db.profileRevision;
   const stale = () => db.profileRevision !== profileRevision || deps.authorizationCurrent?.() === false;
   const cancelled = () => ({ ...base, cancelled: true, error: '档案或授权已变化，本次同步已取消。' });
+  // fetchOwnedGames may retry after a delay. Re-check ownership on every attempt,
+  // not only between the two logical queries.
+  const authorizedFetch: FetchLike = async (url, init) => {
+    if (stale()) throw Error('本次授权已失效。');
+    return fetchImpl(url, init);
+  };
   const startedSec = nowSec();
   let standard;
   let withFamily;
   try {
-    standard = await fetchOwnedGames(fetchImpl, apiKey, steamid, false, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
+    standard = await fetchOwnedGames(authorizedFetch, apiKey, steamid, false, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
     if (stale()) return cancelled();
-    withFamily = await fetchOwnedGames(fetchImpl, apiKey, steamid, true, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
+    withFamily = await fetchOwnedGames(authorizedFetch, apiKey, steamid, true, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
   } catch (error) {
     if (stale()) return cancelled();
     let message: string;

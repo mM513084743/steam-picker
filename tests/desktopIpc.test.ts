@@ -240,6 +240,20 @@ it.each(['clear', 'switch', 'delete'])('S2 · 授权变化 %s 后不继续请求
   expect(settings.getSettings().apiKeyState).toBe('none');
 });
 
+it('S2 · 网络重试等待期间撤销临时授权，不再发送携带旧密钥的请求', async () => {
+  vi.useFakeTimers();
+  settings.useApiKeyThisSession(apiKey, profileId);
+  fetchImpl.mockResolvedValueOnce(new Response(null, {status:503}));
+  const task = call(IPC.syncOwned, {steamid:ME, createProfile:true, expectedProfileId:profileId});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  await call(IPC.clearApiKey);
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(await task).toMatchObject({ok:false, cancelled:true});
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('S3 · 预览绑定档案、内容、格式和本次选择，切回原档案也要求重新校验', async () => {
   const csv = 'appid,name_zh\n100,档案甲译名';
   const otherId = db.importSnapshot(snapshot(OTHER,100),{source:'embedded'}).profileId;
