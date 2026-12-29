@@ -17,6 +17,7 @@ export type DetailContext = {
   id: number;
   items?: { id: number; reasons: string[] }[];
   compare?: boolean;
+  history?: boolean;
   pick?: (id: number) => void;
 };
 export const RatingContext = createContext<(id: number, data: Insight) => void>(() => {});
@@ -276,7 +277,11 @@ export function Showcase({
                 就玩这款
               </button>
             )}
-            <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            {context.history ? (
+              <p>正在回看历史。恢复这一批后可以选择游戏。</p>
+            ) : (
+              <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            )}
           </aside>
           <main>
             <small>

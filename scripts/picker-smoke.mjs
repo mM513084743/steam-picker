@@ -950,11 +950,14 @@ async function checkOverview() {
       await waitForBatch(1);
     }
     const target = old.items.find(g=>g.id!==overlapId);
-    const cross = w.locator('.pk-rule').filter({hasText:target.name}).first().getByRole('button',{name:'退出筛选并恢复本批'});
+    // A newer one-card batch can contain the same game. Restore the exact older batch.
+    const row = w.locator(`.pk-rule[data-batch-key="${old.key}"]`);
+    const cross = row.getByRole('button',{name:'退出筛选并恢复本批'});
     await btn('抽卡历史').click();
-    const row = w.locator('.pk-rule').filter({hasText:target.name}).first();
+    assert.equal(await row.locator('.pk-tags button').count(), old.items.length);
     await row.locator('.pk-tags button').filter({hasText:target.name}).first().click();
     await w.locator('.showcase h1').filter({hasText:target.name}).waitFor();
+    assert.equal(await w.locator('.showcase .sc-primary').count(), 0);
     await w.keyboard.press('Escape');
     await w.locator('.showcase').waitFor({state:'detached'});
     await btn('抽卡历史').click();

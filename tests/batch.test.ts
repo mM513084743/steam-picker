@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { emptyGroup } from '../src/core/groups';
-import { drawWeights, day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
+import { retainBatches, type Batch, drawWeights, day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
 import { makeGame } from './helpers';
 const now = 1800000000;
 const games = Array.from({ length: 20 }, (_, i) => makeGame({ appid: i + 1, installed: i % 2 === 0 }));
@@ -233,4 +233,20 @@ it('incremental diversity matches full rescoring after locks, removals and tier 
     expect(actual.items[7]).toBe(locked[1]);
   }
   expect(pool).toEqual(original);
+});
+
+it.each([199, 200, 201])('I4 · 第 %i 批恢复、补位和撤销后保留批次，近期记录仍为最新 200 批', position => {
+  const batches: Batch[] = Array.from({ length: 201 }, (_, n) => ({
+    key: String(n + 1), at: now - n, count: 20, items: list.slice(0, 3), locks: [list[1].id],
+    options: defaults(), scene: builtins[0],
+  }));
+  const source = batches[position - 1];
+  const loaded = retainBatches(batches.slice(0, 200), [source]);
+  const next = { ...source, key: 'replacement', items: list.slice(1, 4) };
+  const after = retainBatches([next, ...loaded], [source]);
+  const undone = retainBatches(after, [source]);
+  expect(undone.slice(0, 200)).toEqual([next, ...batches.slice(0, 199)]);
+  expect(undone.filter(h => h.key === source.key)).toEqual([source]);
+  expect(undone.length).toBe(position === 199 ? 200 : 201);
+  expect(retainBatches(undone, [])).toHaveLength(200);
 });

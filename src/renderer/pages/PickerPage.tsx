@@ -36,6 +36,8 @@ import {
   emptyFilters,
   normal,
   rankPool,
+  recentBatchLimit,
+  retainBatches,
   sample,
   type Batch,
   type Command,
@@ -151,10 +153,12 @@ function Picker({
       : initial,
   );
   useEffect(() => {
-    setStore((prev) =>
-      fromLibrary ? {...initial, prefs: prev.prefs} :
-      origin ? { ...initial, prefs: { ...initial.prefs!, scope: prev.prefs?.scope } } : initial,
-    );
+    setStore(prev => {
+      const history = retainBatches(initial.history, prev.history.slice(recentBatchLimit));
+      const prefs = fromLibrary ? prev.prefs : origin
+        ? { ...initial.prefs!, scope: prev.prefs?.scope } : initial.prefs;
+      return { ...initial, history, prefs };
+    });
   }, [initial, origin, fromLibrary]);
   const persistent = (prefs: Preferences): Preferences => {
     const saved = initial.prefs!;
@@ -433,7 +437,7 @@ function Picker({
     }
   }
   function resetSelection() {
-    settleAllCards();
+    clearTimeout(motionTimer.current);
     finish(false);
     select(0);
     light(0);
@@ -575,17 +579,18 @@ function Picker({
       locks: restart ? [] : activeLocks.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
+    const previous = restart ? [] : timeline.slice(0, pos + 1);
+    const updated = [...previous, next.key].slice(-recentBatchLimit);
+    const activeKeys = new Set(updated);
     setStore((s) => {
       const recent = { ...s.recent };
       for (const id of shown) recent[id] = { ...recent[id], view: next.at };
-      return { ...s, recent, history: [next, ...s.history].slice(0, 200) };
+      const history = retainBatches([next, ...s.history], s.history.filter(h => activeKeys.has(h.key)));
+      return { ...s, recent, history };
     });
     if (restart) skipIds([]);
     const viewed = [...(restart ? [] : seen), ...shown];
     markSeen(viewed);
-    const retained = new Set(store.history.slice(0, 199).map(h => h.key));
-    const previous = restart ? [] : timeline.slice(0, pos + 1).filter(key => key === null || retained.has(key));
-    const updated = [...previous, next.key].slice(-200);
     setTimeline(updated);
     go(updated.length - 1);
     resetSelection();
@@ -605,11 +610,21 @@ function Picker({
     select(selected === id ? 0 : id);
   }
   function decide() {
-    if (cards.length) {
-      light(0);
-      select(cards[Math.floor(Math.random() * cards.length)].id);
+    if (!cards.length || pending.current) return;
+    // R and the button share this path. Clearing the timers alone would leave the cards inert.
+    if (motion || revealPhase !== 'idle') {
+      clearTimeout(motionTimer.current);
+      animate(false);
+      settleAllCards();
+    } else {
       reveal();
     }
+    light(0);
+    select(cards[Math.floor(Math.random() * cards.length)].id);
+  }
+  function closeImmersive() {
+    immersiveClosed.current = true;
+    setImmersivePack(undefined);
   }
   function confirm(id = selected) {
     if (!batch || !cards.some((x) => x.id === id)) return;
@@ -618,6 +633,8 @@ function Picker({
       await write({ op: 'choose', id, key: batch.key });
       select(id);
       record('choose', id);
+      // The zoomed game may differ from the one confirmed after paging in details.
+      if (immersivePack?.key === batch.key) closeImmersive();
       finish(true);
     });
   }
@@ -688,6 +705,11 @@ function Picker({
     open(null);
     onOpenGame(cards.some((c) => c.id === id) ? { id, items: cards, compare, pick: confirm } : { id });
   }
+  function historyDetail(id: number, source?: Batch) {
+    if (!byId.has(id)) return notify('游戏已移出本地库');
+    open(null);
+    onOpenGame({ id, items: source?.items, history: true });
+  }
   const feedback: Feedback = (id, value, patch, skip = false) => {
     const game = byId.get(id)!;
     const previous = store.personal[id] ?? normal;
@@ -717,6 +739,9 @@ function Picker({
             setUndo(null);
             open(null);
             if (remove && cards.some((c) => c.id === id)) {
+              const referenced = new Set(timeline);
+              const prior = store.history.filter(h => referenced.has(h.key));
+              setStore(s => ({ ...s, history: retainBatches(s.history, prior) }));
               markSeen(seen);
               setTimeline(timeline);
               go(pos);
@@ -766,8 +791,7 @@ function Picker({
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
       if (outsideRange(h)) setRestoredOutside(true);
-      setStore((s) => ({ ...s, prefs: config,
-        history: s.history.slice(0,200).some(b => b.key === h.key) ? s.history.slice(0,200) : [...s.history.slice(0,200), h] }));
+      setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
       skipIds([]);
       markSeen(h.items.map((x) => x.id));
@@ -936,10 +960,7 @@ function Picker({
           onDrawAgain={drawImmersive}
           onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
           onOpenDetail={(id) => detail(id)}
-          onClose={() => {
-            immersiveClosed.current = true;
-            setImmersivePack(undefined);
-          }}
+          onClose={closeImmersive}
         />
       )}
       <Skyline id={bg} mode={p.backdrop} />
@@ -1672,8 +1693,8 @@ function Picker({
                 </div>}
               </> : <p>最近 200 批 · 恢复其他批次会载入当时的抽卡条件。</p>}
               {!calendar && !store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
-              {(calendar ? archive?.history ?? [] : store.history.slice(0,200)).map((h) => (
-                <div className="pk-rule" key={h.key}>
+              {(calendar ? archive?.history ?? [] : store.history.slice(0, recentBatchLimit)).map((h) => (
+                <div className="pk-rule" data-batch-key={h.key} key={h.key}>
                   <small>
                     {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
                   </small>
@@ -1683,7 +1704,7 @@ function Picker({
                         title={'权重 ' + x.weight.toFixed(2)}
                         className={h.chosen === x.id ? 'marked' : ''}
                         key={x.id}
-                        onClick={() => (byId.has(x.id) ? detail(x.id) : notify('游戏已移出本地库'))}
+                        onClick={() => historyDetail(x.id, h)}
                       >
                         {x.name}
                         {x.rarity && ' · ' + x.rarity}{h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
@@ -1702,7 +1723,7 @@ function Picker({
                   key={x.id}
                   className="pk-link"
                   disabled={!byId.has(x.appid)}
-                  onClick={() => detail(x.appid)}
+                  onClick={() => historyDetail(x.appid)}
                 >
                   {x.name}
                   <small>{formatDateTime(x.drawnAt)}</small>

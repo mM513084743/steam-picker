@@ -224,6 +224,21 @@ export interface Batch {
   chosen?: number;
   launched?: number;
 }
+// The recent list is a window, not the lifetime of a restored batch. Keep the
+// current round's referenced rows after it, without pushing new history out.
+export const recentBatchLimit = 200;
+export function retainBatches(recent: Batch[], session: Batch[]): Batch[] {
+  const result = recent.slice(0, recentBatchLimit);
+  const keys = new Set(result.map(h => h.key));
+  for (const h of session.slice(-recentBatchLimit)) {
+    if (!keys.has(h.key)) {
+      keys.add(h.key);
+      result.push(h);
+    }
+  }
+  return result;
+}
+
 export type PickState = {
   days?: Record<string, {draws:number;chosen:number;launched:number}>;
   more?: boolean;
