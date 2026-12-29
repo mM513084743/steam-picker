@@ -95,4 +95,5 @@ Gemini 官网任务已完成。Windows 原型 设计预览/PickDeck-M3/index.htm
 
 - WSL 官网项目 `main` 的 `f72dad1` 增加 `npm run verify:pages -- <预览根地址>`，只接受本机测试地址和 HTTPS pages.dev。T3 的「PickDeck 官网」已配置手动预览、构建与完整检查入口。
 - Node 24.24.0 下 19 项发布数据测试及 19 项浏览器测试通过。使用 Wrangler 4.177.0 在本地分别模拟正式版和离线构建，页面、404、两条更新记录跳转、响应头及 15 个静态资源通过。两个 pages.dev 主机匹配 noindex，主域与 www 不匹配。已生成只含 24 个静态文件的 ZIP 并逐文件复核。
-- 以上为本地结果。GitHub 当前连接创建私有仓库时返回 403，Cloudflare 需要已登录会话。尚未推送或部署。下一步在账号授权后先核实仓库可见性，再推送并部署免费预览，使用预览网址核验实际响应。
+- 已创建私有仓库 `mM513084743/pickdeck-web`，推送独立官网 `main`。首次提交到远端的版本为 `f72dad1`。GitHub 返回的可见性为 private，完整提交号和文件树与本地一致。
+- Cloudflare 设备授权超时，Wrangler 尚未取得 Pages 部署权限。当前没有线上预览，未修改域名或 DNSSEC。可在 WSL 的「PickDeck 官网」手动运行「官网预览授权」，只向 Cloudflare 申请账号读取和 Pages 部署权限。授权后用独立的预览项目上传已核验的静态文件，保持正式域名不变，按实际预览网址复核响应。
