@@ -1427,3 +1427,11 @@ pre {
     justify-self: end;
   }
 }
+.cloud-manual {
+  margin-top: 16px;
+}
+td select {
+  font-size: 13px;
+  padding: 4px 8px;
+  min-height: 34px;
+}

@@ -4,7 +4,8 @@ import { emptyStreak } from '../../core/rarityTrial';
 import { back, type Pack } from '../skin';
 import { odds, presets } from '../odds';
 import { approaches, explore, sessionPool, type Vote } from '../discovery';
-import { noon, votes, sessions, platform } from '../../../tests/lab/catalog';
+import type { CloudProps } from './cloud';
+import { noon, votes, sessions } from '../../../tests/lab/catalog';
 import { data, games, Options, Section, Note, Measure, Check, Empty, nameOf } from './parts';
 
 type Rule = (typeof presets)[number];
@@ -143,18 +144,14 @@ export function Draw({ pack }: { pack: Pack }) {
 }
 
 const plans = sessions();
-const noCloud = new Set(
-  platform()
-    .filter((p) => p.cloud === 'no')
-    .map((p) => p.appid),
-);
 const filters = [
   ['any', '不限'],
   ['15', '15 分钟'],
   ['30', '30 分钟'],
   ['60', '1 小时'],
 ] as const;
-export function Discover() {
+export function Discover({ support }: CloudProps) {
+  const noCloud = new Set(support.list.filter((g) => g.cloud === 'no').map((g) => g.appid));
   const [limit, setLimit] = useState<string>('any');
   const [turn, setTurn] = useState(0);
   const [marked, setMarked] = useState<Vote[]>(votes);

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { noon, platform, sampleFeed } from '../../../tests/lab/catalog';
+import type { CloudProps } from './cloud';
+import type { Cloud } from '../saves/manifest';
+import { noon, sampleFeed } from '../../../tests/lab/catalog';
 import { estimate, regions, type Region } from '../value';
 import { deckStates } from '../compatibility';
 import { games, Options, Figures, Check, Section, Note, cloudLabels } from './parts';
@@ -9,7 +11,6 @@ const tabs = [
   ['platform', '平台支持'],
 ] as const;
 const countries: Record<Region, string> = { CN: '中国大陆', HK: '中国香港', US: '美国', DE: '德国' };
-const list = platform(games);
 const support = { yes: '支持', no: '未标注支持', unknown: '未知' };
 const local = { on: '开启', off: '关闭', unknown: '未知' };
 const cloudOptions = [
@@ -18,7 +19,8 @@ const cloudOptions = [
   ['yes', '支持云存档'],
   ['unknown', '待核实'],
 ] as const;
-export function Market() {
+export function Market({ support: check }: CloudProps) {
+  const { list } = check;
   const [view, setView] = useState<(typeof tabs)[number][0]>('price');
   const [region, setRegion] = useState<Region>('CN');
   const [subset, setSubset] = useState(false);
@@ -67,7 +69,9 @@ export function Market() {
             />
             <Note>
               按 IsThereAnyDeal 接口格式生成的模拟报价，采集时间设为 2026 年 12 月 30 日 11 时。
-              {stale ? '现价超过 24 小时已停用，历史低价最多保留 30 天。' : '实际购买支出需另查交易记录。'}{' '}
+              {stale
+                ? '现价超过 24 小时已停用，历史低价最多保留 30 天。'
+                : '实际购买支出需另查交易记录。'}{' '}
               免费计 0 元，未报价不计入合计。
             </Note>
           </Section>
@@ -111,8 +115,16 @@ export function Market() {
         >
           <Note>
             社区报告数来自模拟样本，不能推断 ProtonDB
-            评级。本机开关不代表云端已有备份，来源矛盾时先标为待核实。
+            评级。本机开关不代表云端已有备份。两处资料都缺失时可手动核实，来源冲突的游戏暂不纳入无云筛选。
           </Note>
+          <div className="bar cloud-manual">
+            <span className="muted" role="status">
+              手动核实 {check.count} 款 · 同时更新推荐和存档范围
+            </span>
+            <button disabled={!check.count} onClick={check.reset}>
+              撤销全部标记
+            </button>
+          </div>
           <div className="scroll">
             <table>
               <thead>
@@ -129,7 +141,23 @@ export function Market() {
                 {rows.map((g) => (
                   <tr key={g.appid}>
                     <th>{g.name}</th>
-                    <td data-label="Steam 云存档">{g.conflict ? '信息冲突' : cloudLabels[g.cloud]}</td>
+                    <td data-label="Steam 云存档">
+                      {g.editable ? (
+                        <select
+                          aria-label={g.name + '云支持'}
+                          value={g.cloud}
+                          onChange={(e) => check.set(g.appid, e.target.value as Cloud)}
+                        >
+                          <option value="unknown">待核实</option>
+                          <option value="yes">手动 · 支持</option>
+                          <option value="no">手动 · 无云</option>
+                        </select>
+                      ) : g.conflict ? (
+                        '信息冲突'
+                      ) : (
+                        cloudLabels[g.cloud]
+                      )}
+                    </td>
                     <td data-label="本机同步">{local[g.local]}</td>
                     <td data-label="原生 Linux">{support[g.linux]}</td>
                     <td data-label="Deck 验证">{deckStates[g.deck]}</td>

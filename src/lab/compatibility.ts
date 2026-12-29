@@ -59,6 +59,13 @@ export function supportRow(game: Support, community?: Community) {
   };
 }
 
+// A manual check fills a gap only. A newly contradictory source invalidates it.
+export function verifiedSupport(game: Support, checked: Cloud = 'unknown') {
+  const editable = game.store === 'unknown' && game.manifest === 'unknown';
+  const manual = editable && (checked === 'no' || checked === 'yes');
+  return { editable, manual, cloud: manual ? checked : reconcileCloud(game.manifest, game.store) };
+}
+
 export type Tier = 'native' | 'platinum' | 'gold' | 'silver' | 'bronze' | 'borked' | 'pending';
 type Reply = { status: number; tier?: Tier; retryMs?: number };
 type Result = {

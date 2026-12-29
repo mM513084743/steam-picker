@@ -1,3 +1,4 @@
+import type { CloudProps } from './cloud';
 import { useState } from 'react';
 import { FileArchive, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { data, cloudLabels, Check, Figures, Options, Section, Note } from './parts';
@@ -8,13 +9,17 @@ const scopes = [
   ['no', '确认无云存档'],
   ['manual', '自己勾选'],
 ] as const;
-export function Vault() {
+export function Vault({ support }: CloudProps) {
+  const source = v.rows.map((r) => {
+    const status = support.list.find((g) => g.appid === r.appid)!;
+    return { ...r, cloud: status.cloud, manual: status.manual };
+  });
   const [scope, setScope] = useState<(typeof scopes)[number][0]>('all');
   const [chosen, setChosen] = useState([901, 904]);
   const [show, setShow] = useState(false);
   const include = (r: (typeof v.rows)[number]) =>
     scope === 'all' || (scope === 'no' ? r.cloud === 'no' : chosen.includes(r.appid));
-  const rows = v.rows.filter(include);
+  const rows = source.filter(include);
   const ready = rows.filter((r) => r.status === 'saved');
   const key = ready.map((r) => r.appid).join('-');
   const length = ready.reduce((n, r) => r.bytes + n, 0);
@@ -32,7 +37,7 @@ export function Vault() {
           <span>还没有可导出的存档</span>
         )}
       </div>
-      <Section title="检查备份范围" action={<small>已在临时目录验证 · 仅含模拟文件</small>}>
+      <Section title="检查备份范围" action={<small>可在「估值与平台 → 平台支持」核实云存档</small>}>
         <Figures
           items={[
             ['可以导出', ready.length + ' 款'],
@@ -52,7 +57,7 @@ export function Vault() {
               </tr>
             </thead>
             <tbody>
-              {v.rows.map((r) => (
+              {source.map((r) => (
                 <tr key={r.appid} className={include(r) ? '' : 'excluded'}>
                   <th>
                     {scope === 'manual' ? (
@@ -67,7 +72,10 @@ export function Vault() {
                       r.name
                     )}
                   </th>
-                  <td data-label="Steam 云存档">{cloudLabels[r.cloud]}</td>
+                  <td data-label="Steam 云存档">
+                    {r.manual ? '手动 · ' : ''}
+                    {cloudLabels[r.cloud]}
+                  </td>
                   <td data-label="原始大小">{r.bytes ? r.bytes / 1024 + ' KB' : '—'}</td>
                   <td data-label="预检结果">
                     {!include(r) ? (

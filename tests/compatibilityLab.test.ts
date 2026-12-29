@@ -5,6 +5,7 @@ import {
   reconcileCloud,
   supportRow,
   TrialQueue,
+  verifiedSupport,
 } from '../src/lab/compatibility';
 import { platform } from './lab/catalog';
 
@@ -23,6 +24,14 @@ describe('platform facts and community evidence', () => {
       steamdb: 'https://steamdb.info/app/901/',
     });
     for (const id of [0, 480, 1.5, -1, 2 ** 32]) expect(() => platformLinks(id)).toThrow();
+  });
+  it('applies personal evidence only to missing data, never an explicit conflict', () => {
+    const [gap, positive, negative, , , , conflict] = platform();
+    expect(verifiedSupport(gap, 'no')).toEqual({ editable: true, manual: true, cloud: 'no' });
+    expect(verifiedSupport(gap, 'unknown').cloud).toBe('unknown');
+    expect(verifiedSupport(positive, 'no')).toEqual({ editable: false, manual: false, cloud: 'yes' });
+    expect(verifiedSupport(negative, 'yes').cloud).toBe('no');
+    expect(verifiedSupport(conflict, 'no')).toEqual({ editable: false, manual: false, cloud: 'unknown' });
   });
   it('counts contributions without inventing a compatibility rating or persisting notes', () => {
     const { byId, rejected } = communityIndex([

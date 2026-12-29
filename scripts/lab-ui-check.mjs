@@ -154,6 +154,19 @@ try {
     createHash('sha256').update(payload['904_demo.zip']).digest('hex'),
   );
   await downloaded.delete();
+  await visit('market');
+  await btn('待核实').click();
+  assert.equal(await scope.getByLabel('边界以南云支持').count(), 0);
+  await scope.getByLabel('纸上花园云支持').selectOption('no');
+  await visit('vault');
+  assert.equal(
+    await scope.getByRole('link', { name: /下载 2 份/ }).getAttribute('download'),
+    'PickDeck-demo-901-904.zip',
+  );
+  await visit('market');
+  await btn('撤销全部标记').click();
+  await visit('vault');
+  assert.equal(await scope.getByRole('link', { name: /下载 1 份/ }).count(), 1);
   await btn('自己勾选').click();
   await chk('纸上花园').uncheck();
   await chk('余烬档案').uncheck();
@@ -194,6 +207,7 @@ try {
     await page.setViewportSize({ width, height: width === 1080 ? 680 : 820 });
     for (const p of pages) {
       await visit(p);
+      if (p === 'market' && width < 1000) await btn('平台支持').click();
       for (const key of themes) {
         await skin(key);
         const broken = await scope.evaluate((el) => {

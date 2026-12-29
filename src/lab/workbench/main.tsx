@@ -20,6 +20,7 @@ import { Team } from './team';
 import { Market } from './market';
 import { Tools, Skins } from './tools';
 import { data } from './parts';
+import { useSupport } from './cloud';
 
 const pages = [
   ['calendar', '抽卡回顾', CalendarDays, '翻翻 2026 年的抽卡日历，看看那天选了什么。'],
@@ -36,6 +37,7 @@ const activePage = () => pages.find((row) => row[0] === location.hash.slice(1))?
 function App() {
   const [page, setPage] = useState<Page>(activePage);
   const [visited, setVisited] = useState<Set<Page>>(() => new Set([activePage()]));
+  const support = useSupport();
   const [pack, setPack] = useState<Pack>(data.themes[0]);
   useEffect(() => {
     const onhashchange = () => {
@@ -59,10 +61,10 @@ function App() {
   const sections: Record<Page, React.ReactNode> = {
     calendar: <Calendar />,
     draw: <Draw pack={pack} />,
-    discover: <Discover />,
+    discover: <Discover support={support} />,
     team: <Team />,
-    market: <Market />,
-    vault: <Vault />,
+    market: <Market support={support} />,
+    vault: <Vault support={support} />,
     tools: <Tools />,
     skins: <Skins key={pack.skin} pack={pack} apply={setPack} />,
   };
