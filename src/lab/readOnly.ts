@@ -6,12 +6,13 @@ import type { GameView } from '../shared/types';
 import { eligible, seeded } from './discovery';
 
 const baseFields = ['appid', 'name', 'tags'];
-const personalFields = ['minutes', 'installed', 'sizeBytes', 'owned'];
+const personalFields = ['minutes', 'installed', 'fullyInstalled', 'sizeBytes', 'owned'];
 const integer = (minimum: number, maximum: number) => ({ type: 'integer', minimum, maximum });
 const paging = { offset: integer(0, 1000000), limit: integer(1, 50) };
 const basic = { tag: { type: 'string', minLength: 1, maxLength: 48 } };
 const privateFilter = {
-  installed: { type: 'boolean' },
+  installed: { type: 'boolean', description: '含尚未装完的本地游戏' },
+  fullyInstalled: { type: 'boolean', description: '仅完整安装' },
   unplayed: { type: 'boolean' },
   owned: { type: 'boolean' },
   group: integer(1, 999999),
@@ -37,6 +38,7 @@ type Args = {
   query?: string;
   tag?: string;
   installed?: boolean;
+  fullyInstalled?: boolean;
   unplayed?: boolean;
   owned?: boolean;
   group?: number;
@@ -159,7 +161,7 @@ export class ReadOnlySession {
       note: '',
       libraryPath: null,
       installDir: null,
-      tags: g.tags.slice(0, 12).map((t) => ({ ...t, name: safeName(t.name) })),
+      tags: g.tags.map((t) => ({ ...t, name: safeName(t.name) })),
     }));
     this.groups = personal ? structuredClone(data.groups) : [];
   }
@@ -191,11 +193,12 @@ export class ReadOnlySession {
     if (!valid(raw, tool.inputSchema)) return done('invalid', { error: '参数超出允许的字段或范围' });
     const a = raw;
     const project = (g: GameView, defaults: string[] = baseFields) => {
-      const row: Fields = { appid: g.appid, name: g.name, tags: g.tags.map((t) => t.name) };
+      const row: Fields = { appid: g.appid, name: g.name, tags: g.tags.slice(0, 12).map((t) => t.name) };
       if (this.personal)
         Object.assign(row, {
           minutes: timeBucket(g) === 'unknown' ? null : g.playtimeMinutes,
-          installed: g.fullyInstalled,
+          installed: g.installed,
+          fullyInstalled: g.fullyInstalled,
           sizeBytes: diskBytes(g),
           owned: g.ownedByMe,
         });
@@ -253,7 +256,7 @@ export class ReadOnlySession {
         });
       }
       case 'disk_usage': {
-        const installed = all.filter((g) => g.fullyInstalled);
+        const installed = all.filter((g) => g.installed);
         const known = installed
           .filter((g) => diskBytes(g) !== null)
           .sort((a, b) => diskBytes(b)! - diskBytes(a)!);
@@ -273,7 +276,8 @@ export class ReadOnlySession {
           (g) =>
             (!match || match(g)) &&
             (a.owned === undefined || g.ownedByMe === a.owned) &&
-            (a.installed === undefined || g.fullyInstalled === a.installed) &&
+            (a.installed === undefined || g.installed === a.installed) &&
+            (a.fullyInstalled === undefined || g.fullyInstalled === a.fullyInstalled) &&
             (a.unplayed === undefined ||
               (timeBucket(g) !== 'unknown' && (timeBucket(g) === 'zero') === a.unplayed)) &&
             (!a.tag || g.tags.some((t) => t.name === a.tag!.trim())),

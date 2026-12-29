@@ -89,6 +89,54 @@ describe('read-only lab capability', () => {
         expect(JSON.parse(answer.content[0].text)).toMatchObject({ bytes: null, unknown: 1 });
     }
   });
+  it('retains all tags for matching and distinguishes installed disk footprints from ready games', () => {
+    const scope = { profile: Symbol(), client: Symbol() };
+    const game = makeGame({
+      appid: 77,
+      installed: true,
+      fullyInstalled: false,
+      sizeOnDisk: 125,
+      tags: Array.from({ length: 13 }, (_, i) => ({
+        tagid: i + 1,
+        rank: i + 1,
+        name: 'type-' + (i + 1),
+        weight: 1,
+      })),
+    });
+    const session = new ReadOnlySession(
+      {
+        games: [game],
+        now: noon / 1000,
+        groups: [
+          { ...emptyGroup(), id: 1, mode: 'auto', tags: [13] },
+          { ...emptyGroup(), id: 2, mode: 'auto', tags: [1], exclude: [13] },
+        ],
+      },
+      scope,
+      true,
+    );
+    const call = (name: string, args: unknown = {}) => {
+      const answer = session.call(scope, name, args);
+      expect(answer.isError).toBeUndefined();
+      return JSON.parse(answer.content[0].text);
+    };
+    const row = call('game_detail', {
+      appid: 77,
+      fields: ['tags', 'installed', 'fullyInstalled', 'sizeBytes'],
+    }).game;
+    expect(row).toMatchObject({ installed: true, fullyInstalled: false, sizeBytes: 125 });
+    expect(row.tags).toHaveLength(12);
+    expect(call('filter_games', { tag: 'type-13', installed: true, fullyInstalled: false }).total).toBe(1);
+    expect(call('filter_games', { fullyInstalled: true }).total).toBe(0);
+    expect(call('list_groups').rows).toEqual([
+      { id: 1, count: 1 },
+      { id: 2, count: 0 },
+    ]);
+    expect(call('simulate_draw', { group: 2 }).rows).toEqual([]);
+    expect(call('disk_usage')).toMatchObject({ installed: 1, bytes: 125, unknown: 0 });
+    const basic = new ReadOnlySession({ games: [game], groups: [], now: noon / 1000 }, scope, false);
+    expect(basic.call(scope, 'filter_games', { fullyInstalled: true }).isError).toBe(true);
+  });
   it('uses game ids in group filters and query rank, keeps unknown time separate and respects page size', () => {
     const { call, scope, session } = demo();
     expect(call('search_games', { query: '纸上花园' }).rows[0].appid).toBe(901);
