@@ -73,44 +73,87 @@ export class SaveWorkflow {
     return { relative, sha256: digest, kind: snapshot.kind };
   }
 
-  async exportBatch(requests: Request[], scope: 'all' | 'no-cloud') {
+  private scan(request: Request, scope: 'all' | 'no-cloud') {
+    const { game, device, confirmedCloud } = request;
+    const { appid } = game;
+    const cloud = cloudStatus(game, confirmedCloud);
+    const row: ExportRow = { appid, cloud, status: 'skipped' };
+    const skip = (reason: string) => ({ row: { ...row, reason } });
+    if (scope === 'no-cloud' && cloud !== 'no') return skip(cloud === 'yes' ? '支持云存档' : '云状态未知');
+    if (this.state(appid) !== 'stopped') return skip('游戏正在运行或状态未知');
+    const plan = planLocations(game, device);
+    if (this.pendingRecovery(plan)) return skip('上次恢复未完成');
+    row.unsupported = plan.skipped.length + Number(game.registry);
+    if (!plan.locations.length) return skip(game.ambiguous ? 'AppID 存在冲突' : '没有适用的存档路径');
+    const { files, total } = this.lab.collect(plan);
+    if (!files.length) return skip('未找到存档');
+    row.count = files.length;
+    row.bytes = total;
+    const data: Snapshot = { kind: 'save', account: device.account, appid, files, absent: [] };
+    const digest = fingerprint(data);
+    const token = sha(Buffer.from(JSON.stringify([scope, cloud, appid, device, plan.locations, digest])));
+    return { row, plan, data, digest, token };
+  }
+
+  // Do not hold the contents of an entire library in memory, or leak its paths.
+  previewBatch(requests: Request[], scope: 'all' | 'no-cloud') {
     if (!['all', 'no-cloud'].includes(scope)) throw Error('导出范围无效');
-    const rows: ExportRow[] = [];
-    for (const { game, device, confirmedCloud } of requests) {
-      const appid = game.appid,
-        cloud = cloudStatus(game, confirmedCloud);
-      const row: ExportRow = { appid, cloud, status: 'skipped' };
-      rows.push(row);
-      if (scope === 'no-cloud' && cloud !== 'no') {
-        row.reason = cloud === 'yes' ? '支持云存档' : '云状态未知';
-        continue;
-      }
+    const rows = requests.map((request) => {
       try {
-        if (this.state(appid) !== 'stopped') {
-          row.reason = '游戏正在运行或状态未知';
+        const scan = this.scan(request, scope);
+        return {
+          ...scan.row,
+          status: 'data' in scan ? ('ready' as const) : ('skipped' as const),
+          token: 'token' in scan ? scan.token : null,
+        };
+      } catch (error) {
+        return {
+          appid: request.game.appid,
+          cloud: cloudStatus(request.game, request.confirmedCloud),
+          status: 'failed' as const,
+          reason: error instanceof Error ? error.message : '扫描失败',
+          token: null,
+          bytes: 0,
+          count: 0,
+        };
+      }
+    });
+    return {
+      rows,
+      bytes: rows.reduce((sum, r) => sum + (r.bytes ?? 0), 0),
+      ready: rows.filter((r) => r.status === 'ready').length,
+      unknownCloud: rows.filter((r) => r.cloud === 'unknown').length,
+    };
+  }
+
+  async exportBatch(requests: Request[], scope: 'all' | 'no-cloud', expected?: (string | null)[]) {
+    if (!['all', 'no-cloud'].includes(scope) || (expected && expected.length !== requests.length))
+      throw Error('导出范围无效');
+    const rows: ExportRow[] = [];
+    for (const [i, request] of requests.entries()) {
+      try {
+        const scan = this.scan(request, scope);
+        if (!('data' in scan)) {
+          rows.push(scan.row);
           continue;
         }
-        const plan = planLocations(game, device);
-        row.unsupported = plan.skipped.length + Number(game.registry);
-        if (!plan.locations.length) {
-          row.reason = game.ambiguous ? 'AppID 存在冲突' : '没有适用的存档路径';
-          continue;
-        }
-        const { files, total } = this.lab.collect(plan);
-        if (!files.length) {
-          row.reason = '未找到存档';
-          continue;
-        }
-        const data: Snapshot = { kind: 'save', account: device.account, appid, files, absent: [] };
-        const digest = fingerprint(data);
+        const { plan, data, digest, token, row } = scan;
+        if (expected && expected[i] !== token) throw Error('存档预览已变化，请重新扫描');
         const archive = await this.publish(plan, data, () => {
-          if (fingerprint({ ...data, files: this.lab.collect(plan).files }) !== digest)
+          if (
+            this.pendingRecovery(plan) ||
+            fingerprint({ ...data, files: this.lab.collect(plan).files }) !== digest
+          )
             throw Error('备份期间存档已变化');
         });
-        Object.assign(row, { archive, count: files.length, bytes: total, status: 'saved' });
+        rows.push({ ...row, status: 'saved', archive });
       } catch (error) {
-        row.status = 'failed';
-        row.reason = error instanceof Error ? error.message : '备份失败';
+        rows.push({
+          appid: request.game.appid,
+          cloud: cloudStatus(request.game, request.confirmedCloud),
+          status: 'failed',
+          reason: error instanceof Error ? error.message : '备份失败',
+        });
       }
     }
     return rows;
@@ -159,6 +202,29 @@ export class SaveWorkflow {
     return { preview, before, incoming, targets };
   }
 
+  private journal(plan: Plan) {
+    const key = [plan.device.account, plan.appid, canonical(safePart(plan.device.name))];
+    return 'recovery/' + sha(Buffer.from(JSON.stringify(key))) + '.json';
+  }
+
+  // A new workflow can discover interrupted work. This never authorizes a restore.
+  pendingRecovery(plan: Plan): ArchiveRef | null {
+    const data = this.lab.read(this.journal(plan), 4096);
+    if (!data) return null;
+    const ref = JSON.parse(data.toString());
+    const prefix = ['archives', plan.device.account, plan.appid, 'rollback', ''].join('/');
+    if (
+      ref?.kind !== 'rollback' ||
+      typeof ref.relative !== 'string' ||
+      !ref.relative.startsWith(prefix) ||
+      !/^[a-f0-9]{64}$/.test(ref.sha256)
+    )
+      throw Error('回滚记录无效');
+    const archive = this.lab.read(ref.relative, maxZip);
+    if (!archive || sha(archive) !== ref.sha256) throw Error('回滚备份缺失或已变化');
+    return ref;
+  }
+
   async preview(plan: Plan, ref: ArchiveRef) {
     return (await this.inspect(plan, ref)).preview;
   }
@@ -178,6 +244,16 @@ export class SaveWorkflow {
       const actual = this.lab.read(targets.get(key)!);
       if (expected ? !actual?.equals(expected) : actual !== null) throw Error('写入期间目标已变化');
     };
+    // From here to the commit all writes are synchronous. Keep the earliest
+    // pending rollback across a failed recovery attempt, including process exit.
+    const pending = this.pendingRecovery(plan);
+    if (
+      pending &&
+      (pending.kind !== ref.kind || pending.relative !== ref.relative || pending.sha256 !== ref.sha256)
+    )
+      throw Error('上次恢复未完成，请先预览回滚备份');
+    const journal = this.journal(plan);
+    if (!pending) this.lab.write(journal, Buffer.from(JSON.stringify(rollback)));
     const touched: string[] = [];
     try {
       for (const { key, bytes } of incoming.files) {
@@ -196,6 +272,7 @@ export class SaveWorkflow {
         this.lab.remove(targets.get(key)!);
         touched.push(key);
       }
+      this.safe(plan.appid);
     } catch (error) {
       try {
         for (const key of touched.reverse()) {
@@ -207,10 +284,12 @@ export class SaveWorkflow {
           else this.lab.remove(dest);
         }
       } catch (cause) {
-        throw new RecoveryRequired(rollback, cause);
+        throw new RecoveryRequired(pending ?? rollback, cause);
       }
+      if (!pending) this.lab.remove(journal);
       throw error;
     }
+    this.lab.remove(journal);
     return { rollback, changed: touched.length };
   }
 }

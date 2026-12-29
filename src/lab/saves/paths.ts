@@ -43,7 +43,7 @@ export function segments(relative: string, allowGlob = false) {
 // A game may own one literal folder directly below Documents/AppData/XDG.
 // For <home>, first consume the known OS prefix. Shared containers are
 // never themselves game folders, and a glob cannot choose the game.
-function hasGameScope(anchor: string, parts: string[], account: number) {
+function hasGameScope(anchor: string, parts: string[], account: number, appid: number) {
   if (anchor === 'base' || anchor === 'userdata') return true;
   let offset = 0;
   if (anchor === 'home') {
@@ -70,7 +70,7 @@ function hasGameScope(anchor: string, parts: string[], account: number) {
   const shared = /^(my games|saved games|packages|steam|steamapps|common|compatdata|microsoft|temp|trash)$/i;
   while (shared.test(parts[offset])) offset++;
   if (/^userdata$/i.test(parts[offset]))
-    return parts[offset + 1] === String(account) && /^[1-9]\d*$/.test(parts[offset + 2]);
+    return parts[offset + 1] === String(account) && parts[offset + 2] === String(appid);
   return !!parts[offset] && !/[?*]/.test(parts[offset]);
 }
 
@@ -123,7 +123,7 @@ export function planLocations(game: SaveGame, device: Device): Plan {
     const [, anchor, pattern] = match;
     try {
       const parts = segments(pattern, true);
-      if (!hasGameScope(anchor, parts, account) || parts.every((p) => /^[*?]+$/.test(p)))
+      if (!hasGameScope(anchor, parts, account, game.appid) || parts.every((p) => /^[*?]+$/.test(p)))
         throw Error('范围过宽');
       locations.push({ anchor, folder: anchors[anchor], pattern, windows: win });
     } catch {

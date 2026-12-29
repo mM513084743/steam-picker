@@ -199,6 +199,7 @@ it('keeps shared roots, home containers and first-level globs out of single-dire
       '<xdgData>/../outside',
       '<xdgData>/Steam/userdata',
       '<xdgData>/Steam/userdata/9999/901',
+      '<xdgData>/Steam/userdata/<storeUserId>/9999/remote',
       '<xdgData>/Steam/userdata/<storeUserId>/*',
       '<xdgData>/Steam/steamapps/common/**',
       '<winLocalAppData>/Microsoft',

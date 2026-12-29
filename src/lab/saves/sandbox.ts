@@ -47,6 +47,14 @@ export class SaveSandbox {
     }
   }
 
+  list(relative: string) {
+    const dir = this.entry(relative);
+    if (!fs.existsSync(dir)) return [];
+    const files = fs.readdirSync(dir);
+    if (files.length > 8192) throw Error('目录过大');
+    return files.sort();
+  }
+
   read(relative: string, limit = maxBytes) {
     const file = this.entry(relative);
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -87,8 +95,12 @@ export class SaveSandbox {
     try {
       fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600, flush: true });
       if (!fs.readFileSync(temp).equals(bytes)) throw Error('临时文件校验失败');
-      if (!replace && fs.existsSync(this.entry(relative))) throw Error('目标已存在');
-      fs.renameSync(temp, this.entry(relative));
+      if (replace) fs.renameSync(temp, this.entry(relative));
+      else {
+        // Publish without replacing an entry created by another writer.
+        if (fs.existsSync(this.entry(relative))) throw Error('目标已存在');
+        fs.linkSync(temp, this.entry(relative));
+      }
     } finally {
       fs.rmSync(temp, { force: true });
     }

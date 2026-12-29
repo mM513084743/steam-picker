@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fixtures } from './lab/saveFixtures';
+import { planLocations, resolveKey } from '../src/lab/saves/paths';
+import { SaveSandbox } from '../src/lab/saves/sandbox';
+import { SaveWorkflow, RecoveryRequired, type State } from '../src/lab/saves/workflow';
+import { SaveVault, ExitGate } from '../src/lab/saves/vault';
+
+let f: ReturnType<typeof fixtures>, space: SaveSandbox;
+let flow: SaveWorkflow, vault: SaveVault, state: State;
+const request = () => ({ game: f.game, device: f.win });
+const put = (n: number) => f.lab.write(resolveKey(f.source, f.slot), Buffer.from('slot ' + n), true);
+const exportOne = async (n: number) => {
+  put(n);
+  const row = (await flow.exportBatch([request()], 'all'))[0];
+  expect(row.status, row.reason).toBe('saved');
+  return row.archive!;
+};
+
+beforeEach(() => {
+  f = fixtures();
+  space = new SaveSandbox();
+  state = 'stopped';
+  flow = new SaveWorkflow(f.lab, () => state);
+  vault = new SaveVault(f.lab, () => state);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  space.dispose();
+  f.lab.dispose();
+});
+
+it('previews files, isolates changed games and permits a selected retry', async () => {
+  put(1);
+  const other = { game: f.games.get(904)!, device: f.linux };
+  f.lab.write(
+    resolveKey(planLocations(other.game, other.device), 'home/.local/share/third/progress.save'),
+    Buffer.from('other'),
+  );
+  const requests = [request(), other];
+  const scanned = flow.previewBatch(requests, 'all');
+  expect(scanned).toMatchObject({ ready: 2, bytes: 11, unknownCloud: 1 });
+  expect(JSON.stringify(scanned)).not.toContain('Documents');
+  const noCloud = flow.previewBatch(requests, 'no-cloud');
+  expect(noCloud).toMatchObject({ ready: 1, bytes: 5 });
+  expect(noCloud.rows[0].reason).toMatch(/未知/);
+  put(2);
+  const rows = await flow.exportBatch(
+    requests,
+    'all',
+    scanned.rows.map((r) => r.token),
+  );
+  expect(rows[0]).toMatchObject({ status: 'failed', reason: expect.stringContaining('重新扫描') });
+  expect(rows[1].status).toBe('saved');
+  const fresh = flow.previewBatch([request()], 'all');
+  expect((await flow.exportBatch([request()], 'all', [fresh.rows[0].token]))[0].status).toBe('saved');
+  await expect(flow.exportBatch(requests, 'all', [])).rejects.toThrow('范围');
+});
+
+it('keeps a pinned ZIP in addition to the most recent versions and never prunes another device', async () => {
+  const first = await exportOne(1);
+  const preview = await flow.preview(f.dest, first);
+  const restored = await flow.restore(f.dest, first, { confirmed: true, token: preview.token });
+  const fromDeck = (await flow.exportBatch([{ game: f.game, device: f.proton }], 'all'))[0].archive!;
+  for (let i = 2; i <= 6; i++) await exportOne(i);
+  const old = await vault.retention(f.source, 3);
+  expect(old.expired.length).toBe(3);
+  vault.setPinned(f.source, first, true);
+  await expect(vault.prune(f.source, 3, { confirmed: true, token: old.token })).rejects.toThrow('过期');
+  const { token, bytes } = await vault.retention(f.source, 3);
+  expect(bytes).toBeGreaterThan(0);
+  await expect(vault.prune(f.source, 3, { confirmed: false, token })).rejects.toThrow('确认');
+  expect(await vault.prune(f.source, 3, { confirmed: true, token })).toBe(2);
+  expect((await vault.retention(f.source, 3)).versions).toHaveLength(4);
+  for (const r of [first, fromDeck, restored.rollback]) expect(f.lab.read(r.relative)).toBeTruthy();
+  expect(() => vault.setPinned(f.source, fromDeck, true)).toThrow('设备');
+  expect(() => vault.setPinned(f.source, restored.rollback, true)).toThrow('普通存档');
+  vault.setPinned(f.source, first, false);
+  expect((await vault.retention(f.source, 3)).expired).toHaveLength(1);
+  await expect(vault.retention(f.source, 2)).rejects.toThrow('3 至 5');
+});
+
+it('refuses to rotate corrupt or externally modified backups', async () => {
+  const ref = await exportOne(1);
+  for (let n = 2; n < 5; n++) await exportOne(n);
+  const { token } = await vault.retention(f.source, 3);
+  f.lab.write(ref.relative, Buffer.from('damaged'), true);
+  await expect(vault.prune(f.source, 3, { confirmed: true, token })).rejects.toThrow();
+  expect(f.lab.read(ref.relative)?.toString()).toBe('damaged');
+});
+
+it('copies an independent snapshot, deduplicates a retry, and retains both sides of a filename collision', async () => {
+  const ref = await exportOne(1);
+  const transfer = () => vault.copyTo(space, f.source, ref);
+  expect((await transfer()).status).toBe('local-copy');
+  expect((await transfer()).status).toBe('identical');
+  const other = await exportOne(2);
+  space.write(ref.relative, f.lab.read(other.relative)!, true);
+  const kept = await transfer();
+  expect(kept.status).toBe('conflict-kept-both');
+  expect(kept.ref.relative).not.toBe(ref.relative);
+  expect(await transfer()).toEqual({ status: 'identical', ref: kept.ref });
+  expect(space.read(ref.relative)).toEqual(f.lab.read(other.relative));
+  expect(space.read(kept.ref.relative)).toEqual(f.lab.read(ref.relative));
+  const deck = new SaveWorkflow(space, () => state);
+  const { token } = await deck.preview(f.dest, kept.ref);
+  await deck.restore(f.dest, kept.ref, { token, confirmed: true });
+  expect(space.read(resolveKey(f.dest, f.slot))?.toString()).toBe('slot 1');
+  await expect(vault.copyTo(space, f.dest, ref)).rejects.toThrow('设备');
+  const during = transfer();
+  state = 'unknown';
+  await expect(during).rejects.toThrow('状态未知');
+  await expect(vault.retention(f.source, 3)).rejects.toThrow('状态未知');
+});
+
+it('finds a rollback after re-opening the workflow, blocks other writes, and requires a new confirmation', async () => {
+  const otherKey = 'winDocuments/Garden/slot2.sav';
+  f.lab.write(resolveKey(f.source, otherKey), Buffer.from('b'));
+  const target = resolveKey(f.dest, f.slot);
+  f.lab.write(target, Buffer.from('before'));
+  const incoming = await exportOne(4);
+  const { token } = await flow.preview(f.dest, incoming);
+  const write = f.lab.write.bind(f.lab);
+  const spy = vi.spyOn(f.lab, 'write').mockImplementation((file, bytes, replace) => {
+    write(file, bytes, replace);
+    if (file === target) state = 'running';
+  });
+  await expect(flow.restore(f.dest, incoming, { token, confirmed: true })).rejects.toBeInstanceOf(
+    RecoveryRequired,
+  );
+  spy.mockRestore();
+  const reopened = new SaveWorkflow(f.lab, () => state);
+  state = 'stopped';
+  const ref = reopened.pendingRecovery(f.dest)!;
+  expect(ref.kind).toBe('rollback');
+  expect(reopened.pendingRecovery(f.source)).toBeNull();
+  const [row] = await reopened.exportBatch([{ game: f.game, device: f.proton }], 'all');
+  expect(row.reason).toMatch(/未完成/);
+  const stale = await reopened.preview(f.dest, incoming);
+  await expect(reopened.restore(f.dest, incoming, { token: stale.token, confirmed: true })).rejects.toThrow(
+    '上次',
+  );
+  const back = await reopened.preview(f.dest, ref);
+  await expect(reopened.restore(f.dest, ref, { token: back.token, confirmed: false })).rejects.toThrow(
+    '确认',
+  );
+  await reopened.restore(f.dest, ref, { token: back.token, confirmed: true });
+  expect(f.lab.read(target)?.toString()).toBe('before');
+  expect(reopened.pendingRecovery(f.dest)).toBeNull();
+});
+
+it('waits for a confirmed run, exit and a stable fingerprint and only signals once', () => {
+  const gate = new ExitGate();
+  const observe = (s: State, ms: number, digest = 'a') => gate.observe(s, ms, digest);
+  expect(observe('stopped', 0)).toBe(false);
+  expect(observe('running', 1)).toBe(false);
+  expect(observe('unknown', 2)).toBe(false);
+  expect(observe('stopped', 5000)).toBe(false);
+  expect(observe('running', 5001)).toBe(false);
+  expect(observe('stopped', 5002)).toBe(false);
+  expect(observe('stopped', 8100, 'b')).toBe(false);
+  expect(observe('stopped', 11099, 'b')).toBe(false);
+  expect(observe('stopped', 11100, 'b')).toBe(true);
+  expect(observe('stopped', 16000, 'b')).toBe(false);
+  expect(() => observe('stopped', 1)).toThrow('时间');
+});
