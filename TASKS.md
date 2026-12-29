@@ -6,6 +6,7 @@
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
+| [C028 音效恢复](docs/versions/v0.5.11.md#c028-恢复原版音效) | Codex | 三套主题普通音效、全部沉浸音效 | 比对旧版触发、音量与时差，检查静音及换肤 | 已在 `746aaad` 完成，Windows 桌面验证通过，待试听 |
 | [C027 GitHub 构建来源证明](docs/RELEASE.md#verify-provenance) | Codex | 工作流、下载和安全说明、发布手册 | 三份文件均通过验证，拒绝错误来源和改动，保留旧版 | 已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1) 和 [main](https://github.com/mM513084743/steam-picker/pull/2)，试构建和本机核验通过 |
 | [C026 发布前审查与修复](docs/diagnostics-v0.5.11-audit.md#修复与回归) | Codex、Gemini，复审由大肥鱼负责 | 库存同步、抽卡与分组、账号隐私、六套皮肤 | 按原复现逐条回归，合入后独立复审 | 18 项已修复，复审至 `36c00f3` 全部通过。同名批次定位与画布回退也已验证，未发布 |
 | [C025 核心专项](docs/CORE_LAB.md) | Codex | src/core、src/main、tests、scripts、兼容性与验证记录 | 合成大库与备份恢复、卡面模拟、活动统计与黄历、存档沙盒、Linux 回归通过 | 五阶段及七项修复完成，大肥鱼复核至 `c79436e` 全部通过，SteamOS 实机待测 |

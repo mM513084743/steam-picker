@@ -4,6 +4,8 @@
 
 ## 恢复工作
 
+- C028 [音效恢复](versions/v0.5.11.md#c028-恢复原版音效)已在 `746aaad` 完成。像素、终末、莱茵与全部沉浸开包恢复为替换采样前的音效。Linux 362 项、Windows 355 项通过，另有 7 项按平台跳过。Windows 已验证声音、静音、切换主题及分组收藏架，待林试听。未发布。
+
 - C027 [构建来源证明](RELEASE.md#verify-provenance)从公开基线 `d4bae8d` 独立提交为 `d8eb534`，已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1)（`68c7d6d`）和 [main](https://github.com/mM513084743/steam-picker/pull/2)（`df1bd8d`）。三次提交的文件树一致。公开基线 201 项测试、类型检查、构建、文档、20 个临时工作流场景和两次合并请求的 Windows 检查均通过。
 - [试构建](https://github.com/mM513084743/steam-picker/actions/runs/52517610712)和 Windows 本机分别验证安装版、便携版和清单。错误分支、改动一字节的清单均被拒绝。[本次证明](https://github.com/mM513084743/steam-picker/attestations/88356543)仅覆盖试构建。原 v0.5.9 标签、附件编号和摘要未变，未建草稿或发布。下次获准发布时应核验实际下载文件。
 
