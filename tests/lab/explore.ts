@@ -28,7 +28,7 @@ function measure<T>(label: string, fn: () => T) {
   clocks[label] = Math.round((performance.now() - start) * 10) / 10;
   return value;
 }
-const party = measure('party', () => partyReport(games, team, seats));
+const party = measure('party', () => partyReport(games, team, seats, day));
 const plan = pricePlan(games, feed);
 const values = measure('prices', () => estimate(games, feed, 'CN', noon));
 const picks = measure('recommendations', () => explore(games, votes, noon / 1000, 20261230, 3, trials));

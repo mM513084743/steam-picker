@@ -99,6 +99,17 @@ export function readPack(input: string): Pack {
     for (const color of [t.text, t.secondary, t.muted, t.link, t.success])
       if (ratio(color, surface) < 4.5) throw Error('文字与背景的对比度低于 4.5');
   }
+  const tint =
+    '#' +
+    [1, 3, 5]
+      .map((i) => {
+        const component = (hex: string) => parseInt(hex.slice(i, i + 2), 16);
+        return Math.round(component(t.link) * 0.1 + component(t.panel) * 0.9)
+          .toString(16)
+          .padStart(2, '0');
+      })
+      .join('');
+  if (ratio(t.link, tint) < 4.5) throw Error('选中状态与背景的对比度低于 4.5');
   if (ratio(t.accent, t.onAccent) < 4.5) throw Error('主按钮文字不够清晰');
   return pack;
 }

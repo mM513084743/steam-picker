@@ -35,6 +35,9 @@ describe('offline workbench', () => {
       { tokens: { ...forest.tokens, accent: forest.tokens.onAccent } },
     ])
       expect(() => readPack(JSON.stringify({ ...forest, ...patch }))).toThrow();
+    expect(() =>
+      readPack(JSON.stringify({ ...forest, tokens: { ...forest.tokens, link: '#919191' } })),
+    ).toThrow('对比');
     expect(() => readPack(' '.repeat(4097))).toThrow();
   });
   it('compares identical natural rolls and keeps count continuity on bounded draws', () => {
@@ -71,8 +74,14 @@ describe('offline workbench', () => {
     expect(annual.observations.days).toBeLessThan(days.length);
     expect(annual.observations.starts).toHaveLength(catalog().filter((g) => g.playtimeMinutes).length);
     expect(annual.grades.unknown).toBeGreaterThan(0);
+    expect(reports[periodKey('2026-01-01', 'week')].observations).toMatchObject({
+      days: 3,
+      first: '2026-01-01',
+      last: '2026-01-03',
+    });
     for (const unit of ['week', 'month'] as const) {
       const periods = Object.values(reports).filter((r) => r.period.unit === unit);
+      expect(periods.reduce((sum, r) => sum + r.observations.days, 0)).toBe(annual.observations.days);
       expect(periods.reduce((sum, r) => sum + r.totals.newCards, 0)).toEqual(annual.totals.newCards);
       expect(periods.reduce((sum, r) => sum + r.totals.launchRequests, 0)).toEqual(
         annual.totals.launchRequests,

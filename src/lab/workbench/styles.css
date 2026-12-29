@@ -1466,3 +1466,13 @@ td select {
 [data-screen='organize'] .block + .block {
   margin-top: 16px;
 }
+
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+@media (max-width: 370px) {
+  .histogram[data-unit='year'] > div:nth-child(even) small {
+    display: none;
+  }
+}

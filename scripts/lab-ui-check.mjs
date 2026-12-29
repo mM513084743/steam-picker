@@ -135,6 +135,16 @@ try {
   assert.match(await scope.locator('.figures:visible').innerText(), /25\.00/);
   await visit('discover');
   assert.match(await scope.innerText(), /\/ 22 款/);
+  const seen = [new Set(), new Set(), new Set()];
+  for (let i = 0; i < 20; i++) {
+    const choices = await scope.locator('.picks li:first-child strong').allTextContents();
+    choices.forEach((v, k) => seen[k].add(v));
+    await btn('三组一起换').click();
+  }
+  assert(
+    seen.every((s) => s.size > 4),
+    'recommendations should vary after repeated draws',
+  );
   await btn('清空偏好').click();
   const strings = await scope.locator('.picks').allInnerTexts();
   assert.equal(strings[1], strings[2]);
@@ -153,6 +163,31 @@ try {
   await btn('可以试试').click();
   await btn(/款里抽/).click();
   assert.match(await scope.innerText(), /这次试试/);
+  const names = new Set();
+  let last;
+  for (let i = 0; i < 30; i++) {
+    await btn(/款里抽/).click();
+    last = (await scope.getByRole('status').innerText()).match(/「([^」]+)」/)[1];
+    names.add(last);
+  }
+  assert(names.size > 4, 'party should vary after repeated draws');
+  await visit('organize');
+  const markGame = async (name) => {
+    await btn('游玩进度').click();
+    await scope.getByLabel('选择要标记的游戏').selectOption({ label: name });
+    await selectStage('finished');
+  };
+  await markGame(last === '纸上花园' ? '远行笔记' : '纸上花园');
+  await visit('team');
+  assert((await scope.getByRole('status').innerText()).includes('「' + last + '」'));
+  await visit('organize');
+  await markGame(last);
+  await visit('team');
+  assert.doesNotMatch(await scope.innerText(), /这次试试/);
+  await visit('organize');
+  await btn('还原样本').click();
+  await visit('team');
+  assert.doesNotMatch(await scope.innerText(), /这次试试/);
   await scope.locator('summary').click();
   const mine = JSON.parse(await scope.getByLabel('我的清单', { exact: true }).inputValue());
   assert(mine.games.length && mine.games.every((g) => Object.keys(g).length === 1 && g.appid));
@@ -162,7 +197,10 @@ try {
   await btn('填入示例').click();
   await btn('检查清单').click();
   await btn('加入小队').click();
+  await btn('恢复小队').click();
+  assert.equal(await btn('导入的清单').getAttribute('aria-pressed'), 'false');
   await btn('移除清单').click();
+  assert.equal(await btn('恢复小队').count(), 1);
   assert.equal(await btn('导入的清单').count(), 0);
   await visit('market');
   await scope.getByLabel('报价地区').selectOption('HK');
@@ -197,7 +235,13 @@ try {
   await visit('market');
   await btn('待核实').click();
   assert.equal(await scope.getByLabel('边界以南云支持').count(), 0);
-  await scope.getByLabel('纸上花园云支持').selectOption('no');
+  const manual = scope.getByLabel('纸上花园云支持');
+  await manual.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await manual.inputValue(), 'no');
+  await page.keyboard.press('Tab');
+  assert.equal(await manual.count(), 0);
   await visit('vault');
   assert.equal(
     await scope.getByRole('link', { name: /下载 2 份/ }).getAttribute('download'),
@@ -228,6 +272,11 @@ try {
   await btn('运行查询').click();
   assert.match(await scope.innerText(), /参数超出/);
   await visit('skins');
+  const fourth = scope.locator('.swatches button').nth(3);
+  await fourth.focus();
+  await page.keyboard.press('Enter');
+  assert(await fourth.evaluate((n) => document.activeElement === n));
+  assert.equal(await fourth.getAttribute('aria-pressed'), 'true');
   await scope.locator('textarea').fill('{"script":"not allowed"}');
   await btn('检查并试用').click();
   assert.match(await scope.innerText(), /已回到内置配色/);
@@ -236,6 +285,13 @@ try {
   assert.match(await scope.innerText(), /已应用/);
   await visit('calendar');
   assert.equal(await scope.locator('.histogram i').count(), 12);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const nonOverlapping = await scope.locator('.histogram small:visible').evaluateAll((ticks) => {
+    const spans = ticks.map((t) => t.getBoundingClientRect());
+    return spans.length >= 6 && spans.every((s, i) => i === 0 || s.left >= spans[i - 1].right);
+  });
+  assert(nonOverlapping, 'year labels collide at 320px');
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
   await page.locator('.calendar').waitFor();
   await visit('tools');

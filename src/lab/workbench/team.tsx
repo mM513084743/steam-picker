@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { Dices, Check as Tick, Users } from 'lucide-react';
 import {
   parseShare,
@@ -164,6 +164,7 @@ export function Team({ inventory }: { inventory: typeof games }) {
   const [view, setView] = useState<(typeof matchTypes)[number][0]>('match');
   const [rank, setRank] = useState<(typeof ranks)[number][0]>('active');
   const [draw, setDraw] = useState(0);
+  const random = useRef(seeded(7741));
   const [fixed, setFixed] = useState<{ labels: string[]; mode: typeof mode; view: typeof view }>();
   const people = useMemo<Companion[]>(
     () => (added ? [...example, { label: current, status: 'visible', list: added }] : example),
@@ -176,6 +177,7 @@ export function Team({ inventory }: { inventory: typeof games }) {
             inventory,
             people.filter((f) => labels.includes(f.label)),
             seats,
+            day,
           )
         : null,
     [inventory, people, labels],
@@ -195,8 +197,11 @@ export function Team({ inventory }: { inventory: typeof games }) {
               : true;
       return show && choices.length ? [{ ...row, choices }] : [];
     }) ?? [];
-  const lottery =
-    draw && selected.length ? selected[Math.floor(seeded(draw * 7741)() * selected.length)] : undefined;
+  // Preserve the chosen game, never its index in a changing candidate list.
+  const lottery = selected.find((g) => g.appid === draw);
+  useEffect(() => {
+    if (draw && !lottery) setDraw(0);
+  }, [draw, lottery]);
   const board = report?.[rank].slice(0, 5) ?? [];
   function toggle(label: string, on: boolean) {
     setLabels([...labels.filter((n) => n !== label), ...(on ? [label] : [])]);
@@ -248,6 +253,12 @@ export function Team({ inventory }: { inventory: typeof games }) {
             : '请选择至少一位好友。'}
           {fixed ? ' · 小队已记在此页' : ''}
         </small>
+        {!!report?.otherPeriods.length && (
+          <Note>
+            {report.otherPeriods.join('、')} 的清单日期不同。近两周统计只采用截至 {report.recentAsOf}{' '}
+            的记录，仍保留其列出的游戏和累计时长。
+          </Note>
+        )}
         {!!report?.unavailable.length && (
           <Note>
             {report.unavailable.join('、')}{' '}
@@ -285,7 +296,14 @@ export function Team({ inventory }: { inventory: typeof games }) {
               </select>
             </div>
             {view !== 'oneShort' && (
-              <button disabled={!selected.length} className="primary" onClick={() => setDraw(draw + 1)}>
+              <button
+                disabled={!selected.length}
+                className="primary"
+                onClick={() => {
+                  if (selected.length)
+                    setDraw(selected[Math.floor(random.current() * selected.length)].appid);
+                }}
+              >
                 <Dices size={17} />从 {selected.length} 款里抽
               </button>
             )}
@@ -378,12 +396,12 @@ export function Team({ inventory }: { inventory: typeof games }) {
         update={(list) => {
           setAdded(list);
           toggle(current, true);
-          setFixed(undefined);
+          if (fixed?.labels.includes(current)) setFixed(undefined);
         }}
         clear={() => {
           setAdded(undefined);
           toggle(current, false);
-          setFixed(undefined);
+          if (fixed?.labels.includes(current)) setFixed(undefined);
         }}
         exists={!!added}
       />

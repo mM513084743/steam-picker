@@ -25,6 +25,7 @@ export function Market({ support: check }: CloudProps) {
   const [region, setRegion] = useState<Region>('CN');
   const [subset, setSubset] = useState(false);
   const [stale, setStale] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
   const [filter, setFilter] = useState<(typeof cloudOptions)[number][0]>('all');
   const quote = estimate(games, sampleFeed(region), region, noon + (stale ? 86400000 : 0));
   const total = subset ? quote.untouched : quote.owned;
@@ -32,7 +33,7 @@ export function Market({ support: check }: CloudProps) {
     n === null
       ? '暂无报价'
       : (n / 100).toLocaleString('zh-CN', { style: 'currency', currency: regions[region] });
-  const rows = list.filter((r) => filter === 'all' || filter === r.cloud);
+  const rows = list.filter((r) => filter === 'all' || filter === r.cloud || r.appid === editing);
   return (
     <>
       <div className="bar">
@@ -146,6 +147,8 @@ export function Market({ support: check }: CloudProps) {
                         <select
                           aria-label={g.name + '云支持'}
                           value={g.cloud}
+                          onFocus={() => setEditing(g.appid)}
+                          onBlur={() => setEditing(null)}
                           onChange={(e) => check.set(g.appid, e.target.value as Cloud)}
                         >
                           <option value="unknown">待核实</option>

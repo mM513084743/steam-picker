@@ -3,7 +3,7 @@ import { RotateCcw, Dices, Shuffle, Star, Sparkles } from 'lucide-react';
 import { emptyStreak } from '../../core/rarityTrial';
 import { back, type Pack } from '../skin';
 import { odds, presets, ratingTrials, trialSize } from '../odds';
-import { approaches, explore, sessionPool, type Vote } from '../discovery';
+import { approaches, explore, sessionPool, seeded, type Vote } from '../discovery';
 import type { CloudProps } from './cloud';
 import type { Inventory } from './organize';
 import { noon, votes } from '../../../tests/lab/catalog';
@@ -176,13 +176,13 @@ export function Discover({ support, model }: CloudProps & { model: Inventory }) 
   const { inventory, plans } = model;
   const noCloud = new Set(support.list.filter((g) => g.cloud === 'no').map((g) => g.appid));
   const [limit, setLimit] = useState<string>('any');
-  const [turn, setTurn] = useState(0);
+  const [trialSeed, setTrialSeed] = useState(seed);
   const [marked, setMarked] = useState<Vote[]>(votes);
   const [install, setInstall] = useState(false);
   const [noSync, setNoSync] = useState(false);
   const { games: choices, unknown } = sessionPool(inventory, plans, limit === 'any' ? null : Number(limit));
   const pool = choices.filter((g) => (!install || g.fullyInstalled) && (!noSync || noCloud.has(g.appid)));
-  const results = explore(pool, marked, noon / 1000, seed + turn, 3, 200);
+  const results = explore(pool, marked, noon / 1000, trialSeed, 3, 200);
   return (
     <>
       <div className="bar">
@@ -191,7 +191,16 @@ export function Discover({ support, model }: CloudProps & { model: Inventory }) 
           <Check label="仅已安装" active={install} onChange={setInstall} />
           <Check label="确认无云存档" active={noSync} onChange={setNoSync} />
         </div>
-        <button className="primary" disabled={!pool.length} onClick={() => setTurn(turn + 1)}>
+        <button
+          className="primary"
+          disabled={!pool.length}
+          onClick={() => {
+            // Move past the same 200 x 3 rolls used by every group.
+            const next = seeded(trialSeed);
+            for (let i = 0; i < 600; i++) next();
+            setTrialSeed(next.cursor());
+          }}
+        >
           <Shuffle size={17} />
           三组一起换
         </button>
@@ -268,7 +277,13 @@ export function Discover({ support, model }: CloudProps & { model: Inventory }) 
           ))}
         </div>
       ) : (
-        <Empty>当前没有符合条件的游戏，试试放宽时间限制。</Empty>
+        <Empty>
+          {install || noSync
+            ? '没有同时符合条件的游戏，试试减少筛选条件。'
+            : limit !== 'any'
+              ? '这段时间里没有合适的游戏，试试放宽时长。'
+              : '当前没有可抽的游戏，请在「库存整理」查看通关标记。'}
+        </Empty>
       )}
       <Note>
         三组都用同样的随机数试抽 200 批，显示第一批和全部 {results[0].cards}{' '}

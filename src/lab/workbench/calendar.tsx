@@ -162,7 +162,7 @@ function Summary({ date }: { date: string }) {
           ['首次观察到游玩', o.starts.length + ' 款', '时长从 0 变为正数'],
         ]}
       />
-      <div className="histogram" role="group" aria-label="新卡数量">
+      <div className="histogram" data-unit={unit} role="group" aria-label="新卡数量">
         {timeline.map(({ label, cards }, i) => (
           <div
             key={label}

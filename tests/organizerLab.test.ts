@@ -19,7 +19,7 @@ describe('offline backlog', () => {
     expect(JSON.stringify(shareSelected(changed, [901], day))).not.toContain(note);
     expect(JSON.stringify(changed)).not.toContain(note);
     expect(
-      partyReport(changed, squad().slice(0, 2), seats)
+      partyReport(changed, squad().slice(0, 2), seats, day)
         .rows.find((g) => g.appid === 901)
         ?.match.every((m) => !m.canTry),
     ).toBe(true);

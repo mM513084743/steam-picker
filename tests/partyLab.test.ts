@@ -8,7 +8,7 @@ const parse = (games: unknown, date = day) =>
   parseShare(JSON.stringify({ format: 'pickdeck-party-1', date, games }));
 const team = squad().slice(0, 2);
 const getRow = (id: number, friends = team) =>
-  partyReport(games, friends, seats).rows.find((r) => r.appid === id)!;
+  partyReport(games, friends, seats, day).rows.find((r) => r.appid === id)!;
 describe('opt-in party lists', () => {
   it('exports only explicit games and fields without identifying metadata', () => {
     const game = makeGame({
@@ -65,7 +65,7 @@ describe('opt-in party lists', () => {
     expect(getRow(903)).toMatchObject({ fresh: true, all: true, players: 0 });
     expect(getRow(904)).toMatchObject({ oneShort: true, missing: ['南风'], all: false });
     expect(getRow(908)).toMatchObject({ oneShort: true, missing: ['我'], shared: true, hiddenGem: false });
-    const r = partyReport(games, team, seats);
+    const r = partyReport(games, team, seats, day);
     expect(r.active[0].players).toBe(2);
     expect(r.recent[0].appid).toBe(901);
     expect(r.lifetime[0].appid).toBe(904);
@@ -74,10 +74,31 @@ describe('opt-in party lists', () => {
   it('keeps completed and excluded games in visibility counts but out of automatic suggestions', () => {
     for (const changes of [{ completed: true }, { blacklisted: true }, { playable: false }]) {
       const library = games.map((g) => (g.appid === 901 ? { ...g, ...changes } : g));
-      const row = partyReport(library, team, seats).rows.find((g) => g.appid === 901)!;
+      const row = partyReport(library, team, seats, day).rows.find((g) => g.appid === 901)!;
       expect(row).toMatchObject({ all: true, listed: 2, hiddenGem: false });
       expect(row.match.length).toBeGreaterThan(0);
       expect(row.match.every((m) => !m.canTry)).toBe(true);
+    }
+  });
+  it('counts recent play only for lists covering the requested period', () => {
+    for (const date of ['2001-01-01', '2027-01-01']) {
+      const other: Companion = {
+        label: '异期',
+        status: 'visible',
+        list: parse([{ appid: 901, recent: 20000, minutes: 24000 }], date),
+      };
+      const report = partyReport(games, [team[0], other], seats, day);
+      const row = report.rows.find((g) => g.appid === 901)!;
+      expect(report.otherPeriods).toEqual(['异期']);
+      expect(row).toMatchObject({
+        listed: 2,
+        players: 1,
+        recent: 100,
+        minutes: 24300,
+        recentSamples: 1,
+        hiddenGem: false,
+      });
+      expect(partyReport(games, [other], seats, day).recent).toHaveLength(0);
     }
   });
   it('never treats hidden or omitted fields as a zero, nor an invisible member as a match', () => {
@@ -92,10 +113,10 @@ describe('opt-in party lists', () => {
       minutes: null,
       fresh: false,
     });
-    expect(partyReport(games, [list], seats).active).toHaveLength(0);
-    expect(partyReport(games, [{ label: 'M', status: 'failed' }], seats).popular).toHaveLength(0);
-    expect(() => partyReport(games, [list, list], seats)).toThrow();
-    expect(() => partyReport(games, [], seats)).toThrow();
+    expect(partyReport(games, [list], seats, day).active).toHaveLength(0);
+    expect(partyReport(games, [{ label: 'M', status: 'failed' }], seats, day).popular).toHaveLength(0);
+    expect(() => partyReport(games, [list, list], seats, day)).toThrow();
+    expect(() => partyReport(games, [], seats, day)).toThrow();
   });
   it('checks seats and host-only play before suggesting multiplayer options', () => {
     expect(getRow(904).match).toEqual([
@@ -106,7 +127,7 @@ describe('opt-in party lists', () => {
     expect(getRow(912).match).toHaveLength(0);
     expect(getRow(908).match[0].canTry).toBe(false);
     expect(getRow(906, squad().slice(0, 3)).match).toHaveLength(0);
-    const friendOnly = partyReport([], [team[0]], new Map<number, Seats>([[901, { remote: 2 }]]));
+    const friendOnly = partyReport([], [team[0]], new Map<number, Seats>([[901, { remote: 2 }]]), day);
     expect(friendOnly.rows[0].match[0].canTry).toBe(false);
   });
   it('handles ten thousand listings in one pass per teammate with a strict total budget', () => {
@@ -116,7 +137,7 @@ describe('opt-in party lists', () => {
       status: 'visible',
       list,
     }));
-    expect(partyReport([], many.slice(0, 3), new Map()).rows).toHaveLength(10000);
-    expect(() => partyReport([], many, new Map())).toThrow('合计');
+    expect(partyReport([], many.slice(0, 3), new Map(), day).rows).toHaveLength(10000);
+    expect(() => partyReport([], many, new Map(), day)).toThrow('合计');
   });
 });

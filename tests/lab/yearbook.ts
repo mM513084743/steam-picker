@@ -14,13 +14,22 @@ export type Entry = {
   chosen?: number;
   launched?: boolean;
 };
-type Report = Awaited<ReturnType<typeof readActivityReport>>;
+type SourceReport = Awaited<ReturnType<typeof readActivityReport>>;
+// The reader updates boundaries inside a closure. Widen its inferred
+// null-only type here for clipped, non-empty display periods.
+type Report = Omit<SourceReport, 'observations'> & {
+  observations: Omit<SourceReport['observations'], 'first' | 'last'> & {
+    first: string | null;
+    last: string | null;
+  };
+};
 export const periodKey = (date: string, unit: ReportUnit) => unit + '/' + reportPeriod(date, unit).start;
 export async function yearbook() {
   const app = new AppDatabase(':memory:');
   const games = catalog();
   const days: Entry[] = [];
   const observations: Observation[] = [];
+  const visibleDays: string[] = [];
   const decisions: { at: number; appid: number }[] = [];
   const reports: Record<string, Report> = {};
   const random = seeded(121889);
@@ -92,12 +101,29 @@ export async function yearbook() {
           return [g.appid, minutes, last, 0];
         });
         writeDay.run(profile, date, JSON.stringify(snapshot));
+        if (ordinal > 0) visibleDays.push(date);
       }
     })();
     for (const row of days)
       for (const unit of ['week', 'month', 'year'] as const) {
         const id = periodKey(row.day, unit);
-        if (!reports[id]) reports[id] = await readActivityReport(app, profile, row.day, unit);
+        if (!reports[id]) {
+          const report = await readActivityReport(app, profile, row.day, unit);
+          // Keep the prior December sample for baseline evidence, never as a
+          // visible day in the clipped Jan 1–4 weekly chart.
+          const visible = visibleDays.filter(
+            (d) => d >= report.period.start && d < report.period.endExclusive,
+          );
+          reports[id] = {
+            ...report,
+            observations: {
+              ...report.observations,
+              days: visible.length,
+              first: visible[0] ?? null,
+              last: visible.at(-1) ?? null,
+            },
+          };
+        }
       }
     const actions = followThrough(decisions, observations, noon / 1000).map((c) => ({
       appid: c.appid,

@@ -89,7 +89,9 @@ export function partyReport(
   library: readonly GameView[],
   friends: readonly Companion[],
   seats: ReadonlyMap<number, Seats>,
+  asOf: string,
 ) {
+  parseCalendarDay(asOf);
   if (!friends.length || friends.length > 15 || new Set(friends.map((c) => c.label)).size !== friends.length)
     throw Error('请选择 1 至 15 位不同的小队成员');
   const inputSize = friends.reduce((n, f) => n + (f.status === 'visible' ? f.list.games.length : 0), 0);
@@ -107,7 +109,12 @@ export function partyReport(
     const yes = visible.flatMap((f) => (f.games.has(appid) ? [f.games.get(appid)!] : []));
     const missing = visible.filter((f) => !f.games.has(appid)).map((f) => f.label);
     if (!me?.ownedByMe) missing.unshift('我');
-    const recent = yes.flatMap((g) => (g.recent === undefined ? [] : [g.recent]));
+    // Recent minutes belong to a 14-day window with a specific ending date.
+    // Older or future lists still provide positive ownership and lifetime facts.
+    const recent = visible.flatMap((f) => {
+      const value = f.date === asOf ? f.games.get(appid)?.recent : undefined;
+      return value === undefined ? [] : [value];
+    });
     const lifetime = yes.flatMap((g) => (g.minutes === undefined ? [] : [g.minutes]));
     const total = (arr: number[]) => (arr.length ? arr.reduce((n, v) => n + v, 0) : null);
     const players = recent.filter((v) => v > 0).length;
@@ -152,6 +159,8 @@ export function partyReport(
     unavailable,
     visible: visible.length,
     dates: visible.map((f) => f.date),
+    recentAsOf: asOf,
+    otherPeriods: visible.filter((f) => f.date !== asOf).map((f) => f.label),
     popular: rank('listed'),
     active: rank('players'),
     recent: rank('recent'),

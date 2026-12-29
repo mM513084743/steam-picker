@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ShieldCheck, Play, Palette, RotateCcw, ArrowRight } from 'lucide-react';
 import { readerDemo } from '../../../tests/lab/readerDemo';
 import { data, Check, Note, Section, Empty } from './parts';
@@ -128,7 +128,7 @@ export function Tools() {
             {result ? (
               <pre role="status">{result}</pre>
             ) : (
-              <Empty>运行左边的示例，即可在这里查看返回值。</Empty>
+              <Empty>点击「运行查询」后，结果会显示在这里。</Empty>
             )}
           </Section>
         </div>
@@ -153,6 +153,10 @@ export function Skins({ pack, apply }: { pack: Pack; apply: (p: Pack) => void })
   const preset = data.themes.find((t) => t.skin === pack.skin)!;
   const [input, setInput] = useState(pretty(pack));
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    setInput(pretty(pack));
+    setMessage('');
+  }, [pack.skin]);
   function check() {
     try {
       const candidate = readPack(input);

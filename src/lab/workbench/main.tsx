@@ -71,7 +71,7 @@ function App() {
     market: <Market support={support} />,
     vault: <Vault support={support} />,
     tools: <Tools />,
-    skins: <Skins key={pack.skin} pack={pack} apply={setPack} />,
+    skins: <Skins pack={pack} apply={setPack} />,
   };
   return (
     <div
