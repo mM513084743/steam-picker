@@ -197,6 +197,25 @@
   background: #faefde;
   font-weight: 650;
 }
+.pk-controls .pk-compact-size,
+.pk-controls .pk-compact-size option {
+  color-scheme: dark;
+  background: var(--t-input, var(--bg-2));
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.pk-controls .pk-compact-size:is(:hover, :focus-visible, :open) {
+  border-color: var(--size-focus, var(--gold));
+}
+.pk-controls .pk-compact-size:is(:focus-visible, :open) {
+  outline: 2px solid var(--size-focus, var(--gold));
+  outline-offset: 2px;
+}
+.pk-controls .pk-compact-size option:is(:hover, :checked, :focus-visible) {
+  background: var(--text);
+  color: var(--bg);
+}
 .pk-page .pk-outline {
   border: 1px solid #ffffff70;
   background: #15161aac;
@@ -606,17 +625,47 @@
   flex-wrap: wrap;
   max-height: 336px;
   overflow: auto;
-  margin: 8px 0 16px;
+  /* Leave the keyboard outline inside the scrollable area. */
+  padding: 4px;
+  margin: 4px -4px 12px;
 }
 .pk-tags button {
   background: #ffffff0b;
   color: #e5e5e5;
   white-space: normal;
   text-align: left;
+  border: 1px solid transparent;
 }
-.pk-panel button.marked {
-  background: #f6bb5620;
+.pk-panel .pk-tags button:hover:not(:disabled) {
+  background: #ffffff17;
+  border-color: var(--quiet);
+}
+.pk-panel .pk-tags button:is(.marked, [aria-pressed='true']) {
+  position: relative;
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
   color: var(--gold);
+  border-color: currentColor;
+  font-weight: 700;
+}
+.pk-panel .pk-tags button:is(.marked, [aria-pressed='true']):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  border-color: currentColor;
+}
+.pk-panel .pk-tags button:is(.marked, [aria-pressed='true'])::after {
+  content: '';
+  position: absolute;
+  inset: auto 20% 2px;
+  height: 3px;
+  background: currentColor;
+}
+.pk-panel .pk-tags button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.pk-panel .pk-tags button:disabled {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: var(--quiet);
 }
 .pk-panel .negative {
   color: #ffaaa1;

@@ -387,7 +387,7 @@ textarea {
 .version-check:hover, .version-check:focus-visible {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.version-check:disabled { cursor: progress; }
+.version-check[aria-disabled='true'] { cursor: progress; }
 
 .sidebar-foot {
   display: flex;
@@ -1009,19 +1009,44 @@ textarea {
 
 /* ------------------------------------------------------------ modal */
 
-.modal-overlay {
+div.modal-overlay,
+.modal-dialog[open] {
   position: fixed;
   inset: 0;
-  z-index: 200;
-  background: rgba(9, 10, 14, 0.72);
-  backdrop-filter: blur(3px);
   display: grid;
   place-items: center;
+}
+
+div.modal-overlay {
+  z-index: 200;
   padding: 24px;
 }
 
-.modal-panel {
+.modal-dialog {
   width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+div.modal-overlay,
+.modal-dialog::backdrop {
+  background: rgba(9, 10, 14, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+html[data-perf='low'] .modal-dialog::backdrop {
+  backdrop-filter: none;
+}
+
+.modal-panel {
+  width: calc(100% - 48px);
+  min-width: 0;
   max-height: 88vh;
   display: flex;
   flex-direction: column;
@@ -1045,6 +1070,7 @@ textarea {
 }
 
 .modal-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
