@@ -845,13 +845,6 @@ body[data-theme]:not([data-theme='forest']) .app-shell .sidebar {
   color: var(--text);
 }
 
-body[data-theme]:not([data-theme='forest']) .brand-logo {
-  background: var(--t-brand-bg, var(--blue));
-  color: var(--t-accent-ink, #141414);
-  box-shadow: var(--t-brand-shadow, none);
-  border-radius: var(--radius-sm);
-}
-
 body[data-theme]:not([data-theme='forest']) .brand-name { color: var(--text); }
 body[data-theme]:not([data-theme='forest']) .brand-sub,
 body[data-theme]:not([data-theme='forest']) .sidebar-foot { color: var(--muted); }
@@ -1136,7 +1129,6 @@ body[data-theme='prism'] {
     radial-gradient(1100px 560px at 82% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
     radial-gradient(880px 520px at 8% 110%, rgba(192, 132, 252, 0.16), transparent 60%),
     #0b101c;
-  --t-brand-bg: linear-gradient(135deg, #67e8f9, #a78bfa);
   --t-nav-active: linear-gradient(90deg, rgba(103, 232, 249, 0.22), rgba(192, 132, 252, 0.08));
   --t-nav-active-border: rgba(103, 232, 249, 0.45);
   --t-btn-primary: linear-gradient(135deg, #67e8f9, #38bdf8);
@@ -1168,7 +1160,6 @@ body[data-theme='balatro'] {
     radial-gradient(circle at 50% 42%, rgba(36, 98, 72, 0.68), rgba(14, 34, 27, 0.96) 72%),
     #0f241c;
   --t-input: #141b1f;
-  --t-brand-bg: #d93832;
   --t-nav-active: #d93832;
   --t-nav-active-border: #f7f4ec;
   --t-nav-active-ink: #ffd15c;
@@ -1282,7 +1273,6 @@ body[data-theme='endfield'] {
   --t-sidebar: #161616;
   --t-app-bg: #f5f2e6;
   --t-input: #ffffff;
-  --t-brand-bg: #fffa00;
   --t-nav-active: #fffa00;
   --t-nav-active-border: #fffa00;
   --t-nav-active-ink: #161616;
@@ -1813,7 +1803,6 @@ body[data-theme='rhine'] {
     radial-gradient(960px 540px at 85% 0%, rgba(224, 138, 60, 0.11), transparent 60%),
     #f6f3ee;
   --t-input: #ffffff;
-  --t-brand-bg: #1f1d1b;
   --t-nav-active: rgba(224, 138, 60, 0.16);
   --t-nav-active-border: rgba(224, 138, 60, 0.45);
   --t-nav-active-ink: #1f1d1b;
@@ -1899,7 +1888,6 @@ body[data-theme='apple'] {
     radial-gradient(880px 540px at 84% 92%, rgba(192, 132, 252, 0.22), transparent 58%),
     #0d1220;
   --t-input: rgba(14, 20, 36, 0.66);
-  --t-brand-bg: linear-gradient(135deg, #7dd3fc, #c084fc);
   --t-nav-active: rgba(125, 211, 252, 0.2);
   --t-nav-active-border: rgba(125, 211, 252, 0.48);
   --t-btn-primary: linear-gradient(135deg, #7dd3fc, #60a5fa);

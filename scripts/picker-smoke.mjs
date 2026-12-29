@@ -185,6 +185,11 @@ try {
   await shot('image-welcome');
   await w.getByTestId('images-later').click();
   await w.getByTestId('picker-page').waitFor();
+  const logoSize = await w.locator('.brand-logo img').evaluate(async image => {
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight, image.clientWidth, image.clientHeight];
+  });
+  assert.deepEqual(logoSize, [256, 256, 32, 32], 'PickDeck sidebar icon');
   await w.evaluate(() => {
     Math.random = () => 0;
   });

@@ -254,7 +254,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-logo">
-            <Dices size={20} />
+            <img src="./pickdeck.png" width="32" height="32" alt="Steam 游戏抽选器" />
           </div>
           <div>
             <div className="brand-name">Steam 游戏抽选器</div>

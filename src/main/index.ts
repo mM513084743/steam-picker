@@ -71,6 +71,7 @@ function createMainWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#0a121b',
     title: 'Steam 游戏抽选器',
+    icon: path.join(__dirname, '..', 'renderer', 'pickdeck.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
