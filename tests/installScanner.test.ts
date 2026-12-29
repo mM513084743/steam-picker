@@ -207,10 +207,13 @@ it.skipIf(process.platform !== 'linux')(
       // The common symlink layout is still one installation. Looking up its
       // artwork or account root must not scan the game library.
       const list = vi.spyOn(fs, 'readdirSync');
+      const open = vi.spyOn(fs, 'opendirSync');
       try {
         expect(findSteamRoot().root).toBe(native);
         expect(list).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
       } finally {
+        open.mockRestore();
         list.mockRestore();
       }
       fs.mkdirSync(path.join(flat, 'steamapps'), { recursive: true });
@@ -273,6 +276,55 @@ it.skipIf(process.platform !== 'linux')(
       else process.env.HOME = HOME;
       if (XDG_DATA_HOME === undefined) delete process.env.XDG_DATA_HOME;
       else process.env.XDG_DATA_HOME = XDG_DATA_HOME;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(process.platform !== 'linux')(
+  'avoids rereading unchanged partial installs and immediately rechecks changed or removed manifests',
+  () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-reprobe-'));
+    const native = path.join(home, '.steam/steam');
+    const flat = path.join(home, '.var/app/com.valvesoftware.Steam/data/Steam');
+    const manifest = (id: number, state: number) =>
+      '"AppState" { "appid" "' + id + '" "StateFlags" "' + state + '" }';
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('XDG_DATA_HOME', undefined);
+    try {
+      for (const dir of [native, flat]) fs.mkdirSync(path.join(dir, 'steamapps'), { recursive: true });
+      const file = path.join(native, 'steamapps/appmanifest_10.acf');
+      fs.writeFileSync(file, manifest(10, 2));
+      for (let id = 20; id < 30; id++)
+        fs.writeFileSync(path.join(flat, 'steamapps/appmanifest_' + id + '.acf'), manifest(id, 4));
+      const read = vi.spyOn(fs, 'readFileSync');
+      const reads = () => read.mock.calls.filter(([arg]) => arg === file).length;
+      expect(findSteamRoot().root).toBe(flat);
+      expect(reads()).toBe(1);
+      expect(findSteamRoot().root).toBe(flat);
+      expect(reads()).toBe(1);
+      expect(
+        read.mock.calls.filter(([arg]) => String(arg).startsWith(flat) && String(arg).endsWith('.acf')),
+      ).toHaveLength(2);
+      // The actual inventory scan still parses its own up-to-date copy.
+      expect(scanInstalledGames({ steamRootOverride: native }).summary.incompleteCount).toBe(1);
+      expect(reads()).toBe(2);
+      const before = fs.statSync(file);
+      const replace = path.join(native, 'new.acf');
+      fs.writeFileSync(replace, manifest(10, 4));
+      fs.utimesSync(replace, before.atime, before.mtime);
+      fs.renameSync(replace, file);
+      expect(findSteamRoot().root).toBe(native);
+      expect(reads()).toBe(3);
+      fs.writeFileSync(file, manifest(10, 2));
+      expect(findSteamRoot().root).toBe(flat);
+      fs.writeFileSync(file, manifest(10, 4) + ' ');
+      expect(findSteamRoot().root).toBe(native);
+      fs.unlinkSync(file);
+      expect(findSteamRoot().root).toBe(flat);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
       fs.rmSync(home, { recursive: true, force: true });
     }
   },

@@ -192,10 +192,14 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
 
 const MANIFEST_RE = /^appmanifest_(\d+)\.acf$/i;
 
+function isManifest(entry: fs.Dirent) {
+  return entry.isFile() && MANIFEST_RE.test(entry.name);
+}
+
 function listManifests(steamapps: string) {
   try {
     return fs.readdirSync(steamapps, { withFileTypes: true })
-      .filter(entry => entry.isFile() && MANIFEST_RE.test(entry.name))
+      .filter(isManifest)
       .map(entry => entry.name);
   } catch {
     return [];
@@ -211,6 +215,46 @@ function readManifest(steamapps: string, fileName: string) {
   }
 }
 
+// Keep only identity stamps for incomplete installs from the previous lookup.
+// No manifest contents or final root decisions are cached. The inventory scan
+// always reads the actual files. Bound memory even for very large libraries.
+const maxPartialStamps = 8192;
+let partialStamps = new Map<string, string>();
+
+function probeLibrary(steamapps: string, previous: ReadonlyMap<string, string>) {
+  let result: 'none' | 'partial' | 'full' = 'none';
+  let directory: fs.Dir | undefined;
+  try {
+    // A root lookup can stop at the first full install without sorting or
+    // allocating the directory listing used by the inventory scanner.
+    directory = fs.opendirSync(steamapps);
+    for (let entry = directory.readSync(); entry; entry = directory.readSync()) {
+      if (!isManifest(entry)) continue;
+      const file = path.join(steamapps, entry.name);
+      let stat;
+      try {
+        stat = fs.lstatSync(file, { bigint: true });
+      } catch {
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
+      if (previous.get(file) !== stamp) {
+        const fields = readManifest(steamapps, entry.name);
+        if (!fields) continue;
+        if (fields.stateFlags & 4) return 'full';
+      }
+      result = 'partial';
+      if (partialStamps.size < maxPartialStamps) partialStamps.set(file, stamp);
+    }
+  } catch {
+    // An unavailable library should not hide the next candidate.
+  } finally {
+    try { directory?.closeSync(); } catch { /* removable volume disconnected */ }
+  }
+  return result;
+}
+
 // Native Steam and Flatpak often leave the same folders behind after a
 // switch. Probe only when there are competing installations, never for an
 // explicit override or when all paths are aliases of one physical directory.
@@ -222,6 +266,8 @@ function chooseLinuxRoot(candidates: string[]) {
     try { key = fs.realpathSync(dir); } catch { /* keep the original path */ }
     if (!roots.has(key)) roots.set(key, dir);
   }
+  const previous = partialStamps;
+  partialStamps = new Map();
   if (roots.size < 2) return roots.values().next().value;
 
   let best: string | undefined;
@@ -230,13 +276,9 @@ function chooseLinuxRoot(candidates: string[]) {
     const libraries = resolveLibraryFolders(dir);
     let hasPartial = false;
     for (const library of libraries) {
-      const steamapps = path.join(library, 'steamapps');
-      for (const file of listManifests(steamapps)) {
-        const fields = readManifest(steamapps, file);
-        if (!fields) continue;
-        if (fields.stateFlags & 4) return dir;
-        hasPartial = true;
-      }
+      const status = probeLibrary(path.join(library, 'steamapps'), previous);
+      if (status === 'full') return dir;
+      if (status === 'partial') hasPartial = true;
     }
     // Preserve original path order on ties. A partial download still
     // provides stronger evidence than a launcher or empty directories.
