@@ -106,6 +106,56 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     });
     assert.deepEqual(problems, [], label + ' ' + JSON.stringify(problems));
   };
+  await bootPicker({ pack:'endfield', badge:'total' });
+  // Hold only the pass renderer's Image requests. PosterArt uses ordinary DOM images.
+  await w.evaluate(() => {
+    const Original = window.Image;
+    const assign = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src').set;
+    window.auditPass = new Map();
+    window.Image = function() {
+      const image = new Original();
+      Object.defineProperty(image, 'src', {set(value) {
+        if (String(value).startsWith('steamcover://poster/') || String(value).startsWith('steamcover://capsule/')) {
+          window.auditPass.set(value, {
+            fail: () => image.dispatchEvent(new Event('error')),
+            load: () => assign.call(image, document.querySelector('.brand-logo img').src),
+          });
+        } else assign.call(image, value);
+      }});
+      return image;
+    };
+  });
+  const source = await draw();
+  const rows = w.getByTestId('pick-card');
+  const title = i => rows.nth(i).locator('.pk-info strong');
+  const canvas = i => rows.nth(i).locator('.pk-endfield-pass');
+  for (const i of [0,1,2]) {
+    assert.equal(await title(i).innerText(), source.items[i].name);
+    assert.ok(await title(i).isVisible());
+    assert.ok(!await canvas(i).isVisible());
+  }
+  await w.evaluate(ids => {
+    const poster = id => window.auditPass.get('steamcover://poster/' + id);
+    const canvases = document.querySelectorAll('.pk-endfield-pass');
+    canvases[2].getContext = () => null;
+    poster(ids[0]).load();
+    poster(ids[1]).fail();
+    window.auditPass.get('steamcover://capsule/' + ids[1]).fail();
+    poster(ids[2]).load();
+  }, source.items.map(item => item.id));
+  await canvas(0).waitFor();
+  await canvas(0).dispatchEvent('contextlost');
+  await title(0).waitFor();
+  await canvas(0).dispatchEvent('contextrestored');
+  await canvas(0).waitFor();
+  await resize(1280,720);
+  assert.ok(!await title(0).isVisible());
+  for (const i of [1,2]) {
+    assert.ok(await title(i).isVisible());
+    assert.ok(!await canvas(i).isVisible());
+  }
+  await shot('audit-endfield-fallback');
+  console.log('PASS Endfield slow/missing art, unavailable canvas and restoration');
   for (const size of [6,7,8,9,10]) {
     await bootPicker({size, pack:'endfield', badge:'total'});
     await draw(size);
