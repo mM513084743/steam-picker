@@ -163,3 +163,17 @@ it('waits for a confirmed run, exit and a stable fingerprint and only signals on
   expect(observe('stopped', 16000, 'b')).toBe(false);
   expect(() => observe('stopped', 1)).toThrow('时间');
 });
+
+it('rechecks pins and contents immediately before each version is pruned', async () => {
+  for (let i = 0; i < 5; i++) await exportOne(i);
+  const { expired, token } = await vault.retention(f.source, 3);
+  const remove = f.lab.remove.bind(f.lab);
+  const later = expired[1].ref;
+  vi.spyOn(f.lab, 'remove').mockImplementation((path) => {
+    remove(path);
+    if (path === expired[0].ref.relative) vault.setPinned(f.source, later, true);
+  });
+  await expect(vault.prune(f.source, 3, { token, confirmed: true })).rejects.toThrow('固定状态');
+  expect(f.lab.read(later.relative)).not.toBeNull();
+  expect((await vault.retention(f.source, 3)).expired).toHaveLength(0);
+});

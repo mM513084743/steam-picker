@@ -231,6 +231,16 @@ export class SaveWorkflow {
 
   async restore(plan: Plan, ref: ArchiveRef, confirmation: { confirmed: boolean; token: string }) {
     if (confirmation?.confirmed !== true) throw Error('恢复需要手动确认');
+    const assertRecovery = () => {
+      const pending = this.pendingRecovery(plan);
+      if (
+        pending &&
+        (pending.kind !== ref.kind || pending.relative !== ref.relative || pending.sha256 !== ref.sha256)
+      )
+        throw Error('上次恢复未完成，请先预览回滚备份');
+      return pending;
+    };
+    assertRecovery();
     const { preview, before, incoming, targets } = await this.inspect(plan, ref);
     if (confirmation.token !== preview.token) throw Error('预览已过期，请重新确认');
     this.safe(plan.appid, preview.bytes + preview.rollbackBytes);
@@ -246,12 +256,7 @@ export class SaveWorkflow {
     };
     // From here to the commit all writes are synchronous. Keep the earliest
     // pending rollback across a failed recovery attempt, including process exit.
-    const pending = this.pendingRecovery(plan);
-    if (
-      pending &&
-      (pending.kind !== ref.kind || pending.relative !== ref.relative || pending.sha256 !== ref.sha256)
-    )
-      throw Error('上次恢复未完成，请先预览回滚备份');
+    const pending = assertRecovery();
     const journal = this.journal(plan);
     if (!pending) this.lab.write(journal, Buffer.from(JSON.stringify(rollback)));
     const touched: string[] = [];

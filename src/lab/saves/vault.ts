@@ -89,11 +89,14 @@ export class SaveVault {
     // Check all retained copies too. A lost good copy invalidates the rotation.
     for (const { ref, pinned } of preview.versions) {
       read(this.lab, ref);
-      if (!!this.lab.read(pin(ref), 64) !== pinned) throw Error('固定状态已变化');
+      const marker = this.lab.read(pin(ref), 64);
+      if (!!marker !== pinned || (marker && marker.toString() !== ref.sha256)) throw Error('固定状态已变化');
     }
     this.stopped(plan);
     for (const { ref } of preview.expired) {
       this.stopped(plan);
+      read(this.lab, ref);
+      if (this.lab.read(pin(ref), 64)) throw Error('固定状态已变化');
       this.lab.remove(ref.relative);
     }
     return preview.expired.length;
