@@ -9,7 +9,7 @@
 
 - C024 [抽卡与日历](versions/v0.5.11.md) 已完成本地验收，未发布。
 
-- C022 [PickDeck 官网](WEBSITE.md)采用已定稿的 M3。WSL 独立仓库 `~/src/pickdeck-web` 的 `main` 已推到 GitHub 私有仓库，核验通过。已验证 v0.5.9 两个安装包的 SHA-256 和 DNSSEC。Pages 预览待 Cloudflare 授权，域名未切换。
+- C022 [PickDeck 官网](WEBSITE.md)采用已定稿的 M3。WSL 独立仓库 `~/src/pickdeck-web` 的 `main` 已推到 GitHub 私有仓库。Cloudflare Pages 已用 `f72dad1` 完成独立预览，两个预览地址均通过线上检查。正式部署数为 0，未切换域名或修改 DNSSEC。
 
 - 最新正式版为 [v0.5.9](versions/v0.5.9.md)，当前本地开发包版本为 0.5.11。
 - 旧中文名工作目录保留在 archive/name-probe-20261227，原型仍在 feature/fx-holo-pack，release/v0.5.5 为历史发布分支。原目录中的未提交材料仅在本地。开发使用 develop，界面新任务从最新的 origin/develop 起步。

@@ -9,7 +9,7 @@
 | [C025 核心专项](docs/CORE_LAB.md) | Codex | src/core、src/main、tests、scripts、兼容性与验证记录 | 合成大库与备份恢复、卡面模拟、活动统计与黄历、存档沙盒、Linux 回归通过 | 五阶段本地完成，`7b684c5` 初审完成，问题待处理，SteamOS 实机待测 |
 | [C024 抽卡与日历](docs/versions/v0.5.11.md) | Codex、Gemini | 抽卡、筛选、历史、六主题 | 等级留存、按日查询、终末首屏 | 本地验收通过 |
 | C023 中文文案审校 | Minmax M4 | copy/zh-review 用户可见文案 | 保留品牌、术语一致、操作后果明确，合并后复核 UI 和测试 | 已合并 d66d06f，216 项测试及 Windows 默认桌面验收通过 |
-| [C022 PickDeck 官网](docs/WEBSITE.md) | Codex | 独立 pickdeck-web 仓库、docs/WEBSITE.md | M3 定稿、同版下载、异常回退、部署与撤回 | W3 私有仓库已推送，Pages 预览待授权 |
+| [C022 PickDeck 官网](docs/WEBSITE.md) | Codex | 独立 pickdeck-web 仓库、docs/WEBSITE.md | M3 定稿、同版下载、异常回退、部署与撤回 | W3 私有仓库与免费预览已验收，正式域名未切换 |
 | [C021 库存洞察与游戏发现](docs/versions/v0.5.10.md) | Codex 核心和集成、Gemini UI | src/、tests/、scripts/ 与版本说明 | 统计与列表一致、双入口抽选回跳、分组可复用、历史隔离与六主题 | R1–R3 已修复，213 项测试与桌面回归通过，独立复核通过 |
 | [C020 库存概览低保真](docs/versions/v0.5.10.md) | Gemini 原型、Codex 验证与文档 | UI 工作树 prototypes/v0.5.10/，主开发树项目文档 | 矮屏首屏可见四项统计、三款宝藏与操作，从统计进列表、同池抽选并返回 | 林已确认，转入 C021 |
 
