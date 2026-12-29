@@ -143,9 +143,7 @@ export function findSteamRoot(override?: string | null): SteamRootResult {
     fallbackCandidates.push(path.join(env.HOME ?? '', 'Library/Application Support/Steam'));
   } else {
     if (env.HOME) fallbackCandidates.push(...linuxSteamRoots(env.HOME, env.XDG_DATA_HOME));
-    // Stale empty directories are common after switching between native and Flatpak.
-    const active = fallbackCandidates.find(dir => isDirectory(path.join(dir, 'steamapps')) ||
-      isDirectory(path.join(dir, 'userdata')) || !!findSteamClient(dir));
+    const active = chooseLinuxRoot(fallbackCandidates);
     if (active) return { root: normalizeDir(active), source: 'fallback' };
   }
   for (const candidate of fallbackCandidates) {
@@ -194,6 +192,64 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
 
 const MANIFEST_RE = /^appmanifest_(\d+)\.acf$/i;
 
+function listManifests(steamapps: string) {
+  try {
+    return fs.readdirSync(steamapps, { withFileTypes: true })
+      .filter(entry => entry.isFile() && MANIFEST_RE.test(entry.name))
+      .map(entry => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+function readManifest(steamapps: string, fileName: string) {
+  try {
+    const fields = parseAppManifest(fs.readFileSync(path.join(steamapps, fileName), 'utf8'));
+    return fields && Number(MANIFEST_RE.exec(fileName)?.[1]) === fields.appid ? fields : null;
+  } catch {
+    return null;
+  }
+}
+
+// Native Steam and Flatpak often leave the same folders behind after a
+// switch. Probe only when there are competing installations, never for an
+// explicit override or when all paths are aliases of one physical directory.
+function chooseLinuxRoot(candidates: string[]) {
+  const roots = new Map<string, string>();
+  for (const dir of candidates) {
+    if (!isDirectory(dir)) continue;
+    let key = dir;
+    try { key = fs.realpathSync(dir); } catch { /* keep the original path */ }
+    if (!roots.has(key)) roots.set(key, dir);
+  }
+  if (roots.size < 2) return roots.values().next().value;
+
+  let best: string | undefined;
+  let bestRank = -1;
+  for (const dir of roots.values()) {
+    const libraries = resolveLibraryFolders(dir);
+    let hasPartial = false;
+    for (const library of libraries) {
+      const steamapps = path.join(library, 'steamapps');
+      for (const file of listManifests(steamapps)) {
+        const fields = readManifest(steamapps, file);
+        if (!fields) continue;
+        if (fields.stateFlags & 4) return dir;
+        hasPartial = true;
+      }
+    }
+    // Preserve original path order on ties. A partial download still
+    // provides stronger evidence than a launcher or empty directories.
+    const hasFolders = isDirectory(path.join(dir, 'steamapps')) || isDirectory(path.join(dir, 'userdata'));
+    const rank = hasPartial ? 4 : findSteamClient(dir) ? 3 : libraries.length > 1 ? 2 : hasFolders ? 1 : 0;
+    if (rank > bestRank) {
+      bestRank = rank;
+      best = dir;
+    }
+  }
+  return best;
+}
+
 export function scanSteamLibraries(steamRoot: string): { entries: ManifestEntry[]; libraries: InstallSummary['libraries'] } {
   const libraries = resolveLibraryFolders(steamRoot);
   const byAppId = new Map<number, ManifestEntry>();
@@ -202,27 +258,12 @@ export function scanSteamLibraries(steamRoot: string): { entries: ManifestEntry[
   for (const library of libraries) {
     const exists = isDirectory(library);
     const steamapps = path.join(library, 'steamapps');
-    let manifestFiles: string[] = [];
-    if (exists) {
-      try {
-        manifestFiles = fs.readdirSync(steamapps, { withFileTypes: true })
-          .filter(entry => entry.isFile() && MANIFEST_RE.test(entry.name))
-          .map(entry => entry.name);
-      } catch {
-        manifestFiles = [];
-      }
-    }
+    const manifestFiles = exists ? listManifests(steamapps) : [];
     librarySummaries.push({ path: library, exists, manifestCount: manifestFiles.length });
 
     for (const fileName of manifestFiles) {
-      let text: string;
-      try {
-        text = fs.readFileSync(path.join(steamapps, fileName), 'utf8');
-      } catch {
-        continue;
-      }
-      const fields = parseAppManifest(text);
-      if (!fields || Number(MANIFEST_RE.exec(fileName)?.[1]) !== fields.appid) continue;
+      const fields = readManifest(steamapps, fileName);
+      if (!fields) continue;
       const fullyInstalled = (fields.stateFlags & 4) === 4;
       const entry: ManifestEntry = {
         appid: fields.appid,

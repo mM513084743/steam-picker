@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   findSteamRoot,
   scanInstalledGames,
@@ -184,6 +184,95 @@ it.skipIf(process.platform !== 'linux')(
         scanInstalledGames({ steamRootOverride: link }).entries.find((e) => e.appid === 10)?.fullyInstalled,
       ).toBe(false);
     } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(process.platform !== 'linux')(
+  'prefers a usable Flatpak library over stale native folders and respects explicit overrides and ties',
+  () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-stale-'));
+    const { HOME, XDG_DATA_HOME } = process.env;
+    const native = path.join(home, '.steam/steam');
+    const legacy = path.join(native, 'steamapps');
+    const flat = path.join(home, '.var/app/com.valvesoftware.Steam/.local/share/Steam');
+    const manifest = '"AppState" { "appid" "70" "StateFlags" "4" "installdir" "OnlyExample" }';
+    try {
+      process.env.HOME = home;
+      delete process.env.XDG_DATA_HOME;
+      fs.mkdirSync(legacy, { recursive: true });
+      fs.mkdirSync(path.join(native, 'userdata'));
+      fs.symlinkSync(native, path.join(home, '.steam/root'), 'dir');
+      // The common symlink layout is still one installation. Looking up its
+      // artwork or account root must not scan the game library.
+      const list = vi.spyOn(fs, 'readdirSync');
+      try {
+        expect(findSteamRoot().root).toBe(native);
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        list.mockRestore();
+      }
+      fs.mkdirSync(path.join(flat, 'steamapps'), { recursive: true });
+      fs.writeFileSync(path.join(flat, 'steamapps/appmanifest_70.acf'), manifest);
+      expect(scanInstalledGames().summary).toMatchObject({ steamRoot: flat, fullyInstalledCount: 1 });
+      expect(scanInstalledGames({ steamRootOverride: native }).summary).toMatchObject({
+        steamRoot: native,
+        fullyInstalledCount: 0,
+      });
+      fs.mkdirSync(path.join(legacy, 'appmanifest_4.acf'));
+      fs.writeFileSync(path.join(legacy, 'appmanifest_5.acf'), manifest);
+      fs.writeFileSync(path.join(legacy, 'appmanifest_6.acf'), 'broken');
+      fs.writeFileSync(path.join(native, 'steam.sh'), '', { mode: 0o700 });
+      expect(findSteamRoot().root).toBe(flat);
+      fs.writeFileSync(path.join(legacy, 'appmanifest_70.acf'), manifest);
+      expect(findSteamRoot().root).toBe(native);
+    } finally {
+      if (HOME === undefined) delete process.env.HOME;
+      else process.env.HOME = HOME;
+      if (XDG_DATA_HOME === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = XDG_DATA_HOME;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(process.platform !== 'linux')(
+  'checks secondary libraries before choosing a root with only an incomplete install',
+  () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-sd-root-'));
+    const { HOME, XDG_DATA_HOME } = process.env;
+    const old = path.join(home, '.steam/steam');
+    const current = path.join(home, 'game data/Steam');
+    const sd = path.join(home, 'media/Steam Library');
+    try {
+      process.env.HOME = home;
+      process.env.XDG_DATA_HOME = path.join(home, 'game data');
+      fs.mkdirSync(path.join(old, 'steamapps'), { recursive: true });
+      fs.mkdirSync(path.join(current, 'config'), { recursive: true });
+      fs.mkdirSync(path.join(sd, 'steamapps'), { recursive: true });
+      fs.writeFileSync(
+        path.join(old, 'steamapps/appmanifest_10.acf'),
+        '"AppState" { "appid" "10" "StateFlags" "2" }',
+      );
+      fs.writeFileSync(
+        path.join(current, 'config/libraryfolders.vdf'),
+        '"libraryfolders" { "1" { "path" "' + sd + '" } }',
+      );
+      fs.writeFileSync(
+        path.join(sd, 'steamapps/appmanifest_20.acf'),
+        '"AppState" { "appid" "20" "StateFlags" "4" }',
+      );
+      const scan = scanInstalledGames();
+      expect(scan.summary).toMatchObject({ steamRoot: current, fullyInstalledCount: 1 });
+      expect(scan.entries.map((game) => game.appid)).toEqual([20]);
+      fs.renameSync(sd, sd + '-unmounted');
+      expect(scanInstalledGames().summary).toMatchObject({ steamRoot: old, incompleteCount: 1 });
+    } finally {
+      if (HOME === undefined) delete process.env.HOME;
+      else process.env.HOME = HOME;
+      if (XDG_DATA_HOME === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = XDG_DATA_HOME;
       fs.rmSync(home, { recursive: true, force: true });
     }
   },
