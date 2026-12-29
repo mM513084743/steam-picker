@@ -259,3 +259,57 @@ it('keeps a grade even when the scene identifier is blank', async () => {
     grades: { UR: 1, unknown: 0 },
   });
 });
+
+it('writes and reads the first four-digit report week through the real picker and daily snapshot paths', async () => {
+  const clock = vi.spyOn(Date, 'now');
+  const library = app.getLibrary(profile);
+  const days = [
+    ['0999-12-29', new Date(999, 11, 29, 12)],
+    ['0999-12-30', new Date(999, 11, 30, 0, 0, 0)],
+    ['0999-12-31', new Date(999, 11, 31, 23, 59, 59)],
+    ['1000-01-01', new Date(1000, 0, 1, 12)],
+    ['1000-01-06', new Date(1000, 0, 6, 12)],
+  ] as const;
+  for (const [key, when] of days) {
+    clock.mockReturnValue(when.getTime());
+    pickerCommand(app, profile, { op: 'batch', batch: batch(key), shown: [10] });
+    app.recordLibraryDay(library, when);
+  }
+  const expected = days.map(([key]) => key);
+  for (const table of ['picker_activity', 'picker_new_cards'])
+    expect(
+      app
+        .raw()
+        .prepare('SELECT local_day FROM ' + table + ' ORDER BY local_day')
+        .pluck()
+        .all(),
+    ).toEqual(expected);
+  expect(app.raw().prepare('SELECT day FROM library_daily ORDER BY day').pluck().all()).toEqual(expected);
+  app.raw().prepare("INSERT INTO picker_activity VALUES(?,20,'view',1,'0999-12-31')").run(profile);
+  const report = await readActivityReport(app, profile, '1000-01-01', 'week');
+  expect(report).toMatchObject({
+    totals: { newCards: 4 },
+    scenes: [{ scene: 'any', cards: 3, batches: 3 }],
+    unattributedSceneCards: 1,
+    grades: { UR: 3, unknown: 1 },
+    observations: { first: '0999-12-30', last: '1000-01-01', days: 3, baseline: 'available' },
+  });
+});
+
+it('stores the last day of 9999 and never files a five-digit year under the year 1000', async () => {
+  const end = new Date(9999, 11, 31, 23, 59, 59);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(end.getTime());
+  const draw = (key: string) => pickerCommand(app, profile, { op: 'batch', batch: batch(key), shown: [10] });
+  draw('last');
+  const library = app.getLibrary(profile);
+  app.recordLibraryDay(library, end);
+  const outside = new Date(10000, 0, 1, 0);
+  clock.mockReturnValue(outside.getTime());
+  expect(() => draw('outside')).toThrow('日期');
+  expect(() => app.recordLibraryDay(library, outside)).toThrow('日期');
+  expect(await readActivityReport(app, profile, '9999-12-31', 'week')).toMatchObject({
+    totals: { newCards: 1 },
+    observations: { days: 1, last: '9999-12-31' },
+  });
+  expect((await readActivityReport(app, profile, '1000-01-01', 'year')).totals.newCards).toBe(0);
+});

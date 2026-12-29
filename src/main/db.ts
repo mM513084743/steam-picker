@@ -1,4 +1,5 @@
 import { mergeMetadata } from '../shared/ratings';
+import { localDay } from '../core/cardRarity';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
 import { createGroupTable, migrateInventoryGroups } from './groups';
 import Database from 'better-sqlite3';
@@ -855,10 +856,12 @@ export class AppDatabase {
 
   // One observation per local calendar day. Library reads for detail and search stay read-only.
   recordLibraryDay(lib: LibraryResponse, at = new Date()) {
-    const local = new Date(at.getTime() - at.getTimezoneOffset() * 60000);
-    const date = local.toISOString().slice(0,10);
-    local.setUTCDate(local.getUTCDate() - 365);
-    const cutoff = local.toISOString().slice(0,10);
+    // Use the same civil date as picker events. Historical zone offsets can
+    // include seconds, which getTimezoneOffset() would round off at midnight.
+    const date = localDay(at);
+    const start = new Date(date + 'T00:00:00Z');
+    start.setUTCDate(start.getUTCDate() - 365);
+    const cutoff = start.toISOString().split('T')[0];
     const id = lib.profile.id;
     const snapshot = JSON.stringify(lib.games.map(g => [
       g.appid, g.playtimeSource === 'unknown' ? null : g.playtimeMinutes, g.lastPlayed, Number(g.completed),
