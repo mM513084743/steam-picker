@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
 import { createInsights } from './insights';
@@ -454,29 +455,41 @@ export function registerIpc(ctx: AppContext): void {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  handle(IPC.previewAliasImport, (rawFormat, rawText): AliasImportPreview => {
+  // 只保留最近一次预览的指纹，档案切走再切回、修改内容或格式都必须重新预览。
+  let aliasPreview: { token: string; revision: number; digest: string } | undefined;
+  const aliasDigest = (format: string, content: string) => createHash('sha256').update(format).update(content).digest('hex');
+  handle(IPC.previewAliasImport, (expectedId, rawFormat, rawText): AliasImportPreview => {
     const active = ctx.db.getActiveProfile();
-    if (!active) return { ok: false, totalRows: 0, validRows: 0, errors: ['请先导入游戏库文件'], sample: [] };
+    if (!active || active.id !== expectedId) throw Error('档案已变化，请重新选择文件并预览。');
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const text = typeof rawText === 'string' ? rawText : '';
     const parsed = parseAliasImport(format, text);
     const existing = new Set(ctx.db.getGameAppIds(active.id));
     const valid = parsed.rows.filter((r) => existing.has(r.appid));
+    aliasPreview = valid.length ? {
+      token: randomUUID(), revision: ctx.db.profileRevision, digest: aliasDigest(format, text),
+    } : undefined;
     const missing = parsed.rows.length - valid.length;
     const errors = [...parsed.errors];
     if (missing > 0) errors.push(`${missing} 行指向 AppID 不在当前账号档案中（导入时会跳过）`);
     return {
       ok: valid.length > 0,
+      token: aliasPreview?.token,
       totalRows: parsed.rows.length,
       validRows: valid.length,
       errors,
       sample: valid.slice(0, 5).map((r) => ({ appid: r.appid, nameZh: r.nameZh })),
     };
   });
-  handle(IPC.importAliases, (rawFormat, rawText): AliasImportResult => {
+  handle(IPC.importAliases, (expectedId, rawFormat, rawText, token): AliasImportResult => {
     const active = requireActiveProfile(ctx);
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const text = typeof rawText === 'string' ? rawText : '';
+    if (!aliasPreview || expectedId !== active.id || token !== aliasPreview.token ||
+        ctx.db.profileRevision !== aliasPreview.revision || aliasDigest(format, text) !== aliasPreview.digest) {
+      throw Error('档案或别名内容已变化，请重新预览。');
+    }
+    aliasPreview = undefined;
     const parsed = parseAliasImport(format, text);
     if (parsed.rows.length === 0) {
       return {
@@ -496,10 +509,11 @@ export function registerIpc(ctx: AppContext): void {
       errors: parsed.errors,
     };
   });
-  handle(IPC.exportAliases, (rawFormat): AliasExportResult => {
+  handle(IPC.exportAliases, (expectedId, rawFormat): AliasExportResult => {
     const active = ctx.db.getActiveProfile();
     if (!active) return { ok: false, error: '请先导入游戏库文件' };
     const format = rawFormat === 'json' ? 'json' : 'csv';
+    if (active.id !== expectedId) throw Error('档案已切换，请重新导出。');
     const rows = ctx.db.exportAliases(active.id);
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return {

@@ -691,16 +691,17 @@ async function main() {
   const setA = await win.evaluate(({ appid, name }) => window.steamPicker.setAlias(appid, name), { appid: gZ.appid, name: '测试别名甲' });
   need('alias-manual-set', setA.ok && setA.detail?.game?.name === '测试别名甲' && setA.detail?.game?.displayAlias?.source === 'manual', { appid: gZ.appid, name: setA.detail?.game?.name });
   const aliasCsv = `appid,name_zh,source,confirmed\n${gZ.appid},导入别名乙,import,1\n999999999,不存在的游戏,import,1\n`;
-  const aliasPreview = await win.evaluate((t) => window.steamPicker.previewAliasImport('csv', t), aliasCsv);
+  const aliasProfileId = await win.evaluate(async () => (await window.steamPicker.getBootstrap()).activeProfileId);
+  const aliasPreview = await win.evaluate(([id,t]) => window.steamPicker.previewAliasImport(id,'csv', t), [aliasProfileId,aliasCsv]);
   need('alias-import-preview', aliasPreview.ok && aliasPreview.totalRows === 2 && aliasPreview.validRows === 1 && aliasPreview.errors.length >= 1, aliasPreview);
-  const aliasImport = await win.evaluate((t) => window.steamPicker.importAliases('csv', t), aliasCsv);
+  const aliasImport = await win.evaluate(([id,t,token]) => window.steamPicker.importAliases(id,'csv', t,token), [aliasProfileId,aliasCsv,aliasPreview.token]);
   need('alias-import-result', aliasImport.ok && aliasImport.imported === 1 && aliasImport.skipped === 1 && aliasImport.updated === 0, aliasImport);
   const detailZ1 = await win.evaluate((appid) => window.steamPicker.getGameDetail(appid), gZ.appid);
   const manualRow = detailZ1.aliases.find((a) => a.nameZh === '测试别名甲');
   const importRow = detailZ1.aliases.find((a) => a.nameZh === '导入别名乙');
   need('alias-manual-priority', detailZ1.game.name === '测试别名甲' && manualRow?.isDisplay === true && importRow?.isDisplay === false, detailZ1.aliases.map((a) => `${a.nameZh}:${a.source}:${a.isDisplay}`));
-  const exportCsv = await win.evaluate(() => window.steamPicker.exportAliases('csv'));
-  const exportJson = await win.evaluate(() => window.steamPicker.exportAliases('json'));
+  const exportCsv = await win.evaluate(id => window.steamPicker.exportAliases(id,'csv'),aliasProfileId);
+  const exportJson = await win.evaluate(id => window.steamPicker.exportAliases(id,'json'),aliasProfileId);
   let exportJsonRows = [];
   try {
     exportJsonRows = JSON.parse(exportJson.content).aliases;
@@ -712,7 +713,7 @@ async function main() {
     exportCsv.ok && exportCsv.content.includes('导入别名乙') && exportCsv.content.includes(String(gZ.appid)) && exportJson.ok && exportJsonRows.some((r) => r.appid === gZ.appid && r.name_zh === '导入别名乙'),
     { csvCount: exportCsv.count, jsonCount: exportJsonRows.length, file: exportCsv.fileName },
   );
-  const roundtrip = await win.evaluate((t) => window.steamPicker.previewAliasImport('csv', t), exportCsv.content);
+  const roundtrip = await win.evaluate(([id,t]) => window.steamPicker.previewAliasImport(id,'csv', t), [aliasProfileId,exportCsv.content]);
   check('alias-export-roundtrip-preview', roundtrip.ok && roundtrip.validRows >= 1 && roundtrip.validRows === roundtrip.totalRows, { validRows: roundtrip.validRows, totalRows: roundtrip.totalRows });
   const delManual = await win.evaluate((id) => window.steamPicker.deleteAlias(id), manualRow.id);
   const detailZ2 = await win.evaluate((appid) => window.steamPicker.getGameDetail(appid), gZ.appid);

@@ -46,9 +46,9 @@ const api: SteamPickerApi = {
   getGameDetail: (appid) => ipcRenderer.invoke(IPC.gameDetail, appid),
   setAlias: (appid, nameZh) => ipcRenderer.invoke(IPC.setAlias, appid, nameZh),
   deleteAlias: (aliasId) => ipcRenderer.invoke(IPC.deleteAlias, aliasId),
-  previewAliasImport: (format, text) => ipcRenderer.invoke(IPC.previewAliasImport, format, text),
-  importAliases: (format, text) => ipcRenderer.invoke(IPC.importAliases, format, text),
-  exportAliases: (format) => ipcRenderer.invoke(IPC.exportAliases, format),
+  previewAliasImport: (id, format, text) => ipcRenderer.invoke(IPC.previewAliasImport, id, format, text),
+  importAliases: (id, format, text, token) => ipcRenderer.invoke(IPC.importAliases, id, format, text, token),
+  exportAliases: (id, format) => ipcRenderer.invoke(IPC.exportAliases, id, format),
 
   syncTags: (force, steamid) => ipcRenderer.invoke(IPC.syncTags, force, steamid),
   browserLibrary: (id, ids, confirm) => ipcRenderer.invoke(IPC.browserLibrary, id, ids, confirm),

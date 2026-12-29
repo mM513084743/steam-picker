@@ -236,3 +236,27 @@ it.each(['clear', 'switch', 'delete'])('S2 · 授权变化 %s 后不继续请求
   expect(db.getGameAppIds(profileId)).not.toContain(200);
   expect(settings.getSettings().apiKeyState).toBe('none');
 });
+
+it('S3 · 预览绑定档案、内容、格式和本次选择，切回原档案也要求重新校验', async () => {
+  const csv = 'appid,name_zh\n100,档案甲译名';
+  const otherId = db.importSnapshot(snapshot(OTHER,100),{source:'embedded'}).profileId;
+  await call(IPC.switchProfile,profileId);
+  const preview = await call(IPC.previewAliasImport,profileId,'csv',csv);
+  expect(preview.ok).toBe(true);
+  const save = (id:number, text=csv, format='csv') => call(IPC.importAliases,id,format,text,preview.token);
+  await expect(save(profileId,csv+'二')).rejects.toThrow(/预览/);
+  await expect(save(profileId,csv,'json')).rejects.toThrow(/预览/);
+  await call(IPC.switchProfile,otherId);
+  await expect(save(profileId)).rejects.toThrow(/档案/);
+  await expect(save(otherId)).rejects.toThrow(/档案/);
+  await expect(call(IPC.previewAliasImport,profileId,'csv',csv)).rejects.toThrow(/档案/);
+  await expect(call(IPC.exportAliases,profileId,'csv')).rejects.toThrow(/档案/);
+  expect((await call(IPC.exportAliases,otherId,'csv')).content).not.toContain('档案甲译名');
+  await call(IPC.switchProfile,profileId);
+  await expect(save(profileId)).rejects.toThrow(/预览/);
+  const fresh = await call(IPC.previewAliasImport,profileId,'csv',csv);
+  const apply = () => call(IPC.importAliases,profileId,'csv',csv,fresh.token);
+  expect(await apply()).toMatchObject({ok:true, imported:1});
+  await expect(apply()).rejects.toThrow(/预览/);
+  expect((await call(IPC.exportAliases,profileId,'csv')).content).toContain('档案甲译名');
+});

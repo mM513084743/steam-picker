@@ -81,9 +81,9 @@ export interface SteamPickerApi {
   getGameDetail(appid: number): Promise<GameDetail | null>;
   setAlias(appid: number, nameZh: string): Promise<AliasMutationResult>;
   deleteAlias(aliasId: number): Promise<AliasMutationResult>;
-  previewAliasImport(format: 'csv' | 'json', text: string): Promise<AliasImportPreview>;
-  importAliases(format: 'csv' | 'json', text: string): Promise<AliasImportResult>;
-  exportAliases(format: 'csv' | 'json'): Promise<AliasExportResult>;
+  previewAliasImport(profileId: number, format: 'csv' | 'json', text: string): Promise<AliasImportPreview>;
+  importAliases(profileId: number, format: 'csv' | 'json', text: string, token: string): Promise<AliasImportResult>;
+  exportAliases(profileId: number, format: 'csv' | 'json'): Promise<AliasExportResult>;
 
   syncTags(force: boolean, steamid?: string): Promise<TagSyncSummary>;
   browserLibrary(steamid: string, ids: number[], confirm?: BrowserPreview): Promise<BrowserPreview>;

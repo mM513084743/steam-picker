@@ -499,6 +499,7 @@ export interface AliasMutationResult {
 }
 
 export interface AliasImportPreview {
+  token?: string;
   ok: boolean;
   totalRows: number;
   validRows: number;

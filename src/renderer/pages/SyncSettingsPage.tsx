@@ -511,7 +511,16 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   const [exportResult, setExportResult] = useState<AliasExportResult | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const revision = useRef(0);
+  const exportRevision = useRef(0);
+  useEffect(() => () => { revision.current++; exportRevision.current++; }, []);
+  const invalidate = () => {
+    revision.current++;
+    setPreview(null);
+    setResult(null);
+  };
   const resetImport = () => {
+    revision.current++;
     setText('');
     setFileName('');
     setPreview(null);
@@ -525,7 +534,10 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       notify('文件过大（上限 5 MB）', 'error');
       return;
     }
+    invalidate();
+    const reading = revision.current;
     const content = await file.text();
+    if (revision.current !== reading) return;
     const guessed: 'csv' | 'json' = /\.json$/i.test(file.name) || content.trim().startsWith('[') || content.trim().startsWith('{') ? 'json' : 'csv';
     setFormat(guessed);
     setText(content);
@@ -544,7 +556,9 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       return;
     }
     try {
-      const p = await api.previewAliasImport(format, text);
+      const requested = ++revision.current;
+      const p = await api.previewAliasImport(boot.activeProfile!.id, format, text);
+      if (revision.current !== requested) return;
       setPreview(p);
       setResult(null);
     } catch (error) {
@@ -553,10 +567,13 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   };
 
   const runImport = async () => {
-    if (!hasProfile || importing) return;
+    if (!hasProfile || importing || !preview?.ok || !preview.token) return;
     setImporting(true);
     try {
-      const res = await api.importAliases(format, text);
+      const requested = ++revision.current;
+      const res = await api.importAliases(boot.activeProfile!.id, format, text, preview.token);
+      if (revision.current !== requested) return;
+      setPreview(null);
       setResult(res);
       if (res.ok) {
         notify(
@@ -580,7 +597,9 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       return;
     }
     try {
-      const res = await api.exportAliases(fmt);
+      const requested = ++exportRevision.current;
+      const res = await api.exportAliases(boot.activeProfile!.id, fmt);
+      if (exportRevision.current !== requested) return;
       if (res.ok && res.content !== undefined) {
         setExportResult(res);
         notify(`已生成 ${res.count ?? 0} 行别名（${fmt.toUpperCase()}）`, res.count ? 'success' : 'info');
@@ -628,14 +647,14 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               <button
                 type="button"
                 className={`segmented-item ${format === 'csv' ? 'active' : ''}`}
-                onClick={() => setFormat('csv')}
+                onClick={() => { invalidate(); setFormat('csv'); }}
               >
                 CSV
               </button>
               <button
                 type="button"
                 className={`segmented-item ${format === 'json' ? 'active' : ''}`}
-                onClick={() => setFormat('json')}
+                onClick={() => { invalidate(); setFormat('json'); }}
               >
                 JSON
               </button>
@@ -649,9 +668,8 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
             placeholder={'appid,name_zh,source,confirmed\n220,半衰期2,import,1\n1145360,黑帝斯,import,1'}
             value={text}
             onChange={(event) => {
+              invalidate();
               setText(event.target.value);
-              setPreview(null);
-              setResult(null);
             }}
           />
           <div className="row gap-8 wrap">
@@ -668,7 +686,7 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               type="button"
               className="btn btn-primary"
               data-testid="alias-import-button"
-              disabled={!text.trim() || !hasProfile || importing}
+              disabled={!preview?.ok || !preview.token || !hasProfile || importing}
               onClick={() => void runImport()}
             >
               {importing ? <Loader2 size={15} className="spin" /> : <FileUp size={15} />}
@@ -1845,7 +1863,7 @@ export function SyncSettingsPage({
           <>
             <TagSyncPanel boot={boot} library={library} onChanged={onChanged} />
             <InstallPanel boot={boot} onScanInstall={onScanInstall} onChanged={onChanged} />
-            <AliasPanel boot={boot} onChanged={onChanged} />
+            <AliasPanel key={boot.activeProfileId} boot={boot} onChanged={onChanged} />
           </>
         )}
 
