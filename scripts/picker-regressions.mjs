@@ -300,6 +300,8 @@ export async function checkPickerAudit(ctx) {
     const trigger = w.locator('.pk-details').first();
     await test('pick-card').first().hover();
     await trigger.focus();
+    await w.mouse.move(1,1);
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
     await w.keyboard.press('Enter');
     await w.locator('.showcase').waitFor();
     await cancel();
