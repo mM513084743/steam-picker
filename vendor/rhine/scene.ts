@@ -782,6 +782,7 @@ export class ArchiveScene {
     this.shoulder = { value: location.row, velocity: 0 };
     this.laneFocus = { value: location.lane, velocity: 0 };
     this.columnCamera = { value: (location.lane - 2) * COLUMN_SPACING, velocity: 0 };
+    this.drawLabel(index);
     // Missing or slow Steam artwork must never delay the first interactive frame.
     void this.covers.select(records[index]);
   }
@@ -1577,7 +1578,8 @@ export class ArchiveScene {
   private drawMusicLabel(index: number) {
     const album = records[index]?.album;
     const format = album?.status ?? "";
-    const key = index + "|" + album?.id + "|" + format;
+    const position = records[index]?.positionInGroup ?? 1;
+    const key = position + "|" + album?.id + "|" + format;
     // Selection and library refreshes repeat the same album; skip the redraw and upload.
     if (key === this.musicLabelKey) return;
     this.musicLabelKey = key;
@@ -1596,7 +1598,7 @@ export class ArchiveScene {
     c.fillText("GAME COLLECTION", 17, 112);
     c.fillStyle = ink;
     c.font = "bold 96px sans-serif";
-    c.fillText("NO." + String(index + 1).padStart(3, "0"), 10, 238);
+    c.fillText("NO." + String(position).padStart(3, "0"), 10, 238, 492);
     c.fillRect(354, 30, 146, 36);
     c.fillStyle = "#eee9de";
     c.font = "bold 22px sans-serif";
@@ -3059,6 +3061,12 @@ export class ArchiveScene {
   }
   get detailVisibility() {
     return ease((this.detail - 0.25) / 0.55);
+  }
+  /** Use the rendered slot for accessibility and desktop checks, independent of the host's requested focus. */
+  get presentedCase() {
+    if (!this.musicArchiveReady && !this.musicPresentationReady) return;
+    return { record: records[fileAtSlot(this.selectedSlot)],
+      stage: this.musicArchiveReady ? 'archive' : this.songProgress > .999 ? 'members' : 'inspect' };
   }
   get musicPresentationReady() { return this.loaded && this.musicPresentation.phase === "presented"; }
   get musicArchiveReady() { return this.loaded && this.musicPresentation.phase === "archive"; }

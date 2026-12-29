@@ -9,6 +9,7 @@ export interface ShelfPlaylistProps {
   name: string;
   games: GameView[];
   total: number;
+  initialScrollTop?: number;
   selectedId: number;
   query: string;
   onQuery: (s: string) => void;
@@ -27,6 +28,7 @@ export function ShelfPlaylist(props: ShelfPlaylistProps) {
   const programmaticUntilRef = useRef(0);
   const lastScrollEmittedIdRef = useRef<number | null>(null);
   const frameRef = useRef<number | null>(null);
+  const lastWheel = useRef(-Infinity);
   const searching = !!query.trim();
   const selectedIndex = useMemo(() => games.findIndex(game => game.appid === selectedId), [games, selectedId]);
 
@@ -43,6 +45,7 @@ export function ShelfPlaylist(props: ShelfPlaylistProps) {
 
   const virtualizer = useVirtualizer({
     count: games.length,
+    initialOffset: props.initialScrollTop ?? 0,
     getScrollElement: () => viewportRef.current,
     estimateSize: () => rowHeight,
     overscan: 7,
@@ -83,6 +86,21 @@ export function ShelfPlaylist(props: ShelfPlaylistProps) {
     userScrollingRef.current = true;
   }
 
+  function handleWheel(event: React.WheelEvent<HTMLDivElement>) {
+    const viewport = event.currentTarget;
+    if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+    if (viewport.scrollHeight > viewport.clientHeight + 1) {
+      startUserScroll();
+      return;
+    }
+    // A group shorter than its viewport produces no native scroll events.
+    // Use the same discrete wheel cadence as the 3D case on the left.
+    if (games.length < 2 || selectedIndex < 0 || event.timeStamp - lastWheel.current < 110) return;
+    lastWheel.current = event.timeStamp;
+    const index = (selectedIndex + Math.sign(event.deltaY) + games.length) % games.length;
+    onSelect(games[index].appid);
+  }
+
   function followScroll() {
     if (!userScrollingRef.current || performance.now() < programmaticUntilRef.current || frameRef.current !== null) return;
     frameRef.current = requestAnimationFrame(() => {
@@ -112,7 +130,7 @@ export function ShelfPlaylist(props: ShelfPlaylistProps) {
   const visibleStart = virtualizer.scrollOffset ?? 0;
   const visibleEnd = visibleStart + (viewportHeight ?? 0);
   return (
-    <section className="shelf-playlist" data-testid="shelf-playlist" aria-label={name + ' · 组内歌单'}
+    <section className="shelf-playlist" data-testid="shelf-playlist" aria-label={name + ' · 组内游戏'}
       onInputCapture={cancelScrollSelection} onContextMenuCapture={cancelScrollSelection}
       onClickCapture={e => {
         // 直接操作优先于待处理的滚动选中，拖动原生滚动条时保留最后一帧。
@@ -142,7 +160,7 @@ export function ShelfPlaylist(props: ShelfPlaylistProps) {
         </header>
 
         <div className="playlist-viewport" ref={viewportRef}
-          onWheel={startUserScroll}
+          onWheel={handleWheel}
           onPointerDown={e => {
             if (e.target === e.currentTarget || e.pointerType === 'touch') startUserScroll();
           }}

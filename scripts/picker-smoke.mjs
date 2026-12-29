@@ -27,7 +27,7 @@ function snapshot(steamid) {
     export_kind: 'steam-picker-family-v1',
     family_groupid: '900001',
     members: [{ steamid, role: 1 }],
-    apps: Array.from({ length: process.env.PICKER_FX_MEMORY ? 420 : process.env.PICKER_FX_STRESS ? 128 : 18 }, (_, i) => ({
+    apps: Array.from({ length: process.env.PICKER_FX_MEMORY ? 420 : process.env.PICKER_FX_STRESS ? 128 : process.env.PICKER_SHELF_ONLY ? 1200 : 18 }, (_, i) => ({
       appid: ids[i] || 2800000 + i,
       name: names[i] || '游戏 ' + (i + 1),
       owner_steamids: [steamid],
@@ -176,6 +176,33 @@ try {
   if (process.env.PICKER_POSTERS) {
     for (const id of ids.slice(1)) fs.copyFileSync(
       path.join(process.env.PICKER_POSTERS,id+'.jpg'),path.join(covers,'library_600x900-'+id+'.jpg'));
+  }
+  if (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS) {
+    // Distinct offline prints make stale artwork and stretching visible.
+    const prints = await w.evaluate(names => names.map((name,i) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 900;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createLinearGradient(0,0,0,900);
+      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i]);
+      gradient.addColorStop(1,'#141c32');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0,0,600,900);
+      ctx.fillStyle = '#fff5d9';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 66px sans-serif';
+      ctx.fillText(name,300,180);
+      ctx.font = 'bold 128px monospace';
+      ctx.beginPath();
+      ctx.arc(300,510,168,0,Math.PI*2);
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillText('0'+(i+1),300,556);
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    }),names);
+    ids.forEach((id,i) => fs.writeFileSync(path.join(covers,'library_600x900-'+id+'.jpg'),Buffer.from(prints[i],'base64')));
   }
   // Synthetic accounts, no access to a user's actual snapshots.
   await w.getByTestId('snapshot-file-input').setInputFiles({
@@ -866,6 +893,7 @@ try {
     await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
   }
   console.log(errors);
+  console.error(e.message);
   throw e;
 } finally {
   await app?.close();
@@ -1031,7 +1059,8 @@ async function exerciseShelf() {
   assert.equal(await w.locator('.shelf-frame').count(),0);
   await w.evaluate(async()=>{
     const api = window.steamPicker, profile = (await api.getBootstrap()).activeProfile.id;
-    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]]]) {
+    const all = (await api.getLibrary()).games.map(game => game.appid);
+    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]],['所有收藏',all]]) {
       await api.groups(profile,{op:'save',group:{id:0,mode:'manual',name,members}});
     }
   });
@@ -1043,16 +1072,25 @@ async function exerciseShelf() {
   const ready = () => w.locator('.shelf-frame[data-ready="true"]').waitFor({timeout:20000});
   await ready();
   const info = w.locator('.shelf-info h2');
+  const playlist = w.getByTestId('shelf-playlist');
+  const track = id => w.getByTestId('shelf-track-'+id);
+  const currentTrack = playlist.locator('[data-testid^="shelf-track-"]:is([data-current="true"],[aria-selected="true"])');
+  const selected = async () => Number((await currentTrack.getAttribute('data-testid')).slice('shelf-track-'.length));
+  const query = w.getByLabel('搜索组内游戏',{exact:true});
+  const detail = w.locator('.showcase');
+  const presented = (mode, id) => w.frameLocator('.shelf-frame')
+    .locator('canvas[data-presented="'+mode+'"]'+(id ? '[data-selection$="/'+id+'"]' : ''))
+    .waitFor({timeout:30000});
   const name = await info.textContent();
-  await w.waitForTimeout(1800);
+  await presented('archive');
   await shot('shelf');
   await w.keyboard.press('ArrowDown');
   const next = await info.textContent();
   if (process.env.PICKER_AUDIO) await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.notEqual(next,name);
-  await w.keyboard.press('Enter');
+  await btn('游戏特写').click();
   await w.getByRole('button',{name:/^(安装|启动)游戏$/}).waitFor();
-  await w.waitForTimeout(1300);
+  await presented('inspect');
   await shot('shelf-detail');
   await btn('查看详情').click();
   await w.locator('.showcase').waitFor();
@@ -1060,13 +1098,75 @@ async function exerciseShelf() {
   await w.locator('.showcase').waitFor({state:'hidden'});
   await btn('返回收藏架').click();
   await w.keyboard.press('s');
-  await w.getByTestId('game-row-413150').waitFor();
+  await track(413150).waitFor();
+  await presented('members',await selected());
   await shot('shelf-list');
+  await track(413150).click();
+  assert.equal(await selected(),413150);
+  assert.equal(await detail.count(),0);
+  await w.keyboard.press('ArrowDown');
+  assert.equal(await selected(),1868140);
+  await presented('members',1868140);
+  // Even a short group with no scrollbar should respond to a wheel step.
+  await track(1868140).hover();
+  await w.mouse.wheel(0,-110);
+  await track(413150).and(currentTrack).waitFor();
+  await w.keyboard.press('ArrowDown');
+  await w.keyboard.press('Enter');
+  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
   await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),1868140);
+  await track(413150).dblclick();
+  await detail.getByRole('heading',{name:'星露谷物语',exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),413150);
+  await playlist.getByRole('button',{name:'查看「潜水员戴夫」详情'}).click();
+  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),1868140);
+  await track(1868140).click({button:'right'});
+  await w.getByText('管理所属分组',{exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await w.getByText('管理所属分组',{exact:true}).waitFor({state:'hidden'});
+  await playlist.waitFor();
+  await w.keyboard.press('/');
+  await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='搜索组内游戏');
+  await query.fill('戴夫');
+  await query.press('ArrowDown');
+  assert.equal(await selected(),1868140);
+  await query.press('Enter');
+  await detail.waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await query.inputValue(),'戴夫');
+  assert.equal(await selected(),1868140);
+  await query.fill('这里没有匹配游戏');
+  await query.press('Enter');
+  assert.equal(await currentTrack.count(),0);
+  assert.equal(await detail.count(),0);
+  await shot('shelf-no-matches');
+  await query.fill('戴夫');
+  await w.getByTitle('从「试试这些」抽卡').click();
+  await btn('返回分组').waitFor();
+  // Search in the playlist has no effect on the full-group draw scope.
+  assert.equal(await w.locator('.candidate-num').first().textContent(),'2');
+  await btn('返回分组').click();
+  await ready();
+  await presented('members',1868140);
+  assert.equal(await selected(),1868140);
+  assert.equal(await query.inputValue(),'戴夫');
+  await w.keyboard.press('Escape');
+  assert.equal(await info.textContent(),'潜水员戴夫');
   await w.keyboard.press('/');
   await w.getByLabel('搜索分组',{exact:true}).fill('一起玩');
   await w.locator('.group-tile').click();
   await w.getByTitle('从「一起玩」抽卡').waitFor();
+  await playlist.waitFor();
+  assert.equal(await selected(),413150);
+  await w.keyboard.press('Escape');
   await w.keyboard.press('ArrowRight');
   assert.ok(await w.getByTitle('从「待整理」抽卡').isDisabled());
   await w.keyboard.press('ArrowLeft');
@@ -1089,6 +1189,9 @@ async function exerciseShelf() {
   await w.evaluate(()=>document.documentElement.dataset.perf='normal');
   await btn('3D 收藏架').click();
   await ready();
+  await playlist.waitFor();
+  await btn('返回收藏架').click();
+  await info.waitFor();
   // Confirm the live WebGL frame receives each style and lighting change.
   // A screenshot alone can show the previous frame on a busy compositor.
   const frame = await (await w.locator('.shelf-frame').elementHandle()).contentFrame();
@@ -1111,8 +1214,95 @@ async function exerciseShelf() {
     await w.waitForTimeout(400);
     await shot('shelf-'+theme);
   }
+  await btn('浏览组内游戏').click();
+  await presented('members',await selected());
+  const sizes = [[1080,680],[1280,720],[1280,760],[1920,1080]];
+  for (const [i,theme] of themes.entries()) {
+    await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
+    await frame.waitForFunction(style => window.testShelfSkin.style === style,theme === 'rhine' ? 'default' : theme);
+    const sample = sizes[i%sizes.length];
+    for (const size of env.PICKER_SHELF_ONLY ? sizes : [sample]) {
+      await app.evaluate(({BrowserWindow},size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),size);
+      // Electron rounds the client area by 1–2 CSS pixels at Windows display scale.
+      await w.waitForFunction(([width,height])=>Math.abs(innerWidth-width)<=2 && Math.abs(innerHeight-height)<=2, size);
+      if (size === sample) {
+        await w.waitForTimeout(430);
+        await shot('shelf-playlist-'+theme);
+      }
+      const layout = await playlist.evaluate(node=>{
+        const rect = node.getBoundingClientRect();
+        const host = node.closest('.groups-page').getBoundingClientRect();
+        // The two rotated backing sheets intentionally extend past the page.
+        // They must fit the host, and the actual sheet and list must not overflow.
+        const overflow = Math.max(...['.playlist-sheet','.playlist-viewport'].map(selector => {
+          const content = node.querySelector(selector);
+          return content.scrollWidth-content.clientWidth;
+        }));
+        return {left:(rect.left-host.left)/host.width, right:host.right-rect.left-node.scrollWidth,
+          bottom:host.bottom-rect.bottom, overflow};
+      });
+      assert.ok(layout.left > .4 && layout.right >= -1 && layout.bottom > 0 && layout.overflow <= 2,
+        theme+' '+size.join('x')+' '+JSON.stringify(layout));
+    }
+  }
+  await w.keyboard.press('Escape');
+  await info.waitFor();
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1280,760));
+  await w.locator('.shelf-groups button').filter({hasText:'所有收藏'}).click();
+  await playlist.waitFor();
+  await w.keyboard.press('End');
+  const last = await selected();
+  await presented('members',last);
+  await w.keyboard.press('Home');
+  const first = await selected();
+  assert.notEqual(first,last);
+  await presented('members',first);
+  if (env.PICKER_SHELF_ONLY) {
+    const tracks = playlist.locator('[data-testid^="shelf-track-"]');
+    assert.ok(await tracks.count() < 60, '1,200 games must not render as 1,200 rows');
+    await currentTrack.hover();
+    await w.mouse.wheel(0,260);
+    await w.waitForFunction(first => {
+      const row = document.querySelector('[data-testid^="shelf-track-"]:is([aria-selected="true"],[data-current="true"])');
+      return row && row.dataset.testid !== 'shelf-track-'+first;
+    }, first);
+    for (let i=0; i<12; i++) await w.mouse.wheel(0, 210 + 10*i);
+    await w.waitForTimeout(340);
+    const afterWheel = await selected();
+    await presented('members',afterWheel);
+    const offset = () => playlist.locator('.playlist-viewport').evaluate(el => el.scrollTop);
+    const beforeDetail = await offset();
+    assert.ok(beforeDetail > 300);
+    await w.keyboard.press('Enter');
+    await detail.waitFor();
+    await w.keyboard.press('Escape');
+    await detail.waitFor({state:'hidden'});
+    assert.equal(await selected(),afterWheel);
+    assert.equal(await offset(),beforeDetail,'closing details must not jump the list');
+    await shot('shelf-long');
+    await w.getByTitle('从「所有收藏」抽卡').click();
+    await btn('返回分组').click();
+    await ready();
+    await presented('members',afterWheel);
+    assert.equal(await selected(),afterWheel);
+    assert.equal(await offset(),beforeDetail,'group draw should preserve the viewport');
+    await query.fill('2800999');
+    await presented('members',2800999);
+    assert.equal(await selected(),2800999);
+    await query.fill('');
+    assert.equal(await selected(),2800999);
+    await w.keyboard.press('Escape');
+    await info.waitFor();
+    await w.keyboard.press('Enter');
+    await playlist.waitFor();
+    assert.equal(await selected(),2800999);
+  }
+  await query.fill('星露谷');
+  await presented('members',413150);
   await w.frameLocator('.shelf-frame').locator('canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
   await w.locator('.groups-notice').waitFor();
+  await w.getByTestId('game-row-413150').waitFor();
+  assert.equal(await query.inputValue(),'星露谷');
   await shot('shelf-fallback');
   assert.equal(await w.locator('.shelf-frame').count(),0);
 }

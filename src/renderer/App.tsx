@@ -24,7 +24,7 @@ import { Modal } from './components/Modal';
 import { useToast } from './components/Toast';
 import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
-import { GroupsPage } from './pages/GroupsPage';
+import { GroupsPage, type GroupTarget } from './pages/GroupsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
@@ -50,9 +50,9 @@ export default function App() {
       return { ...prev, games: prev.games.map(g => g === game ? { ...g, metadata } : g) };
     });
   }, [profileId]);
-  const [origin,setOrigin]=useState<{profile:number;id:number}>();
+  const [origin,setOrigin]=useState<GroupTarget>();
   const [draw, setDraw] = useState<LibraryDraw>();
-  const [groupTarget, setGroupTarget] = useState<number>();
+  const [groupTarget, setGroupTarget] = useState<GroupTarget>();
   const [page, setPage] = useState<Page>('picker');
   const request = useRef(0);
   const scoped = page === 'picker' && draw && draw.profile === profileId ? draw : undefined;
@@ -332,7 +332,7 @@ export default function App() {
             <PickerPage key={library!.profile.id+'-'+(scoped?'library':origin?.id??'home')}
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
-              back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin.id);setPage('groups');setOrigin(undefined)}:undefined}
+              back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={showView}
@@ -349,8 +349,8 @@ export default function App() {
           ))}
 
         {page === 'groups' && hasData && (
-          <GroupsPage key={library!.profile.id} library={library!} target={groupTarget}
-            onDrawGroup={id => {setOrigin({profile:library!.profile.id,id});setPage('picker')}}
+          <GroupsPage key={library!.profile.id} library={library!} target={groupTarget?.profile === library!.profile.id ? groupTarget : undefined}
+            onDrawGroup={from => {setOrigin(from);setPage('picker')}}
             onOpenGame={id => showView({id})} />
         )}
 
@@ -359,7 +359,7 @@ export default function App() {
             <LibraryPage key={library!.profile.id}
               suspended={!!scoped}
               onDraw={session=>{setOrigin(undefined);setDraw(session);setPage('picker')}}
-              onManageGroups={id => {setGroupTarget(id); setPage('groups')}}
+              onManageGroups={id => {setGroupTarget(id ? {profile:library!.profile.id,id} : undefined); setPage('groups')}}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(id)=>showView({id})}
