@@ -18,6 +18,15 @@ export function reportPeriod(day: string, unit: ReportUnit) {
   const end = new Date(start);
   if (unit === 'week') end.setUTCDate(start.getUTCDate() + 7);
   else end.setUTCMonth(start.getUTCMonth() + (unit === 'month' ? 1 : 12));
-  if (end.getUTCFullYear() > 9999 || start.getUTCFullYear() < 1000) throw Error('日期超出范围');
-  return { unit, start: start.toISOString().slice(0, 10), endExclusive: end.toISOString().slice(0, 10) };
+  // A valid four-digit input can have a boundary in 0999 or +010000.
+  // Preserve the entire ISO date, including its expanded year if necessary.
+  return { unit, start: start.toISOString().split('T')[0], endExclusive: end.toISOString().split('T')[0] };
+}
+
+// SQLite day keys have four-digit years. A leading "+" would sort before
+// every stored day. Use the last representable included day for range scans.
+export function lastStoredDay(period: ReturnType<typeof reportPeriod>) {
+  const end = new Date(period.endExclusive + 'T00:00:00Z');
+  end.setUTCDate(end.getUTCDate() - 1);
+  return end.getUTCFullYear() > 9999 ? '9999-12-31' : end.toISOString().slice(0, 10);
 }

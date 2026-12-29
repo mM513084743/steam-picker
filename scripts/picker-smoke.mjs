@@ -230,9 +230,18 @@ try {
     const day = [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2,'0')).join('-');
     const report = await api.activityReport(id,day,'month');
     const almanac = await api.gameAlmanac('2026-12-22');
-    return {newCards:report.totals.newCards,unknown:report.grades.unknown,term:almanac.solarTerm};
+    return {
+      newCards: report.totals.newCards,
+      unknown: report.grades.unknown,
+      sceneCards: report.scenes.reduce((sum, row) => sum + row.cards, 0),
+      unattributed: report.unattributedSceneCards,
+      baseline: report.observations.baseline,
+      term: almanac.solarTerm,
+    };
   });
-  assert.deepEqual(reportCheck, {newCards:3,unknown:0,term:'冬至'});
+  assert.deepEqual(reportCheck, {
+    newCards: 3, unknown: 0, sceneCards: 3, unattributed: 0, baseline: 'missing', term: '冬至',
+  });
   console.log('initial', initial, reportCheck);
   assert.equal(initial.length, 3);
   if (process.env.PICKER_IMAGES)

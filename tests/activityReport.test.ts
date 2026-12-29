@@ -90,6 +90,7 @@ it('counts events on their actual day, attributes only fresh cards and ignores p
     requestedGames: 2,
   });
   expect(jan.grades).toMatchObject({ UR: 0, R: 202, unknown: 0 });
+  expect(jan.unattributedSceneCards).toBe(0);
   expect(jan.luckiest).toBeNull();
   expect(jan.scenes).toEqual([
     { scene: 'any', batches: 201, cards: 201 },
@@ -101,16 +102,36 @@ it('counts events on their actual day, attributes only fresh cards and ignores p
 });
 
 it('isolates profiles and never guesses the grade of an old view', async () => {
+  app
+    .raw()
+    .prepare('INSERT INTO draw_batches VALUES(?,?,?,?)')
+    .run(profile, 'original', 1, JSON.stringify(batch('original')));
   app.raw().prepare("INSERT INTO picker_activity VALUES(?,10,'view',1,'2026-02-01')").run(profile);
+  const old = await readActivityReport(app, profile, '2026-02-05', 'month');
+  expect(old).toMatchObject({
+    totals: { newCards: 1 },
+    scenes: [],
+    unattributedSceneCards: 1,
+    grades: { unknown: 1 },
+  });
   vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 1, 3, 12).getTime());
   const legacy = batch('old');
   delete legacy.items[0].rarity;
   pickerCommand(app, profile, { op: 'batch', batch: legacy, shown: [10] });
   const result = await readActivityReport(app, profile, '2026-02-05', 'month');
   expect(result.grades).toEqual({ N: 0, R: 0, SR: 0, SSR: 0, UR: 0, unknown: 2 });
+  expect(result.scenes).toEqual([{ scene: 'any', batches: 1, cards: 1 }]);
+  expect(result.unattributedSceneCards).toBe(1);
+  expect(result.scenes.reduce((sum, scene) => sum + scene.cards, result.unattributedSceneCards)).toBe(
+    result.totals.newCards,
+  );
   const b = seed(OTHER);
   await expect(readActivityReport(app, profile, '2026-02-05', 'month')).rejects.toThrow('账号');
-  expect((await readActivityReport(app, b, '2026-02-05', 'month')).totals.newCards).toBe(0);
+  expect(await readActivityReport(app, b, '2026-02-05', 'month')).toMatchObject({
+    totals: { newCards: 0 },
+    scenes: [],
+    unattributedSceneCards: 0,
+  });
   app.deleteProfile(profile);
   expect(app.raw().prepare('SELECT * FROM picker_new_cards').all()).toEqual([]);
   expect(app.raw().prepare('SELECT * FROM picker_activity').all()).toEqual([]);
@@ -129,6 +150,7 @@ it('counts only observed zero-to-positive changes and discloses damaged or missi
     first: '2027-01-01',
     last: '2027-01-03',
     skipped: 1,
+    baseline: 'available',
     starts: [{ appid: 10, day: '2027-01-03' }],
   });
 });
@@ -158,4 +180,82 @@ it('cancels a long report if the user changes profile while snapshots are being 
   app.setActiveProfile(b);
   timer.mockRestore();
   await expect(report).rejects.toThrow('账号');
+});
+
+it.each(['broken', '{}', 'null'])(
+  'separates an invalid baseline (%s) from in-period skips',
+  async (value) => {
+    const snapshot = app.raw().prepare('INSERT INTO library_daily VALUES(?,?,?)');
+    const report = () => readActivityReport(app, profile, '2027-01-15', 'month');
+    expect((await report()).observations).toMatchObject({ baseline: 'missing', days: 0, skipped: 0 });
+    snapshot.run(profile, '2026-12-01', '[[10,0]]');
+    snapshot.run(profile, '2026-12-28', value);
+    expect((await report()).observations).toEqual({
+      baseline: 'invalid',
+      days: 0,
+      skipped: 0,
+      first: null,
+      last: null,
+      starts: [],
+    });
+    snapshot.run(profile, '2027-01-01', value);
+    snapshot.run(profile, '2027-01-02', '[[10,1],[20,0]]');
+    snapshot.run(profile, '2027-01-31', '[[20,15]]');
+    snapshot.run(profile, '2027-02-01', value);
+    expect((await report()).observations).toEqual({
+      baseline: 'invalid',
+      days: 2,
+      skipped: 1,
+      first: '2027-01-02',
+      last: '2027-01-31',
+      starts: [{ appid: 20, day: '2027-01-31' }],
+    });
+  },
+);
+
+it.each([
+  ['1000-01-01', 'week', '0999-12-30', '1000-01-06', '1000-01-05'],
+  ['9999-12-31', 'week', '9999-12-27', '+010000-01-03', '9999-12-31'],
+  ['9999-12-01', 'month', '9999-12-01', '+010000-01-01', '9999-12-31'],
+  ['9999-01-01', 'year', '9999-01-01', '+010000-01-01', '9999-12-31'],
+] as const)(
+  'reports %s by %s without truncating years or sorting extended ISO keys as text',
+  async (day, unit, start, endExclusive, last) => {
+    expect(reportPeriod(day, unit)).toEqual({ unit, start, endExclusive });
+    const put = app.raw().prepare("INSERT INTO picker_activity VALUES(?,10,'view',1,?)");
+    const observe = app.raw().prepare('INSERT INTO library_daily VALUES(?,?,?)');
+    for (const date of [
+      '0999-12-29',
+      '1000-01-01',
+      '1000-01-05',
+      '1000-01-06',
+      '9998-12-31',
+      '9999-01-01',
+      '9999-12-01',
+      '9999-12-27',
+      '9999-12-31',
+    ]) {
+      put.run(profile, date);
+      observe.run(profile, date, '[]');
+    }
+    const report = await readActivityReport(app, profile, day, unit);
+    const expected = unit === 'week' ? 2 : unit === 'month' ? 3 : 4;
+    expect(report.observations).toMatchObject({ days: expected, last, skipped: 0 });
+    expect(report.totals.newCards).toBe(expected);
+    expect(report.unattributedSceneCards).toBe(expected);
+    expect(Date.parse(start)).toBeLessThanOrEqual(Date.parse(day));
+    expect(Date.parse(day)).toBeLessThan(Date.parse(endExclusive));
+  },
+);
+
+it('keeps a grade even when the scene identifier is blank', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(new Date(2027, 0, 9, 12).getTime());
+  pickerCommand(app, profile, { op: 'batch', batch: batch('blank'), shown: [10] });
+  app.raw().prepare("UPDATE picker_new_cards SET scene='  ' WHERE profile=?").run(profile);
+  const report = await readActivityReport(app, profile, '2027-01-09', 'week');
+  expect(report).toMatchObject({
+    scenes: [],
+    unattributedSceneCards: 1,
+    grades: { UR: 1, unknown: 0 },
+  });
 });
