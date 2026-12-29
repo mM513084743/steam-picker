@@ -26,6 +26,8 @@ Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.5.9-win-x64-Setup.exe
 
 若下载的是便携版，把命令里的 `Setup.exe` 换成 `Portable.exe`，将输出的哈希与校验文件中同名的一行比对。
 
+发布说明中带有「GitHub 构建来源证明」的版本，还可以[核对生成文件的工作流和源码提交](docs/RELEASE.md#verify-provenance)。原有 v0.5.9 下载文件仅提供 SHA-256 校验，后续试打包的证明不适用于它们。
+
 ## 快速上手
 
 1. **导入或同步游戏。** 打开「同步与设置」，可直接点击自动检测到的「本机 Steam 账号免登录快启」，或任选「内嵌 Steam 登录（支持家庭库与单人库，后续免弹窗静默刷新）」、「Steam Web API 直连建库」、「导入快照 JSON（或使用浏览器兜底脚本）」。日常买完新游戏点击顶部「一键全量同步」即可一次完成更新。
