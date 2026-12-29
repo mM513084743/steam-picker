@@ -1,3 +1,4 @@
+import { normalizeProxy, removeUnsafeProxy } from './proxy';
 /** 应用设置与可选 API Key 的加密保存（Electron safeStorage）。 */
 import { safeStorage } from 'electron';
 import type { AppDatabase } from './db';
@@ -12,7 +13,16 @@ export class SettingsService {
   private keyVersion = 0;
   get keyRevision(): number { return this.keyVersion; }
 
-  constructor(private readonly db: AppDatabase) {}
+  private proxyChanging = false;
+  private proxyIssue = '';
+
+  constructor(private readonly db: AppDatabase) {
+    removeUnsafeProxy(db.raw());
+  }
+
+  get networkIssue(): string {
+    return this.proxyChanging ? '正在切换网络设置，请稍后重试。' : this.proxyIssue;
+  }
 
   getStoreCountry(): string {
     const value = (this.db.getMeta('storeCountry') ?? '').trim().toUpperCase();
@@ -43,25 +53,42 @@ export class SettingsService {
     return raw === 'direct' || raw === 'custom' ? raw : 'system';
   }
 
-  setProxyMode(mode: ProxyMode): ProxyMode {
-    const valid: ProxyMode = mode === 'direct' || mode === 'custom' ? mode : 'system';
-    this.db.setMeta('proxyMode', valid);
-    return valid;
-  }
-
   getProxyUrl(): string {
-    return (this.db.getMeta('proxyUrl') ?? '').trim();
+    return normalizeProxy(this.db.getMeta('proxyUrl') ?? '');
   }
 
-  setProxyUrl(rawUrl: string): string {
-    const value = rawUrl.trim();
-    if (value.length > 260) throw new Error('代理地址过长');
-    if (value && !/^(https?|socks5h?|socks4):\/\/[^\s/]+$/i.test(value)) {
-      throw new Error('代理地址格式应如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808');
+  async configureProxy(
+    apply: (mode: ProxyMode, url: string) => Promise<void>,
+    mode = this.getProxyMode(), raw = this.getProxyUrl(), startup = false,
+  ): Promise<void> {
+    if (this.proxyChanging) throw Error(this.networkIssue);
+    const previous = this.getProxyMode();
+    const oldUrl = this.getProxyUrl();
+    const url = normalizeProxy(raw);
+    if (mode === 'custom' && !url) {
+      const msg = '自定义代理地址缺失或不安全。请在网络设置中重新填写，联网请求已暂停。';
+      if (startup) this.proxyIssue = msg;
+      throw Error(msg);
     }
-    if (value) this.db.setMeta('proxyUrl', value);
-    else this.db.deleteMeta('proxyUrl');
-    return value;
+    this.proxyChanging = true;
+    try {
+      await apply(mode, url);
+      if (!startup) this.db.raw().transaction(() => {
+        this.db.setMeta('proxyMode', mode);
+        if (url) this.db.setMeta('proxyUrl', url);
+        else this.db.deleteMeta('proxyUrl');
+      })();
+      this.proxyIssue = '';
+    } catch {
+      let restored = false;
+      if (!startup && (previous !== 'custom' || oldUrl)) {
+        try { await apply(previous, oldUrl); restored = true; } catch { /* 禁止静默直连 */ }
+      }
+      this.proxyIssue = restored ? '' : '网络设置未能生效，已暂停联网请求。请重新设置代理。';
+      throw Error(this.proxyIssue || '代理设置未能生效，已恢复原来的网络设置。');
+    } finally {
+      this.proxyChanging = false;
+    }
   }
 
   getSyncHiddenGames(): boolean {
@@ -150,6 +177,7 @@ export class SettingsService {
       apiKeyState,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
       proxyMode: this.getProxyMode(),
+      proxyError: this.proxyIssue || undefined,
       proxyUrl: this.getProxyUrl(),
       syncHiddenGames: this.getSyncHiddenGames(),
     };

@@ -288,3 +288,16 @@ it('rechecks an existing target after another writer has already released its gu
   expect(fs.readFileSync(target, 'utf8')).toBe('someone else finished first');
   expect(fs.existsSync(target + '.picker-lock')).toBe(false);
 });
+
+it('S4 · 旧库迁移和手动导出生成的独立文件不再携带旧版代理用户信息', async () => {
+  const marker = 'http://synthetic:sample-pass@127.0.0.1:3128';
+  app.setMeta('proxyMode','custom');
+  app.setMeta('proxyUrl',marker);
+  await app.backupTo(target);
+  expect(fs.readFileSync(target).includes(Buffer.from(marker))).toBe(false);
+  expect(app.getMeta('proxyUrl')).toBe(marker);
+  const { snapshotBeforeChange } = await import('../src/main/databaseBackup');
+  snapshotBeforeChange(app.raw(), target);
+  expect(fs.readFileSync(target).includes(Buffer.from(marker))).toBe(false);
+  expect(app.getMeta('proxyUrl')).toBe(marker);
+});

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
-import { createInsights } from './insights';
+import { createInsights, requestInsight } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
@@ -271,20 +271,14 @@ export function registerIpc(ctx: AppContext): void {
       ctx.settings.setSteamRootOverride(patch.steamRootOverride);
       await ctx.coverCache.command('scan');
     }
-    let proxyChanged = false;
-    if (patch.proxyMode === 'system' || patch.proxyMode === 'direct' || patch.proxyMode === 'custom') {
-      ctx.settings.setProxyMode(patch.proxyMode);
-      proxyChanged = true;
-    }
-    if (typeof patch.proxyUrl === 'string') {
-      ctx.settings.setProxyUrl(patch.proxyUrl);
-      proxyChanged = true;
+    if (patch.proxyMode !== undefined || patch.proxyUrl !== undefined) {
+      const mode = patch.proxyMode ?? ctx.settings.getProxyMode();
+      if (mode !== 'custom' && mode !== 'direct' && mode !== 'system') throw Error('代理模式不正确。');
+      if (patch.proxyUrl !== undefined && typeof patch.proxyUrl !== 'string') throw Error('代理地址不正确。');
+      await ctx.settings.configureProxy(ctx.applyNetworkProxy, mode, patch.proxyUrl);
     }
     if (typeof patch.syncHiddenGames === 'boolean') {
       ctx.settings.setSyncHiddenGames(patch.syncHiddenGames);
-    }
-    if (proxyChanged) {
-      await ctx.applyNetworkProxy(ctx.settings.getProxyMode(), ctx.settings.getProxyUrl());
     }
     return buildBootstrap(ctx);
   });
@@ -429,7 +423,7 @@ export function registerIpc(ctx: AppContext): void {
     ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
     return ctx.db.getGameDetail(active.id, appid);
   });
-  const insights=createInsights(ctx.db.raw());
+  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind));
   handle(IPC.insight,(id,kind,refresh)=>insights(requireActiveProfile(ctx).id,asInt(id),kind,refresh===true));
   handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
     const active = requireActiveProfile(ctx);

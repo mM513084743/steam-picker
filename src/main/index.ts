@@ -149,7 +149,7 @@ if (gotLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     app.setAppUserModelId('com.steampicker.app');
     Menu.setApplicationMenu(null);
 
@@ -174,10 +174,11 @@ if (gotLock) {
     const database = db;
     const settings = new SettingsService(database);
     const initialGlobalFetch = globalThis.fetch;
-    const fetchLike = (input: string, init?: RequestInit) => {
+    const fetchLike = async (input: string, init?: RequestInit) => {
+      if (settings.networkIssue) throw Error(settings.networkIssue);
       // 若测试中覆写了 globalThis.fetch（如 picker-smoke.mjs），优先走测试桩；
       // 正式桌面环境使用 Electron net.fetch 自动继承系统代理与自定义代理。
-      if (globalThis.fetch !== initialGlobalFetch || settings.getProxyMode() === 'direct') {
+      if ((userDataOverride && globalThis.fetch !== initialGlobalFetch) || settings.getProxyMode() === 'direct') {
         return fetch(input, init);
       }
       return net.fetch(input, init as Parameters<typeof net.fetch>[1]);
@@ -197,6 +198,7 @@ if (gotLock) {
     protocol.handle('steamcover', (request) => coverCache.handle(request));
 
     const steamSession = new SteamSession({
+      networkIssue: () => settings.networkIssue,
       cleanupPending: database.getMeta('steamCleanupPending') === '1',
       setCleanupPending: pending => pending
         ? database.setMeta('steamCleanupPending', '1') : database.deleteMeta('steamCleanupPending'),
@@ -220,20 +222,12 @@ if (gotLock) {
     steam = steamSession;
 
     const applyNetworkProxy = async (mode: 'system' | 'direct' | 'custom', proxyUrl: string) => {
-      try {
-        if (mode === 'direct') {
-          await defaultSession.setProxy({ mode: 'direct' });
-        } else if (mode === 'custom' && proxyUrl.trim()) {
-          await defaultSession.setProxy({ mode: 'fixed_servers', proxyRules: proxyUrl.trim() });
-        } else {
-          await defaultSession.setProxy({ mode: 'system' });
-        }
-      } catch {
-        /* ignore */
-      }
+      if (mode === 'custom') await defaultSession.setProxy({ mode: 'fixed_servers', proxyRules: proxyUrl });
+      else await defaultSession.setProxy({ mode });
       await steamSession.applyProxy(mode, proxyUrl);
     };
-    void applyNetworkProxy(settings.getProxyMode(), settings.getProxyUrl());
+    try { await settings.configureProxy(applyNetworkProxy, undefined, undefined, true); }
+    catch { console.warn('[steam-picker] 代理未生效，已暂停联网请求。'); }
 
     const ctx: AppContext = {
       db: database,

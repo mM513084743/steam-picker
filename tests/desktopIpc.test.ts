@@ -260,3 +260,59 @@ it('S3 · 预览绑定档案、内容、格式和本次选择，切回原档案�
   await expect(apply()).rejects.toThrow(/预览/);
   expect((await call(IPC.exportAliases,profileId,'csv')).content).toContain('档案甲译名');
 });
+
+it.each(['direct','system','custom'])('S4 · %s 模式的三类评价都走应用网络层', async mode => {
+  const url = mode === 'custom' ? 'http://127.0.0.1:7890' : '';
+  await call(IPC.updateSettings, {proxyMode:mode, proxyUrl:url});
+  expect(ctx.applyNetworkProxy).toHaveBeenCalledWith(mode, url);
+  const outside = vi.fn(() => { throw Error('Unexpected global fetch'); });
+  vi.stubGlobal('fetch', outside);
+  try {
+    fetchImpl.mockImplementation(async input => {
+      if (input.includes('GetItems')) return Response.json({response:{store_items:[{
+        success:1, appid:100, reviews:{summary_filtered:{review_count:400,percent_positive:88}},
+      }]}});
+      if (input.includes('/app/100/')) return new Response('95% of the 500 user reviews in the last 30 days are positive');
+      return Response.json({'100':{success:true, data:{steam_appid:100,metacritic:{score:84}}}});
+    });
+    expect(await call(IPC.insight, 100,'total',true)).toMatchObject({metadata:{positive:88}});
+    expect(await call(IPC.insight, 100,'recent',true)).toMatchObject({recent:95});
+    expect(await call(IPC.insight, 100,'mc',true)).toMatchObject({mc:84});
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(outside).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('S4 · 代理不接受用户信息、路径或规则，历史配置不回显也不会复制到新备份', async () => {
+  const unsafe = 'https://sample:placeholder@localhost:8080';
+  for (const proxyUrl of [unsafe, 'http://user@localhost', 'socks5://host:12/path', 'http://host:90000',
+    'http://one;https=two', 'http://host?token=test', 'http://user%40host', '']) {
+    await expect(call(IPC.updateSettings,{proxyMode:'custom', proxyUrl})).rejects.toThrow(/代理/);
+    expect(settings.getProxyMode()).toBe('system');
+    expect(db.getMeta('proxyUrl')).toBeNull();
+  }
+  expect(ctx.applyNetworkProxy).not.toHaveBeenCalled();
+  db.setMeta('proxyMode','custom');
+  db.setMeta('proxyUrl',unsafe);
+  const legacy = new SettingsService(db);
+  expect(legacy.getSettings().proxyUrl).toBe('');
+  expect(db.getMeta('proxyUrl')).toBeNull();
+  await expect(legacy.configureProxy(ctx.applyNetworkProxy,undefined,undefined,true)).rejects.toThrow(/暂停/);
+  expect(legacy.networkIssue).toContain('暂停');
+  expect(ctx.applyNetworkProxy).not.toHaveBeenCalled();
+  expect(db.raw().serialize().includes(Buffer.from(unsafe))).toBe(false);
+  await legacy.configureProxy(ctx.applyNetworkProxy,'direct','');
+  expect(legacy.networkIssue).toBe('');
+});
+
+it('S4 · 应用代理失败保留原设置，回退也失败时暂停联网', async () => {
+  const apply = vi.mocked(ctx.applyNetworkProxy);
+  apply.mockRejectedValueOnce(new Error('test'));
+  await expect(call(IPC.updateSettings,{proxyMode:'custom',proxyUrl:'socks5://localhost:1080'})).rejects.toThrow(/恢复/);
+  expect(apply.mock.calls.at(-1)).toEqual(['system','']);
+  expect(settings.getProxyMode()).toBe('system');
+  expect(settings.networkIssue).toBe('');
+  apply.mockRejectedValue(new Error('test'));
+  await expect(call(IPC.updateSettings,{proxyMode:'direct'})).rejects.toThrow(/暂停/);
+  expect(settings.getSettings().proxyError).toContain('暂停');
+});

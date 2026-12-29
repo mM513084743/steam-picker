@@ -61,6 +61,7 @@ export interface AppSettings {
   apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;
+  proxyError?: string;
   syncHiddenGames?: boolean;
 }
 

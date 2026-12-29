@@ -1646,6 +1646,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         </button>
       }
     >
+      {boot.settings.proxyError && <div className="alert alert-error" role="alert">{boot.settings.proxyError}</div>}
       <div className="row gap-8 wrap align-center">
         <select
           className="select"
@@ -1663,9 +1664,15 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             type="text"
             className="input grow mono"
             data-testid="proxy-url-input"
+            autoComplete="off" spellCheck={false}
             placeholder="如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808"
             value={proxyUrl}
-            onChange={(e) => setProxyUrl(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value.includes('@')) {
+                setProxyUrl('');
+                notify('代理地址不能包含账号或密码。', 'error');
+              } else setProxyUrl(e.target.value);
+            }}
           />
         )}
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void saveProxy()}>

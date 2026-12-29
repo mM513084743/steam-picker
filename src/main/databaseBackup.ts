@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { removeUnsafeProxy } from './proxy.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -153,6 +154,7 @@ function stage(db: Database.Database, target: string) {
         if (copy.pragma('journal_mode = DELETE', { simple: true }) !== 'delete')
           throw Error('无法生成独立备份');
         requirePickerTables(copy);
+        removeUnsafeProxy(copy);
         copy.pragma('application_id = ' + backupId);
       } finally {
         copy.close();

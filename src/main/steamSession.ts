@@ -22,6 +22,7 @@ export interface SteamSessionDeps {
   getActiveProfile: () => { id: number; steamid: string } | null;
   applySnapshot: (snapshot: FamilySnapshot, source: string) => ApplySnapshotResult;
   onStatus: (status: SteamStatus) => void;
+  networkIssue?: () => string;
   cleanupPending?: boolean;
   setCleanupPending?: (pending: boolean) => void;
   onCountryDetected?: (country: string) => void;
@@ -182,6 +183,8 @@ export class SteamSession {
 
   openLogin(): SteamStatus {
     if (this.cleanupRequired || this.disposed) return this.getStatus();
+    const issue = this.deps.networkIssue?.();
+    if (issue) throw Error(issue);
     if (this.win && !this.win.isDestroyed()) {
       this.win.show();
       this.win.focus();
@@ -381,22 +384,15 @@ export class SteamSession {
   }
 
   async applyProxy(mode: 'system' | 'direct' | 'custom', proxyUrl: string): Promise<void> {
-    try {
-      if (mode === 'direct') {
-        await this.ses.setProxy({ mode: 'direct' });
-      } else if (mode === 'custom' && proxyUrl.trim()) {
-        await this.ses.setProxy({ mode: 'fixed_servers', proxyRules: proxyUrl.trim() });
-      } else {
-        await this.ses.setProxy({ mode: 'system' });
-      }
-    } catch {
-      /* ignore */
-    }
+    if (mode === 'custom') await this.ses.setProxy({mode:'fixed_servers', proxyRules:proxyUrl});
+    else await this.ses.setProxy({mode});
   }
 
   /** 后台静默复用已保存的持久化会话拉取游戏库；未登录或会话过期时不主动打扰弹窗。 */
   async syncSilent(): Promise<SteamSyncResult> {
     if (this.cleanupRequired || this.disposed) return this.cancelled();
+    const issue = this.deps.networkIssue?.();
+    if (issue) return { ok:false, code:'cancelled', message:issue };
     const revision = this.sessionRevision;
     // 若登录窗口已经打开，直接复用现有窗口同步
     if (this.win && !this.win.isDestroyed()) {
@@ -543,6 +539,8 @@ export class SteamSession {
 
   async syncEmbedded(): Promise<SteamSyncResult> {
     if (this.cleanupRequired || this.disposed) return this.cancelled();
+    const issue = this.deps.networkIssue?.();
+    if (issue) return { ok:false, code:'cancelled', message:issue };
     const revision = this.sessionRevision;
     const win = this.win;
     if (!win || win.isDestroyed()) {
