@@ -310,6 +310,73 @@ export async function checkPickerAudit(ctx) {
     assert.equal(focus, 'trigger', 'Esc must restore the card detail trigger, got ' + focus);
     console.log('PASS V3 return focus to card');
   }
+  if (run('backs')) {
+    const themes = {forest:'暮色', prism:'极光', balatro:'像素', endfield:'终末', rhine:'莱茵', apple:'流体'};
+    const check = (theme, batch, images) => {
+      assert.deepEqual(batch.items.map(i => i.rarity).sort(), ['N', 'R', 'SR', 'SSR', 'UR']);
+      for (const {id, rarity} of batch.items) {
+        const image = images[id];
+        assert.ok(image, theme + ' missing back for ' + id);
+        if (theme !== 'forest' && theme !== 'prism') {
+          assert.doesNotMatch(image, /card-back-(compass|emperor)/, theme);
+        } else {
+          const print = rarity === 'UR' ? 'emperor' : 'compass';
+          assert.match(image.split(',')[0], new RegExp('card-back-' + print + '[.]webp'), theme + ' ' + rarity);
+        }
+      }
+    };
+    // Five consecutive rolls cover all grades, regardless of where sampling starts.
+    await bootPicker({size:5, motion:600, revealSpeed:0.25});
+    await w.evaluate(() => {
+      const rolls = [0.75, 0.3, 0, 0.02, 0.1];
+      let i = 0;
+      Math.random = () => rolls[i++ % rolls.length];
+    });
+    await btn('开始抽卡').click();
+    await w.locator('.pk-cards.is-fanning-stage').waitFor();
+    const normal = (await load()).history[0];
+    const backs = await test('pick-card').evaluateAll((nodes, keys) => {
+      const original = document.body.dataset.theme;
+      try {
+        return keys.map(theme => {
+          document.body.dataset.theme = theme;
+          return [theme, Object.fromEntries(nodes.map(n => [n.dataset.appid,
+            getComputedStyle(n.querySelector('.pk-card-back')).backgroundImage]))];
+        });
+      } finally { document.body.dataset.theme = original; }
+    }, Object.keys(themes));
+    for (const [theme, images] of backs) check(theme, normal, images);
+    await w.evaluate(async () => {
+      for (const print of ['compass', 'emperor']) {
+        const image = new Image();
+        image.src = './fx-assets/card-back-' + print + '.webp';
+        await image.decode();
+        if (image.naturalWidth * 3 !== image.naturalHeight * 2) throw Error('Invalid aspect ratio ' + print);
+      }
+    });
+    await shot('backs-normal');
+    await w.keyboard.press('Escape');
+    await waitForBatch(5);
+    await btn('沉浸开包').click();
+    await w.locator('.pk-immersive-overlay').waitFor();
+    const batch = (await load()).history[0];
+    const stage = immersiveFrame();
+    for (const [theme, name] of Object.entries(themes)) {
+      await w.locator('.pk-immersive-switcher').getByRole('button', {name, exact:true}).click();
+      await stage.locator('html[data-pack-theme="' + theme + '"]').waitFor();
+      await openImmersiveCards(batch);
+      const images = await stage.locator('.card[data-card-id]').evaluateAll(nodes =>
+        Object.fromEntries(nodes.map(n => [n.dataset.cardId.slice('steam-'.length),
+          getComputedStyle(n.querySelector('.card-back')).backgroundImage])));
+      check(theme, batch, images);
+      await stage.locator('#againBtn').waitFor({timeout:16000});
+      await shot('backs-' + theme);
+    }
+    await w.locator('.pk-immersive-exit').click();
+    assert.deepEqual((await load()).history[0], batch);
+    console.log('PASS C030 ordinary and immersive card backs, 6 themes x 5 grades, unchanged batch');
+  }
+
   if (run('alias')) {
     await w.evaluate(sample => window.steamPicker.importSnapshot(sample), snapshot(other));
     await w.reload();
