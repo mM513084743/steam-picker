@@ -39,13 +39,27 @@ function snapshot(steamid) {
 }
 let app, w;
 const errors = [];
+const desktopTimeout = env.PICKER_HEADLESS === '1' || env.PICKER_SWIFTSHADER === '1' ? 15000 : 4000;
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
 const setSizeMode = async (name, size) => {
   const compact = w.getByLabel('抽卡数量', {exact:true});
   if (await compact.isVisible()) await compact.selectOption(String(size));
   else await btn(name).click();
 };
-const shot = async (name) => w.screenshot({ scale: 'css', path: path.join(output, name + '.png') });
+async function shot(name) {
+  const file = path.join(output, name + '.png');
+  if (env.PICKER_HEADLESS !== '1' && env.PICKER_SWIFTSHADER !== '1')
+    return w.screenshot({ scale: 'css', path: file });
+  // DevTools can stall when a window is hidden or WebGL is software-rendered.
+  await w.evaluate(async () => { await document.fonts.ready; });
+  const png = await app.evaluate(async ({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    const image = await win.webContents.capturePage(undefined, { stayHidden: true });
+    if (image.isEmpty()) throw Error('Empty hidden window capture');
+    return image.toPNG().toString('base64');
+  });
+  fs.writeFileSync(file, Buffer.from(png,'base64'));
+}
 const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
 const immersiveExit = () => w.getByRole('button', { name: /退出沉浸/ });
 async function openImmersiveCards(batch) {
@@ -66,6 +80,23 @@ async function openImmersiveCards(batch) {
     nodes.map(node => Number(node.dataset.cardId.replace('steam-', ''))).reverse());
   assert.deepEqual(rendered, batch.items.map(item => item.id));
 }
+async function inspectCard(card) {
+  // Common cards can reveal themselves. The in-frame clock accepts a second
+  // click only after 240 ms of animation, capped at 50 ms per rendered frame.
+  await card.evaluate(el => { if (!el.classList.contains('revealed')) el.click(); });
+  await card.and(immersiveFrame().locator('.revealed.front-visible')).waitFor();
+  await card.evaluate(() => new Promise(resolve => {
+    let previous, elapsed = 0;
+    const tick = now => {
+      if (previous !== undefined) elapsed += Math.min(50, now - previous);
+      previous = now;
+      if (elapsed >= 260) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  await card.dispatchEvent('click');
+}
 const cards = () => w.locator('.pk-info strong').allTextContents();
 
 // The previous batch can still match :not(.revealing) until the async draw resolves.
@@ -83,14 +114,24 @@ const load = () =>
 async function boot() {
   app = await _electron.launch({
     executablePath,
-    args: process.argv[2] ? [] : [root],
+    // Opt in only for offline fixtures on software-rendered Linux displays.
+    args: process.argv[2] ? [] : [
+      // Chromium chooses its shared-memory budget before the app's main JS runs.
+      ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
+      ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
+      ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
+      root,
+    ],
     env,
     cwd: root,
     timeout: 25000,
   });
   w = await app.firstWindow();
-  w.setDefaultTimeout(4000);
+  w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
+  if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
+    if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
+  });
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
   assert.equal(await app.evaluate(({ app }) => app.getVersion()), createRequire(import.meta.url)('../package.json').version);
   await app.evaluate(({ shell, BrowserWindow }) => {
@@ -98,7 +139,8 @@ async function boot() {
     const win = BrowserWindow.getAllWindows()[0];
     win.setTitle('Steam Picker — 自动化测试');
     win.setFocusable(false);
-    win.setPosition(-5000, 0);
+    if (process.env.PICKER_HEADLESS === '1') win.webContents.setBackgroundThrottling(false);
+    else if (process.env.PICKER_SWIFTSHADER !== '1') win.setPosition(-5000, 0);
     globalThis.testUrls = [];
     shell.openExternal = async (url) => {
       globalThis.testUrls.push(url);
@@ -152,6 +194,9 @@ try {
   } else if (process.env.PICKER_FX_ONLY) {
     await checkImmersivePerformance();
     assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_SHELF_ONLY) {
+    await checkShelf();
+    assert.deepEqual(errors, []);
   } else if (process.env.PICKER_OVERVIEW_ONLY) {
     await checkOverview();
     assert.deepEqual(errors, []);
@@ -177,7 +222,18 @@ try {
   const grades = () => w.getByTestId('pick-card').evaluateAll(nodes => nodes.map(n => n.dataset.rarity));
   const firstGrades = await grades();
   assert.deepEqual(firstGrades, (await load()).history[0].items.map(i => i.rarity));
-  console.log('initial', initial);
+  const reportCheck = await w.evaluate(async () => {
+    const api = window.steamPicker;
+    const id = (await api.getBootstrap()).activeProfile.id;
+    const at = (await api.batchCommand(id,{op:'load'})).history[0].at;
+    const date = new Date(at * 1000);
+    const day = [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2,'0')).join('-');
+    const report = await api.activityReport(id,day,'month');
+    const almanac = await api.gameAlmanac('2026-12-22');
+    return {newCards:report.totals.newCards,unknown:report.grades.unknown,term:almanac.solarTerm};
+  });
+  assert.deepEqual(reportCheck, {newCards:3,unknown:0,term:'冬至'});
+  console.log('initial', initial, reportCheck);
   assert.equal(initial.length, 3);
   if (process.env.PICKER_IMAGES)
     await w.waitForFunction(() => document.querySelector('.pk-fade').style.opacity === '1');
@@ -333,7 +389,7 @@ try {
   // The two locked cards may still be visible while the IPC write completes.
   await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 0);
   assert.equal((await load()).history[0].locks.length, 0);
-  if (process.env.PICKER_LAYOUT) {
+  if (process.env.PICKER_LAYOUT || process.env.PICKER_DECK) {
     const original = await cards();
     const layout = async name => {
       await w.waitForTimeout(450);
@@ -378,6 +434,23 @@ try {
       await w.waitForTimeout(950);
       if(await w.locator('.pk-appearance:popover-open').count()) await w.keyboard.press('Escape');
       await layout('theme-'+theme);
+      if (process.env.PICKER_DECK) {
+        // Measure actual content pixels, independent of title bar and window frame.
+        for (const height of [800, 720]) {
+          const contentSize = (width, height) => app.evaluate(({ BrowserWindow }, size) =>
+            BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
+          await contentSize(1280, height);
+          // Windows offscreen windows can round the native frame by one DIP.
+          // Correct the request, never the dimensions checked by the test.
+          await w.waitForFunction(h => Math.abs(innerWidth - 1280) <= 1 && Math.abs(innerHeight - h) <= 1, height);
+          const [dx,dy] = await w.evaluate(h => [1280 - innerWidth, h - innerHeight], height);
+          if (dx || dy) await contentSize(1280 + dx, height + dy);
+          await w.waitForFunction(h => innerWidth === 1280 && innerHeight === h, height);
+          await layout('deck-' + theme + '-' + height);
+          assert.deepEqual(await cards(), original);
+        }
+        await resize(1280,760);
+      }
       if (theme === 'endfield') {
         assert.equal(await w.locator('.pk-num').first().isVisible(), true);
         const ink = await w.getByTestId('draw-btn').evaluate(el=>getComputedStyle(el).color);
@@ -398,10 +471,7 @@ try {
     const stage = immersiveFrame();
     const currentCard = stage.locator(`[data-card-id="steam-${firstPack.items[0].id}"]`);
     await stage.locator('#againBtn').waitFor({ timeout:12000 });
-    await currentCard.dispatchEvent('click');
-    await currentCard.and(stage.locator('.revealed')).waitFor();
-    await w.waitForTimeout(350);
-    await currentCard.dispatchEvent('click');
+    await inspectCard(currentCard);
     const actions = w.getByRole('region', { name: '当前检视游戏操作' });
     await actions.waitFor();
     assert.ok((await actions.innerText()).includes(firstPack.items[0].name));
@@ -419,11 +489,8 @@ try {
     await w.keyboard.press('Escape');
     await actions.waitFor({state:'detached'});
     await stage.locator('#againBtn').click({ timeout: 12000 });
-    await w.waitForFunction(async previousKey => {
-      const api = window.steamPicker;
-      const state = await api.batchCommand((await api.getBootstrap()).activeProfile.id, { op: 'load' });
-      return state.history[0].key !== previousKey;
-    }, firstPack.key);
+    // The iframe replaces the old spread only after the next draw is accepted.
+    await currentCard.waitFor({state: 'detached', timeout: 12000});
     const secondPack = (await load()).history[0];
     assert.notEqual(secondPack.key, firstPack.key);
     assert.equal(secondPack.items[0].id, firstPack.items[0].id);
@@ -431,14 +498,16 @@ try {
     await openImmersiveCards(secondPack);
     await stage.locator('#againBtn').waitFor({timeout:12000});
     const detailsCard = stage.locator(`[data-card-id="steam-${secondPack.items[0].id}"]`);
-    await detailsCard.dispatchEvent('click');
-    await detailsCard.and(stage.locator('.revealed')).waitFor();
-    await w.waitForTimeout(350);
-    await detailsCard.dispatchEvent('click');
+    await inspectCard(detailsCard);
     await actions.getByRole('button',{name:'详情',exact:true}).click();
     await w.locator('.showcase h1').filter({hasText:secondPack.items[0].name}).waitFor();
     await w.keyboard.press('Escape');
     await w.locator('.showcase').waitFor({state:'detached'});
+    // Returning from details preserves the pack. Exit it explicitly before history navigation.
+    await actions.waitFor();
+    await immersiveExit().click();
+    await w.locator('.pk-immersive-frame').waitFor({state:'detached'});
+    assert.equal((await load()).history[0].key, secondPack.key);
     assert.deepEqual(await cards(), secondPack.items.map(item => item.name));
     await btn('上一批').click();
     assert.deepEqual(await cards(), firstPack.items.map(item => item.name));
@@ -534,7 +603,13 @@ try {
   await w.locator('.pk-foot button:last-child').first().click();
   await w.getByText('永久排除（加入黑名单）').click();
   await btn('撤销').click();
-  await w.waitForFunction(async () => !(await window.steamPicker.getLibrary()).games.some((g) => g.blacklisted));
+  const blacklistCleared = () => w.evaluate(async () =>
+    !(await window.steamPicker.getLibrary()).games.some(g => g.blacklisted));
+  const deadline = Date.now() + 10000;
+  while (!(await blacklistCleared())) {
+    assert.ok(Date.now() < deadline, 'Waiting for the blacklist update to commit');
+    await w.waitForTimeout(60);
+  }
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const first = await load();
   assert.equal(first.prefs.size, 5);
@@ -693,7 +768,7 @@ try {
     await w.locator('.pk-lock').first().click();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
-    await btn('此情景不再抽').click();
+    await btn('此情景不再抽卡').click();
     await btn('恢复本情景全部排除项').waitFor();
     assert.deepEqual(await cards(),[]);
     assert.deepEqual((await load()).prefs.scope,savedScope);
@@ -768,7 +843,7 @@ try {
 } catch (e) {
   if (w && !w.isClosed()) {
     console.log((await w.locator('body').innerText()).slice(-430));
-    await shot('error');
+    await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
   }
   console.log(errors);
   throw e;
@@ -916,6 +991,17 @@ async function checkOverview() {
 }
 
 async function checkShelf() {
+  // On a CPU-only display it can take seconds to produce each of the two
+  // stable frames Playwright requires for a real click on the WebGL shelf.
+  if (env.PICKER_SWIFTSHADER === '1') w.setDefaultTimeout(60000);
+  try {
+    await exerciseShelf();
+  } finally {
+    w.setDefaultTimeout(desktopTimeout);
+  }
+}
+
+async function exerciseShelf() {
   const nav = id => w.getByTestId('nav-'+id).click();
   await nav('groups');
   await w.getByText('创建你的第一个分组').waitFor();
@@ -980,8 +1066,25 @@ async function checkShelf() {
   await w.evaluate(()=>document.documentElement.dataset.perf='normal');
   await btn('3D 收藏架').click();
   await ready();
-  for (const theme of ['prism','rhine','balatro','endfield','apple','forest']) {
+  // Confirm the live WebGL frame receives each style and lighting change.
+  // A screenshot alone can show the previous frame on a busy compositor.
+  const frame = await (await w.locator('.shelf-frame').elementHandle()).contentFrame();
+  await frame.evaluate(() => {
+    const skin = window.testShelfSkin = {};
+    window.addEventListener('message', ({ source, data }) => {
+      if (source !== parent) return;
+      if (data?.type === 'rhine-set-theme') skin.lighting = data.theme;
+      if (data?.type === 'rhine-set-style') skin.style = data.style;
+    });
+  });
+  const themes = ['prism','rhine','balatro','endfield','apple','forest'];
+  if (await w.evaluate(() => document.documentElement.dataset.theme) === themes[0]) themes.reverse();
+  for (const theme of themes) {
     await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
+    const lighting = ['rhine','endfield'].includes(theme) ? 'day' : 'night';
+    const style = theme === 'rhine' ? 'default' : theme;
+    await frame.waitForFunction(({ lighting, style }) =>
+      window.testShelfSkin?.lighting === lighting && window.testShelfSkin.style === style, { lighting, style });
     await w.waitForTimeout(400);
     await shot('shelf-'+theme);
   }
@@ -1309,7 +1412,31 @@ async function stressImmersive() {
   }
   if (process.env.PICKER_FX_MEMORY) {
     // Dedicated fixture, no theme switch or flips. Compare warm samples in one renderer.
-    let warm;
+    const diagnose = process.env.PICKER_FX_MEMORY === 'diagnose';
+    let warm, firstOverBudget;
+    const measureRenderer = async (label) => {
+      const dom = await cdp.send('Memory.getDOMCounters');
+      const tab = await app.evaluate(({ app, BrowserWindow }) => {
+        const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
+        return app.getAppMetrics().find(m => m.pid === pid && m.type === 'Tab');
+      });
+      const rss = tab?.memory.workingSetSize;
+      assert.ok(rss);
+      const heap = await cdp.send('Runtime.getHeapUsage');
+      const sample = { heapMiB: +(heap.usedSize / 1048576).toFixed(1) };
+      if (process.platform === 'linux') {
+        // Shared renderer caches are reclaimable and do not show up in JS heap snapshots.
+        try {
+          const rollup = fs.readFileSync('/proc/' + tab.pid + '/smaps_rollup','utf8');
+          for (const [,key,kib] of rollup.matchAll(/^(Pss_Anon|Pss_Shmem):\s+(\d+) kB$/gm))
+            sample[key + '_MiB'] = Math.round(Number(kib) / 1024);
+        } catch { /* /proc can be restricted in containers. */ }
+      }
+      console.log('reopens', label, Math.round(rss / 1024), 'MiB', dom, sample);
+      warm ??= { pid: tab.pid, rss, ...dom };
+      assert.equal(tab.pid, warm.pid, 'renderer restarted during memory check');
+      return { dom, rss };
+    };
     for (let i = 1; i <= 84; i++) {
       const f = await open();
       await immersiveExit().click();
@@ -1318,16 +1445,24 @@ async function stressImmersive() {
       if (i % 12) continue;
       await w.waitForTimeout(550);
       await cdp.send('HeapProfiler.collectGarbage');
-      const dom = await cdp.send('Memory.getDOMCounters');
-      const rss = await app.evaluate(({app}) =>
-        app.getAppMetrics().find(m => m.type === 'Tab')?.memory.workingSetSize);
-      assert.ok(rss);
-      console.log('reopens', i, Math.round(rss / 1024), 'MiB', dom);
-      warm ??= { rss, ...dom };
+      const { dom, rss } = await measureRenderer(i);
       assert.ok(dom.nodes <= warm.nodes + 350, 'retained DOM nodes');
       assert.ok(dom.documents <= warm.documents + 12, 'unbounded pack SVG documents');
       assert.ok(dom.jsEventListeners <= warm.jsEventListeners + 10, 'retained frame listeners');
-      assert.ok(rss - warm.rss < 192 * 1024, 'renderer grew by 192 MiB since warmup');
+      if (rss - warm.rss >= 192 * 1024) {
+        firstOverBudget ??= i;
+        if (!diagnose) assert.fail('renderer grew by 192 MiB since warmup');
+      }
+    }
+    if (diagnose) {
+      // Simulate pressure in this isolated test process only. Reclaiming
+      // memory later never turns a previous budget violation into a pass.
+      await w.waitForTimeout(5000);
+      await measureRenderer('idle');
+      await cdp.send('Memory.simulatePressureNotification', { level: 'critical' });
+      await w.waitForTimeout(2000);
+      await measureRenderer('critical');
+      assert.equal(firstOverBudget, undefined, 'renderer grew by 192 MiB since warmup');
     }
     await cdp.detach();
     return;

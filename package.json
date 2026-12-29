@@ -43,6 +43,7 @@
     "build:main": "node scripts/build-main.mjs",
     "build:page": "node scripts/build-page.mjs",
     "start": "electron .",
+    "start:low-memory": "electron --enable-low-end-device-mode .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",

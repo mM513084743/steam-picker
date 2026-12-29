@@ -54,7 +54,14 @@ it('supports native Linux, folder recursion, wildcards, and explicit sandbox-onl
   for (const key of ['xdgData/garden/slots/a/b.dat', 'manual/custom/存档.bin', 'userdata/remote/a.sav']) {
     lab.write(resolveKey(plan, key), Buffer.from('x'));
   }
-  lab.write('devices/Linux/home/lin/.local/share/Garden/slots/other.sav', Buffer.from('ignored'));
+  // Keep case variants on separate virtual devices so NTFS cannot merge them.
+  const caseProbe = planLocations(game, { ...linux, name: 'LinuxCase' });
+  lab.write('devices/LinuxCase/home/lin/.local/share/Garden/slots/other.sav', Buffer.from('ignored'));
+  expect(lab.collect(caseProbe).files).toEqual([]);
+  expect(() => resolveKey(caseProbe, 'xdgData/Garden/slots/other.sav')).toThrow();
+  const winKey = 'winDocuments/gArDeN/SLOT.SAV';
+  lab.write(resolveKey(f.source, winKey), Buffer.from('Windows'));
+  expect(lab.collect(f.source).files.map((x) => x.key)).toEqual([winKey]);
   expect(
     lab
       .collect(plan)

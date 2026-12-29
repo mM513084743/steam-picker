@@ -61,6 +61,8 @@ function emitToMain(channel: string, payload: unknown): void {
 }
 
 function createMainWindow(): BrowserWindow {
+  const hiddenTest = !!userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1' &&
+    process.env.PICKER_HEADLESS === '1';
   const win = new BrowserWindow({
     width: 1280,
     height: 760,
@@ -77,12 +79,16 @@ function createMainWindow(): BrowserWindow {
       sandbox: true,
       spellcheck: false,
       webSecurity: true,
+      // A hidden native window can be throttled to ~3 fps on Windows even
+      // with background throttling disabled. Keep test animation clocks live.
+      ...(hiddenTest ? { offscreen: true, backgroundThrottling: false } : {}),
       devTools: !app.isPackaged || process.env.STEAM_PICKER_DEVTOOLS === '1',
     },
   });
   mainWindow = win;
+  if (hiddenTest) win.webContents.setFrameRate(60);
   win.once('ready-to-show', () => {
-    if (!win.isDestroyed()) win.show();
+    if (!hiddenTest && !win.isDestroyed()) win.show();
   });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
@@ -175,10 +181,10 @@ if (gotLock) {
       }
       return net.fetch(input, init as Parameters<typeof net.fetch>[1]);
     };
-    const locateSteam = () =>
-      userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1'
-        ? path.join(userDataOverride, 'test-steam')
-        : findSteamRoot(settings.getSteamRootOverride()).root;
+    // The synthetic desktop suite must not discover a real installation on startup.
+    const fixtureRoot = userDataOverride && process.env.STEAM_PICKER_TEST_ART === '1'
+      ? path.join(userDataOverride, 'test-steam') : null;
+    const locateSteam = () => fixtureRoot ?? findSteamRoot(settings.getSteamRootOverride()).root;
     const coverCache = new CoverCache(coversDir, fetchLike, database, undefined, locateSteam);
     imageCache = coverCache;
 
@@ -238,7 +244,7 @@ if (gotLock) {
       getMainWindow: () => mainWindow,
       emit: emitToMain,
       scanAndStoreInstall: (): ScanInstallResult => {
-        const scan = scanInstalledGames({ steamRootOverride: settings.getSteamRootOverride() });
+        const scan = scanInstalledGames({ steamRootOverride: settings.getSteamRootOverride() || fixtureRoot });
         database.storeInstallScan(scan);
         const active = database.getActiveProfile();
         const install = database.getInstallSummary(active?.id ?? null) ?? scan.summary;
