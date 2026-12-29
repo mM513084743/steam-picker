@@ -1,5 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
+import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -155,8 +156,10 @@ async function boot() {
   });
 }
 try {
+  if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await checkUpdates();
+  if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
   await shot('browser-onboarding');
@@ -193,7 +196,10 @@ try {
   await w.evaluate(() => {
     Math.random = () => 0;
   });
-  if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
+  if (env.PICKER_AUDIT) {
+    await checkPickerAudit({ w, app, dir, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_ONLY) {
