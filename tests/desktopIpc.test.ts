@@ -41,6 +41,12 @@ vi.mock('electron', () => ({
   },
 }));
 
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>(ok => { resolve = ok; });
+  return { promise, resolve };
+}
+
 function call(channel: string, ...args: unknown[]) { return mock.handlers.get(channel)!(null, ...args); }
 const snapshot = (id: string, ...ids: number[]) =>
   makeSnapshot(id, ids.map(appid => makeApp({ appid, owner_steamids: [id] })));
@@ -133,4 +139,46 @@ it('D3 · 201 款中单批正文卡住，有界重试后释放同步状态，下
   await vi.advanceTimersByTimeAsync(20000);
   expect(await retry).toMatchObject({failed:0, succeeded:201});
   expect(ctx.tagSyncRunning).toBe(false);
+});
+
+it.each(['clearStorageData', 'clearCache'] as const)('S1 · %s 清理失败时报告失败，仍清理另一项，允许重试', async failed => {
+  mock.partition[failed].mockRejectedValueOnce(new Error('simulated'));
+  const result = await call(IPC.steamLogout);
+  expect(result.state).toBe('clear_failed');
+  expect(result.message).toContain(failed === 'clearCache' ? '网页缓存' : 'Cookie');
+  expect(mock.partition.clearStorageData).toHaveBeenCalledOnce();
+  expect(mock.partition.clearCache).toHaveBeenCalledOnce();
+  expect(await call(IPC.steamSyncSilent)).toMatchObject({ok:false, code:'cancelled'});
+  expect(mock.partition.cookies.get).not.toHaveBeenCalled();
+  expect(await call(IPC.steamLogout)).toMatchObject({state:'idle'});
+  expect(mock.partition.clearStorageData).toHaveBeenCalledTimes(2);
+  expect(mock.partition.clearCache).toHaveBeenCalledTimes(2);
+});
+
+it('S1 · 新启动时可直接清理旧会话，清理未完成时不会复用旧 Cookie', async () => {
+  const store = vi.fn();
+  const restarted = new SteamSession({
+    pageScript:'fixture', getActiveProfile: () => null, applySnapshot:vi.fn(), onStatus:vi.fn(),
+    cleanupPending:true, setCleanupPending:store,
+  });
+  expect(restarted.getStatus().state).toBe('clear_failed');
+  expect(await restarted.syncSilent()).toMatchObject({ok:false, code:'cancelled'});
+  expect((await restarted.logout()).state).toBe('idle');
+  expect(store.mock.calls).toEqual([[true], [false]]);
+  restarted.dispose();
+});
+
+it('S1 · 后台同步尚在读取时退出，迟到的结果不能重新登录、写库或触发备用同步', async () => {
+  const ready = deferred<void>();
+  const pending = deferred<unknown>();
+  mock.script.mockImplementation(() => { ready.resolve(); return pending.promise; });
+  const syncing = call(IPC.oneClickSync);
+  await ready.promise;
+  expect((await call(IPC.steamLogout)).state).toBe('idle');
+  pending.resolve({ok:true, countryCode:'JP', report:snapshot(ME, 100, 101, 102)});
+  expect(await syncing).toMatchObject({ok:false, librarySource:'none'});
+  expect(steam.getStatus()).toMatchObject({state:'idle', pendingAccount:null});
+  expect(db.getGameAppIds(profileId)).toHaveLength(2);
+  expect(settings.getStoreCountry()).toBe('US');
+  expect(fetchImpl).not.toHaveBeenCalled();
 });

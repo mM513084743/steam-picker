@@ -365,7 +365,7 @@ export interface OwnedSyncSummary {
   addedGames?: number;
 }
 
-export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error';
+export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error' | 'clearing' | 'clear_failed';
 
 export interface PendingAccount {
   steamid: string;

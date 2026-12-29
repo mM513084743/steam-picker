@@ -197,6 +197,9 @@ if (gotLock) {
     protocol.handle('steamcover', (request) => coverCache.handle(request));
 
     const steamSession = new SteamSession({
+      cleanupPending: database.getMeta('steamCleanupPending') === '1',
+      setCleanupPending: pending => pending
+        ? database.setMeta('steamCleanupPending', '1') : database.deleteMeta('steamCleanupPending'),
       pageScript,
       getActiveProfile: () => {
         const profile = database.getActiveProfile();

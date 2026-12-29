@@ -21,6 +21,8 @@ const STATE_LABEL: Record<string, string> = {
   logged_in: '已登录 Steam 商店',
   syncing: '正在同步游戏库……',
   error: '登录窗口加载失败',
+  clearing: '正在清除登录数据…',
+  clear_failed: '登录数据未清除完整',
 };
 
 type Action = 'open' | 'sync' | 'silent' | 'logout' | 'apply' | 'discard';
@@ -119,10 +121,12 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
   const logout = () =>
     run('logout', async () => {
       setResult(null);
-      await api.steamLogout();
+      const cleared = await api.steamLogout();
+      if (cleared.state !== 'idle') throw Error(cleared.message || '登录数据未能全部清除，请重试。');
       notify('已退出并清除内嵌登录窗口的 Cookie 与缓存', 'success');
     });
 
+  const needsCleanup = status.state === 'clearing' || status.state === 'clear_failed';
   const canSync = status.windowOpen || status.state === 'logged_in';
 
   return (
@@ -154,11 +158,11 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       </div>
 
       <div className="row gap-8 wrap">
-        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null} onClick={() => void syncSilent()}>
+        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null || needsCleanup} onClick={() => void syncSilent()}>
           {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           后台自动刷新（免弹窗）
         </button>
-        <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void openLogin()}>
+        <button type="button" className="btn btn-secondary" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
           {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
         </button>
@@ -169,11 +173,11 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={busy !== null || (!status.windowOpen && status.state === 'idle')}
+          disabled={busy !== null || status.state === 'clearing'}
           onClick={() => void logout()}
         >
           {busy === 'logout' ? <Loader2 size={15} className="spin" /> : <LogOut size={15} />}
-          退出并清除登录数据
+          {status.state === 'clear_failed' ? '重试清除登录数据' : '退出并清除登录数据'}
         </button>
       </div>
 

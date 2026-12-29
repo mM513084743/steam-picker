@@ -22,6 +22,8 @@ export interface SteamSessionDeps {
   getActiveProfile: () => { id: number; steamid: string } | null;
   applySnapshot: (snapshot: FamilySnapshot, source: string) => ApplySnapshotResult;
   onStatus: (status: SteamStatus) => void;
+  cleanupPending?: boolean;
+  setCleanupPending?: (pending: boolean) => void;
   onCountryDetected?: (country: string) => void;
   getParentWindow?: () => BrowserWindow | null;
   /** 测试/调试可覆盖起始页 */
@@ -78,11 +80,25 @@ export class SteamSession {
   private pollTimer: NodeJS.Timeout | null = null;
   private statusMessage: string | undefined;
   private disposed = false;
+  private sessionRevision = 0;
+  private readonly backgroundWindows = new Set<BrowserWindow>();
+  private cleanupTask: Promise<SteamStatus> | null = null;
+  private get cleanupRequired() {
+    return this.status.state === 'clearing' || this.status.state === 'clear_failed';
+  }
+
+  private cancelled(): SteamSyncResult {
+    return { ok: false, code: 'cancelled', message: this.cleanupRequired
+      ? '请先完成 Steam 登录数据清理，再重新同步。' : '登录状态已变化，本次同步已取消。' };
+  }
   private lastDetectedCountry: string | null = null;
 
   constructor(private readonly deps: SteamSessionDeps) {
     this.ses = session.fromPartition(PARTITION);
     this.configureSession(this.ses);
+    if (deps.cleanupPending) {
+      this.status = {state:'clear_failed', windowOpen:false, message:'上次未完成登录数据清理，请重试。'};
+    }
   }
 
   private configureSession(ses: Session): void {
@@ -165,6 +181,7 @@ export class SteamSession {
   }
 
   openLogin(): SteamStatus {
+    if (this.cleanupRequired || this.disposed) return this.getStatus();
     if (this.win && !this.win.isDestroyed()) {
       this.win.show();
       this.win.focus();
@@ -241,20 +258,19 @@ export class SteamSession {
     });
     wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
       if (!isMainFrame || errorCode === -3) return; // -3: 用户主动中止导航
-      if (this.disposed) return;
+      if (this.disposed || this.win !== win) return;
       this.statusMessage = `无法打开 Steam 页面（${errorDescription || `错误 ${errorCode}`}）。请检查网络或代理后点击“重新加载登录窗口”。`;
       this.emitStatus({ state: 'error', windowOpen: true, message: this.statusMessage });
     });
     wc.on('render-process-gone', () => {
-      if (this.disposed) return;
+      if (this.disposed || this.win !== win) return;
       this.statusMessage = 'Steam 登录窗口进程异常退出，请关闭后重新打开登录窗口。';
       this.emitStatus({ state: 'error', windowOpen: true, message: this.statusMessage });
     });
 
     win.on('closed', () => {
-      if (this.win === win) {
-        this.win = null;
-      }
+      if (this.win !== win) return;
+      this.win = null;
       this.stopPolling();
       if (this.disposed) return;
       if (this.status.state === 'logged_in' || this.status.state === 'syncing') {
@@ -301,7 +317,9 @@ export class SteamSession {
   private async ensurePageScript(): Promise<void> {
     if (!this.win || this.win.isDestroyed()) throw new Error('登录窗口已关闭');
     if (this.pageScriptInjected) return;
-    await this.win.webContents.executeJavaScript(this.deps.pageScript, true);
+    const win = this.win;
+    await win.webContents.executeJavaScript(this.deps.pageScript, true);
+    if (this.win !== win || win.isDestroyed()) throw new Error('登录窗口已关闭');
     this.pageScriptInjected = true;
   }
 
@@ -313,12 +331,14 @@ export class SteamSession {
     const url = wc.getURL();
     if (!this.isStorePage(url)) return;
     this.checkingLogin = true;
+    const revision = this.sessionRevision;
     try {
       await this.ensurePageScript();
       const detected = (await wc.executeJavaScript(
         'window.__steamPickerDetectPage ? window.__steamPickerDetectPage() : null',
         true,
       )) as { steamId?: string | null } | null;
+      if (this.sessionRevision !== revision || this.win?.webContents !== wc) return;
       const steamid = detected?.steamId ?? null;
       if (!steamid || !/^7656\d{13}$/.test(steamid)) return;
       if (this.currentSteamId !== steamid) {
@@ -376,6 +396,8 @@ export class SteamSession {
 
   /** 后台静默复用已保存的持久化会话拉取游戏库；未登录或会话过期时不主动打扰弹窗。 */
   async syncSilent(): Promise<SteamSyncResult> {
+    if (this.cleanupRequired || this.disposed) return this.cancelled();
+    const revision = this.sessionRevision;
     // 若登录窗口已经打开，直接复用现有窗口同步
     if (this.win && !this.win.isDestroyed()) {
       return this.syncEmbedded();
@@ -384,6 +406,7 @@ export class SteamSession {
     // 先检查持久化分区是否已有登录 Cookie，避免首次空会话白建窗口
     try {
       const cookies = await this.ses.cookies.get({ domain: 'steampowered.com' });
+      if (revision !== this.sessionRevision) return this.cancelled();
       const hasAuth = cookies.some((c) => c.name === 'steamLoginSecure' && c.value && c.value !== 'deleted');
       if (!hasAuth) {
         return {
@@ -396,6 +419,7 @@ export class SteamSession {
       /* ignore cookie read failure, fall through */
     }
 
+    if (revision !== this.sessionRevision) return this.cancelled();
     const hiddenWin = new BrowserWindow({
       width: 1024,
       height: 720,
@@ -411,6 +435,7 @@ export class SteamSession {
         spellcheck: false,
       },
     });
+    this.backgroundWindows.add(hiddenWin);
     this.configureSession(hiddenWin.webContents.session);
 
     try {
@@ -437,6 +462,7 @@ export class SteamSession {
         });
       });
 
+      if (revision !== this.sessionRevision) return this.cancelled();
       if (!loaded || hiddenWin.isDestroyed()) {
         this.restoreStatusAfterSync();
         return {
@@ -456,10 +482,12 @@ export class SteamSession {
       }
 
       await hiddenWin.webContents.executeJavaScript(this.deps.pageScript, true);
+      if (revision !== this.sessionRevision) return this.cancelled();
       const result = (await hiddenWin.webContents.executeJavaScript(
         'window.__steamPickerRunFamilySync()',
         true,
       )) as PageScriptResult | null;
+      if (revision !== this.sessionRevision) return this.cancelled();
 
       if (!result || typeof result !== 'object') {
         this.restoreStatusAfterSync();
@@ -500,6 +528,7 @@ export class SteamSession {
       }
       return this.applySnapshotInternal(snapshot, false, result.countryCode);
     } catch (error) {
+      if (revision !== this.sessionRevision) return this.cancelled();
       this.restoreStatusAfterSync();
       return {
         ok: false,
@@ -507,11 +536,14 @@ export class SteamSession {
         message: `后台同步异常：${error instanceof Error ? error.message : String(error)}`,
       };
     } finally {
+      this.backgroundWindows.delete(hiddenWin);
       if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
     }
   }
 
   async syncEmbedded(): Promise<SteamSyncResult> {
+    if (this.cleanupRequired || this.disposed) return this.cancelled();
+    const revision = this.sessionRevision;
     const win = this.win;
     if (!win || win.isDestroyed()) {
       this.openLogin();
@@ -539,8 +571,11 @@ export class SteamSession {
     let result: PageScriptResult | null = null;
     try {
       await this.ensurePageScript();
+      if (revision !== this.sessionRevision) return this.cancelled();
       result = (await wc.executeJavaScript('window.__steamPickerRunFamilySync()', true)) as PageScriptResult | null;
+      if (revision !== this.sessionRevision) return this.cancelled();
     } catch (error) {
+      if (revision !== this.sessionRevision) return this.cancelled();
       const message = `同步脚本执行失败：${error instanceof Error ? error.message : String(error)}`;
       this.restoreStatusAfterSync(undefined);
       return { ok: false, code: 'unknown', message };
@@ -655,39 +690,53 @@ export class SteamSession {
     }
   }
 
-  async logout(): Promise<SteamStatus> {
-    this.stopPolling();
-    if (this.win && !this.win.isDestroyed()) {
-      this.win.destroy();
+  logout(): Promise<SteamStatus> {
+    if (!this.cleanupTask) {
+      this.cleanupTask = this.clearLoginData().finally(() => { this.cleanupTask = null; });
     }
+    return this.cleanupTask;
+  }
+
+  private closeLoginWindows(): void {
+    this.sessionRevision++;
+    this.stopPolling();
+    const win = this.win;
     this.win = null;
+    if (win && !win.isDestroyed()) win.destroy();
+    for (const background of this.backgroundWindows) {
+      if (!background.isDestroyed()) background.destroy();
+    }
+    this.backgroundWindows.clear();
+  }
+
+  private async clearLoginData(): Promise<SteamStatus> {
+    this.closeLoginWindows();
     this.pendingReport = null;
     this.pendingAccount = null;
     this.currentSteamId = null;
     this.pageScriptInjected = false;
     this.statusMessage = undefined;
     this.lastDetectedCountry = null;
-    try {
-      await this.ses.clearStorageData();
-      await this.ses.clearCache();
-    } catch {
-      /* ignore */
+    this.emitStatus({state:'clearing', steamid:undefined, steamidMasked:undefined, message:'正在清除登录数据…'});
+    // 上次中途退出或清理失败时，重启后也不能静默使用残留的登录状态。
+    const failed: string[] = [];
+    try { this.deps.setCleanupPending?.(true); } catch { failed.push('清理状态'); }
+    try { await this.ses.clearStorageData(); } catch { failed.push('Cookie 和本地存储'); }
+    try { await this.ses.clearCache(); } catch { failed.push('网页缓存'); }
+    if (!failed.length) {
+      try { this.deps.setCleanupPending?.(false); } catch { failed.push('清理状态'); }
     }
-    this.status = { state: 'idle', windowOpen: false, pendingAccount: null };
-    try {
-      this.deps.onStatus(this.getStatus());
-    } catch {
-      /* ignore */
+    if (failed.length) {
+      this.statusMessage = `未能清除${failed.join('、')}。已暂停使用内嵌登录，请重试。`;
+      this.emitStatus({state:'clear_failed', message:this.statusMessage});
+    } else {
+      this.emitStatus({state:'idle', message:undefined});
     }
     return this.getStatus();
   }
 
   dispose(): void {
     this.disposed = true;
-    this.stopPolling();
-    if (this.win && !this.win.isDestroyed()) {
-      this.win.destroy();
-    }
-    this.win = null;
+    this.closeLoginWindows();
   }
 }
