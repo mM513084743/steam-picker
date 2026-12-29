@@ -4,10 +4,38 @@ import path from 'node:path';
 
 const sidecars = ['-wal', '-shm', '-journal'];
 
+// 'SPKR' in the SQLite application_id field. Only stamp the staged copy.
+// Legacy v1-v3 backups have no id, so also check real tables, their primary
+// keys in order and picker-specific fields present before the first migration.
+const backupId = 0x53504b52;
+const pickerSchema = [
+  ['profiles', ['id'], ['steamid', 'family_groupid', 'playtime_trusted']],
+  ['games', ['profile_id', 'appid'], ['name_schinese', 'rt_playtime_raw', 'playtime_source']],
+  ['ownership', ['profile_id', 'appid', 'owner_steamid'], ['is_me']],
+  ['aliases', ['id'], ['profile_id', 'appid', 'name_zh', 'is_display']],
+  ['user_state', ['profile_id', 'appid'], ['blacklisted', 'custom_tags']],
+  ['draw_history', ['id'], ['profile_id', 'appid', 'drawn_at', 'filters_json']],
+] as const;
+
 function requirePickerTables(db: Database.Database) {
-  // Common to every supported schema, including snapshots made before migration.
-  db.prepare('SELECT id, steamid FROM profiles LIMIT 0').all();
-  db.prepare('SELECT profile_id, appid FROM games LIMIT 0').all();
+  const id = db.pragma('application_id', { simple: true });
+  const version = db.pragma('user_version', { simple: true }) as number;
+  if ((id !== 0 && id !== backupId) || version < 1) throw Error('数据库标识或版本不匹配');
+  const table = db.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE name=? AND type='table' AND sql LIKE 'CREATE TABLE %'",
+  );
+  const columns = db.prepare('SELECT name, pk FROM pragma_table_info(?)');
+  for (const [name, primary, required] of pickerSchema) {
+    if (!table.get(name)) throw Error('数据库表不匹配');
+    const rows = columns.all(name) as { name: string; pk: number }[];
+    const keys = rows.filter((c) => c.pk).sort((a, b) => a.pk - b.pk);
+    if (
+      keys.length !== primary.length ||
+      primary.some((key, i) => keys[i].name !== key) ||
+      required.some((field) => !rows.some((c) => c.name === field))
+    )
+      throw Error('数据库结构不匹配');
+  }
 }
 
 // A SQLite file can be readable but still have broken indexes or dangling
@@ -33,11 +61,11 @@ export function verifyDatabaseCopy(file: string, version: number) {
 }
 
 function checkTarget(db: Database.Database, target: string) {
-  const current = fs.lstatSync(target, { throwIfNoEntry: false });
-  if (current && (!current.isFile() || current.nlink !== 1)) throw Error('备份目标必须是独立文件');
+  const current = fs.lstatSync(target, { bigint: true, throwIfNoEntry: false });
+  if (current && (!current.isFile() || current.nlink !== 1n)) throw Error('备份目标必须是独立文件');
   if (sidecars.some((s) => fs.existsSync(target + s))) throw Error('目标数据库可能正在使用');
   const identity = current
-    ? [current.dev, current.ino, current.size, current.mtimeMs, current.ctimeMs].join('/')
+    ? [current.dev, current.ino, current.size, current.mtimeNs, current.ctimeNs].join('/')
     : null;
   if (db.memory) return identity;
   const live = fs.realpathSync(db.name);
@@ -56,7 +84,6 @@ function checkExisting(target: string, dir: string, version: number) {
   const fd = fs.openSync(target, 'r');
   const header = Buffer.alloc(20);
   try {
-    if (!fs.fstatSync(fd).size) return;
     fs.readSync(fd, header, 0, header.length, 0);
     if (!header.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) throw Error('目标文件已有其他内容');
   } finally {
@@ -80,6 +107,26 @@ function checkExisting(target: string, dir: string, version: number) {
   }
 }
 
+// Serialize the final compare-and-replace for both manual and automatic
+// writers. An atomic mkdir also works on volumes without hard-link support.
+// Never steal a lock or remove a directory we did not create.
+function publishCopy(db: Database.Database, file: string, target: string, original: string | null) {
+  const lock = target + '.picker-lock';
+  try {
+    fs.mkdirSync(lock, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw Error('其他进程正在备份，或上次备份意外中断。请稍后重试或另选文件名');
+    throw error;
+  }
+  try {
+    if (checkTarget(db, target) !== original) throw Error('备份期间目标文件已变化，请重新确认');
+    fs.renameSync(file, target);
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
 // Keep the staging directory on the target volume. An interrupted or failed
 // backup leaves the previous destination untouched, including on Windows.
 function stage(db: Database.Database, target: string) {
@@ -99,6 +146,17 @@ function stage(db: Database.Database, target: string) {
   return {
     file,
     publish() {
+      // Online backup can preserve WAL mode. Finalize only the private copy,
+      // then reopen it read-only for the same checks as a restored backup.
+      const copy = new Database(file, { fileMustExist: true });
+      try {
+        if (copy.pragma('journal_mode = DELETE', { simple: true }) !== 'delete')
+          throw Error('无法生成独立备份');
+        requirePickerTables(copy);
+        copy.pragma('application_id = ' + backupId);
+      } finally {
+        copy.close();
+      }
       verifyDatabaseCopy(file, version);
       const fd = fs.openSync(file, 'r+');
       try {
@@ -106,8 +164,7 @@ function stage(db: Database.Database, target: string) {
       } finally {
         fs.closeSync(fd);
       }
-      if (checkTarget(db, target) !== original) throw Error('备份期间目标文件已变化，请重新确认');
-      fs.renameSync(file, target);
+      publishCopy(db, file, target, original);
     },
     dispose,
   };
@@ -127,15 +184,6 @@ export async function exportDatabase(db: Database.Database, target: string) {
   const temp = stage(db, target);
   try {
     await db.backup(temp.file);
-    // SQLite's online backup preserves WAL mode. Keep the live connection as-is,
-    // but make the standalone copy safe to verify repeatedly on read-only media.
-    const copy = new Database(temp.file, { fileMustExist: true });
-    try {
-      if (copy.pragma('journal_mode = DELETE', { simple: true }) !== 'delete')
-        throw Error('无法生成独立备份');
-    } finally {
-      copy.close();
-    }
     temp.publish();
   } finally {
     temp.dispose();
