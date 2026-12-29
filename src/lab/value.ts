@@ -14,6 +14,7 @@ export type Feed = {
   prices: PriceV3[]; // POST /games/prices/v3
 };
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const gameId = (id: unknown) => (typeof id === 'string' && idPattern.test(id) ? id.toLowerCase() : null);
 const money = (m: Money | null | undefined, currency: string) => {
   if (
     !m ||
@@ -53,9 +54,7 @@ function chunks(input: string[]) {
 export function pricePlan(library: readonly GameView[], feed: Feed) {
   if (!Object.hasOwn(regions, feed.country)) throw Error('未支持的地区');
   const shopIds = owned(library).map((g) => 'app/' + g.appid);
-  const gameIds = shopIds
-    .map((k) => feed.lookup[k])
-    .filter((id): id is string => typeof id === 'string' && idPattern.test(id));
+  const gameIds = shopIds.map((k) => gameId(feed.lookup[k])).filter((id): id is string => id !== null);
   return {
     lookup: chunks(shopIds).map((body) => ({ path: '/lookup/id/shop/61/v1', body })),
     prices: chunks([...new Set(gameIds)]).map((body) => ({
@@ -79,17 +78,18 @@ export function estimate(library: readonly GameView[], feed: Feed, region: Regio
   const day = 86400000;
   const prices = new Map<string, PriceV3 | null>();
   for (const row of feed.prices) {
-    if (!row || typeof row.id !== 'string' || !idPattern.test(row.id)) continue;
-    prices.set(row.id, prices.has(row.id) ? null : row);
+    const id = gameId(row?.id);
+    if (!id) continue;
+    prices.set(id, prices.has(id) ? null : row);
   }
   const games = owned(library);
   const counts = new Map<string, number>();
   for (const g of games) {
-    const id = feed.lookup['app/' + g.appid];
+    const id = gameId(feed.lookup['app/' + g.appid]);
     if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const rows = games.map((g) => {
-    const id = feed.lookup['app/' + g.appid];
+    const id = gameId(feed.lookup['app/' + g.appid]);
     const ambiguous = !!id && ((counts.get(id) ?? 0) > 1 || prices.get(id) === null);
     const quote = id && !ambiguous ? prices.get(id) : null;
     let current: number | null = null;

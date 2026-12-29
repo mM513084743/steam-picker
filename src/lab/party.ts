@@ -112,7 +112,7 @@ export function partyReport(
     const total = (arr: number[]) => (arr.length ? arr.reduce((n, v) => n + v, 0) : null);
     const players = recent.filter((v) => v > 0).length;
     const supported = seats.get(appid) ?? {};
-    const candidate = !!me && isInBasePool(me);
+    const candidate = !!me && isInBasePool(me) && !me.completed;
     const all = missing.length === 0 && unavailable.length === 0;
     const fresh = all && !!me && timeBucket(me) === 'zero' && yes.every((g) => g.minutes === 0);
     const match = (Object.keys(modes) as Mode[]).flatMap((mode) => {

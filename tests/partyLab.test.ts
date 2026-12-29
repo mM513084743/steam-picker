@@ -71,6 +71,15 @@ describe('opt-in party lists', () => {
     expect(r.lifetime[0].appid).toBe(904);
     expect(r.popular[0].listed).toBe(2);
   });
+  it('keeps completed and excluded games in visibility counts but out of automatic suggestions', () => {
+    for (const changes of [{ completed: true }, { blacklisted: true }, { playable: false }]) {
+      const library = games.map((g) => (g.appid === 901 ? { ...g, ...changes } : g));
+      const row = partyReport(library, team, seats).rows.find((g) => g.appid === 901)!;
+      expect(row).toMatchObject({ all: true, listed: 2, hiddenGem: false });
+      expect(row.match.length).toBeGreaterThan(0);
+      expect(row.match.every((m) => !m.canTry)).toBe(true);
+    }
+  });
   it('never treats hidden or omitted fields as a zero, nor an invisible member as a match', () => {
     const hidden: Companion = { label: 'D', status: 'private' };
     const list: Companion = { label: 'E', status: 'visible', list: parse([{ appid: 901 }]) };

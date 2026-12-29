@@ -56,6 +56,20 @@ describe('offline price workbook', () => {
     feed.lookup['app/903'] = first.id;
     expect(estimate(games, feed, 'CN', noon).owned.current.count).toBe(0);
   });
+  it('normalizes game IDs before matching, detecting collisions or planning lookups', () => {
+    const games = catalog(2);
+    const feed = sampleFeed('CN', games);
+    const id = 'a0cd02f1-dead-4511-8234-0f11d022af73';
+    feed.lookup['app/901'] = id.toUpperCase();
+    feed.prices[0].id = id;
+    expect(estimate(games, feed, 'CN', noon).rows[0].current).toBe(1200);
+    feed.prices.push({ ...feed.prices[0], id: id.toUpperCase() });
+    expect(estimate(games, feed, 'CN', noon).rows[0]).toMatchObject({ ambiguous: true, current: null });
+    feed.prices.pop();
+    feed.lookup['app/903'] = id;
+    expect(estimate(games, feed, 'CN', noon).owned.current.count).toBe(0);
+    expect(pricePlan(games, feed).prices[0].body).toEqual([id]);
+  });
   it('handles region-specific expiry and stale low-water marks independently', () => {
     const games = catalog(3);
     const feed = sampleFeed('HK', games);
