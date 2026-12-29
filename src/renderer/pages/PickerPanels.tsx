@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { type GameView, type UserStatePatch } from '../../shared/types';
 import { normal, untilTime, type Personal, type Preferences } from '../../core/batch';
@@ -9,7 +9,8 @@ import { useToast } from '../components/Toast';
 
 export function Panel({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close while still attached so the native dialog can restore its trigger.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
