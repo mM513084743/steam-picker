@@ -14,7 +14,7 @@
 
 - C024 [抽卡与日历](versions/v0.5.11.md) 已完成本地验收，未发布。
 
-- C022 [PickDeck 官网](WEBSITE.md)的 `b78644f` 已推送到独立私有仓库并更新免费预览，包含像素版「小玩伴」、审查修正、Steam 登录与数据安全页和可选的 VirusTotal 摘要查询。两个预览主机验收通过，未切换正式域名。
+- C022 [PickDeck 官网](WEBSITE.md)已正式上线至 [pickdeck.online](https://pickdeck.online/)。独立官网提交 `9eb1634`，下载仍为 v0.5.9。HTTPS、www 跳转、DNSSEC、[Steam 安全说明](https://pickdeck.online/security/)与安装包校验通过，已关闭自动网页统计。
 
 - 最新正式版为 [v0.5.9](versions/v0.5.9.md)，当前本地开发包版本为 0.5.11。
 - 旧中文名工作目录保留在 archive/name-probe-20261227，原型仍在 feature/fx-holo-pack，release/v0.5.5 为历史发布分支。原目录中的未提交材料仅在本地。开发使用 develop，界面新任务从最新的 origin/develop 起步。
