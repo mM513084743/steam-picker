@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { latestReleaseUrl } from '../../shared/releases';
@@ -8,6 +8,7 @@ import { useToast } from './Toast';
 
 export function UpdateCheck({ version }: { version: string }) {
   const notify = useToast();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ newer?: string } | null>(null);
 
@@ -27,12 +28,13 @@ export function UpdateCheck({ version }: { version: string }) {
 
   const label = checking ? '正在检查更新…' : '检查更新';
   return <>
-    <button type="button" className="version-check" title={label} aria-label={label + '，当前版本 v' + version}
-      onClick={check} disabled={checking} aria-busy={checking}>
+    <button ref={trigger} type="button" className="version-check" title={label} aria-label={label + '，当前版本 v' + version}
+      onClick={check} aria-disabled={checking} aria-busy={checking}>
       v{version} <RefreshCw size={12} className={checking ? 'spin' : undefined} />
     </button>
     {result && createPortal(
-      <Modal size="sm" title={result.newer ? '发现新版本 v' + result.newer : '检查更新失败'} onClose={() => setResult(null)}>
+      <Modal size="sm" title={result.newer ? '发现新版本 v' + result.newer : '检查更新失败'}
+        returnFocusRef={trigger} onClose={() => setResult(null)}>
         <p style={{ marginBottom: 16 }}>{result.newer
           ? '当前版本为 v' + version + '。可在发布页查看更新说明并下载新版。'
           : '暂时无法获取最新版本。请检查网络或代理设置，稍后重试，也可以直接查看 GitHub 发布页。'}</p>
