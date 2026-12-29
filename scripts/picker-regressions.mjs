@@ -75,6 +75,11 @@ export async function checkPickerAudit(ctx) {
     if (await mode.getAttribute('aria-pressed') !== 'true') await mode.click();
   };
 
+  if (run('visual')) {
+    const { checkPickerVisuals } = await import('./picker-visuals.mjs');
+    await checkPickerVisuals({ ...ctx, draw, bootPicker, history });
+  }
+
   if (run('immersive')) {
     const steamRoot = path.join(dir, 'test-steam');
     const start = async () => {
@@ -265,8 +270,10 @@ export async function checkPickerAudit(ctx) {
       await target.waitFor();
       assert.equal(await target.evaluate(el => [...document.querySelectorAll('[data-batch-key]')].indexOf(el)), (n - 1) % 50);
       await target.locator('.pk-outline').click();
+      await target.waitFor({state:'detached'});
       await waitForBatch(3);
-      const original = await ids();
+      const original = sample.items.map(item => item.id);
+      assert.deepEqual(await ids(), original);
       const seen = w.locator('[title^="候选数指本轮"]');
       const counter = await seen.textContent();
       await w.locator('.pk-pick').nth(1).click({button:'right'});
@@ -281,6 +288,7 @@ export async function checkPickerAudit(ctx) {
       assert.equal(await test('pick-card').first().getAttribute('data-locked'), 'true');
       await history(false);
       await row(replacement).locator('.pk-outline').click();
+      await row(replacement).waitFor({state:'detached'});
       await waitForBatch(3, sample.items[1].name);
     }
     console.log('PASS I4 199/200/201 skip, refill, Ctrl+Z, locks, counter and navigation');

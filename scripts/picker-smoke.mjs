@@ -1129,7 +1129,18 @@ async function checkUpdates() {
   });
   await version.click();
   const failed = w.getByRole('dialog', { name: '检查更新失败' });
-  await failed.getByRole('button', { name: '关闭' }).click();
+  if (env.PICKER_AUDIT === '1' || env.PICKER_AUDIT?.split(',').includes('visual')) {
+    await failed.waitFor();
+    for (const key of ['', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      if (key) await w.keyboard.press(key);
+      assert.ok(await failed.evaluate(el => el.matches(':modal') && el.contains(document.activeElement)),
+        'Focus escaped the update dialog on ' + (key || 'open'));
+    }
+    await w.keyboard.press('Escape');
+    await failed.waitFor({state:'detached'});
+    assert.ok(await version.evaluate(el => el === document.activeElement));
+    console.log('PASS V3 initial focus, Tab, Shift+Tab, Escape and trigger restoration');
+  } else await failed.getByRole('button', { name: '关闭' }).click();
   await app.evaluate(() => {
     const original = globalThis.fetch;
     globalThis.fetch = async url => {

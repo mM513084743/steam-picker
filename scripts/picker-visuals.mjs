@@ -1,0 +1,201 @@
+/** Six-theme checks against the actual Electron renderer. Uses synthetic data only. */
+import assert from 'node:assert/strict';
+
+function contrast(ink, base) {
+  function luminance(rgb) {
+    return [0.2126, 0.7152, 0.0722].reduce((value, factor, i) => {
+      const n = rgb[i] / 255;
+      return value + factor * (n <= 0.04045 ? n/12.92 : ((n + 0.055)/1.055) ** 2.4);
+    }, 0);
+  }
+  const a = luminance(ink), b = luminance(base);
+  return (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
+}
+
+async function colors(locator) {
+  return locator.evaluate(el => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    const rgb = css => {
+      ctx.clearRect(0,0,1,1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0,0,1,1);
+      return Array.from(ctx.getImageData(0,0,1,1).data);
+    };
+    const s = getComputedStyle(el);
+    return {ink:rgb(s.color), base:rgb(s.backgroundColor), scheme:s.colorScheme, opacity:Number(s.opacity)};
+  });
+}
+
+// Sample the rendered backdrop behind the text, including gradients and translucent layers.
+async function textContrast(app, w, locator) {
+  const {ink, opacity} = await colors(locator);
+  const rect = await locator.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    el.style.setProperty('-webkit-text-fill-color','transparent','important');
+    return {x:r.x,y:r.y,width:r.width,height:r.height,viewWidth:innerWidth,viewHeight:innerHeight};
+  });
+  try {
+    await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const samples = await app.evaluate(async ({BrowserWindow,nativeImage}, box) => {
+      const page = BrowserWindow.getAllWindows()[0].webContents;
+      const bitmap = nativeImage.createFromBuffer((await page.capturePage(undefined, {stayHidden:true})).toPNG());
+      const {width,height} = bitmap.getSize();
+      const pixels = bitmap.toBitmap();
+      const samples = [];
+      for (const u of [0.35,0.5,0.65,0.8]) for (const v of [0.05,0.5,0.95]) {
+        const x = Math.floor((box.x + box.width*u) * width / box.viewWidth);
+        const y = Math.floor((box.y + box.height*v) * height / box.viewHeight);
+        const i = 4 * (x + y*width);
+        samples.push([pixels[i+2],pixels[i+1],pixels[i]]);
+      }
+      return samples;
+    }, rect);
+    const alpha = opacity * ink[3] / 255;
+    return Math.min(...samples.map(base =>
+      contrast(base.map((v,i) => v + (ink[i] - v)*alpha),base)));
+  } finally {
+    await locator.evaluate(el => el.style.removeProperty('-webkit-text-fill-color'));
+  }
+}
+
+export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, history }) {
+  const resize = async (width, height) => {
+    // On Windows the hidden native frame can round requested dimensions by 1–2 pixels.
+    const size = (x,y) => app.evaluate(({BrowserWindow}, args) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win.setMinimumSize(1024, 620);
+      win.setContentSize(...args);
+    }, [x,y]);
+    await size(width, height);
+    await w.waitForFunction(([a,b]) => Math.abs(innerWidth-a) <= 2 && Math.abs(innerHeight-b) <= 2, [width,height]);
+    const [dx,dy] = await w.evaluate(([a,b]) => [a-innerWidth,b-innerHeight], [width,height]);
+    if (dx || dy) await size(width+dx, height+dy);
+    await w.waitForFunction(([a,b]) => innerWidth === a && innerHeight === b, [width,height]);
+    await w.evaluate(async () => { await document.fonts.ready; });
+  };
+  const tile = w.getByTestId('pick-card').first();
+  const waitMotion = async () => {
+    await w.evaluate(async () => {
+      await new Promise(done => requestAnimationFrame(done));
+      await Promise.all(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime <= 450)
+        .map(a => a.finished.catch(() => {})));
+    });
+  };
+  const verifyPass = async label => {
+    await waitMotion();
+    const problems = await tile.evaluate(article => {
+      const box = el => el.getBoundingClientRect();
+      const card = box(article);
+      const parts = ['.pk-num','.pk-confirm-card','.pk-lock'].map(selector => article.querySelector(selector));
+      const problems = [];
+      for (const [i,el] of parts.entries()) {
+        const a = box(el);
+        if (a.width <= 0 || a.height <= 0 || a.left < card.left-1 || a.top < card.top-1 ||
+            a.right > card.right+1 || a.bottom > card.bottom+1) problems.push(el.className + ' out of bounds');
+        if (+getComputedStyle(el).opacity < 0.9) problems.push(el.className + ' is hidden');
+        for (const other of parts.slice(i+1)) {
+          const b = box(other);
+          const x = Math.min(a.right,b.right) - Math.max(a.left,b.left);
+          const y = Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top);
+          if (x > 0 && y > 0) problems.push([el.className,other.className,x,y]);
+        }
+      }
+      return problems;
+    });
+    assert.deepEqual(problems, [], label + ' ' + JSON.stringify(problems));
+  };
+  for (const size of [6,7,8,9,10]) {
+    await bootPicker({size, pack:'endfield', badge:'total'});
+    await draw(size);
+    await tile.locator('.pk-num').filter({hasText:'92%'}).waitFor();
+    for (const [width,height] of [[1080,680],[1280,720]]) {
+      const label = [size,width,height].join('-');
+      await resize(width,height);
+      await tile.hover();
+      await verifyPass(label + ' hover');
+      await w.mouse.move(2,2);
+      await tile.locator('.pk-pick').focus();
+      await w.keyboard.press('Tab');
+      await verifyPass(label + ' keyboard');
+      await tile.locator('.pk-lock').click();
+      await tile.and(w.locator('[data-locked=true]')).waitFor();
+      await verifyPass(label + ' locked');
+      if (size === 10) await shot('audit-endfield-' + label);
+      await tile.locator('.pk-lock').click();
+      await tile.and(w.locator('[data-locked=false]')).waitFor();
+    }
+  }
+  console.log('PASS V1 Endfield 6–10, 1080×680 and 1280×720, hover/focus/locked');
+
+  const measured = [];
+  const assertContrast = (label, ratio) => {
+    assert.ok(ratio >= 4.5, label + ' contrast ' + ratio);
+    measured.push([label, Number(ratio.toFixed(2))]);
+  };
+  const tabs = async (first,second) => {
+    const a = btn(first), b = btn(second);
+    for (const [selected,other] of [[a,b],[b,a]]) {
+      await selected.click();
+      await w.mouse.move(2,2);
+      await waitMotion();
+      assert.equal(await selected.getAttribute('aria-pressed'),'true');
+      assert.equal(await other.getAttribute('aria-pressed'),'false');
+      const mark = el => getComputedStyle(el,'::after').content;
+      assert.notEqual(await selected.evaluate(mark), 'none', first);
+      assert.equal(await other.evaluate(mark), 'none', second);
+      await selected.focus();
+      await w.keyboard.press(selected === a ? 'Tab' : 'Shift+Tab');
+      assert.ok(await other.evaluate(el => el === document.activeElement &&
+        el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), first);
+    }
+    await w.keyboard.press('Escape');
+    await w.locator('.pk-panel').waitFor({state:'detached'});
+  };
+  for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
+    await w.evaluate(async () => {
+      const id = (await window.steamPicker.getBootstrap()).activeProfile.id;
+      localStorage.removeItem('picker.locks.' + id);
+    });
+    await bootPicker({ pack:theme, badge:'total' });
+    await draw();
+    await w.locator('html[data-theme="' + theme + '"]').waitFor();
+    await resize(1280,721);
+    const select = w.locator('select.pk-compact-size');
+    assert.equal(await select.isVisible(),false);
+    await resize(1280,720);
+    await select.waitFor();
+    await select.focus();
+    const s = await colors(select);
+    assert.equal(s.scheme, ['rhine','endfield'].includes(theme) ? 'light' : 'dark');
+    assertContrast(theme + ' select',contrast(s.ink,s.base));
+    const option = await colors(select.locator('option:not(:checked)').first());
+    assertContrast(theme + ' option',contrast(option.ink,option.base));
+    await select.evaluate(el => el.blur());
+    await w.mouse.move(5,5);
+    await waitMotion();
+    const hint = w.locator('.pk-decision > p');
+    await hint.filter({hasText:'点击卡片锁定'}).waitFor();
+    assertContrast(theme + ' hint',await textContrast(app,w,hint));
+    if (theme === 'apple') {
+      assertContrast('apple primary',await textContrast(app,w,w.locator('.pk-decision .pk-primary')));
+    }
+    await tile.locator('.pk-pick').click();
+    await hint.filter({hasText:'已锁定'}).waitFor();
+    await waitMotion();
+    assertContrast(theme + ' locked',await textContrast(app,w,hint));
+    await w.keyboard.press('2');
+    await hint.filter({hasText:'已选中'}).waitFor();
+    await waitMotion();
+    assertContrast(theme + ' selected',await textContrast(app,w,hint));
+    await w.keyboard.press('Escape');
+    await history(false);
+    await tabs('最近记录','日历');
+    await btn('抽卡偏好').click();
+    await tabs('抽卡权重偏好','排除与推荐管理');
+    await shot('audit-' + theme);
+    console.log('PASS V2 V4 V5',theme,measured.filter(([name]) => name.startsWith(theme)));
+  }
+  await resize(1280,760);
+}
