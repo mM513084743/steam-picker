@@ -5,7 +5,8 @@ import { back, type Pack } from '../skin';
 import { odds, presets, ratingTrials, trialSize } from '../odds';
 import { approaches, explore, sessionPool, type Vote } from '../discovery';
 import type { CloudProps } from './cloud';
-import { noon, votes, sessions } from '../../../tests/lab/catalog';
+import type { Inventory } from './organize';
+import { noon, votes } from '../../../tests/lab/catalog';
 import { data, games, Options, Section, Note, Measure, Check, Empty, nameOf } from './parts';
 
 type Rule = (typeof presets)[number];
@@ -165,21 +166,21 @@ export function Draw({ pack }: { pack: Pack }) {
   );
 }
 
-const plans = sessions();
 const filters = [
   ['any', '不限'],
   ['15', '15 分钟'],
   ['30', '30 分钟'],
   ['60', '1 小时'],
 ] as const;
-export function Discover({ support }: CloudProps) {
+export function Discover({ support, model }: CloudProps & { model: Inventory }) {
+  const { inventory, plans } = model;
   const noCloud = new Set(support.list.filter((g) => g.cloud === 'no').map((g) => g.appid));
   const [limit, setLimit] = useState<string>('any');
   const [turn, setTurn] = useState(0);
   const [marked, setMarked] = useState<Vote[]>(votes);
   const [install, setInstall] = useState(false);
   const [noSync, setNoSync] = useState(false);
-  const { games: choices, unknown } = sessionPool(games, plans, limit === 'any' ? null : Number(limit));
+  const { games: choices, unknown } = sessionPool(inventory, plans, limit === 'any' ? null : Number(limit));
   const pool = choices.filter((g) => (!install || g.fullyInstalled) && (!noSync || noCloud.has(g.appid)));
   const results = explore(pool, marked, noon / 1000, seed + turn, 3, 200);
   return (
@@ -233,7 +234,7 @@ export function Discover({ support }: CloudProps) {
           ))}
         </div>
         <Note>
-          单局时间由玩家标注。{unknown}{' '}
+          单局时间可在「库存整理」修改。{unknown}{' '}
           款没有时长，限定时间后先跳过。偏好仅参考本次候选里的标记，清空后可和当前推荐对照。
         </Note>
       </Section>

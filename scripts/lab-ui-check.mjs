@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 const target = path.resolve('.tmp-pickdeck-lab/index.html');
 const pageUrl = pathToFileURL(target).href;
 const themes = ['forest', 'prism', 'balatro', 'endfield', 'rhine', 'apple'];
-const pages = ['calendar', 'draw', 'discover', 'team', 'market', 'vault', 'tools', 'skins'];
+const pages = ['calendar', 'draw', 'discover', 'team', 'organize', 'market', 'vault', 'tools', 'skins'];
 const widths = [1280, 1080, 820, 740, 375, 320];
 const expected = fs.readFileSync(target, 'utf8');
 assert(!/<(?:script[^>]+src|iframe|form|object\b|link[^>]*https?:)/i.test(expected));
@@ -104,6 +104,37 @@ try {
     assert.equal(await scope.locator('.inline-demo img').count(), special ? 1 : 0);
   }
   await visit('discover');
+  await visit('organize');
+  const progress = scope.getByLabel('游戏进度', { exact: true });
+  const selectStage = async (stage) => progress.selectOption(stage);
+  await selectStage('finished');
+  await scope.getByLabel('本次短评').fill('xyzPrivateComment');
+  await scope.getByLabel('按进度查看').selectOption('finished');
+  assert.equal(await scope.locator('tbody:visible tr').count(), 2);
+  await visit('discover');
+  assert.match(await scope.innerText(), /\/ 21 款/);
+  await visit('team');
+  assert.doesNotMatch(await scope.locator('.games-list').innerText(), /纸上花园/);
+  await scope.locator('summary').click();
+  assert.doesNotMatch(await scope.getByLabel('我的清单', { exact: true }).inputValue(), /xyzPrivateComment/);
+  await scope.locator('summary').click();
+  await visit('organize');
+  await btn('还原样本').click();
+  assert.equal(await scope.getByLabel('本次短评').inputValue(), '');
+  await btn('空间试算').click();
+  const verdict = scope.getByRole('status');
+  assert.match(await verdict.innerText(), /可用范围/);
+  await scope.getByLabel('目标盘剩余空间').selectOption('8');
+  assert.match(await verdict.innerText(), /还差 7.5 GiB/);
+  await btn('清空勾选').click();
+  await chk('流星港口').check();
+  assert.match(await verdict.innerText(), /暂时无法判断/);
+  await btn('模拟账单').click();
+  assert.match(await scope.locator('.figures:visible').innerText(), /146\.00/);
+  await btn('港币').click();
+  assert.match(await scope.locator('.figures:visible').innerText(), /25\.00/);
+  await visit('discover');
+  assert.match(await scope.innerText(), /\/ 22 款/);
   await btn('清空偏好').click();
   const strings = await scope.locator('.picks').allInnerTexts();
   assert.equal(strings[1], strings[2]);
@@ -214,9 +245,15 @@ try {
     a11y = 0;
   for (const width of widths) {
     await page.setViewportSize({ width, height: width === 1080 ? 680 : 820 });
-    for (const p of pages) {
+    for (const [p, subview] of pages.flatMap((p) =>
+      p === 'market'
+        ? ['库存估值', '平台支持'].map((s) => [p, s])
+        : p === 'organize'
+          ? ['游玩进度', '空间试算', '模拟账单'].map((s) => [p, s])
+          : [[p, null]],
+    )) {
       await visit(p);
-      if (p === 'market' && width < 1000) await btn('平台支持').click();
+      if (subview) await btn(subview).click();
       for (const key of themes) {
         await skin(key);
         const broken = await scope.evaluate((el) => {
@@ -232,7 +269,7 @@ try {
           }
           return off;
         });
-        if (broken.length) errors.push([width, p, key, ...broken].join('/'));
+        if (broken.length) errors.push([width, p, subview, key, ...broken].join('/'));
         if (process.env.LAB_AXE && (width === 1280 || width === 375)) {
           const violations = await page.evaluate(async () => {
             const result = await window.axe.run(document, {
@@ -247,7 +284,7 @@ try {
                 (v.nodes[0].failureSummary || '').slice(0, 190),
             );
           });
-          errors.push(...violations.map((v) => [width, p, key, v].join('/')));
+          errors.push(...violations.map((v) => [width, p, subview, key, v].join('/')));
           a11y++;
         }
         layouts++;

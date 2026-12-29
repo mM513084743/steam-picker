@@ -1435,3 +1435,34 @@ td select {
   padding: 4px 8px;
   min-height: 34px;
 }
+.organize-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.organize-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--secondary);
+  min-width: 0;
+}
+.organize-form .remark {
+  grid-column: 1/-1;
+}
+.organize-form textarea,
+.organize-form select {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+.organize-form textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+[data-screen='organize'] .notice,
+[data-screen='organize'] .figures + .scroll {
+  margin-top: 16px;
+}
+[data-screen='organize'] .block + .block {
+  margin-top: 16px;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   CalendarDays,
+  Library,
   Dices,
   Compass,
   Users,
@@ -17,6 +18,7 @@ import { Calendar } from './calendar';
 import { Discover, Draw } from './draw';
 import { Vault } from './vault';
 import { Team } from './team';
+import { Organize, useInventory } from './organize';
 import { Market } from './market';
 import { Tools, Skins } from './tools';
 import { data } from './parts';
@@ -27,6 +29,7 @@ const pages = [
   ['draw', '保底试抽', Dices, '试试不同的保底间隔，稀有度只影响卡面。'],
   ['discover', '偏好推荐', Compass, '同一批游戏，用三种方式挑下一款。'],
   ['team', '联机小队', Users, '和好友对一对清单，找出一起玩的游戏。'],
+  ['organize', '库存整理', Library, '标记进度，试算安装空间，看看买了哪些游戏还没玩。'],
   ['market', '估值与平台', Database, '查看分区估值、云存档和 Linux 支持情况。'],
   ['vault', '存档守护', HardDriveDownload, '挑选模拟存档，检查导出范围和恢复记录。'],
   ['tools', '只读助手', Cable, '先选权限，再看助手能读到什么。'],
@@ -38,6 +41,7 @@ function App() {
   const [page, setPage] = useState<Page>(activePage);
   const [visited, setVisited] = useState<Set<Page>>(() => new Set([activePage()]));
   const support = useSupport();
+  const model = useInventory();
   const [pack, setPack] = useState<Pack>(data.themes[0]);
   useEffect(() => {
     const onhashchange = () => {
@@ -61,8 +65,9 @@ function App() {
   const sections: Record<Page, React.ReactNode> = {
     calendar: <Calendar />,
     draw: <Draw pack={pack} />,
-    discover: <Discover support={support} />,
-    team: <Team />,
+    discover: <Discover support={support} model={model} />,
+    team: <Team inventory={model.inventory} />,
+    organize: <Organize model={model} />,
     market: <Market support={support} />,
     vault: <Vault support={support} />,
     tools: <Tools />,

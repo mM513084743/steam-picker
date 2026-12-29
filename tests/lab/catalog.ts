@@ -78,7 +78,7 @@ export function sessions(games = catalog()) {
       g.appid,
       {
         minutes: [15, 30, 60, undefined, 90][i % 5],
-        stage: g.completed ? 'finished' : i % 3 === 1 ? 'paused' : 'playing',
+        stage: g.completed ? 'finished' : !g.playtimeMinutes ? undefined : i % 3 === 1 ? 'paused' : 'playing',
       },
     ]),
   );

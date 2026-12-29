@@ -157,7 +157,7 @@ function Lists({
     </Section>
   );
 }
-export function Team() {
+export function Team({ inventory }: { inventory: typeof games }) {
   const [added, setAdded] = useState<Share>();
   const [labels, setLabels] = useState(example.slice(0, 2).map((f) => f.label));
   const [mode, setMode] = useState<'any' | Mode>('any');
@@ -173,12 +173,12 @@ export function Team() {
     () =>
       labels.length
         ? partyReport(
-            games,
+            inventory,
             people.filter((f) => labels.includes(f.label)),
             seats,
           )
         : null,
-    [people, labels],
+    [inventory, people, labels],
   );
   const selected =
     report?.rows.flatMap((row) => {
