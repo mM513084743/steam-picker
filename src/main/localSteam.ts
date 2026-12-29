@@ -11,7 +11,6 @@ import type {
   FamilySnapshot,
   HiddenSyncResult,
   LocalQuickSyncResult,
-  LocalSteamAccount,
   ProbeApp,
 } from '../shared/types';
 import type { AppDatabase } from './db';
@@ -75,9 +74,7 @@ export function readLocalAccountData(steamRoot: string | null, steamid: string):
 /** 扫描本机 <SteamRoot>/config/loginusers.vdf 与 userdata 目录，自动发现登录过的 Steam 账号。 */
 export function discoverLocalSteamAccounts(
   steamRoot: string | null,
-  db: AppDatabase,
-  steamRootOverride = '',
-): LocalSteamAccount[] {
+): { steamid: string; steamidMasked: string; personaName: string }[] {
   if (!steamRoot) return [];
   const loginText = readTextIfExists(path.join(steamRoot, 'config', 'loginusers.vdf'));
   const users = parseLoginUsers(loginText);
@@ -94,8 +91,7 @@ export function discoverLocalSteamAccounts(
           const steamid = String(76561197960265728n + id32);
           users.push({
             steamid,
-            accountName: '',
-            personaName: `本机账号 ${entry.name}`,
+            personaName: '本机账号',
             mostRecent: false,
             timestamp: 0,
           });
@@ -106,28 +102,10 @@ export function discoverLocalSteamAccounts(
     }
   }
 
-  const scan = scanInstalledGames({ steamRootOverride: steamRootOverride || steamRoot });
-  const installedCount = scan.entries.length;
-
-  return users.map((u) => {
-    const data = readLocalAccountData(steamRoot, u.steamid);
-    const uniqueAppIds = new Set<number>([
-      ...scan.entries.map((e) => e.appid),
-      ...data.localApps.keys(),
-      ...data.collectionAppids,
-    ]);
-    return {
-      steamid: u.steamid,
-      steamidMasked: maskSteamId(u.steamid),
-      accountName: u.accountName,
-      personaName: u.personaName,
-      mostRecent: u.mostRecent,
-      lastLoginAt: u.timestamp,
-      localAppCount: Math.max(installedCount, uniqueAppIds.size),
-      hiddenCount: data.hiddenAppids.size,
-      hasExistingProfile: !!db.getProfileBySteamid(u.steamid),
-    };
-  });
+  // 仅主进程持有完整编号。未选择账号前不读取其游玩记录、收藏及隐藏信息。
+  return users.map(({ steamid, personaName }) => ({
+    steamid, steamidMasked: maskSteamId(steamid), personaName,
+  }));
 }
 
 /** 将本机 Steam 客户端隐藏游戏同步到当前档案的抽选黑名单（只增不清手动黑名单）。 */

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { maskSteamId } from '../../core/snapshot';
 import { ExternalLink, FileUp, ShieldCheck } from 'lucide-react';
 import { maxBrowserFileSize, profileNumber, readBrowserLibrary, type BrowserPreview } from '../../core/browserLibrary';
 import type { BootstrapData, LocalSteamAccount } from '../../shared/types';
 import { cleanError, getApi } from '../api';
 import { useToast } from './Toast';
 
-export function BrowserLibrary({ boot, onChanged }: {
+export function BrowserLibrary({ boot, onChanged, open = true }: {
+  open?: boolean;
   boot: BootstrapData;
   onChanged: () => Promise<void> | void;
 }) {
@@ -22,10 +24,27 @@ export function BrowserLibrary({ boot, onChanged }: {
   const steamid = profileNumber(target);
 
   useEffect(() => {
-    void api.listLocalAccounts().then(setAccounts).catch(() => {});
-  }, [api]);
-  const options = new Map(boot.profiles.map(p => [p.steamid, '已有档案']));
-  for (const a of accounts) options.set(a.steamid, a.personaName || '本机账号');
+    if (!open) {
+      setAccounts([]);
+      return;
+    }
+    let active = true;
+    void api.listLocalAccounts().then(list => { if (active) setAccounts(list); }).catch(() => {});
+    return () => { active = false; };
+  }, [api, open, boot.settings.steamRootOverride]);
+
+  async function choose(id: string) {
+    if (!id || busy) return;
+    reset();
+    setBusy('正在选择账号……');
+    try {
+      const profile = boot.profiles.find(p => String(p.id) === id);
+      setTarget(profile?.steamid ?? await api.resolveLocalAccount(id));
+    } catch (err) {
+      setTarget('');
+      fail(cleanError(err));
+    } finally { setBusy(''); }
+  }
 
   function reset() {
     show(undefined);
@@ -96,12 +115,16 @@ export function BrowserLibrary({ boot, onChanged }: {
       <strong>2 · 选择目标账号和文件</strong>
       <div className="muted small">这个文件里不含账号信息，请选择对应的账号，或粘贴你的 17 位 SteamID / 个人主页链接。</div>
       <div className="row gap-8 wrap align-center" style={{marginTop: 10}}>
+        {open && (boot.profiles.length > 0 || accounts.length > 0) && (
+          <select className="input" aria-label="选择导入账号" disabled={!!busy} value="" onChange={e => void choose(e.currentTarget.value)}>
+            <option value="" disabled>选择账号</option>
+            {boot.profiles.map(p => <option key={p.id} value={p.id}>已有档案（{maskSteamId(p.steamid)}）</option>)}
+            {accounts.map(a => <option key={a.token} value={a.token}>{a.personaName}（{a.steamidMasked}）</option>)}
+          </select>
+        )}
         <input className="input grow mono" aria-label="导入目标 SteamID64" placeholder="SteamID64 或 https://steamcommunity.com/profiles/……"
-          list="browser-library-accounts" value={target} disabled={!!busy} maxLength={100}
+          value={target} disabled={!!busy} maxLength={100}
           onChange={e => { reset(); setTarget(e.target.value); }} />
-        <datalist id="browser-library-accounts">
-          {[...options].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </datalist>
         <label className="btn btn-secondary">
           <FileUp size={15}/>{ids.length ? '重新选择文件' : '选择数据文件'}
           <input hidden type="file" data-testid="browser-library-file" disabled={!!busy}

@@ -65,7 +65,8 @@ const api: SteamPickerApi = {
   steamApplyPending: () => ipcRenderer.invoke(IPC.steamApplyPending),
   steamDiscardPending: () => ipcRenderer.invoke(IPC.steamDiscardPending),
   listLocalAccounts: () => ipcRenderer.invoke(IPC.localAccounts),
-  localQuickSync: (steamid, syncHidden) => ipcRenderer.invoke(IPC.localQuickSync, steamid, syncHidden),
+  resolveLocalAccount: token => ipcRenderer.invoke(IPC.resolveLocalAccount, token),
+  localQuickSync: (token, syncHidden) => ipcRenderer.invoke(IPC.localQuickSync, token, syncHidden),
   syncHiddenGames: () => ipcRenderer.invoke(IPC.syncHidden),
 
   getNameQueue: () => ipcRenderer.invoke(IPC.nameQueue),

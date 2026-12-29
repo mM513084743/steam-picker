@@ -144,11 +144,11 @@ function OneClickHubPanel({
     }
   };
 
-  const runQuickLocal = async (steamid: string) => {
+  const runQuickLocal = async (token: string) => {
     if (quickBusyId || running) return;
-    setQuickBusyId(steamid);
+    setQuickBusyId(token);
     try {
-      const res = await api.localQuickSync(steamid, syncHiddenEnabled);
+      const res = await api.localQuickSync(token, syncHiddenEnabled);
       if (res.ok) {
         notify(res.message ?? '本机免登录建库完成', 'success');
         await onChanged();
@@ -272,17 +272,15 @@ function OneClickHubPanel({
           <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
             {localAccounts.map((acc) => (
               <button
-                key={acc.steamid}
+                key={acc.token}
                 type="button"
                 className="btn btn-secondary btn-sm"
-                data-testid={`local-quick-${acc.steamid}`}
+                data-testid={`local-quick-${acc.token}`}
                 disabled={quickBusyId !== null || running}
-                onClick={() => void runQuickLocal(acc.steamid)}
+                onClick={() => void runQuickLocal(acc.token)}
               >
-                {quickBusyId === acc.steamid ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
-                {acc.personaName}（{acc.steamidMasked} · 本机约 {acc.localAppCount} 款
-                {acc.hiddenCount > 0 ? ` · 隐藏 ${acc.hiddenCount}` : ''}）
-                {acc.mostRecent ? ' [最近登录]' : ''}
+                {quickBusyId === acc.token ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
+                {acc.personaName}（{acc.steamidMasked}）
               </button>
             ))}
           </div>
@@ -1097,18 +1095,19 @@ function ApiKeyPanel({
   const notify = useToast();
   const [apiKey, setApiKey] = useState('');
   const [steamidInput, setSteamidInput] = useState(
-    boot.activeProfile?.steamid ?? localAccounts[0]?.steamid ?? '',
+    boot.activeProfile?.steamid ?? '',
   );
   const [createProfile, setCreateProfile] = useState(!boot.activeProfile);
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
 
-  useEffect(() => {
-    if (!boot.activeProfile && !steamidInput && localAccounts[0]?.steamid) {
-      setSteamidInput(localAccounts[0].steamid);
-    }
-  }, [boot.activeProfile, localAccounts, steamidInput]);
+  const chooseLocal = async (token: string) => {
+    setSyncing(true);
+    try { changeTarget(await api.resolveLocalAccount(token)); }
+    catch (err) { notify(cleanError(err), 'error'); }
+    finally { setSyncing(false); }
+  };
 
   const keyState = boot.settings.apiKeyState;
   const keyLabel = {
@@ -1216,11 +1215,11 @@ function ApiKeyPanel({
         />
         {localAccounts.map((acc) => (
           <button
-            key={acc.steamid}
+            key={acc.token}
             type="button"
             className="btn btn-ghost btn-sm"
             disabled={syncing || clearing}
-            onClick={() => changeTarget(acc.steamid)}
+            onClick={() => void chooseLocal(acc.token)}
           >
             填入 {acc.personaName}（{acc.steamidMasked}）
           </button>

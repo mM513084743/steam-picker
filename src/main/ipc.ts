@@ -670,14 +670,38 @@ export function registerIpc(ctx: AppContext): void {
     }
     return { ...result, detectedCountry: country };
   });
-  handle(IPC.localAccounts, (): LocalSteamAccount[] =>
-    discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride()),
-  );
-  handle(IPC.localQuickSync, async (rawSteamId, rawSyncHidden): Promise<LocalQuickSyncResult> => {
-    const steamid = typeof rawSteamId === 'string' ? rawSteamId.trim() : '';
+  // 不把未选择的本机账号编号送入渲染进程。条目在同一安装目录内可重复列举。
+  let accountRoot: string | null = null;
+  const accountTokens = new Map<string, string>();
+  handle(IPC.localAccounts, (): LocalSteamAccount[] => {
+    const root = ctx.locateSteam();
+    if (root !== accountRoot) {
+      accountRoot = root;
+      accountTokens.clear();
+    }
+    const accounts = discoverLocalSteamAccounts(root);
+    const ids = new Set(accounts.map(a => a.steamid));
+    for (const id of accountTokens.keys()) if (!ids.has(id)) accountTokens.delete(id);
+    return accounts.map(({ steamid, personaName, steamidMasked }) => {
+      const token = accountTokens.get(steamid) ?? randomUUID();
+      accountTokens.set(steamid, token);
+      return { token, personaName, steamidMasked };
+    });
+  });
+  function selectedAccount(token: unknown) {
+    const root = ctx.locateSteam();
+    const steamid = typeof token === 'string' && root && root === accountRoot
+      ? discoverLocalSteamAccounts(root).find(a => accountTokens.get(a.steamid) === token)?.steamid
+      : undefined;
+    if (!steamid) throw Error('本机账号列表已变化，请重新选择。');
+    return { steamid, steamRoot: root };
+  }
+  handle(IPC.resolveLocalAccount, token => selectedAccount(token).steamid);
+  handle(IPC.localQuickSync, async (token, rawSyncHidden): Promise<LocalQuickSyncResult> => {
+    const { steamid, steamRoot } = selectedAccount(token);
     const syncHidden = typeof rawSyncHidden === 'boolean' ? rawSyncHidden : ctx.settings.getSyncHiddenGames();
     const res = runLocalQuickSync({
-      steamRoot: ctx.locateSteam(),
+      steamRoot,
       steamRootOverride: ctx.settings.getSteamRootOverride(),
       db: ctx.db,
       steamid,
@@ -780,8 +804,7 @@ export function registerIpc(ctx: AppContext): void {
     } else {
       const activeBefore = ctx.db.getActiveProfile();
       const apiKey = activeBefore && ctx.settings.resolveApiKey(activeBefore.steamid);
-      const localUsers = discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride());
-      const fallbackSteamId = activeBefore?.steamid ?? localUsers[0]?.steamid ?? '';
+      const fallbackSteamId = activeBefore?.steamid;
       if (apiKey && fallbackSteamId) {
         const owned = await syncOwnedGames({
           db: ctx.db,
@@ -820,26 +843,13 @@ export function registerIpc(ctx: AppContext): void {
             librarySource = 'existing';
             libraryMessage = '沿用当前本地档案清单（登录一次内嵌 Steam 或配置 API Key 后即可自动拉取新购未安装游戏）';
           }
-        } else if (localUsers.length > 0) {
-          const localRes = runLocalQuickSync({
-            steamRoot: ctx.locateSteam(),
-            steamRootOverride: ctx.settings.getSteamRootOverride(),
-            db: ctx.db,
-            steamid: localUsers[0].steamid,
-            syncHidden: ctx.settings.getSyncHiddenGames(),
-          });
-          if (localRes.ok) {
-            librarySource = 'local_vdf';
-            addedGames = localRes.diff?.added ?? 0;
-            libraryMessage = `已通过本机 Steam 记录免登录建库（${localRes.appCount ?? 0} 款）`;
-          }
         }
       }
     }
 
     const active = ctx.db.getActiveProfile();
     if (!active) {
-      emitStep('done', 5, '尚未检测到任何 Steam 账号或游戏库文件，请先登录、导入文件或检测本机 Steam 目录。');
+      emitStep('done', 5, '请先选择本机账号、登录 Steam 或导入游戏库文件。');
       return {
         ok: false,
         error: '尚未建立账号档案：请先通过本机免登录建库、内嵌登录、Web API 或游戏库文件建立档案。',

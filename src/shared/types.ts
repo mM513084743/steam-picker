@@ -533,15 +533,9 @@ export interface SyncOwnedRequest {
 }
 
 export interface LocalSteamAccount {
-  steamid: string;
+  token: string;
   steamidMasked: string;
-  accountName: string;
   personaName: string;
-  mostRecent: boolean;
-  lastLoginAt: number;
-  localAppCount: number;
-  hiddenCount: number;
-  hasExistingProfile: boolean;
 }
 
 export interface LocalQuickSyncResult {

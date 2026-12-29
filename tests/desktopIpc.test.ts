@@ -1,4 +1,7 @@
 /** 用真实 IPC 注册、SQLite 和 SteamSession 验证跨层边界。只替换 Electron 与网络。 */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppContext } from '../src/main/context';
 import type { FetchLike } from '../src/core/familyGateway';
@@ -315,4 +318,51 @@ it('S4 · 应用代理失败保留原设置，回退也失败时暂停联网', a
   apply.mockRejectedValue(new Error('test'));
   await expect(call(IPC.updateSettings,{proxyMode:'direct'})).rejects.toThrow(/暂停/);
   expect(settings.getSettings().proxyError).toContain('暂停');
+});
+
+it('S5 · 本机账号先脱敏，只有用户选定的账号能读取个人记录，目录变化后旧选择失效', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-accounts-'));
+  const first = '76561197960265729', second = '76561197960265730';
+  try {
+    ctx.locateSteam = () => root;
+    fs.mkdirSync(path.join(root, 'config'));
+    const file = path.join(root, 'config', 'loginusers.vdf');
+    fs.writeFileSync(file, `"users" {
+      "${first}" {"AccountName" "secret-one" "Timestamp" "111"}
+      "${second}" {"AccountName" "secret-two" "PersonaName" "SECRET-TWO" "Timestamp" "100"}
+    }`);
+    for (const id of ['1', '2']) {
+      const folder = path.join(root, 'userdata', id, 'config');
+      fs.mkdirSync(path.join(folder, 'cloudstorage'), { recursive:true });
+      fs.writeFileSync(path.join(folder, 'localconfig.vdf'),
+        '"UserLocalConfigStore" {"Software" {"Valve" {"Steam" {"apps" {"413150" {"Playtime" "45"}}}}}}');
+      fs.writeFileSync(path.join(folder, 'cloudstorage', 'cloud-storage-namespace-1.json'), '[]');
+    }
+    const reads = vi.spyOn(fs, 'readFileSync');
+    const records = () => reads.mock.calls.map(([f]) => String(f)).filter(f => f.includes(path.join(root, 'userdata')));
+    try {
+      const entries = await call(IPC.localAccounts);
+      expect(entries).toEqual([first, second].map(id => ({
+        token: expect.any(String), steamidMasked: '76561…' + id.slice(-4), personaName: '本机账号',
+      })));
+      expect(entries[0].token).not.toBe(entries[1].token);
+      expect(JSON.stringify(entries)).not.toMatch(/7656\d{13}|secret-/i);
+      expect(await call(IPC.localAccounts)).toEqual(entries);
+      await expect(call(IPC.localQuickSync, first)).rejects.toThrow('重新选择');
+      expect(await call(IPC.resolveLocalAccount, entries[1].token)).toBe(second);
+      expect(records()).toEqual([]);
+      expect((await call(IPC.localQuickSync, entries[1].token, false)).ok).toBe(true);
+      expect(records().length).toBeGreaterThanOrEqual(2);
+      expect(records().every(file => file.includes(path.join('userdata', '2', 'config')))).toBe(true);
+      ctx.locateSteam = () => null;
+      await expect(call(IPC.resolveLocalAccount, entries[0].token)).rejects.toThrow('重新选择');
+      ctx.locateSteam = () => root;
+      fs.writeFileSync(file, `"users" {"${first}" {"PersonaName" "Lin"}}`);
+      await expect(call(IPC.localQuickSync, entries[1].token)).rejects.toThrow('重新选择');
+      fs.unlinkSync(file);
+      const fallback = await call(IPC.localAccounts);
+      expect(fallback.map((u: {personaName: string}) => u.personaName)).toEqual(['本机账号','本机账号']);
+      expect(JSON.stringify(fallback)).not.toMatch(/7656\d{13}/);
+    } finally { reads.mockRestore(); }
+  } finally { fs.rmSync(root, { force:true, recursive:true }); }
 });

@@ -100,7 +100,8 @@ export interface SteamPickerApi {
   steamApplyPending(): Promise<SteamSyncResult>;
   steamDiscardPending(): Promise<SteamStatus>;
   listLocalAccounts(): Promise<LocalSteamAccount[]>;
-  localQuickSync(steamid: string, syncHidden?: boolean): Promise<LocalQuickSyncResult>;
+  resolveLocalAccount(token: string): Promise<string>;
+  localQuickSync(token: string, syncHidden?: boolean): Promise<LocalQuickSyncResult>;
   syncHiddenGames(): Promise<HiddenSyncResult>;
 
   getNameQueue(): Promise<NameQueueResponse>;

@@ -53,6 +53,7 @@ export const IPC = {
   steamApplyPending: 'steam:apply-pending',
   steamDiscardPending: 'steam:discard-pending',
   localAccounts: 'steam:local-accounts',
+  resolveLocalAccount: 'steam:resolve-local-account',
   localQuickSync: 'steam:local-quick-sync',
   syncHidden: 'steam:sync-hidden',
 
