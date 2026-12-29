@@ -121,6 +121,8 @@ npm run doctor
 npm run verify
 PICKER_DECK=1 PICKER_LAYOUT=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_GROUPS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
+# 组内浏览专项使用 1,200 款合成游戏，检查键鼠选中、组内搜索、逐层返回、主题与 WebGL 降级。
+# Windows 在独立检出完成构建后，可用 PICKER_SHELF_ONLY=1 和 PICKER_HEADLESS=1 运行同一脚本。
 PICKER_SHELF_ONLY=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_STRESS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_MEMORY=3d PICKER_SWIFTSHADER=1 npm run test:desktop

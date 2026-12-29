@@ -4,6 +4,8 @@
 
 ## 恢复工作
 
+- C029 [组内游戏浏览](versions/v0.5.11.md#c029-组内游戏浏览)已合入本地 develop。Gemini 提交 `93d85c9`，主线接入 `a60d50d`、`0e200cd`。在「分组 → 3D 收藏架」按 S 或点分组名，单击切换游戏盒，双击看详情，Esc 逐层返回。组内搜索不缩小抽选范围。六主题、千款列表与降级已用 Windows 合成档案验证，真实库存体验待林确认，未推送或发布。
+
 - C028 [音效恢复](versions/v0.5.11.md#c028-恢复原版音效)已在 `746aaad` 完成。像素、终末、莱茵与全部沉浸开包恢复为替换采样前的音效。Linux 362 项、Windows 355 项通过，另有 7 项按平台跳过。Windows 已验证声音、静音、切换主题及分组收藏架，待林试听。未发布。
 
 - C027 [构建来源证明](RELEASE.md#verify-provenance)从公开基线 `d4bae8d` 独立提交为 `d8eb534`，已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1)（`68c7d6d`）和 [main](https://github.com/mM513084743/steam-picker/pull/2)（`df1bd8d`）。三次提交的文件树一致。公开基线 201 项测试、类型检查、构建、文档、20 个临时工作流场景和两次合并请求的 Windows 检查均通过。
