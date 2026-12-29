@@ -17,6 +17,7 @@ if (experiment === 'mcp') {
       'saves',
       'vault',
       'restart',
+      'relay',
       'explore',
       'workbench',
     ].includes(experiment)
