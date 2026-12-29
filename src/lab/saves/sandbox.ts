@@ -2,8 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { canonical, maxBytes, maxFiles, maxZip, type SaveFile } from './archive';
+import { canonical, maxBytes, maxFiles, maxZip, sha, type SaveFile } from './archive';
 import { matches, safePart, type Plan } from './paths';
+
+// A publication succeeded but its private staging link could not be removed.
+// The workflow must keep its journal because the target may already exist.
+export class PublicationPending extends Error {}
+
+const staging = '.picker-publish';
+const stageKey = (relative: string, bytes: Buffer) =>
+  sha(Buffer.from(JSON.stringify([relative, sha(bytes)]))) + '-';
 
 // The lab never accepts a root directory. Even restore tests operate only on
 // generated fixtures in a private temporary workspace.
@@ -13,16 +21,73 @@ export class SaveSandbox {
     fs.rmSync(this.root, { recursive: true, force: true });
   }
 
+  private stageDir(create = false) {
+    const folder = path.join(this.root, staging);
+    if (create) fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(folder, { throwIfNoEntry: false });
+    if (!st) return null;
+    if (st.isSymbolicLink() || !st.isDirectory() || st.dev !== fs.lstatSync(this.root).dev)
+      throw Error('临时目录异常');
+    return folder;
+  }
+
+  // A hard link publishes without clobbering a concurrently created file.
+  // Exit between link and unlink leaves two names. Only retire our private
+  // matching stage (same device, inode, path digest and contents). An
+  // unrelated second link must still block access.
+  private finishLink(relative: string, file: string, st: fs.Stats) {
+    const dir = this.stageDir();
+    if (!dir || st.size > maxZip || !st.ino) return;
+    const names = fs.readdirSync(dir);
+    if (names.length > 8192) throw Error('临时目录过大');
+    const same = (item: fs.Stats | undefined) =>
+      item?.isFile() &&
+      item.dev === st.dev &&
+      item.ino === st.ino &&
+      item.nlink === 2 &&
+      item.size === st.size;
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+    let prefix;
+    try {
+      if (!same(fs.fstatSync(fd))) return;
+      const bytes = Buffer.alloc(st.size);
+      if (fs.readSync(fd, bytes, 0, st.size, 0) !== st.size) return;
+      prefix = stageKey(relative, bytes);
+    } finally {
+      fs.closeSync(fd);
+    }
+    for (const name of names) {
+      if (
+        !name.startsWith(prefix) ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(name.slice(prefix.length))
+      )
+        continue;
+      const temp = path.join(dir, name);
+      if (
+        !same(fs.lstatSync(temp, { throwIfNoEntry: false })) ||
+        !same(fs.lstatSync(file, { throwIfNoEntry: false }))
+      )
+        continue;
+      fs.rmSync(temp, { force: true });
+      return;
+    }
+  }
+
   private entry(relative: string) {
     const parts = relative.split('/');
+    if (canonical(parts[0]) === staging) throw Error('保留的临时目录');
     if (parts.length > 48) throw Error('路径过深');
     let file = this.root;
     const root = fs.lstatSync(file);
     if (!root.isDirectory() || root.isSymbolicLink()) throw Error('沙盒根目录失效');
     for (const [i, part] of parts.entries()) {
       file = path.join(file, safePart(part));
-      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      let stat = fs.lstatSync(file, { throwIfNoEntry: false });
       if (!stat) continue;
+      if (i === parts.length - 1 && stat.dev === root.dev && stat.isFile() && stat.nlink === 2) {
+        this.finishLink(relative, file, stat);
+        stat = fs.lstatSync(file);
+      }
       if (
         stat.isSymbolicLink() ||
         stat.dev !== root.dev ||
@@ -91,18 +156,30 @@ export class SaveSandbox {
     if (bytes.length > maxZip) throw Error('文件过大');
     const target = this.entry(relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    const temp = path.join(path.dirname(target), '.stage-' + randomUUID());
+    const temp = path.join(this.stageDir(true)!, stageKey(relative, bytes) + randomUUID());
+    let linked = false,
+      renamed = false;
     try {
       fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600, flush: true });
       if (!fs.readFileSync(temp).equals(bytes)) throw Error('临时文件校验失败');
-      if (replace) fs.renameSync(temp, this.entry(relative));
-      else {
+      if (replace) {
+        fs.renameSync(temp, this.entry(relative));
+        renamed = true;
+      } else {
         // Publish without replacing an entry created by another writer.
         if (fs.existsSync(this.entry(relative))) throw Error('目标已存在');
         fs.linkSync(temp, this.entry(relative));
+        linked = true;
       }
     } finally {
-      fs.rmSync(temp, { force: true });
+      if (!renamed) {
+        try {
+          fs.rmSync(temp, { force: true });
+        } catch (cause) {
+          if (linked) throw new PublicationPending('写入已完成，临时链接尚未清理', { cause });
+          throw cause;
+        }
+      }
     }
   }
 

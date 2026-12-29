@@ -93,10 +93,18 @@ export class SaveVault {
       if (!!marker !== pinned || (marker && marker.toString() !== ref.sha256)) throw Error('固定状态已变化');
     }
     this.stopped(plan);
+    const survivors = preview.versions.filter((v) => !v.pinned).slice(0, keep);
     for (const { ref } of preview.expired) {
       this.stopped(plan);
+      // Revalidate the 3–5 newest ordinary backups before each deletion.
+      // A sync client may have removed or replaced one after the last check.
+      for (const retained of survivors) {
+        read(this.lab, retained.ref);
+        if (this.lab.read(pin(retained.ref), 64)) throw Error('固定状态已变化');
+      }
       read(this.lab, ref);
       if (this.lab.read(pin(ref), 64)) throw Error('固定状态已变化');
+      this.stopped(plan);
       this.lab.remove(ref.relative);
     }
     return preview.expired.length;

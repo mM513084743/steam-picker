@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fixtures } from './lab/saveFixtures';
 import { planLocations, resolveKey } from '../src/lab/saves/paths';
@@ -176,4 +178,113 @@ it('rechecks pins and contents immediately before each version is pruned', async
   await expect(vault.prune(f.source, 3, { token, confirmed: true })).rejects.toThrow('固定状态');
   expect(f.lab.read(later.relative)).not.toBeNull();
   expect((await vault.retention(f.source, 3)).expired).toHaveLength(0);
+});
+
+it('binds interrupted and completed undo to the original device, user and directory mapping', async () => {
+  const incoming = await exportOne(5);
+  const device = { ...f.win, name: 'Receiver' };
+  const plan = planLocations(f.game, device);
+  const original = resolveKey(plan, f.slot);
+  f.lab.write(original, Buffer.from('before'));
+  const { token } = await flow.preview(plan, incoming);
+  const write = f.lab.write.bind(f.lab);
+  const spy = vi.spyOn(f.lab, 'write').mockImplementation((k, b, r) => {
+    write(k, b, r);
+    if (k === original) state = 'running';
+  });
+  await expect(flow.restore(plan, incoming, { token, confirmed: true })).rejects.toBeInstanceOf(
+    RecoveryRequired,
+  );
+  spy.mockRestore();
+  state = 'stopped';
+  const flow2 = new SaveWorkflow(f.lab, () => state);
+  const rollback = flow2.pendingRecovery(plan)!;
+  const other = planLocations(f.game, { ...device, osUser: 'Player2' });
+  const unrelated = resolveKey(other, f.slot);
+  write(unrelated, Buffer.from('unrelated'));
+  const changed = [
+    other,
+    planLocations(f.game, { ...device, installDir: 'Elsewhere' }),
+    planLocations(f.game, { ...device, name: 'receiver' }),
+    { ...plan, locations: plan.locations.map((l) => ({ ...l, folder: l.folder + '/new' })) },
+  ];
+  for (const x of changed) {
+    expect(() => flow2.pendingRecovery(x)).toThrow('回滚位置');
+    await expect(flow2.preview(x, rollback)).rejects.toThrow('回滚位置');
+    await expect(flow2.restore(x, rollback, { confirmed: true, token })).rejects.toThrow('回滚位置');
+    expect(flow2.pendingRecovery(plan)).toEqual(rollback);
+  }
+  const switched = planLocations(f.game, { ...device, account: 1001 });
+  expect(resolveKey(switched, f.slot)).toBe(original);
+  expect(() => flow2.pendingRecovery(switched)).toThrow('原档案');
+  await expect(flow2.preview(switched, rollback)).rejects.toThrow('原档案');
+  const next = await flow2.exportBatch([{ game: f.game, device: switched.device }], 'all');
+  expect(next[0].archive).toBeUndefined();
+  expect(next[0].reason).toMatch(/恢复未完成/);
+  expect(next[0].reason).not.toContain(rollback.relative);
+  expect(f.lab.read(unrelated)?.toString()).toBe('unrelated');
+  expect(f.lab.read(original)?.toString()).toBe('slot 5');
+  await flow2.restore(plan, rollback, {
+    confirmed: true,
+    token: (await flow2.preview(plan, rollback)).token,
+  });
+  expect(flow2.pendingRecovery(plan)).toBeNull();
+  expect(f.lab.read(original)?.toString()).toBe('before');
+  await expect(flow2.preview(other, rollback)).rejects.toThrow('回滚位置');
+});
+
+it('keeps the rollback if removing our private publication link fails after a new file is written', async () => {
+  const archive = await exportOne(1);
+  const target = resolveKey(f.dest, f.slot);
+  const absolute = path.join(f.lab.root, target);
+  const { token } = await flow.preview(f.dest, archive);
+  const remove = fs.rmSync;
+  let failed = false;
+  const spy = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+    if (!failed && String(file).includes('.picker-publish') && fs.existsSync(absolute)) {
+      failed = true;
+      throw Object.assign(Error('模拟文件忙'), { code: 'EBUSY' });
+    }
+    remove(file, options);
+  });
+  await expect(flow.restore(f.dest, archive, { token, confirmed: true })).rejects.toBeInstanceOf(
+    RecoveryRequired,
+  );
+  spy.mockRestore();
+  expect(failed).toBe(true);
+  expect(fs.lstatSync(absolute).nlink).toBe(2);
+  const reopened = new SaveWorkflow(f.lab, () => state);
+  const ref = reopened.pendingRecovery(f.dest)!;
+  expect(ref.kind).toBe('rollback');
+  const check = await reopened.preview(f.dest, ref);
+  expect(check.remove).toEqual([f.slot]);
+  expect(fs.lstatSync(absolute).nlink).toBe(1);
+  await reopened.restore(f.dest, ref, { confirmed: true, token: check.token });
+  expect(f.lab.read(target)).toBeNull();
+  expect(reopened.pendingRecovery(f.dest)).toBeNull();
+});
+it('refuses to remove unrecognized hardlinks even with a plausible staging location', () => {
+  put(2);
+  const file = resolveKey(f.source, f.slot);
+  const fake = path.join(
+    f.lab.root,
+    '.picker-publish',
+    'a'.repeat(64) + '-00000000-0000-0000-0000-000000000000',
+  );
+  fs.linkSync(path.join(f.lab.root, file), fake);
+  expect(() => f.lab.read(file)).toThrow('链接');
+  expect(fs.lstatSync(fake).nlink).toBe(2);
+});
+
+it('stops rotating if a retained copy disappears between removals', async () => {
+  for (let i = 0; i < 6; i++) await exportOne(i);
+  const { token, versions, expired } = await vault.retention(f.source, 3);
+  const remove = f.lab.remove.bind(f.lab);
+  const spy = vi.spyOn(f.lab, 'remove').mockImplementation((key) => {
+    remove(key);
+    if (key === expired[0].ref.relative) remove(versions[0].ref.relative);
+  });
+  await expect(vault.prune(f.source, 3, { token, confirmed: true })).rejects.toThrow('缺失或已变化');
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect((await vault.retention(f.source, 3)).versions).toHaveLength(4);
 });

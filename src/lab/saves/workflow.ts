@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { canonical, decodeArchive, encodeArchive, maxBytes, maxZip, sha, type Snapshot } from './archive';
 import { type Cloud, type SaveGame } from './manifest';
 import { planLocations, resolveKey, type Plan, type Device, safePart } from './paths';
-import { SaveSandbox } from './sandbox';
+import { SaveSandbox, PublicationPending } from './sandbox';
 import { reconcileCloud } from '../compatibility';
 
 export type State = 'running' | 'stopped' | 'unknown';
 export type Request = { game: SaveGame; device: Device; confirmedCloud?: Cloud };
-export type ArchiveRef = { relative: string; sha256: string; kind: Snapshot['kind'] };
+export type ArchiveRef = { target?: string; relative: string; sha256: string; kind: Snapshot['kind'] };
 export type ExportRow = {
   appid: number;
   cloud: Cloud;
@@ -22,6 +22,18 @@ export type ExportRow = {
 
 export function cloudStatus(game: SaveGame, confirmed: Cloud = 'unknown'): Cloud {
   return reconcileCloud(game.cloud, confirmed);
+}
+
+// A save may travel to a different device. Its automatic undo is valid only
+// for the exact destination and directory rules where the write took place.
+function recoveryTarget(plan: Plan) {
+  const { account, name, platform, osUser, installDir } = plan.device;
+  const locations = plan.locations
+    .map((l) => JSON.stringify([l.anchor, l.folder, l.pattern, l.windows]))
+    .sort();
+  return sha(
+    Buffer.from(JSON.stringify([account, plan.appid, name, platform, osUser, installDir, locations])),
+  );
 }
 
 function fingerprint(data: Snapshot) {
@@ -70,7 +82,12 @@ export class SaveWorkflow {
     this.lab.write(relative, bytes);
     const digest = sha(bytes);
     if (sha(this.lab.read(relative, maxZip)!) !== digest) throw Error('归档写入校验失败');
-    return { relative, sha256: digest, kind: snapshot.kind };
+    return {
+      relative,
+      sha256: digest,
+      kind: snapshot.kind,
+      ...(snapshot.kind === 'rollback' ? { target: snapshot.target } : {}),
+    };
   }
 
   private scan(request: Request, scope: 'all' | 'no-cloud') {
@@ -170,7 +187,10 @@ export class SaveWorkflow {
     const bytes = this.lab.read(ref.relative, maxZip);
     if (!bytes || sha(bytes) !== ref.sha256) throw Error('备份缺失或已发生变化');
     const incoming = await decodeArchive(bytes, { account, appid: plan.appid }, ref.kind);
-    const before: Snapshot = { kind: 'rollback', account, appid: plan.appid, files: [], absent: [] };
+    const target = recoveryTarget(plan);
+    if (ref.kind === 'rollback' && (incoming.target !== target || ref.target !== target))
+      throw Error('回滚位置已变化，请使用原设备和目录');
+    const before: Snapshot = { kind: 'rollback', target, account, appid: plan.appid, files: [], absent: [] };
     const targets = new Map<string, string>(),
       names = new Set<string>();
     const keys = [...incoming.files.map((f) => f.key), ...incoming.absent];
@@ -189,7 +209,9 @@ export class SaveWorkflow {
       } else before.absent.push(key);
     }
     const token = sha(
-      Buffer.from(JSON.stringify([ref.sha256, account, plan.appid, [...targets], fingerprint(before)])),
+      Buffer.from(
+        JSON.stringify([ref.sha256, target, account, plan.appid, [...targets], fingerprint(before)]),
+      ),
     );
     const preview = {
       token,
@@ -203,7 +225,9 @@ export class SaveWorkflow {
   }
 
   private journal(plan: Plan) {
-    const key = [plan.device.account, plan.appid, canonical(safePart(plan.device.name))];
+    // Different Steam accounts can share the exact same OS Documents folder.
+    // Block the game across profiles, but only the original target can read the reference.
+    const key = [plan.appid, canonical(safePart(plan.device.name))];
     return 'recovery/' + sha(Buffer.from(JSON.stringify(key))) + '.json';
   }
 
@@ -212,6 +236,8 @@ export class SaveWorkflow {
     const data = this.lab.read(this.journal(plan), 4096);
     if (!data) return null;
     const ref = JSON.parse(data.toString());
+    if (ref?.target !== recoveryTarget(plan))
+      throw Error('上次恢复未完成，回滚位置已变化，请使用原档案、设备和目录');
     const prefix = ['archives', plan.device.account, plan.appid, 'rollback', ''].join('/');
     if (
       ref?.kind !== 'rollback' ||
@@ -226,6 +252,7 @@ export class SaveWorkflow {
   }
 
   async preview(plan: Plan, ref: ArchiveRef) {
+    this.pendingRecovery(plan);
     return (await this.inspect(plan, ref)).preview;
   }
 
@@ -258,7 +285,14 @@ export class SaveWorkflow {
     // pending rollback across a failed recovery attempt, including process exit.
     const pending = assertRecovery();
     const journal = this.journal(plan);
-    if (!pending) this.lab.write(journal, Buffer.from(JSON.stringify(rollback)));
+    if (!pending) {
+      try {
+        this.lab.write(journal, Buffer.from(JSON.stringify(rollback)));
+      } catch (error) {
+        if (error instanceof PublicationPending) throw new RecoveryRequired(rollback, error);
+        throw error;
+      }
+    }
     const touched: string[] = [];
     try {
       for (const { key, bytes } of incoming.files) {
@@ -279,6 +313,7 @@ export class SaveWorkflow {
       }
       this.safe(plan.appid);
     } catch (error) {
+      if (error instanceof PublicationPending) throw new RecoveryRequired(pending ?? rollback, error);
       try {
         for (const key of touched.reverse()) {
           this.safe(plan.appid);

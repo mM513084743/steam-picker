@@ -12,7 +12,12 @@ export const maxFiles = 256,
 const maxIndex = 512 * 1024;
 export type Identity = { appid: number; account: number };
 export type SaveFile = { key: string; bytes: Buffer };
-export type Snapshot = Identity & { kind: 'save' | 'rollback'; files: SaveFile[]; absent: string[] };
+export type Snapshot = Identity & {
+  kind: 'save' | 'rollback';
+  target?: string;
+  files: SaveFile[];
+  absent: string[];
+};
 
 export function sha(bytes: Buffer) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -41,10 +46,12 @@ export async function encodeArchive(data: Snapshot) {
   validateKeys([...data.files.map((f) => f.key), ...data.absent]);
   if (data.kind === 'save' && data.absent.length) throw Error('普通备份不允许删除文件');
   if (data.files.reduce((n, f) => n + f.bytes.length, 0) > maxBytes) throw Error('单款存档超过上限');
+  if (data.kind === 'rollback' && !/^[a-f0-9]{64}$/.test(data.target ?? '')) throw Error('缺少原始回滚位置');
   const index = Buffer.from(
     JSON.stringify({
       version: 1,
       kind: data.kind,
+      target: data.kind === 'rollback' ? data.target : undefined,
       appid: data.appid,
       account: data.account,
       absent: data.absent,
@@ -132,5 +139,14 @@ export async function decodeArchive(
     return { key: item.key, bytes: data };
   }) as SaveFile[];
   validateKeys([...files.map((file) => file.key), ...meta.absent]);
-  return { ...expected, kind, files, absent: meta.absent };
+  if (kind === 'rollback' && (typeof meta.target !== 'string' || !/^[a-f0-9]{64}$/.test(meta.target)))
+    throw Error('回滚备份缺少原始位置');
+  return {
+    appid: expected.appid,
+    account: expected.account,
+    kind,
+    files,
+    absent: meta.absent,
+    ...(kind === 'rollback' ? { target: meta.target as string } : {}),
+  };
 }
