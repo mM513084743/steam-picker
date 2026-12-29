@@ -56,6 +56,7 @@ export class SaveVault {
   // Pinning is additional to the newest N regular versions. Other devices,
   // unknown filenames, and pre-restore rollbacks are never rotation candidates.
   async retention(plan: Plan, keep: number) {
+    plan = structuredClone(plan);
     if (!Number.isInteger(keep) || keep < 3 || keep > 5) throw Error('请保留 3 至 5 个常规版本');
     this.stopped(plan);
     const versions: Version[] = [];
@@ -84,6 +85,8 @@ export class SaveVault {
 
   async prune(plan: Plan, keep: number, confirmation: { token: string; confirmed: boolean }) {
     if (confirmation?.confirmed !== true) throw Error('请先确认清理预览');
+    plan = structuredClone(plan);
+    confirmation = { ...confirmation };
     const preview = await this.retention(plan, keep);
     if (preview.token !== confirmation.token) throw Error('清理预览已过期');
     // Check all retained copies too. A lost good copy invalidates the rotation.
@@ -111,6 +114,8 @@ export class SaveVault {
   }
 
   async copyTo(target: SaveSandbox, plan: Plan, ref: ArchiveRef) {
+    plan = structuredClone(plan);
+    ref = { ...ref };
     this.stopped(plan);
     checkName(plan, ref);
     const bytes = read(this.lab, ref);

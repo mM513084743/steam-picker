@@ -222,3 +222,42 @@ it('exports a single-folder rule and restores it to the equivalent Proton prefix
   expect(lab.read(resolveKey(dest, key))).toEqual(contents);
   await expect(service.preview(f.dest, result.archive!)).rejects.toThrow('规则');
 });
+
+it.each([
+  ['Slots', 'slots'],
+  ['Café', 'Cafe\u0301'],
+])('rejects conflicting parent folders %s and %s before creating any files', async (a, b) => {
+  const data = await encodeArchive({
+    account: 1000,
+    appid: 901,
+    kind: 'save',
+    absent: [],
+    files: [
+      { key: 'userdata/remote/' + a + '/1.sav', bytes: contents },
+      { key: 'userdata/remote/' + b + '/2.sav', bytes: prior },
+    ],
+  });
+  const ref = { relative: 'archives/1000/901/save/parent.zip', sha256: sha(data), kind: 'save' as const };
+  f.lab.write(ref.relative, data);
+  await expect(service.preview(f.dest, ref)).rejects.toThrow('冲突');
+  expect(f.lab.collect(f.dest).files).toHaveLength(0);
+  expect(service.pendingRecovery(f.dest)).toBeNull();
+});
+it('detects a cross-anchor file used as the parent of another entry', async () => {
+  const data = await encodeArchive({
+    account: 1000,
+    appid: 901,
+    kind: 'save',
+    absent: [],
+    files: [
+      { key: 'userdata/remote/slot', bytes: contents },
+      { key: 'different/remote/slot/sub.sav', bytes: prior },
+    ],
+  });
+  const ref = { relative: 'archives/1000/901/save/anchor.zip', sha256: sha(data), kind: 'save' as const };
+  f.lab.write(ref.relative, data);
+  const origin = f.dest.locations.find((l) => l.anchor === 'userdata')!;
+  const plan = { ...f.dest, locations: [...f.dest.locations, { ...origin, anchor: 'different' }] };
+  await expect(service.preview(plan, ref)).rejects.toThrow('冲突');
+  expect(service.pendingRecovery(plan)).toBeNull();
+});

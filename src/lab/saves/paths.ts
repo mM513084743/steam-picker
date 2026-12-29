@@ -139,7 +139,7 @@ export function planLocations(game: SaveGame, device: Device): Plan {
       windows: win,
     });
   }
-  return { appid: game.appid, device, locations, skipped };
+  return { appid: game.appid, device: structuredClone(device), locations, skipped };
 }
 
 export function matches(location: Location, relative: string) {

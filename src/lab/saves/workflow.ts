@@ -144,6 +144,10 @@ export class SaveWorkflow {
   }
 
   async exportBatch(requests: Request[], scope: 'all' | 'no-cloud', expected?: (string | null)[]) {
+    // Bind all rows, including later items, to the original request. No
+    // save payloads are preloaded. Caller edits cannot redirect a ZIP.
+    requests = structuredClone(requests);
+    expected = expected?.slice();
     if (!['all', 'no-cloud'].includes(scope) || (expected && expected.length !== requests.length))
       throw Error('导出范围无效');
     const rows: ExportRow[] = [];
@@ -191,16 +195,27 @@ export class SaveWorkflow {
     if (ref.kind === 'rollback' && (incoming.target !== target || ref.target !== target))
       throw Error('回滚位置已变化，请使用原设备和目录');
     const before: Snapshot = { kind: 'rollback', target, account, appid: plan.appid, files: [], absent: [] };
-    const targets = new Map<string, string>(),
-      names = new Set<string>();
+    const targets = new Map<string, string>();
+    // An empty destination has no spelling to check on disk. Validate the
+    // complete target tree including implicit folders and overlapping anchors.
+    const nodes = new Map<string, { name: string; directory: boolean }>();
     const keys = [...incoming.files.map((f) => f.key), ...incoming.absent];
     let size = 0;
     for (const key of keys) {
       const file = resolveKey(plan, key);
-      if (!file.startsWith('devices/' + safePart(name) + '/') || names.has(canonical(file)))
-        throw Error('目标冲突');
+      if (!file.startsWith('devices/' + safePart(name) + '/')) throw Error('目标冲突');
+      const segments = file.split('/');
+      let prefix = '';
+      for (const [i, part] of segments.entries()) {
+        prefix = prefix ? prefix + '/' + part : part;
+        const id = canonical(prefix),
+          directory = i < segments.length - 1;
+        const node = nodes.get(id);
+        if (node && (!directory || !node.directory || node.name !== prefix))
+          throw Error('目标路径大小写、字符规范或文件类型冲突');
+        nodes.set(id, { name: prefix, directory });
+      }
       this.lab.assertExactCase(file);
-      names.add(canonical(file));
       targets.set(key, file);
       const old = this.lab.read(file, maxBytes - size);
       if (old) {
@@ -225,9 +240,10 @@ export class SaveWorkflow {
   }
 
   private journal(plan: Plan) {
-    // Different Steam accounts can share the exact same OS Documents folder.
-    // Block the game across profiles, but only the original target can read the reference.
-    const key = [plan.appid, canonical(safePart(plan.device.name))];
+    // Accounts and alternate AppIDs can share a physical save folder.
+    // Use one recovery lock per virtual device. Only the original target
+    // can see the rollback reference. Other devices remain independent.
+    const key = [canonical(safePart(plan.device.name))];
     return 'recovery/' + sha(Buffer.from(JSON.stringify(key))) + '.json';
   }
 
@@ -237,7 +253,7 @@ export class SaveWorkflow {
     if (!data) return null;
     const ref = JSON.parse(data.toString());
     if (ref?.target !== recoveryTarget(plan))
-      throw Error('上次恢复未完成，回滚位置已变化，请使用原档案、设备和目录');
+      throw Error('这台设备上次恢复未完成，回滚位置已变化，请使用原游戏、原档案和目录');
     const prefix = ['archives', plan.device.account, plan.appid, 'rollback', ''].join('/');
     if (
       ref?.kind !== 'rollback' ||
@@ -252,12 +268,17 @@ export class SaveWorkflow {
   }
 
   async preview(plan: Plan, ref: ArchiveRef) {
+    plan = structuredClone(plan);
+    ref = { ...ref };
     this.pendingRecovery(plan);
     return (await this.inspect(plan, ref)).preview;
   }
 
   async restore(plan: Plan, ref: ArchiveRef, confirmation: { confirmed: boolean; token: string }) {
     if (confirmation?.confirmed !== true) throw Error('恢复需要手动确认');
+    plan = structuredClone(plan);
+    ref = { ...ref };
+    confirmation = { ...confirmation };
     const assertRecovery = () => {
       const pending = this.pendingRecovery(plan);
       if (

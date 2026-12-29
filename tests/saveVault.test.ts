@@ -214,6 +214,12 @@ it('binds interrupted and completed undo to the original device, user and direct
     await expect(flow2.restore(x, rollback, { confirmed: true, token })).rejects.toThrow('回滚位置');
     expect(flow2.pendingRecovery(plan)).toEqual(rollback);
   }
+  const alias = f.games.get(902)!;
+  const equivalent = planLocations(alias, device);
+  expect(resolveKey(equivalent, f.slot)).toBe(original);
+  expect(() => flow2.pendingRecovery(equivalent)).toThrow('恢复未完成');
+  expect((await flow2.exportBatch([{ game: alias, device }], 'all'))[0].archive).toBeUndefined();
+  expect(flow2.pendingRecovery(f.dest)).toBeNull();
   const switched = planLocations(f.game, { ...device, account: 1001 });
   expect(resolveKey(switched, f.slot)).toBe(original);
   expect(() => flow2.pendingRecovery(switched)).toThrow('原档案');
@@ -287,4 +293,41 @@ it('stops rotating if a retained copy disappears between removals', async () => 
   await expect(vault.prune(f.source, 3, { token, confirmed: true })).rejects.toThrow('缺失或已变化');
   expect(spy).toHaveBeenCalledTimes(1);
   expect((await vault.retention(f.source, 3)).versions).toHaveLength(4);
+});
+
+it('captures the destination, request list and reference before any asynchronous work', async () => {
+  put(1);
+  const device = { ...f.win, manual: ['saves'] };
+  const original = planLocations(f.game, device);
+  const requests = [
+    { game: f.game, device },
+    { game: f.game, device },
+  ];
+  const tokens = flow.previewBatch(requests, 'all').rows.map((r) => r.token!);
+  const pending = flow.exportBatch(requests, 'all', tokens);
+  device.account = 1001;
+  device.name = 'Other';
+  device.manual[0] = 'changed';
+  requests.splice(1);
+  tokens[1] = 'later';
+  const rows = await pending;
+  expect(original.device).toMatchObject({ account: 1000, name: 'Desktop', manual: ['saves'] });
+  expect(rows).toHaveLength(2);
+  for (const row of rows) expect(row.archive?.relative).toMatch(/^archives\/1000\/901\/save\/901_Desktop_/);
+  const ref = { ...rows[0].archive! };
+  const copy = vault.copyTo(space, original, ref);
+  ref.relative = rows[1].archive!.relative;
+  original.device.account = 1004;
+  const copied = await copy;
+  expect(copied.ref.relative).toBe(rows[0].archive!.relative);
+  const dest = structuredClone(f.dest);
+  const token = (await flow.preview(dest, copied.ref)).token;
+  const confirm = { confirmed: true, token };
+  const apply = flow.restore(dest, copied.ref, confirm);
+  dest.device.account = 1111;
+  dest.locations.splice(0);
+  confirm.token = 'changed';
+  copied.ref.relative = 'not-a-file';
+  await apply;
+  expect(f.lab.read(resolveKey(f.dest, f.slot))?.toString()).toBe('slot 1');
 });
