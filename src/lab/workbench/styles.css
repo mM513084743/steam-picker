@@ -524,7 +524,12 @@ option {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--link) 10%, var(--panel)), transparent 72%);
+  background: linear-gradient(
+    90deg,
+    var(--panel) 0,
+    var(--panel) min(175px, 65%),
+    transparent min(268px, 93%)
+  );
 }
 .landscape {
   position: absolute;

@@ -10,7 +10,7 @@ import {
   type Mode,
 } from '../party';
 import { day, seats, squad } from '../../../tests/lab/catalog';
-import { seeded } from '../discovery';
+import { eligible, seeded } from '../discovery';
 import { games, Note, Options, Section, Check, Empty } from './parts';
 
 const example = squad();
@@ -33,10 +33,12 @@ function Lists({
   update,
   clear,
   exists,
+  active,
 }: {
   update: (s: Share) => void;
   clear: () => void;
   exists: boolean;
+  active: boolean;
 }) {
   const [raw, setRaw] = useState('');
   const [preview, setPreview] = useState<Share>();
@@ -134,7 +136,9 @@ function Lists({
                     games.filter((g) => preview.games.some((r) => r.appid === g.appid)).length +
                     ' 款'
                   : exists
-                    ? '已加入当前小队。'
+                    ? active
+                      ? '已加入当前小队。'
+                      : '已导入，未选入当前小队。'
                     : '粘贴内容只保留在此页，刷新后清空。')}
             </p>
             {preview && (
@@ -184,9 +188,8 @@ export function Team({ inventory }: { inventory: typeof games }) {
   );
   const selected =
     report?.rows.flatMap((row) => {
-      const eligible = row.match.filter((m) => mode === 'any' || mode === m.mode);
-      const choices =
-        view === 'oneShort' ? eligible.filter((m) => !m.host) : eligible.filter((m) => m.canTry);
+      const matches = row.match.filter((m) => mode === 'any' || mode === m.mode);
+      const choices = view === 'oneShort' ? matches.filter((m) => !m.host) : matches.filter((m) => m.canTry);
       const show =
         view === 'oneShort'
           ? row.oneShort
@@ -249,7 +252,10 @@ export function Team({ inventory }: { inventory: typeof games }) {
         </div>
         <small>
           {report
-            ? '已读 ' + report.visible + ' 份清单 · ' + [...new Set(report.dates)].sort().join(' / ')
+            ? '已读 ' +
+              report.visible +
+              ' 份清单' +
+              (report.dates.length ? ' · ' + [...new Set(report.dates)].sort().join(' / ') : '')
             : '请选择至少一位好友。'}
           {fixed ? ' · 小队已记在此页' : ''}
         </small>
@@ -344,7 +350,11 @@ export function Team({ inventory }: { inventory: typeof games }) {
                   ))}
                 </div>
               ) : (
-                <Empty>这里没有符合条件的游戏，可以调整玩法或小队人数。</Empty>
+                <Empty>
+                  {view !== 'oneShort' && !eligible(inventory).length
+                    ? '当前没有可抽的游戏，请在「库存整理」查看通关标记。'
+                    : '这里没有符合条件的游戏，可以调整玩法或小队人数。'}
+                </Empty>
               )}
               <Note>
                 没列出也可能是没分享。在线联机要各自核对许可，家庭共享不按独立副本计算。人数未知时请先确认。
@@ -404,6 +414,7 @@ export function Team({ inventory }: { inventory: typeof games }) {
           if (fixed?.labels.includes(current)) setFixed(undefined);
         }}
         exists={!!added}
+        active={labels.includes(current)}
       />
     </>
   );

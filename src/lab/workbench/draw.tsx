@@ -3,7 +3,7 @@ import { RotateCcw, Dices, Shuffle, Star, Sparkles } from 'lucide-react';
 import { emptyStreak } from '../../core/rarityTrial';
 import { back, type Pack } from '../skin';
 import { odds, presets, ratingTrials, trialSize } from '../odds';
-import { approaches, explore, sessionPool, seeded, type Vote } from '../discovery';
+import { approaches, eligible, explore, sessionPool, seeded, type Vote } from '../discovery';
 import type { CloudProps } from './cloud';
 import type { Inventory } from './organize';
 import { noon, votes } from '../../../tests/lab/catalog';
@@ -278,11 +278,13 @@ export function Discover({ support, model }: CloudProps & { model: Inventory }) 
         </div>
       ) : (
         <Empty>
-          {install || noSync
-            ? '没有同时符合条件的游戏，试试减少筛选条件。'
-            : limit !== 'any'
-              ? '这段时间里没有合适的游戏，试试放宽时长。'
-              : '当前没有可抽的游戏，请在「库存整理」查看通关标记。'}
+          {!eligible(inventory).length
+            ? '当前没有可抽的游戏，请在「库存整理」查看通关标记。'
+            : install || noSync
+              ? '没有同时符合条件的游戏，试试减少筛选条件。'
+              : limit !== 'any'
+                ? '这段时间里没有合适的游戏，试试放宽时长。'
+                : '当前没有可抽的游戏。'}
         </Empty>
       )}
       <Note>
