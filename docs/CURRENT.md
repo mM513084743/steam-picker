@@ -1,10 +1,12 @@
 # 当前进度
 
-最后核对于 2026-12-28（香港时间）。[项目入口](../PROJECT.md) · [任务板](../TASKS.md)
+最后核对于 2026-12-29（香港时间）。[项目入口](../PROJECT.md) · [任务板](../TASKS.md)
 
 ## 恢复工作
 
 - C024 [抽卡与日历](versions/v0.5.11.md) 已完成本地验收，未发布。
+
+- C022 [PickDeck 官网](WEBSITE.md)已由林确认 M3 定稿。WSL 独立仓库 `~/src/pickdeck-web` 的 `main` 初始提交为 `4d0f8c9`。已验证静态构建、正式版与离线回退、v0.5.9 两个安装包的 SHA-256 和 DNSSEC。暂未推送或部署，下一阶段为独立 GitHub 仓库与 Cloudflare Pages 预览。
 
 - 最新正式版为 [v0.5.9](versions/v0.5.9.md)，当前本地开发包版本为 0.5.11。
 - 旧中文名工作目录保留在 archive/name-probe-20261227，原型仍在 feature/fx-holo-pack，release/v0.5.5 为历史发布分支。原目录中的未提交材料仅在本地。开发使用 develop，界面新任务从最新的 origin/develop 起步。
