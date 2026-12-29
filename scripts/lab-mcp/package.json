@@ -1,0 +1,10 @@
+{
+  "name": "pickdeck-mcp-sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Optional stdio interoperability probe for synthetic data only",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
+  }
+}
