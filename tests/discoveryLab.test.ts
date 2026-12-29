@@ -69,3 +69,34 @@ describe('matched recommendation experiments', () => {
     expect(() => followThrough([pick(500)], [], 499)).toThrow();
   });
 });
+
+it('uses whole observation intervals and keeps duplicate selections ambiguous at exact boundary times', () => {
+  const pick = (at: number) => ({ at, appid: 3 });
+  const stamp = (lastPlayed: number) => ({ at: 300000, appid: 3, lastPlayed, minutes: null });
+  const found = followThrough(
+    [pick(100000), pick(0), pick(100000), pick(1)],
+    [stamp(100001), stamp(1), stamp(86401)],
+    300000,
+  );
+  expect(found.map((row) => row.status)).toEqual(['overlap', 'observed', 'overlap', 'observed']);
+  const point = (at: number, minutes: number) => ({ at, appid: 3, minutes, lastPlayed: null });
+  const result = followThrough(
+    [pick(0), pick(1)],
+    [point(0, 10), point(86400, 20), point(86401, 30)],
+    100000,
+  );
+  expect(result.map((row) => row.status)).toEqual(['overlap', 'observed']);
+});
+
+it('handles a dense history of ten thousand overlapping choices while preserving input order', () => {
+  const choices = Array.from({ length: 10000 }, (_, i) => ({ appid: 901, at: i * 3600 })).reverse();
+  const observations = choices.map((c) => ({
+    appid: c.appid,
+    at: c.at + 55,
+    lastPlayed: c.at + 10,
+    minutes: c.at / 3600 + 1,
+  }));
+  const output = followThrough(choices, observations, 36000000);
+  expect(output.filter((x) => x.status === 'overlap')).toHaveLength(9999);
+  expect(output.at(-1)).toEqual({ appid: 901, at: 0, status: 'observed' });
+});

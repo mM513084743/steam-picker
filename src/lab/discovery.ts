@@ -141,34 +141,63 @@ export function followThrough(choices: Choice[], points: Observation[], asOf: nu
   const end = (c: Choice) => c.at + 86400;
   const finite = (n: number | null): n is number => n !== null && Number.isSafeInteger(n) && n >= 0;
   if (!finite(asOf) || choices.some((c) => !finite(c.at) || c.at > asOf)) throw Error('选定时间无效');
-  const byId = new Map<number, Observation[]>();
-  for (const p of points) {
-    if (!finite(p.at) || p.at > asOf) continue;
-    const rows = byId.get(p.appid) ?? [];
-    rows.push(p);
-    byId.set(p.appid, rows);
+  type Interval = [start: number, end: number];
+  type Series = { picks: number[]; samples: Observation[]; times: Interval[]; gains: Interval[] };
+  const games = new Map<number, Series>();
+  choices.forEach((c, i) => {
+    let group = games.get(c.appid);
+    if (!group) {
+      group = { picks: [], samples: [], times: [], gains: [] };
+      games.set(c.appid, group);
+    }
+    group.picks.push(i);
+  });
+  for (const row of points) {
+    if (finite(row.at) && row.at <= asOf) games.get(row.appid)?.samples.push(row);
   }
-  for (const rows of byId.values()) rows.sort((a, b) => a.at - b.at);
-  return choices.map((c, index) => {
-    let seen = false,
-      ambiguous = false,
-      before: Observation | undefined;
-    const overlaps = (a: number, b: number) =>
-      choices.some((other, i) => index !== i && other.appid === c.appid && other.at < b && end(other) > a);
-    for (const p of byId.get(c.appid) ?? []) {
-      if (p.at < c.at) continue;
-      if (finite(p.lastPlayed) && p.lastPlayed > c.at && p.lastPlayed <= end(c) && p.lastPlayed <= p.at) {
-        if (overlaps(p.lastPlayed - 1, p.lastPlayed)) ambiguous = true;
-        else seen = true;
-      }
-      if (p.at > end(c) || !finite(p.minutes)) continue;
-      if (before && finite(before.minutes) && p.at > before.at && p.minutes > before.minutes) {
-        if (overlaps(before.at, p.at)) ambiguous = true;
-        else seen = true;
-      }
+  // Each stream is ordered by both start and end. Only the first interval
+  // starting on or after the lower bound can be the earliest complete one.
+  function within(rows: Interval[], from: number, to: number) {
+    let lo = 0,
+      hi = rows.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (rows[mid][0] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < rows.length && rows[lo][1] <= to;
+  }
+  const status: ('observed' | 'overlap' | 'pending' | 'unknown')[] = Array(choices.length);
+  for (const { picks, samples, times, gains } of games.values()) {
+    picks.sort((a, b) => choices[a].at - choices[b].at);
+    samples.sort((a, b) => a.at - b.at);
+    let before: Observation | undefined;
+    for (const p of samples) {
+      if (finite(p.lastPlayed) && p.lastPlayed <= p.at) times.push([p.lastPlayed - 1, p.lastPlayed]);
+      if (!finite(p.minutes)) continue;
+      if (before && finite(before.minutes) && p.at > before.at && p.minutes > before.minutes)
+        gains.push([before.at, p.at]);
       before = p;
     }
-    const status = seen ? 'observed' : ambiguous ? 'overlap' : asOf < end(c) ? 'pending' : 'unknown';
-    return { ...c, status } as const;
-  });
+    times.sort((a, b) => a[0] - b[0]);
+    const has = (from: number, to: number) =>
+      from < to && (within(times, from, to) || within(gains, from, to));
+    picks.forEach((index, i) => {
+      const choice = choices[index],
+        until = end(choice);
+      // All windows have the same span. The previous window ends latest
+      // among earlier picks; the next one starts first among later picks.
+      // A unique signal must fit in the interval left between those two.
+      const from = i ? Math.max(choice.at, end(choices[picks[i - 1]])) : choice.at;
+      const to = i + 1 < picks.length ? Math.min(until, choices[picks[i + 1]].at) : until;
+      status[index] = has(from, to)
+        ? 'observed'
+        : has(choice.at, until)
+          ? 'overlap'
+          : asOf < until
+            ? 'pending'
+            : 'unknown';
+    });
+  }
+  return choices.map((c, i) => ({ ...c, status: status[i] }) as const);
 }
