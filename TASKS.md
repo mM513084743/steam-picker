@@ -6,6 +6,7 @@
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
+| [C030 罗盘与皇帝卡背](docs/versions/v0.5.11.md#c030-罗盘与皇帝卡背) | Codex | 暮色、极光两套卡背及官网本地实机原型 | 普通和沉浸只对 UR 换图，其余四套不变，简易版不加载卡背 | 客户端 `7f4361f` 和原型均已本地验证，未发布 |
 | [C029 组内游戏浏览](docs/versions/v0.5.11.md#c029-组内游戏浏览) | Codex、Gemini | 3D 收藏架、虚拟列表、六主题与导航 | 左右联动、单击选中、详情与抽选返回、千款游戏和低性能降级 | 本地集成于 `0e200cd`，Windows 专项通过，待林体验 |
 | [C028 音效恢复](docs/versions/v0.5.11.md#c028-恢复原版音效) | Codex | 三套主题普通音效、全部沉浸音效 | 比对旧版触发、音量与时差，检查静音及换肤 | 已在 `746aaad` 完成，Windows 桌面验证通过，待试听 |
 | [C027 GitHub 构建来源证明](docs/RELEASE.md#verify-provenance) | Codex | 工作流、下载和安全说明、发布手册 | 三份文件均通过验证，拒绝错误来源和改动，保留旧版 | 已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1) 和 [main](https://github.com/mM513084743/steam-picker/pull/2)，试构建和本机核验通过 |
