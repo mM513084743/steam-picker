@@ -153,8 +153,10 @@ export async function checkPickerAudit(ctx) {
     await waitForBatch(1);
     await w.locator('.pk-pick').first().click({button:'right'});
     await w.getByText('管理手动分组',{exact:true}).click();
-    await w.getByLabel(names[1]).check();
+    // The checkbox is controlled by the asynchronous IPC save, not the click.
+    await w.getByLabel(names[1]).click();
     await w.getByLabel(names[1]).and(w.locator(':checked:enabled')).waitFor();
+    assert.deepEqual((await load()).groups.find(g => g.name === names[1]).members, [gameId]);
     await w.keyboard.press('Escape');
     await test('return-library').click();
     const select = w.getByLabel('游戏库分组', {exact:true});
