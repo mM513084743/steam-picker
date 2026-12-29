@@ -26,8 +26,7 @@ const variants = new Set(['experimental', 'ge', 'native', 'notListed', 'official
 export type Community = { reports: number; native: number; unspecified: number };
 // Count contributions in a *single* export. The exports overlap. Neither a
 // report nor its variant means "works". Deliberately omit author and free text.
-export function communityIndex(entries: Iterable<unknown>) {
-  const byId = new Map<number, Community>();
+export function communityIndex(entries: Iterable<unknown>, byId = new Map<number, Community>()) {
   let rejected = 0;
   for (const entry of entries) {
     const { appId, variant } =

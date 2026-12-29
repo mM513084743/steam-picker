@@ -13,6 +13,7 @@ if (experiment === 'mcp') {
       'report',
       'almanac',
       'manifest',
+      'proton',
       'saves',
       'vault',
       'explore',
