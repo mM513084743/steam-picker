@@ -362,6 +362,7 @@ export interface OwnedSyncSummary {
   createdProfile?: boolean;
   profileId?: number;
   totalImported?: number;
+  addedGames?: number;
 }
 
 export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error';
@@ -383,6 +384,8 @@ export interface SteamStatus {
 export interface SteamSyncResult {
   ok: boolean;
   code?:
+    | 'cancelled'
+    | 'save_failed'
     | 'account_mismatch'
     | 'not_logged_in'
     | 'network'

@@ -727,6 +727,16 @@ export function registerIpc(ctx: AppContext): void {
     // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
     emitStep('library', 1, '第 1/5 步：正在检查并同步最新的 Steam 游戏清单……');
     const silent = await ctx.steam.syncSilent();
+    // 取消或写入失败均为终止结果。不要再尝试其他来源，也不继续改标签、安装与隐藏记录。
+    if (silent.code === 'cancelled' || silent.code === 'save_failed') {
+      const message = silent.message ?? '游戏库未更新。';
+      emitStep('done', 5, message);
+      return {
+        ok: false, error: message, libraryMessage: message, librarySource: 'none',
+        addedGames: 0, installedMatched: 0, hiddenSynced: 0, tagsSucceeded: 0,
+        tagsFailed: 0, localCoversReused: 0, warnings,
+      };
+    }
     if (silent.ok) {
       librarySource = 'silent_steam';
       addedGames = silent.diff?.added ?? 0;
@@ -758,6 +768,7 @@ export function registerIpc(ctx: AppContext): void {
         });
         if (owned.ok) {
           librarySource = 'web_api';
+          addedGames = owned.addedGames ?? 0;
           libraryMessage = owned.message ?? '已通过 Steam Web API 更新自己购买的游戏与精确时长';
         } else if (owned.error) {
           warnings.push(owned.error);

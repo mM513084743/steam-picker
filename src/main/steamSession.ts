@@ -1,6 +1,6 @@
 /** Electron 内嵌 Steam 登录窗口与同源家庭库同步。 */
 import { BrowserWindow, app, session, shell, type Session } from 'electron';
-import { validateAndNormalizeSnapshot, maskSteamId } from '../core/snapshot';
+import { validateAndNormalizeSnapshot, maskSteamId, SnapshotUpdateCancelled } from '../core/snapshot';
 import type {
   FamilySnapshot,
   PendingAccount,
@@ -471,15 +471,6 @@ export class SteamSession {
         return { ok: false, code, message: result.message || '后台同步失败' };
       }
 
-      if (result.countryCode && /^[A-Z]{2}$/.test(result.countryCode)) {
-        this.lastDetectedCountry = result.countryCode;
-        try {
-          this.deps.onCountryDetected?.(result.countryCode);
-        } catch {
-          /* ignore */
-        }
-      }
-
       const validation = validateAndNormalizeSnapshot(result.report);
       if (!validation.ok) {
         this.restoreStatusAfterSync();
@@ -507,7 +498,7 @@ export class SteamSession {
           message: `后台登录会话属于 ${maskSteamId(detectedSteamId)}，与当前档案 ${maskSteamId(active.steamid)} 不同，请确认是否切换档案。`,
         };
       }
-      return this.applySnapshotInternal(snapshot, false);
+      return this.applySnapshotInternal(snapshot, false, result.countryCode);
     } catch (error) {
       this.restoreStatusAfterSync();
       return {
@@ -573,15 +564,6 @@ export class SteamSession {
       return { ok: false, code, message };
     }
 
-    if (result.countryCode && /^[A-Z]{2}$/.test(result.countryCode)) {
-      this.lastDetectedCountry = result.countryCode;
-      try {
-        this.deps.onCountryDetected?.(result.countryCode);
-      } catch {
-        /* ignore */
-      }
-    }
-
     const validation = validateAndNormalizeSnapshot(result.report);
     if (!validation.ok) {
       this.restoreStatusAfterSync();
@@ -611,12 +593,16 @@ export class SteamSession {
         message: `当前登录的是 ${maskSteamId(detectedSteamId)}，与当前档案 ${maskSteamId(active.steamid)} 不同。请确认是否切换到该账号；不会与当前档案合并。`,
       };
     }
-    return this.applySnapshotInternal(snapshot, false);
+    return this.applySnapshotInternal(snapshot, false, result.countryCode);
   }
 
-  private applySnapshotInternal(snapshot: FamilySnapshot, switched: boolean): SteamSyncResult {
+  private applySnapshotInternal(snapshot: FamilySnapshot, switched: boolean, country?: string | null): SteamSyncResult {
     try {
       const applied = this.deps.applySnapshot(snapshot, 'embedded');
+      if (country && /^[A-Z]{2}$/.test(country)) {
+        this.lastDetectedCountry = country;
+        try { this.deps.onCountryDetected?.(country); } catch { /* 游戏库已保存 */ }
+      }
       this.pendingReport = null;
       this.pendingAccount = null;
       this.currentSteamId = snapshot.steamid;
@@ -638,10 +624,15 @@ export class SteamSession {
         diff: applied.diff,
       };
     } catch (error) {
+      if (error instanceof SnapshotUpdateCancelled) {
+        this.discardPendingReport();
+        this.restoreStatusAfterSync();
+        return { ok: false, code: 'cancelled', message: error.message };
+      }
       this.restoreStatusAfterSync();
       return {
         ok: false,
-        code: 'unknown',
+        code: 'save_failed',
         message: `保存游戏库文件失败：${error instanceof Error ? error.message : String(error)}`,
       };
     }

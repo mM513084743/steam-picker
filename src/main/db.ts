@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { computeDrawnWithin7d, evaluateCandidates, pickWeighted } from '../core/picker';
 import { groupCandidates, type NameCandidateGroup, type NameProbeResult } from '../core/nameCandidates';
-import { hasCjk, maskSteamId, previewCounts } from '../core/snapshot';
+import { hasCjk, maskSteamId, previewCounts, SnapshotUpdateCancelled } from '../core/snapshot';
 import type { ManifestEntry, InstallScanResult } from './installScanner';
 import type {
   AliasImportResult,
@@ -459,7 +459,7 @@ export class AppDatabase {
     const changes = this.snapshotChanges(profile.id, snapshot);
     if (changes.removed && (this.confirmRemoval || this.filePath !== ':memory:') &&
         !this.confirmRemoval?.(changes, snapshot.steamid)) {
-      throw new Error('已取消更新，原游戏库未更改。');
+      throw new SnapshotUpdateCancelled();
     }
     if (this.filePath === ':memory:') return;
     // 同步生成包含 WAL 中已提交数据的独立副本，成功后才替换上一份。
@@ -1786,16 +1786,17 @@ export class AppDatabase {
     return rows.map((r) => Number(r.appid));
   }
 
-  getRawPlaytimeMap(profileId: number): Map<number, { rtRaw: number; ownedByMe: boolean; excludeReason: number }> {
+  getRawPlaytimeMap(profileId: number): Map<number, { rtRaw: number; ownedByMe: boolean; hasOwner: boolean; excludeReason: number }> {
     const rows = this.db
       .prepare(
         `SELECT g.appid, g.rt_playtime_raw, g.exclude_reason,
+           EXISTS (SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid) AS has_owner,
            EXISTS (SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid AND o.is_me = 1) AS is_me
          FROM games g WHERE g.profile_id = ?`,
       )
-      .all(profileId) as { appid: number; rt_playtime_raw: number; exclude_reason: number; is_me: number }[];
+      .all(profileId) as { appid: number; rt_playtime_raw: number; exclude_reason: number; is_me: number; has_owner: number }[];
     return new Map(
-      rows.map((r) => [Number(r.appid), { rtRaw: Number(r.rt_playtime_raw), ownedByMe: Number(r.is_me) === 1, excludeReason: Number(r.exclude_reason) }]),
+      rows.map((r) => [Number(r.appid), { rtRaw: Number(r.rt_playtime_raw), hasOwner: !!r.has_owner, ownedByMe: Number(r.is_me) === 1, excludeReason: Number(r.exclude_reason) }]),
     );
   }
 
