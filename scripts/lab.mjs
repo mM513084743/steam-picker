@@ -7,7 +7,17 @@ if (experiment === 'mcp') {
   await import('./lab-mcp/probe.mjs');
 } else {
   if (
-    !['library', 'rarity', 'report', 'almanac', 'manifest', 'saves', 'vault', 'explore'].includes(experiment)
+    ![
+      'library',
+      'rarity',
+      'report',
+      'almanac',
+      'manifest',
+      'saves',
+      'vault',
+      'explore',
+      'workbench',
+    ].includes(experiment)
   )
     throw Error('Unknown experiment');
   const output = await build({

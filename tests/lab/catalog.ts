@@ -50,7 +50,9 @@ export function catalog(n = names.length) {
       fullyInstalled: installed,
       installed,
       sizeOnDisk: installed && i % 7 !== 5 ? (300 + i * 191) * 1048576 : null,
-      lastPlayed: minutes ? Math.floor(noon / 1000) - (1 + i * 31) * 86400 : null,
+      lastPlayed: minutes
+        ? Math.floor(noon / 1000) - (i === 2 ? 2 : 1 + ((i * 31) % 315)) * 86400 - 7200
+        : null,
       playtimeMinutes: minutes,
       playtimeSource: minutes === null ? 'unknown' : 'family',
       metadata: { positive: 78 + (i % 22), reviews: 125 + i * 63 },

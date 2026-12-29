@@ -8,7 +8,8 @@ import { rehearseTransfer } from '../../src/lab/saves/portable';
 import { ME, makeApp, makeSnapshot } from '../helpers';
 import { fixtures } from './saveFixtures';
 
-export async function vaultDemo() {
+export type SampleZip = { appid: number; bytes: Buffer; sha256: string };
+export async function vaultDemo(collect?: (archives: SampleZip[]) => void) {
   const { lab, games, game, win, linux, source, dest, slot } = fixtures();
   const disk = new SaveSandbox();
   const db = new AppDatabase(':memory:');
@@ -60,6 +61,20 @@ export async function vaultDemo() {
       filtered.filter((v) => v.archive).map((v) => v.appid),
       [904],
     );
+    if (collect)
+      collect(
+        rows.flatMap((row) =>
+          row.archive
+            ? [
+                {
+                  appid: row.appid,
+                  bytes: lab.read(row.archive.relative)!,
+                  sha256: row.archive.sha256,
+                },
+              ]
+            : [],
+        ),
+      );
     const gate = new ExitGate();
     const ready =
       gate.observe('running', 0) ||
