@@ -4,6 +4,9 @@
 
 ## 恢复工作
 
+- C025 [核心专项](CORE_LAB.md) 的五个阶段已在 develop 本地完成。基线为 `e6f4de9`，代码至 `0bde389`。Linux 267 项、Windows 263 项测试通过，另 4 项仅适用于 Linux。已验证两端构建和合成档案的桌面流程。无 GPU 合成的 Linux 开包压力测试仍有工作集告警，可选低内存模式通过。SteamOS 实机待测。
+- [活动报告和游戏黄历](contracts/activity.md) 仅接到数据接口。保底模拟与存档恢复均为独立实验。待确认保底上限及页面方案，尚未开放真实存档操作。C025 未改界面、未安排独立审查、未推送或发布。
+
 - C024 [抽卡与日历](versions/v0.5.11.md) 已完成本地验收，未发布。
 
 - C022 [PickDeck 官网](WEBSITE.md)已由林确认 M3 定稿。WSL 独立仓库 `~/src/pickdeck-web` 的 `main` 初始提交为 `4d0f8c9`。已验证静态构建、正式版与离线回退、v0.5.9 两个安装包的 SHA-256 和 DNSSEC。暂未推送或部署，下一阶段为独立 GitHub 仓库与 Cloudflare Pages 预览。
