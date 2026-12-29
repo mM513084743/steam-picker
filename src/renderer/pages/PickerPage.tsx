@@ -1,3 +1,4 @@
+import { manualMembership } from '../../core/groups';
 import { HistoryCalendar } from './HistoryCalendar';
 import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
@@ -667,16 +668,14 @@ function Picker({
     launchGameById(selected, batch.key);
   }
   function assignGroup(groupId: number) {
-    const ids = (store.groups ?? [])
-      .filter(
-        (g) =>
-          g.mode === 'manual' &&
-          !g.steam &&
-          (g.id === groupId ? !g.members.includes(menu) : g.members.includes(menu)),
-      )
-      .map((g) => g.id);
+    const expected = manualMembership(store.groups ?? [], menu);
+    const ids = expected.includes(groupId) ? expected.filter(id => id !== groupId) : [...expected, groupId];
     void run(async () => {
-      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
+      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids, expected }).catch(async error => {
+        const latest = await api.groups(profile, { op: 'list' });
+        setStore(s => ({ ...s, groups: latest }));
+        throw error;
+      });
       setStore((s) => ({ ...s, groups }));
       if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
       notify('已更新所属分组');

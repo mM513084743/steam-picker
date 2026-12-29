@@ -4,6 +4,7 @@ import {
   emptyGroup, ruleNames, type LibraryRule,
   groupName,
   groupFilter,
+  manualMembership,
   hasRule,
   normalizeCompany,
   type Group,
@@ -21,9 +22,9 @@ import './groups.css';
 function toggle<T>(items: T[], value: T) {
   return items.includes(value) ? items.filter((x) => x !== value) : [...items, value];
 }
-type Editor = { edit: Group } | { remove: Group } | { game: GameView; ids: number[] };
+type Editor = { edit: Group } | { remove: Group } | { game: GameView; ids: number[]; expected: number[] };
 
-export function useLibraryGroups(library: LibraryResponse, initial?: number) {
+export function useLibraryGroups(library: LibraryResponse, initial?: number, suspended = false) {
   const {
     games,
     profile: { id },
@@ -33,10 +34,19 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
   const [failed, setFailed] = useState(false);
   const [editor, show] = useState<Editor>();
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [revision, refresh] = useState(0);
+  const ready = loaded && !suspended;
   const [preview, setPreview] = useState<CollectionResult['preview']>();
   const notify = useToast();
   useEffect(() => {
+    // A scoped draw keeps the list mounted to preserve scroll and filters.
+    // Its group editor must be invalidated before returning to that list.
+    setLoaded(false);
+    setFailed(false);
+    show(undefined);
+    setPreview(undefined);
+    if (suspended) return;
     let live = true;
     getApi()
       .groups(id, { op: 'list' })
@@ -50,7 +60,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
         }
         if (live) {
           setGroups(list);
-          setReady(true);
+          setLoaded(true);
         }
       })
       .catch((e) => {
@@ -59,7 +69,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
     return () => {
       live = false;
     };
-  }, [id, notify]);
+  }, [id, notify, suspended, revision]);
   const index = useMemo(() => {
     const maps = new Map<number, Set<number>>();
     const ungrouped = new Set(games.map((g) => g.appid));
@@ -79,7 +89,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
   const active = groups.find(g => g.id === choice) ?? (initial !== undefined ? groups[0] : undefined);
   const selected = active?.id ?? (choice === -1 ? -1 : 0);
   async function commit(cmd: GroupCommand) {
-    if (busy) return;
+    if (busy || !ready) return;
     setBusy(true);
     try {
       const next = await getApi().groups(id, cmd);
@@ -89,6 +99,11 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
       show(undefined);
       notify(cmd.op === 'delete' ? '已删除分组，游戏仍保留在库中' : '分组已保存', 'success');
     } catch (e) {
+      if (cmd.op === 'assign') {
+        setLoaded(false);
+        show(undefined);
+        refresh(value => value + 1);
+      }
       notify(cleanError(e), 'error');
     } finally {
       setBusy(false);
@@ -122,12 +137,8 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
   }
   function assign(game: GameView) {
     if (!ready || busy) return;
-    show({
-      game,
-      ids: groups
-        .filter((g) => !g.steam && g.mode === 'manual' && g.members.includes(game.appid))
-        .map((g) => g.id),
-    });
+    const expected = manualMembership(groups, game.appid);
+    show({ game, ids: expected, expected });
   }
   const close = () => {
     if (!busy) show(undefined);
@@ -138,6 +149,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
       <select
         className="select"
         aria-label="游戏库分组"
+        disabled={busy || (!ready && !failed)}
         value={selected}
         onChange={(e) => select(Number(e.target.value))}
       >
@@ -253,7 +265,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
         />
       )}
 
-      {editor && (
+      {ready && editor && (
         <Modal
           size={'edit' in editor ? 'lg' : 'md'}
           title={
@@ -332,7 +344,7 @@ export function useLibraryGroups(library: LibraryResponse, initial?: number) {
                   <button
                     className="btn btn-primary"
                     disabled={busy}
-                    onClick={() => commit({ op: 'assign', appid: editor.game.appid, ids: editor.ids })}
+                    onClick={() => commit({ op: 'assign', appid: editor.game.appid, ids: editor.ids, expected: editor.expected })}
                   >
                     保存归属
                   </button>

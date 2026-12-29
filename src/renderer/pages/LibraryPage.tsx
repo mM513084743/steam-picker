@@ -129,16 +129,17 @@ export function LibraryPage({
     const timer = window.setInterval(tick,60000);
     return () => { live = false; window.clearInterval(timer); };
   }, [profile, suspended, refreshKey]);
+  const groups = useLibraryGroups(library, undefined, suspended);
+  const scopeReady = (groups.ready && !groups.busy) || (groups.failed && !groups.selected);
   // Wait for React to commit the enabled button or its fallback before restoring focus.
   useLayoutEffect(() => {
     const target = focus.current;
-    if (suspended || !target || (!pick && !error)) return;
+    if (suspended || !target || (!pick && !error) || (!scopeReady && !groups.failed)) return;
     const next = target.isConnected && !target.matches(':disabled') ? target :
       document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]');
     next?.focus({preventScroll:true});
     focus.current = null;
-  }, [suspended, pick, error]);
-  const groups=useLibraryGroups(library);
+  }, [suspended, pick, error, scopeReady, groups.failed]);
   const stats = library.stats;
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -242,7 +243,9 @@ export function LibraryPage({
     return sorted;
   }, [scoped, query, sourceFilter, statusFilter, sortBy, info, metric, tag, high]);
   const drawGames = useMemo(() => overview ? treasures.map(t=>t.game) : filtered, [overview, treasures, filtered]);
-  const summary = useMemo(() => drawSummary(drawGames,pick,now),[drawGames,pick,now]);
+  const summary = useMemo(() => scopeReady ? drawSummary(drawGames, pick, now) : {
+    drawable: null, reason: groups.failed ? '分组未能加载，请先切换到全部游戏。' : '正在更新分组…',
+  }, [drawGames, pick, now, scopeReady, groups.failed]);
   const draw = (immersive: boolean) => {
     if (!summary.drawable || suspended) return;
     focus.current = document.activeElement as HTMLElement;
