@@ -1162,6 +1162,15 @@ async function checkUpdates() {
 async function checkSound() {
   await w.context().addInitScript(() => {
     window.sfxPeak = 0;
+    window.sfxFiles = new Set();
+    window.sfxCues = new Set();
+    window.__smktSfxHook = cue => window.sfxCues.add(cue);
+    const fetchFile = window.fetch.bind(window);
+    window.fetch = (resource, ...args) => {
+      const url = new URL(resource.url ?? resource, location.href);
+      if (/\/(sfx-cc0|theme-sfx)\//.test(url.pathname)) window.sfxFiles.add(url.href);
+      return fetchFile(resource, ...args);
+    };
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function(dest, ...args) {
       if (dest instanceof AudioDestinationNode) {
@@ -1208,24 +1217,38 @@ async function checkSound() {
 
   await configure(true);
   const live = await pack();
-  await live.evaluate(async () => {
-    const ctx = new OfflineAudioContext(1, 44100, 44100);
-    for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
-      for (const cue of ['click','flip','open','reveal','rarity_high']) {
-        const url = '../theme-sfx/' + theme + '-' + cue + '.wav';
-        const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-        if (!audio.getChannelData(0).some(v => Math.abs(v) > 0.01)) throw new Error(url);
-      }
-    }
-  });
-  console.log('PASS 30 theme samples');
   await live.waitForFunction(() => window.sfxPeak > 0.001);
+  const switcher = w.getByRole('group', { name: '切换沉浸开包风格' });
+  for (const [label, theme] of [['暮色','forest'],['极光','prism'],['终末','endfield'],['莱茵','rhine'],['流体','apple'],['像素','balatro']]) {
+    await switcher.getByRole('button', { name: label, exact: true }).click();
+    await live.waitForFunction(key => document.documentElement.dataset.packTheme === key, theme);
+  }
+  await live.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout:14000 });
+  // Decode the recordings actually requested by the built app, including the
+  // three original host-side switcher clicks, rather than unused bundled files.
+  const counts = await w.evaluate(async () => {
+    const ctx = new OfflineAudioContext(1, 44100, 44100);
+    let original = 0, recent = 0;
+    for (const url of window.sfxFiles) {
+      const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+      if (!audio.getChannelData(0).some(v => Math.abs(v) > 0.001)) throw new Error(url);
+      if (url.includes('/sfx-cc0/')) original++;
+      else recent++;
+    }
+    return { original, recent };
+  });
+  assert.deepEqual(counts, { original:19, recent:12 });
+  console.log('PASS active recordings', counts);
   await w.waitForTimeout(1750);
   await live.evaluate(() => { window.sfxPeak = 0; });
   await live.locator('#vesselCanvas').press('Enter');
   await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
   await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
-  console.log('PASS sound');
+  await live.locator('#againBtn').waitFor({timeout:12000});
+  await live.locator('#flipAllBtn').evaluate(button => button.click());
+  await live.waitForFunction(() => ['click','burst','cardFlip'].every(cue => window.sfxCues.has(cue)));
+  assert.deepEqual(await live.evaluate(() => [...window.sfxFiles]), [], 'immersive effects should be synthesized');
+  console.log('PASS sound, mute, six theme switches and synthesized pack effects');
 }
 
 async function checkBrowserLibrary() {

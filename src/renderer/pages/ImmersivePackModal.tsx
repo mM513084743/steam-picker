@@ -74,6 +74,7 @@ export function ImmersivePackModal({
   }, [batchKey, cardPayloads, canDrawAgain]);
 
   useEffect(() => {
+    soundEngine.stopAllChannels();
     document.body.classList.add('is-immersive-open');
     return () => {
       document.body.classList.remove('is-immersive-open');
@@ -123,7 +124,7 @@ export function ImmersivePackModal({
     if (next === theme) return;
     setTheme(next);
     setZoomedAppid(null);
-    soundEngine.playUiClick(next);
+    soundEngine.playUiClick(next, 'immersive');
     frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme: next }, '*');
   };
 
