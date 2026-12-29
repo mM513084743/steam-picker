@@ -69,9 +69,16 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
       win.setContentSize(...args);
     }, [x,y]);
     await size(width, height);
-    await w.waitForFunction(([a,b]) => Math.abs(innerWidth-a) <= 2 && Math.abs(innerHeight-b) <= 2, [width,height]);
-    const [dx,dy] = await w.evaluate(([a,b]) => [a-innerWidth,b-innerHeight], [width,height]);
-    if (dx || dy) await size(width+dx, height+dy);
+    if (process.platform === 'win32') {
+      // A one-pixel breakpoint change makes the previous frame look close enough.
+      // Let the renderer acknowledge the resize before measuring native rounding.
+      await w.waitForFunction(([a,b]) => Math.abs(innerWidth-a) <= 2 && Math.abs(innerHeight-b) <= 2, [width,height]);
+      const [dx,dy] = await w.evaluate(async ([a,b]) => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return [a-innerWidth,b-innerHeight];
+      }, [width,height]);
+      if (dx || dy) await size(width+dx, height+dy);
+    }
     await w.waitForFunction(([a,b]) => innerWidth === a && innerHeight === b, [width,height]);
     await w.evaluate(async () => { await document.fonts.ready; });
   };
