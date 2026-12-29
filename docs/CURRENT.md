@@ -4,6 +4,9 @@
 
 ## 恢复工作
 
+- C027 [构建来源证明](RELEASE.md#verify-provenance)从公开基线 `d4bae8d` 独立提交为 `d8eb534`，已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1)（`68c7d6d`）和 [main](https://github.com/mM513084743/steam-picker/pull/2)（`df1bd8d`）。三次提交的文件树一致。公开基线 201 项测试、类型检查、构建、文档、20 个临时工作流场景和两次合并请求的 Windows 检查均通过。
+- [试构建](https://github.com/mM513084743/steam-picker/actions/runs/52517610712)和 Windows 本机分别验证安装版、便携版和清单。错误分支、改动一字节的清单均被拒绝。[本次证明](https://github.com/mM513084743/steam-picker/attestations/88356543)仅覆盖试构建。原 v0.5.9 标签、附件编号和摘要未变，未建草稿或发布。下次获准发布时应核验实际下载文件。
+
 - C026 [发布前审查](diagnostics-v0.5.11-audit.md)已完成，四位独立代理和 Codex 确认 18 项产品问题，尚未修复。优先处理取消后继续同步、共享时长误判、启动目标错误、分组和档案错写、授权清理失败。另有一项测试定位问题和一项待核实的离屏显示现象。现有两端默认验证通过，未覆盖全部新增场景。
 
 - C025 [核心专项](CORE_LAB.md) 的五个阶段已在 develop 本地完成。大肥鱼已逐项复核至 `c79436e`，[初审七项](CORE_LAB.md#七项修复与验证)全部通过。Linux 302 项、Windows 295 项测试通过，另 7 项仅适用于 Linux。两端构建与合成档案桌面流程通过。无 GPU 合成的 Linux 开包压力测试仍有工作集告警，可选低内存模式通过。SteamOS 实机待测。
