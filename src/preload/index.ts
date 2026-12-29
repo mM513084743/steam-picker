@@ -13,6 +13,8 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: SteamPickerApi = {
+  activityReport:(id,day,unit)=>ipcRenderer.invoke(IPC.activityReport,id,day,unit),
+  gameAlmanac:(day)=>ipcRenderer.invoke(IPC.gameAlmanac,day),
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),
   getBootstrap: () => ipcRenderer.invoke(IPC.bootstrap),
   checkUpdate: () => ipcRenderer.invoke(IPC.checkUpdate),

@@ -47,6 +47,9 @@ import type {
 } from './types';
 
 export interface SteamPickerApi {
+  activityReport(profileId:number, day:string, unit:import('../core/reportPeriod').ReportUnit):
+    ReturnType<typeof import('../main/activityReport').readActivityReport>;
+  gameAlmanac(day:string):Promise<ReturnType<typeof import('../core/gameAlmanac').gameAlmanac>>;
   batchCommand(profileId:number, command:import('../core/batch').Command):Promise<import('../core/batch').PickState|null>;
   getBootstrap(): Promise<BootstrapData>;
   checkUpdate(): Promise<string | null>;

@@ -1,6 +1,8 @@
 /** IPC 通道名（主进程 / preload 共用）。 */
 
 export const IPC = {
+  activityReport:'picker:activity-report',
+  gameAlmanac:'picker:almanac',
   batchCommand:'picker:command',
   bootstrap: 'app:bootstrap',
   checkUpdate: 'app:check-update',
