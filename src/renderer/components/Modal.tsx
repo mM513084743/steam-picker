@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { X } from 'lucide-react';
+import { openDialog } from './dialogFocus';
 
 function keepFocus(event: KeyboardEvent<HTMLDialogElement>) {
   event.stopPropagation();
@@ -54,25 +55,7 @@ export function Modal({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const dialog = ref.current!;
-    const active = document.activeElement;
-    const trigger = returnFocusRef?.current ?? active;
-    const parent = active?.closest('dialog');
-    dialog.showModal();
-    if (!dialog.contains(document.activeElement)) dialog.focus();
-    return () => {
-      dialog.close();
-      // Wait for React to finish removing nested dialogs and re-enabling triggers.
-      queueMicrotask(() => {
-        if (dialog.open) return;
-        if (trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.activeElement) {
-          trigger.focus({ preventScroll: true });
-        }
-        if (document.activeElement === document.body && parent?.open) parent.focus({ preventScroll: true });
-      });
-    };
-  }, [returnFocusRef]);
+  useLayoutEffect(() => openDialog(ref.current!, returnFocusRef?.current), [returnFocusRef]);
 
   const sizeClass = wide ? 'modal-xl' : `modal-${size}`;
   return (

@@ -13,7 +13,7 @@ export function openDialog(dialog: HTMLDialogElement, returnTo?: HTMLElement | n
       if (trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.activeElement) {
         // On a card the action row is hidden while focus and pointer are both
         // outside it. Re-enter via the card before focusing its original action.
-        if (trigger.closest('.pk-foot') && getComputedStyle(trigger).visibility === 'hidden') {
+        if (trigger.matches('.pk-foot button') && getComputedStyle(trigger).visibility === 'hidden') {
           trigger.closest('.pk-card-front')?.querySelector<HTMLElement>('.pk-pick')?.focus({ preventScroll: true });
         }
         trigger.focus({ preventScroll: true });
