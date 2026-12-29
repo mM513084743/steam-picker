@@ -154,3 +154,75 @@ it('conditionally refreshes a validated index and keeps the last known good inst
   }
   await expect(refreshManifest(async () => new Response(null, { status: 503 }))).rejects.toThrow('503');
 });
+
+it.each([
+  ['winAppData', 'win'],
+  ['winDocuments', 'win'],
+  ['winLocalAppData', 'win'],
+  ['winLocalAppDataLow', 'proton'],
+  ['xdgData', 'linux'],
+  ['xdgConfig', 'linux'],
+] as const)('collects only the named game directory below <%s>', (anchor, device) => {
+  const game = indexManifest(`SomeGame:
+  steam: {id: 901}
+  files:
+    <${anchor}>/SomeGame: {tags: [save]}`).get(901)!;
+  const plan = planLocations(game, f[device]);
+  expect(plan.skipped).toEqual([]);
+  expect(plan.locations).toHaveLength(1);
+  const key = anchor + '/SomeGame/slots/one.save';
+  f.lab.write(resolveKey(plan, key), Buffer.from('saved'));
+  f.lab.write(plan.locations[0].folder + '/SomeGameExtra/slots/one.save', Buffer.from('unrelated'));
+  expect(f.lab.collect(plan).files.map((entry) => entry.key)).toEqual([key]);
+  expect(() => resolveKey(plan, anchor + '/SomeGameExtra/slots/one.save')).toThrow('规则');
+});
+
+it('keeps shared roots, home containers and first-level globs out of single-directory rules', () => {
+  for (const device of [f.win, f.proton, f.linux]) {
+    const patterns = [
+      '<winAppData>',
+      '<winLocalAppData>/*',
+      '<winDocuments>/*.sav',
+      '<winDocuments>/G?me',
+      '<winDocuments>/My Games',
+      '<winDocuments>/My Games/**',
+      '<home>/Documents/My Games',
+      '<home>/Documents',
+      '<home>/AppData/Local',
+      '<home>/AppData',
+      '<home>/.config',
+      '<home>/.local/share',
+      '<xdgData>/Steam',
+      '<xdgData>/**',
+      '<xdgConfig>/app*',
+      '<xdgConfig>/..',
+      '<xdgData>/../outside',
+      '<xdgData>/Steam/userdata',
+      '<xdgData>/Steam/userdata/9999/901',
+      '<xdgData>/Steam/userdata/<storeUserId>/*',
+      '<xdgData>/Steam/steamapps/common/**',
+      '<winLocalAppData>/Microsoft',
+      '<winLocalAppData>/Steam/**',
+    ];
+    const rules = patterns.map((pattern) => ({ pattern, windows: true, linux: true }));
+    expect(planLocations({ ...f.game, rules }, device)).toMatchObject({ locations: [], skipped: patterns });
+  }
+  const rules = ['<winDocuments>/My Games/Game', '<home>/Documents/My Games/Game/*.sav'].map((pattern) => ({
+    pattern,
+    windows: true,
+    linux: false,
+  }));
+  expect(planLocations({ ...f.game, rules }, f.win).locations).toHaveLength(2);
+  const scoped = [
+    '<winLocalAppData>/Microsoft/Game/Saves',
+    '<winLocalAppData>/Steam/Game',
+    '<xdgData>/Steam/userdata/<storeUserId>/<storeGameId>/remote',
+    '<home>/.local/share/Steam/steamapps/common/Game/Saves',
+  ].map((pattern) => ({ pattern, windows: pattern.startsWith('<win'), linux: !pattern.startsWith('<win') }));
+  const game = { ...f.game, rules: scoped };
+  expect(planLocations(game, f.win).locations.map((loc) => loc.anchor)).toEqual([
+    'winLocalAppData',
+    'winLocalAppData',
+  ]);
+  expect(planLocations(game, f.linux).locations.map((loc) => loc.anchor)).toEqual(['xdgData', 'home']);
+});

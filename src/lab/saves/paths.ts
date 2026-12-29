@@ -40,6 +40,40 @@ export function segments(relative: string, allowGlob = false) {
   return parts.map((part) => safePart(part, allowGlob));
 }
 
+// A game may own one literal folder directly below Documents/AppData/XDG.
+// For <home>, first consume the known OS prefix. Shared containers are
+// never themselves game folders, and a glob cannot choose the game.
+function hasGameScope(anchor: string, parts: string[], account: number) {
+  if (anchor === 'base' || anchor === 'userdata') return true;
+  let offset = 0;
+  if (anchor === 'home') {
+    switch (parts[0].toLowerCase()) {
+      case 'appdata':
+        if (!/^(local|locallow|roaming)$/i.test(parts[1])) return false;
+        offset = 2;
+        break;
+      case '.local':
+        if (parts[1] !== 'share') return false;
+        offset = 2;
+        break;
+      case '.config':
+      case 'documents':
+      case 'saved games':
+        offset = 1;
+        break;
+      default:
+        return false;
+    }
+  }
+  // Vendor/launcher folders can be followed by a specific game. They must
+  // not become a recursive match for every game or every Steam account.
+  const shared = /^(my games|saved games|packages|steam|steamapps|common|compatdata|microsoft|temp|trash)$/i;
+  while (shared.test(parts[offset])) offset++;
+  if (/^userdata$/i.test(parts[offset]))
+    return parts[offset + 1] === String(account) && /^[1-9]\d*$/.test(parts[offset + 2]);
+  return !!parts[offset] && !/[?*]/.test(parts[offset]);
+}
+
 export function planLocations(game: SaveGame, device: Device): Plan {
   const { platform, name, installDir, osUser, account } = device;
   if (!validId(account) || !validId(game.appid) || !['windows', 'linux', 'proton'].includes(platform))
@@ -89,22 +123,8 @@ export function planLocations(game: SaveGame, device: Device): Plan {
     const [, anchor, pattern] = match;
     try {
       const parts = segments(pattern, true);
-      // Never enumerate a whole profile, Documents or AppData tree.
-      if (!['base', 'userdata'].includes(anchor) && (parts.length < 2 || /[?*]/.test(parts[0])))
+      if (!hasGameScope(anchor, parts, account) || parts.every((p) => /^[*?]+$/.test(p)))
         throw Error('范围过宽');
-      if (anchor === 'home') {
-        const first = parts[0].toLowerCase();
-        const offset = first === 'appdata' || first === '.local' ? 2 : 1;
-        if (
-          !['.config', '.local', 'appdata', 'documents', 'saved games'].includes(first) ||
-          (first === '.local' && parts[1] !== 'share') ||
-          (first === 'appdata' && !/^(local|locallow|roaming)$/i.test(parts[1])) ||
-          !parts[offset] ||
-          /[?*]/.test(parts[offset])
-        )
-          throw Error('范围过宽');
-      }
-      if (parts.every((p) => /^[*?]+$/.test(p))) throw Error('范围过宽');
       locations.push({ anchor, folder: anchors[anchor], pattern, windows: win });
     } catch {
       skipped.push(rule.pattern);

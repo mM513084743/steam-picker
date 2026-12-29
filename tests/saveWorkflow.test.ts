@@ -206,3 +206,19 @@ it('never overwrites a second target changed externally while writing the first'
   expect(lab.read(a)).toEqual(prior);
   expect(lab.read(b)).toEqual(concurrent);
 });
+
+it('exports a single-folder rule and restores it to the equivalent Proton prefix only', async () => {
+  const { lab, win, proton } = f;
+  const game = { ...f.game, rules: [{ pattern: '<winAppData>/SomeGame', windows: true, linux: false }] };
+  const dest = planLocations(game, proton);
+  const key = 'winAppData/SomeGame/slots/one.sav';
+  lab.write('devices/Desktop/drive_c/users/Player/AppData/Roaming/SomeGame/slots/one.sav', contents);
+  const [result] = await service.exportBatch([{ game, device: win }], 'all');
+  expect(result).toMatchObject({ status: 'saved', count: 1 });
+  const preview = await service.preview(dest, result.archive!);
+  expect(preview.create).toEqual([key]);
+  const restored = await service.restore(dest, result.archive!, { confirmed: true, token: preview.token });
+  expect(restored.changed).toBe(1);
+  expect(lab.read(resolveKey(dest, key))).toEqual(contents);
+  await expect(service.preview(f.dest, result.archive!)).rejects.toThrow('规则');
+});
