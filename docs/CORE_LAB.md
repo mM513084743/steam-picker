@@ -47,3 +47,21 @@ WSL Ubuntu 24.04、Node 26.15.0，在同机同输入每项 30 轮的中位数（
 运行 `npm run lab -- report` 可在内存中生成 365 天、每天一万款的样本。一次实测共 373 毫秒，定时器获得 41 次执行机会，最大间隔 19 毫秒，识别到预设的 364 次从零到正时长的变化。该值仅代表本机合成负载。
 
 历法使用 [lunar-typescript 1.9.0](https://github.com/6tail/lunar-typescript)，构建时打包，附带 [MIT 声明](../resources/lunar-typescript-LICENSE.txt)。依据[香港天文台 2026 年历](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2026e.pdf)核对当年全部 24 个节气日期，另测春节、闰月、公历闰日和十二值日。香港、洛杉矶和基里蒂马蒂三个时区的日期专项通过。宜忌为游戏改编，不影响真实抽选。
+
+## 4 · 存档助手沙盒
+
+运行 `npm run lab -- saves`。使用新建的私有临时目录，生成模拟 Windows、Linux 和 Proton 目录，结束时移除测试目录。本实验不接入 Electron，不读取真实用户目录或 Steam 配置，也不上传文件。普通自动化测试离线运行。
+
+- [清单解析](../src/lab/saves/manifest.ts)按 steam.id 和 id.steamExtra 建索引，忽略别名、启动命令、纯配置与非 Steam 规则。只处理明确标记为 save 的文件，重复 AppID 暂停自动匹配。支持独立手动目录、文件通配符和目录递归。注册表、其他盘符、无法确认的占位符和越界规则不自动处理。
+- [路径映射](../src/lab/saves/paths.ts)按当前游戏、模拟库、用户和平台展开。Proton 使用该游戏的 compatdata 前缀和 steamuser，Steam userdata 按给定账号与 AppID 隔离。跨机恢复重新匹配目标规则，压缩包内不记录真实绝对路径。
+- [导出与恢复](../src/lab/saves/workflow.ts)逐款汇报成功、跳过和失败。支持全部、只导出已确认无云、按所选请求集合导出。状态未知或冲突的游戏只允许在全部或手选中处理。游戏是否运行由测试注入，正在运行或状态不明时均停止。备份时复查源文件，按账号、游戏、设备、时间和随机后缀生成独立 ZIP。
+- [归档](../src/lab/saves/archive.ts)按条核对大小、CRC 和 SHA-256，拒绝路径越界、链接、重复名、文件目录冲突与超限解压。只给受控数字条目写入数据，目标由独立清单解析。单款上限 256 个文件、32 MiB 原始内容，仅为内存原型的安全界限。摘要用于发现意外损坏，不证明归档来源可信。
+- 恢复须先预览和确认，再生成和验证回滚 ZIP。变化会使预览失效。演练覆盖中途写入失败、外部改动、模拟剩余空间不足、游戏突然启动。发现运行中止写并保留回滚引用，待停止后重新预览确认。没有实测拔电或操作系统崩溃。真实目录授权、进程确认、跨进程并发、持久恢复日志、历史轮转、大文件流式处理、网盘和 NAS 均待后续接入。
+
+### 公开清单实测
+
+`npm run lab -- manifest` 是单独的联网诊断，只请求[上游 data 分支清单](https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/refs/heads/data/data/manifest.yaml)，不传个人库。遵循[上游格式](https://github.com/mtkennerly/ludusavi-manifest)与 [schema](https://github.com/mtkennerly/ludusavi-manifest/blob/master/data/schema.yaml)。支持 ETag 和 304，错误时保留已验证的进程内缓存。未把数据集打包进软件。仓库采用 MIT，数据还涉及 PCGamingWiki 等来源，对外分发前另核许可与署名。
+
+2026-12-29 读到 17,887,047 字节，SHA-256 为 `a02abf28c6971ff2a11afe10713b9c258a9f182be7fe3dac66acc5736349fdbb`。索引 66,364 个 Steam AppID，其中 20,882 个有可解析存档文件规则，172 个有映射冲突。代入模拟环境后，Windows 和 Proton 各有 17,897 个 ID 能生成至少一个候选位置，原生 Linux 有 3,404 个。平台数据有重叠，未检查磁盘文件存在性，不能当成成功恢复率。
+
+40,350 个 AppID 的云状态未知，明确为 false 的数量是零。缺标记不能判断无云。正式版若提供专项导出，需另有可靠的明确否定证据或用户确认。使用合成清单验证了三态和冲突处理。未接通自动上传。

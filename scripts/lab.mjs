@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 
 const [experiment = 'library', ...args] = process.argv.slice(2);
-if (!['library', 'rarity', 'report'].includes(experiment)) throw Error('Unknown experiment');
+if (!['library', 'rarity', 'report', 'manifest', 'saves'].includes(experiment)) throw Error('Unknown experiment');
 const output = await build({
   entryPoints: ['tests/lab/' + experiment + '.ts'],
   platform: 'node',
