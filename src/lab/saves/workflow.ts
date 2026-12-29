@@ -4,6 +4,7 @@ import { canonical, decodeArchive, encodeArchive, maxBytes, maxZip, sha, type Sn
 import { type Cloud, type SaveGame } from './manifest';
 import { planLocations, resolveKey, type Plan, type Device, safePart } from './paths';
 import { SaveSandbox } from './sandbox';
+import { reconcileCloud } from '../compatibility';
 
 export type State = 'running' | 'stopped' | 'unknown';
 export type Request = { game: SaveGame; device: Device; confirmedCloud?: Cloud };
@@ -20,8 +21,7 @@ export type ExportRow = {
 };
 
 export function cloudStatus(game: SaveGame, confirmed: Cloud = 'unknown'): Cloud {
-  if (game.cloud === 'unknown') return confirmed;
-  return confirmed === 'unknown' || game.cloud === confirmed ? game.cloud : 'unknown';
+  return reconcileCloud(game.cloud, confirmed);
 }
 
 function fingerprint(data: Snapshot) {
