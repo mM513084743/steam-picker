@@ -303,7 +303,9 @@ export async function checkPickerAudit(ctx) {
     await w.keyboard.press('Enter');
     await w.locator('.showcase').waitFor();
     await cancel();
-    assert.ok(await trigger.evaluate(el => el === document.activeElement), 'Esc must restore the card detail trigger');
+    const focus = await trigger.evaluate(el => document.activeElement === el ? 'trigger' :
+      document.activeElement?.tagName + '.' + document.activeElement?.className);
+    assert.equal(focus, 'trigger', 'Esc must restore the card detail trigger, got ' + focus);
     console.log('PASS V3 return focus to card');
   }
   if (run('alias')) {

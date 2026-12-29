@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef
 import type { GameView, Insight, InsightKind, BadgeMode } from '../../shared/types';
 import { getApi } from '../api';
 import { formatPlaytime, formatDate } from '../lib/format';
+import { openDialog } from './dialogFocus';
 import { PosterArt } from '../pages/PickerPanels';
 import './showcase.css';
 
@@ -180,12 +181,8 @@ export function Showcase({
     recent = useInsight(id, 'recent'),
     total = useInsight(id, 'total', !!game?.metadata?.insightUpdatedMs || !game?.metadata?.description || game.metadata.positive == null);
   const m = mergeMetadata(game?.metadata, total) ?? {};
-  // Native focus restoration runs only if close() precedes DOM removal.
   useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
+    if (dialog.current) return openDialog(dialog.current);
   }, []);
   useEffect(() => {
     setSlide(undefined);
