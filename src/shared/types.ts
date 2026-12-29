@@ -56,7 +56,9 @@ export type ProxyMode = 'system' | 'direct' | 'custom';
 export interface AppSettings {
   storeCountry: string;
   steamRootOverride: string;
+  /** 只有当前档案可以直接使用的密钥才为 true。 */
   hasApiKey: boolean;
+  apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;
   syncHiddenGames?: boolean;
@@ -348,6 +350,7 @@ export interface TagSyncSummary {
 
 export interface OwnedSyncSummary {
   ok: boolean;
+  cancelled?: boolean;
   error?: string;
   standardReturned: number;
   familyReturned: number;
@@ -520,6 +523,7 @@ export interface SettingsPatch {
 }
 
 export interface SyncOwnedRequest {
+  expectedProfileId: number | null;
   apiKey?: string;
   remember?: boolean;
   steamid?: string;

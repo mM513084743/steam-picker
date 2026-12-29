@@ -5,9 +5,12 @@ import type { AppSettings, ProxyMode } from '../shared/types';
 
 const DEFAULT_COUNTRY = 'US';
 const API_KEY_META = 'apiKeyEncrypted';
+const API_PROFILE_META = 'apiKeyProfileId';
 
 export class SettingsService {
-  private sessionApiKey: string | null = null;
+  private sessionApiKey: { value: string; profileId: number } | null = null;
+  private keyVersion = 0;
+  get keyRevision(): number { return this.keyVersion; }
 
   constructor(private readonly db: AppDatabase) {}
 
@@ -70,14 +73,20 @@ export class SettingsService {
     return enabled;
   }
 
-  hasStoredApiKey(): boolean {
-    return !!this.db.getMeta(API_KEY_META);
+  private savedProfileId(): number | null {
+    const value = Number(this.db.getMeta(API_PROFILE_META));
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
   }
 
-  hasUsableApiKey(): boolean {
-    if (this.sessionApiKey) return true;
-    if (this.hasStoredApiKey() && this.decryptStored()) return true;
-    return false;
+  private keyState(profileId: number | undefined): AppSettings['apiKeyState'] {
+    if (profileId && this.sessionApiKey?.profileId === profileId) return 'session';
+    if (this.db.getMeta(API_KEY_META)) {
+      const id = this.savedProfileId();
+      if (id === null) return 'legacy';
+      if (id === profileId) return this.decryptStored() ? 'stored' : 'unavailable';
+      return 'other';
+    }
+    return this.sessionApiKey ? 'other' : 'none';
   }
 
   private encrypt(apiKey: string): string {
@@ -100,32 +109,46 @@ export class SettingsService {
   }
 
   /** 保存 API Key（仅当 remember=true）。调用前应先校验格式。 */
-  storeApiKey(apiKey: string): void {
-    this.db.setMeta(API_KEY_META, this.encrypt(apiKey));
+  storeApiKey(apiKey: string, profileId: number): void {
+    const encrypted = this.encrypt(apiKey);
+    this.db.raw().transaction(() => {
+      this.db.setMeta(API_KEY_META, encrypted);
+      this.db.setMeta(API_PROFILE_META, String(profileId));
+    })();
     this.sessionApiKey = null;
+    this.keyVersion++;
   }
 
-  useApiKeyThisSession(apiKey: string): void {
-    this.sessionApiKey = apiKey;
+  useApiKeyThisSession(apiKey: string, profileId: number): void {
+    this.sessionApiKey = { value: apiKey, profileId };
+    this.keyVersion++;
   }
 
-  clearApiKey(): void {
-    this.db.deleteMeta(API_KEY_META);
-    this.sessionApiKey = null;
+  clearApiKey(onlyProfile?: number): void {
+    this.keyVersion++;
+    if (onlyProfile === undefined || this.sessionApiKey?.profileId === onlyProfile) this.sessionApiKey = null;
+    if (onlyProfile !== undefined && this.savedProfileId() !== onlyProfile) return;
+    this.db.raw().transaction(() => {
+      this.db.deleteMeta(API_KEY_META);
+      this.db.deleteMeta(API_PROFILE_META);
+    })();
   }
 
-  resolveApiKey(provided?: string): string | null {
-    const trimmed = (provided ?? '').trim();
-    if (trimmed) return trimmed;
-    if (this.sessionApiKey) return this.sessionApiKey;
-    return this.decryptStored();
+  /** 只允许同一活动档案复用，旧版无归属的记录需重新输入授权。 */
+  resolveApiKey(steamid: string): string | null {
+    const active = this.db.getActiveProfile();
+    if (!active || active.steamid !== steamid) return null;
+    if (this.sessionApiKey?.profileId === active.id) return this.sessionApiKey.value;
+    return this.savedProfileId() === active.id ? this.decryptStored() : null;
   }
 
   getSettings(): AppSettings {
+    const apiKeyState = this.keyState(this.db.getActiveProfile()?.id);
     return {
       storeCountry: this.getStoreCountry(),
       steamRootOverride: this.getSteamRootOverride(),
-      hasApiKey: this.hasStoredApiKey(),
+      apiKeyState,
+      hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
       proxyMode: this.getProxyMode(),
       proxyUrl: this.getProxyUrl(),
       syncHiddenGames: this.getSyncHiddenGames(),

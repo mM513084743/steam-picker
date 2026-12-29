@@ -1087,12 +1087,29 @@ function ApiKeyPanel({
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
 
   useEffect(() => {
-    if (boot.activeProfile?.steamid) {
-      setSteamidInput(boot.activeProfile.steamid);
-    } else if (!steamidInput && localAccounts[0]?.steamid) {
+    if (!boot.activeProfile && !steamidInput && localAccounts[0]?.steamid) {
       setSteamidInput(localAccounts[0].steamid);
     }
-  }, [boot.activeProfile?.steamid, localAccounts, steamidInput]);
+  }, [boot.activeProfile, localAccounts, steamidInput]);
+
+  const keyState = boot.settings.apiKeyState;
+  const keyLabel = {
+    none: '未设置',
+    session: '本次运行可用',
+    stored: '已加密保存在本机',
+    other: '其他档案的授权，当前不可用',
+    legacy: '旧版授权未绑定账号，请重新填写',
+    unavailable: '已保存的授权无法读取，请重新填写',
+  }[keyState];
+  const canReuse = boot.settings.hasApiKey && steamidInput.trim() === boot.activeProfile?.steamid;
+  const changeTarget = (id: string) => {
+    if (id !== steamidInput) {
+      setApiKey('');
+      setRemember(false);
+      setSummary(null);
+    }
+    setSteamidInput(id);
+  };
 
   const runSync = async () => {
     if (syncing) return;
@@ -1101,13 +1118,14 @@ function ApiKeyPanel({
       notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
       return;
     }
-    if (!apiKey.trim() && !boot.settings.hasApiKey) {
-      notify('请先填写 Steam Web API Key（或先保存一个）。', 'error');
+    if (!apiKey.trim() && !canReuse) {
+      notify('请填写这个 Steam 账号的 API Key。', 'error');
       return;
     }
     setSyncing(true);
     try {
       const res = await api.syncOwned({
+        expectedProfileId: boot.activeProfileId,
         apiKey: apiKey.trim(),
         remember,
         steamid: targetId,
@@ -1135,7 +1153,8 @@ function ApiKeyPanel({
     try {
       await api.clearApiKey();
       setApiKey('');
-      notify('已清除保存的 API Key', 'success');
+      setSummary(null);
+      notify('已清除临时和本机保存的 API Key', 'success');
       await onChanged();
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1155,7 +1174,7 @@ function ApiKeyPanel({
         <div className="info-pill">
           <span className="muted">API Key 状态</span>
           <strong className={boot.settings.hasApiKey ? 'text-green' : ''}>
-            {boot.settings.hasApiKey ? '已加密保存在本机' : '未保存'}
+            {canReuse || !boot.settings.hasApiKey ? keyLabel : '目标账号已变更，请重新填写'}
           </strong>
         </div>
         <div className="info-pill">
@@ -1174,14 +1193,16 @@ function ApiKeyPanel({
           data-testid="api-steamid-input"
           placeholder="17 位 SteamID64（如 76561198...）"
           value={steamidInput}
-          onChange={(e) => setSteamidInput(e.target.value)}
+          disabled={syncing || clearing}
+          onChange={(e) => changeTarget(e.target.value)}
         />
         {localAccounts.map((acc) => (
           <button
             key={acc.steamid}
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => setSteamidInput(acc.steamid)}
+            disabled={syncing || clearing}
+            onClick={() => changeTarget(acc.steamid)}
           >
             填入 {acc.personaName}（{acc.steamidMasked}）
           </button>
@@ -1194,8 +1215,8 @@ function ApiKeyPanel({
           className="input grow mono"
           data-testid="api-key-input"
           placeholder={
-            boot.settings.hasApiKey
-              ? '已保存 API Key；留空直接同步，或输入新 Key 覆盖'
+            canReuse
+              ? '留空使用当前档案的授权，或输入新的 API Key'
               : '粘贴 32 位十六进制 Steam Web API Key'
           }
           value={apiKey}
@@ -1210,15 +1231,15 @@ function ApiKeyPanel({
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
-          disabled={syncing}
+          disabled={syncing || clearing}
           onClick={() => void runSync()}
         >
           {syncing ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           {!boot.activeProfile || createProfile ? '直接同步自己的游戏库与时长' : '同步时长并验证'}
         </button>
-        {boot.settings.hasApiKey && (
+        {keyState !== 'none' && (
           <button type="button" className="btn btn-danger-ghost" disabled={clearing} onClick={() => void clearKey()}>
-            清除已保存 Key
+            清除所有 API Key
           </button>
         )}
       </div>
@@ -1239,7 +1260,7 @@ function ApiKeyPanel({
       </label>
       <div className="muted small">
         Key 在 <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">Steam 社区开发者页面</a> 免费获取，必须与当前档案的 SteamID 属于同一账号。
-        同步时会额外请求一次含家庭许可的游戏清单：多出来的共享游戏如果全部能和本机记录的家庭共享时长对上，就自动开启「把家庭共享时长算作我的」；对不上就自动关闭（自己购买的游戏仍使用 API 时长）。
+        每个 Key 只用于授权时选择的账号。同步时会与之前保存的家庭库时长交叉验证。样本不足时保留原设置，时长不符时关闭共享时长信任。
         如果 API 返回的游戏大多不在当前游戏库里，会判定为账号不匹配并拒绝写入，避免混入其他账号的数据。
       </div>
 
@@ -1792,7 +1813,7 @@ export function SyncSettingsPage({
                   </Section>
                 )}
                 {sourceMethod === 'api' && (
-                  <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                  <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 )}
                 {sourceMethod === 'snapshot' && (
                   <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
@@ -1811,7 +1832,7 @@ export function SyncSettingsPage({
                 >
                   <SteamPanel boot={boot} onChanged={onChanged} />
                 </Section>
-                <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
               </>
             )}

@@ -14,6 +14,7 @@ export interface OwnedSyncDeps {
   allowDirectBuild?: boolean;
   sleep?: (ms: number) => Promise<void>;
   nowSec?: () => number;
+  authorizationCurrent?: () => boolean;
 }
 
 export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSummary> {
@@ -40,13 +41,18 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     return { ...base, error: 'API Key 格式不对：应为 32 位十六进制字符（不要带空格、域名或其他文字）。' };
   }
 
+  const profileRevision = db.profileRevision;
+  const stale = () => db.profileRevision !== profileRevision || deps.authorizationCurrent?.() === false;
+  const cancelled = () => ({ ...base, cancelled: true, error: '档案或授权已变化，本次同步已取消。' });
   const startedSec = nowSec();
   let standard;
   let withFamily;
   try {
     standard = await fetchOwnedGames(fetchImpl, apiKey, steamid, false, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
+    if (stale()) return cancelled();
     withFamily = await fetchOwnedGames(fetchImpl, apiKey, steamid, true, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
   } catch (error) {
+    if (stale()) return cancelled();
     let message: string;
     if (error instanceof StoreApiError) {
       if (error.status === 401 || error.status === 403) message = error.message;
@@ -59,6 +65,7 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     return { ...base, error: message, message };
   }
 
+  if (stale()) return cancelled();
   const standardSet = new Set(standard.games.map((g) => g.appid));
   const extras = withFamily.games.filter((g) => !standardSet.has(g.appid));
 

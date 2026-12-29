@@ -330,7 +330,11 @@ export function registerIpc(ctx: AppContext): void {
     return buildBootstrap(ctx);
   });
   handle(IPC.deleteProfile, (rawId): BootstrapData => {
-    ctx.db.deleteProfile(asInt(rawId, 0));
+    const deleting = asInt(rawId, 0);
+    ctx.db.raw().transaction(() => {
+      ctx.db.deleteProfile(deleting);
+      ctx.settings.clearApiKey(deleting);
+    })();
     if (ctx.steam.getPendingAccount()) ctx.steam.discardPendingReport();
     return buildBootstrap(ctx);
   });
@@ -580,8 +584,10 @@ export function registerIpc(ctx: AppContext): void {
       remember?: unknown;
       steamid?: unknown;
       createProfile?: unknown;
+      expectedProfileId?: unknown;
     };
     const active = ctx.db.getActiveProfile();
+    if (rec.expectedProfileId !== (active?.id ?? null)) return emptyOwnedSummary('档案已切换，请重新打开同步页面。');
     const allowDirectBuild = rec.createProfile === true || !active;
     const requestedSteamId = typeof rec.steamid === 'string' ? rec.steamid.trim() : '';
     const targetSteamId = requestedSteamId || active?.steamid || '';
@@ -589,7 +595,11 @@ export function registerIpc(ctx: AppContext): void {
       return emptyOwnedSummary('请先选择本机检测到的 Steam 账号，或输入 17 位 SteamID64。');
     }
     const providedKey = typeof rec.apiKey === 'string' ? rec.apiKey.trim() : '';
-    const apiKey = ctx.settings.resolveApiKey(providedKey);
+    if (active && active.steamid !== targetSteamId && !allowDirectBuild) {
+      return emptyOwnedSummary('请切换到对应档案，或选择直接建立该账号的游戏库。');
+    }
+    const keyVersion = ctx.settings.keyRevision;
+    const apiKey = providedKey || ctx.settings.resolveApiKey(targetSteamId);
     if (!apiKey) {
       return {
         ...emptyOwnedSummary('请先填写 Steam Web API Key（在 https://steamcommunity.com/dev/apikey 获取）。'),
@@ -603,17 +613,20 @@ export function registerIpc(ctx: AppContext): void {
       apiKey,
       steamid: targetSteamId,
       allowDirectBuild,
+      authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
       sleep,
     });
-    if (summary.ok && providedKey) {
+    if (summary.ok && providedKey && summary.profileId && summary.profileId === ctx.db.getActiveProfile()?.id
+        && keyVersion === ctx.settings.keyRevision) {
       if (rec.remember === true) {
         try {
-          ctx.settings.storeApiKey(providedKey);
+          ctx.settings.storeApiKey(providedKey, summary.profileId);
         } catch (error) {
+          ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
           summary.message = `${summary.message ?? ''}（未能记住 API Key：${error instanceof Error ? error.message : String(error)}）`;
         }
       } else {
-        ctx.settings.useApiKeyThisSession(providedKey);
+        ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
       }
     }
     return summary;
@@ -726,16 +739,21 @@ export function registerIpc(ctx: AppContext): void {
 
     // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
     emitStep('library', 1, '第 1/5 步：正在检查并同步最新的 Steam 游戏清单……');
+    const revision = ctx.db.profileRevision;
+    const keyVersion = ctx.settings.keyRevision;
     const silent = await ctx.steam.syncSilent();
     // 取消或写入失败均为终止结果。不要再尝试其他来源，也不继续改标签、安装与隐藏记录。
-    if (silent.code === 'cancelled' || silent.code === 'save_failed') {
-      const message = silent.message ?? '游戏库未更新。';
+    const stop = (message: string): OneClickSyncResult => {
       emitStep('done', 5, message);
       return {
         ok: false, error: message, libraryMessage: message, librarySource: 'none',
         addedGames: 0, installedMatched: 0, hiddenSynced: 0, tagsSucceeded: 0,
         tagsFailed: 0, localCoversReused: 0, warnings,
       };
+    }
+    if (silent.code === 'cancelled' || silent.code === 'save_failed') return stop(silent.message ?? '游戏库未更新。');
+    if (!silent.ok && (ctx.db.profileRevision !== revision || ctx.settings.keyRevision !== keyVersion)) {
+      return stop('档案或授权已变化，本次同步已取消。');
     }
     if (silent.ok) {
       librarySource = 'silent_steam';
@@ -753,7 +771,7 @@ export function registerIpc(ctx: AppContext): void {
       warnings.push(silent.message ?? '内嵌登录会话与当前档案账号不一致，未自动覆盖，请在下方确认切换。');
     } else {
       const activeBefore = ctx.db.getActiveProfile();
-      const apiKey = ctx.settings.resolveApiKey();
+      const apiKey = activeBefore && ctx.settings.resolveApiKey(activeBefore.steamid);
       const localUsers = discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride());
       const fallbackSteamId = activeBefore?.steamid ?? localUsers[0]?.steamid ?? '';
       if (apiKey && fallbackSteamId) {
@@ -764,8 +782,10 @@ export function registerIpc(ctx: AppContext): void {
           apiKey,
           steamid: fallbackSteamId,
           allowDirectBuild: true,
+          authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
           sleep,
         });
+        if (owned.cancelled) return stop(owned.error ?? '已取消同步。');
         if (owned.ok) {
           librarySource = 'web_api';
           addedGames = owned.addedGames ?? 0;

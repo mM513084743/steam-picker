@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 it('D2 · 拒绝移除立即停止整个一键同步，无回退、写入、安装扫描或更新地区', async () => {
-  settings.useApiKeyThisSession(apiKey);
+  settings.useApiKeyThisSession(apiKey, profileId);
   mock.script.mockResolvedValue({ok:true, countryCode:'CN', report:snapshot(ME, 100)});
   const before = db.raw().prepare('SELECT total_changes() AS n').get();
   const result = await call(IPC.oneClickSync);
@@ -107,7 +107,7 @@ it('D2 · 拒绝移除立即停止整个一键同步，无回退、写入、安�
 });
 
 it('D2 · 网络异常仍可按授权回退并报告真实新增数', async () => {
-  settings.useApiKeyThisSession(apiKey);
+  settings.useApiKeyThisSession(apiKey, profileId);
   mock.script.mockResolvedValue({ok:false, code:'network'});
   const result = await call(IPC.oneClickSync);
   expect(result).toMatchObject({ ok:true, librarySource:'web_api', addedGames:1 });
@@ -181,4 +181,58 @@ it('S1 · 后台同步尚在读取时退出，迟到的结果不能重新登录�
   expect(db.getGameAppIds(profileId)).toHaveLength(2);
   expect(settings.getStoreCountry()).toBe('US');
   expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('S2 · 授权状态可见且只供当前档案复用（持久化 %s）', async remember => {
+  const opts = {expectedProfileId: profileId, steamid:ME, apiKey, remember, createProfile:true};
+  expect(await call(IPC.syncOwned, opts)).toMatchObject({ok:true});
+  expect(settings.getSettings()).toMatchObject({apiKeyState:remember?'stored':'session', hasApiKey:true});
+  expect(JSON.stringify(await call(IPC.bootstrap))).not.toContain(apiKey);
+  expect(settings.resolveApiKey(ME)).toBe(apiKey);
+  const id = db.importSnapshot(snapshot(OTHER, 100), {source:'embedded'}).profileId;
+  expect(settings.resolveApiKey(OTHER)).toBeNull();
+  expect(settings.resolveApiKey(ME)).toBeNull();
+  expect(settings.getSettings()).toMatchObject({apiKeyState:'other', hasApiKey:false});
+  fetchImpl.mockClear();
+  expect((await call(IPC.syncOwned, {expectedProfileId:id, steamid:OTHER})).ok).toBe(false);
+  expect((await call(IPC.syncOwned, opts)).ok).toBe(false);
+  mock.script.mockResolvedValue({ok:false,code:'network'});
+  await call(IPC.oneClickSync);
+  expect(fetchImpl.mock.calls.filter(([url]) => url.includes('GetOwnedGames'))).toHaveLength(0);
+  await call(IPC.switchProfile, profileId);
+  expect(settings.resolveApiKey(ME)).toBe(apiKey);
+  await call(IPC.deleteProfile, profileId);
+  expect(settings.getSettings().apiKeyState).toBe('none');
+  expect(db.getMeta('apiKeyEncrypted')).toBeNull();
+});
+
+it('S2 · 旧版未绑定密钥不复用，清除同时撤销两种授权', async () => {
+  db.setMeta('apiKeyEncrypted', Buffer.from(apiKey).toString('base64'));
+  expect(settings.getSettings()).toMatchObject({apiKeyState:'legacy', hasApiKey:false});
+  expect(settings.resolveApiKey(ME)).toBeNull();
+  settings.useApiKeyThisSession(apiKey, profileId);
+  expect(settings.getSettings().apiKeyState).toBe('session');
+  await call(IPC.clearApiKey);
+  expect(settings.getSettings().apiKeyState).toBe('none');
+  expect(settings.resolveApiKey(ME)).toBeNull();
+  expect(db.getMeta('apiKeyEncrypted')).toBeNull();
+});
+
+it.each(['clear', 'switch', 'delete'])('S2 · 授权变化 %s 后不继续请求、不写入迟到的结果', async action => {
+  const second = db.importSnapshot(snapshot(OTHER, 100), {source:'embedded'}).profileId;
+  db.setActiveProfile(profileId);
+  const wait = deferred<Response>();
+  fetchImpl.mockImplementationOnce(() => wait.promise);
+  const task = call(IPC.syncOwned, {apiKey, remember:true, steamid:ME, createProfile:true, expectedProfileId:profileId});
+  if (action === 'clear') await call(IPC.clearApiKey);
+  else if (action === 'delete') await call(IPC.deleteProfile,profileId);
+  else {
+    await call(IPC.switchProfile,second);
+    await call(IPC.switchProfile,profileId);
+  }
+  wait.resolve(Response.json({response:{games:[{appid:200, playtime_forever:10}]}}));
+  expect(await task).toMatchObject({ok:false, cancelled:true});
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  expect(db.getGameAppIds(profileId)).not.toContain(200);
+  expect(settings.getSettings().apiKeyState).toBe('none');
 });
