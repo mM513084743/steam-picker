@@ -1,6 +1,6 @@
 # Windows x64 验证与发布
 
-日常验证使用 [Verify](../.github/workflows/verify.yml)，发行准备使用 [Prepare Windows release](../.github/workflows/release.yml)。前者只读，后者默认只生成附件，只有勾选草稿时独立任务才获取写权限。
+日常验证使用 [Verify](../.github/workflows/verify.yml)，发行准备使用 [Prepare Windows release](../.github/workflows/release.yml)。前者只读，后者默认只生成附件。证明签发与草稿创建各自使用独立权限。
 
 ## 1. 开发与集成
 
@@ -27,7 +27,44 @@ npm run verify
 
 ## 3. GitHub 手动工作流
 
-- 在 Actions 选择 Prepare Windows release，分支选择 main。输入与包一致的 vX.Y.Z。保持 create_draft 关闭即可在 Actions 下载 verified-packages，保留 7 天。
-- 仅在取得发布授权后，为验收过的 main 提交创建并推送对应标签。再次手动触发并勾选 create_draft。已有 Release、标签缺失或指向不同提交都应停止。该流程始终只创建草稿。第二次构建可能产生不同字节，最终以草稿所附文件重新验证。
-- 检查草稿中的说明、未签名提示、三项附件及其哈希，通过后由林决定公开发布。若创建或上传中断，先检查草稿内容，不覆盖已有发布。
-- 发布后核对 [Latest](https://github.com/mM513084743/steam-picker/releases/latest)、下载内容和应用内检查更新。回填[版本档案](versions/README.md)、[当前进度](CURRENT.md)与[任务板](../TASKS.md)。
+在 Actions 中选择 Prepare Windows release，输入与包版本一致的 `vX.Y.Z`。日常验证和发布准备使用不同工作流。选项决定是否生成公开证明以及是否写入草稿。
+
+| 目的 | 分支 | `attest_preview` | `create_draft` | 结果 |
+| --- | --- | --- | --- | --- |
+| 只检查打包 | main | 关闭 | 关闭 | 保留 7 天的 `verified-packages` |
+| 公开试验来源证明 | main 或 ci/ 开头的分支 | 开启 | 关闭 | 同一组附件和公开证明，不创建标签或 Release |
+| 准备正式版草稿 | main | 无需开启 | 开启 | 已有标签必须指向本次提交，三项证明验证成功后才创建草稿 |
+
+1. 试验前确认可以公开工作流、提交与文件摘要。公开仓库的证明使用 Sigstore 透明日志。即使删除构建附件或草稿，已经写入的公开记录仍会保留。试验生成的文件只用于验证。不把旧版附件下载回来重新声明生成来源。
+2. Windows 任务执行完整测试和打包，仅有读取代码的权限。独立的 Linux 任务通过本次上传返回的唯一 ID 下载同一份产物，校验压缩包摘要、三项文件名及完整校验清单。只有该任务拥有生成证明的 OIDC 与证明写权限，不安装项目依赖或运行 EXE。
+3. [官方 attest 操作](https://github.com/actions/attest)在一份 SLSA 构建证明中记录安装版、便携版和 `SHA256SUMS.txt` 的摘要。工作流逐个验证签名、仓库、工作流、GitHub 托管环境、来源分支和提交。Actions 摘要可打开证明详情。失败时不要改用本地同名文件。
+4. 仅在获得发布授权后，为验收过的 main 提交创建并推送标签，再从同一提交手动准备草稿。创建草稿的任务单独取得仓库写权限，重新下载同一产物并校验已证明的清单、两个 EXE、标签及现有发布。附件仍是三项。若上传中断，请先核对现有草稿，勿覆盖附件。
+5. 在草稿中检查文件和证明链接，按下方命令复核实际下载的文件。不同运行可能生成不同字节，试验记录不能代替草稿的验证。由维护者决定是否公开发布，工作流不会自动发布。发布后核对 [Latest](https://github.com/mM513084743/steam-picker/releases/latest)、下载内容和应用内检查更新，回填[版本档案](versions/README.md)、[当前进度](CURRENT.md)与[任务板](../TASKS.md)。
+
+<a id="verify-provenance"></a>
+
+## 4. 验证下载文件的构建来源
+
+适用于发布说明中提供「GitHub 构建来源证明」的版本。原有 v0.5.9 发布早于这项功能，继续按 [SHA-256 说明](../README.md#下载与安装)核对。即使后来用相同版本号进行了试验，那份证明也只对应试验时构建的文件。
+
+在下载目录用 PowerShell 运行以下命令。先安装新版 [GitHub CLI](https://cli.github.com/)，按提示完成 GitHub 登录。这里无需 Steam 登录或 API Key。输入实际版本标签和文件名，安装版、便携版、校验清单可分别验证。
+
+~~~powershell
+$repo = 'mM513084743/steam-picker'
+$tag = Read-Host '输入发布页上的版本号，含开头的 v'
+if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '版本号格式不正确' }
+$file = Read-Host '输入当前目录中下载文件的完整名称，含扩展名'
+$names = "Steam-Picker-$($tag.Substring(1))-win-x64-Setup.exe", "Steam-Picker-$($tag.Substring(1))-win-x64-Portable.exe", 'SHA256SUMS.txt'
+if ($file -cnotin $names -or !(Test-Path -LiteralPath $file -PathType Leaf)) { throw '请检查版本和文件名' }
+$commit = gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha
+if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw '无法确认发布标签' }
+gh attestation verify $file --repo $repo --deny-self-hosted-runners `
+  --signer-workflow "$repo/.github/workflows/release.yml" `
+  --source-ref refs/heads/main --source-digest $commit `
+  --predicate-type https://slsa.dev/provenance/v1
+if ($LASTEXITCODE -ne 0) { throw '未能核实文件来源，请先暂停运行' }
+~~~
+
+验证会读取本机文件并用其摘要查询 GitHub，不上传 EXE。请确认结果来自本仓库的 `release.yml`、`main` 与对应版本提交。网络故障、文件被改动或该版没有证明都可能导致验证失败。请先检查下载地址、版本和校验清单，保持系统防护开启。
+
+[构建来源证明](https://docs.github.com/en/actions/concepts/security/artifact-attestations)帮助核对文件由哪个工作流和提交生成。它不等同于 Windows 发布者代码签名，也不能保证程序没有安全问题。
