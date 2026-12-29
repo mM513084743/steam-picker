@@ -205,3 +205,32 @@ describe('情景组合', () => {
     expect(pool.map((x) => x.weight)).toEqual([3, 1]);
   });
 });
+
+it('incremental diversity matches full rescoring after locks, removals and tier exhaustion', () => {
+  const pool = list.map((item, i) => ({
+    ...item, tier: i % 3, share: [10,30,60][i % 3], signature: [0, i % 5, 10 + i % 3],
+  }));
+  const previous = pool.slice(0, 8);
+  const locked = [previous[2], previous[7]];
+  const keep = new Set(locked.map(item => item.id));
+  const original = structuredClone(pool);
+  for (let n = 0; n < 100; n++) {
+    const rolls = Array.from({length: 10}, (_, i) => ((n + i * 31) % 100) / 100);
+    let index = 0;
+    const actual = sample(pool,10,previous,keep,()=>rolls[index++]);
+    const left = pool.filter(item=>!keep.has(item.id));
+    const held = [...locked];
+    const shown = [];
+    for (const roll of rolls.slice(0,8)) {
+      const weights = drawWeights(left,held);
+      let cursor = roll * weights.reduce((a,b)=>a+b,0);
+      const [card] = left.splice(weights.findIndex(w=>(cursor-=w)<0),1);
+      shown.push(card.id);
+      held.push(card);
+    }
+    expect(actual.shown).toEqual(shown);
+    expect(actual.items[2]).toBe(locked[0]);
+    expect(actual.items[7]).toBe(locked[1]);
+  }
+  expect(pool).toEqual(original);
+});

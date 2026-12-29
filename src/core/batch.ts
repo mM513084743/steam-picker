@@ -267,7 +267,7 @@ export function rankPool(
     w = p.factors;
   const scope = p.scope;
   const tests = new Map(groups.map((g) => [g.id, groupFilter(g)]));
-  const scoped = scope
+  const scoped = scope && (scope.include.length || scope.exclude.length)
     ? games.filter((game) => {
         const match = (id: number) => tests.get(id)?.(game) ?? false;
         return (
@@ -290,6 +290,7 @@ export function rankPool(
   let snoozed = 0,
     blocked = 0;
   const noDraws = new Set<number>();
+  const emptyTags = new Set<string>();
   for (const g of evaluation.candidates) {
     const id = g.appid,
       pref = personal[id] ?? normal;
@@ -309,7 +310,8 @@ export function rankPool(
     const old = !!g.rtTimeAcquired && g.rtTimeAcquired > 0 && now - g.rtTimeAcquired >= 365 * day;
     const elapsed = g.lastPlayed && g.lastPlayed > 0 ? Math.floor((now - g.lastPlayed) / day) : null;
     const stale = elapsed !== null && elapsed >= 90;
-    const tags = new Set(g.tags.map((t) => t.name));
+    const tags = s.require.length || s.forbid.length || (!p.equal && s.rules.length)
+      ? new Set(g.tags.map((t) => t.name)) : emptyTags;
     if (
       (s.installed && !g.installed) ||
       (s.fresh && !fresh) ||
@@ -440,25 +442,51 @@ export function rankPool(
   };
 }
 
+// This is the inner loop of multi-draw. Stop at the second match without building
+// an array of matches for every candidate and every previously held card.
+function sharesTwoTags(signature: number[] | undefined, held: Item[]) {
+  if (!signature?.length) return false;
+  for (const item of held) {
+    if (!item.signature) continue;
+    let matches = 0;
+    for (const tag of item.signature) {
+      if (signature.includes(tag) && ++matches === 2) return true;
+    }
+  }
+  return false;
+}
+
 // A slot belongs to the locked game, including when the last batch is short.
 // Recompute after every draw so exhausted tiers transfer their share.
 export function drawWeights(pool: Item[], held: Item[] = []) {
+  return slotWeights(pool, held, []);
+}
+
+// A diversity penalty can only switch on, and never stacks. Keep it for this
+// batch only. As cards leave the pool, recalculate tier totals in pool order.
+function slotWeights(pool: Item[], added: Item[], penalized: boolean[]) {
   const sums = [0, 0, 0];
-  const weights = pool.map((item) => {
-    const similar =
-      item.signature?.length &&
-      held.some((h) => (h.signature?.filter((t) => item.signature!.includes(t)).length ?? 0) >= 2);
-    const w = item.weight * (similar ? 0.5 : 1);
-    if (item.tier !== undefined) sums[item.tier] += w;
-    return w;
-  });
-  return weights.map((w, i) => {
-    const x = pool[i];
-    return x.tier === undefined ? w : (w * x.share!) / sums[x.tier];
-  });
+  const weights = new Array<number>(pool.length);
+  let tiered = false;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i];
+    penalized[i] ||= sharesTwoTags(item.signature, added);
+    weights[i] = item.weight * (penalized[i] ? 0.5 : 1);
+    if (item.tier !== undefined) {
+      sums[item.tier] += weights[i];
+      tiered = true;
+    }
+  }
+  if (tiered) for (let i = 0; i < pool.length; i++) {
+    const { tier, share } = pool[i];
+    if (tier !== undefined) weights[i] = (weights[i] * share!) / sums[tier];
+  }
+  return weights;
 }
 export function sample(pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random) {
-  const held = new Set(previous.filter((x) => keep.has(x.id)).map((x) => x.id));
+  let added = previous.filter((x) => keep.has(x.id));
+  const penalized: boolean[] = [];
+  const held = new Set(added.map((x) => x.id));
   const left = pool.filter((x) => !held.has(x.id));
   const count = left.length,
     items: Item[] = [],
@@ -469,11 +497,13 @@ export function sample(pool: Item[], size: number, previous: Item[], keep: Set<n
       continue;
     }
     if (!left.length) continue;
-    const weights = drawWeights(left, [...previous.filter((x) => held.has(x.id)), ...items]);
+    const weights = slotWeights(left, added, penalized);
     let n = clamp(rng(), 0, 0.999999999999) * weights.reduce((a, b) => a + b, 0);
     let k = weights.findIndex((w) => (n -= w) < 0);
     if (k < 0) k = left.length - 1;
     const [game] = left.splice(k, 1);
+    penalized.splice(k, 1);
+    added = [game];
     items.push(game);
     shown.push(game.id);
   }
