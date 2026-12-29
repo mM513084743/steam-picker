@@ -14,6 +14,12 @@ export const presets = [
   { key: 'short', label: '90 抽保底', rules: { srBy: 10, urBy: 90 } },
   { key: 'long', label: '180 抽保底', rules: { srBy: 10, urBy: 180 } },
 ] as const;
+export const ratingTrials: { label: string; quality: Quality }[] = [
+  { label: '不加评分修正 · 基础 1%', quality: {} },
+  { label: '最低修正 · 基础 0.9%', quality: { positive: 60, reviews: 1000 } },
+  { label: '最高修正 · 基础 1.1%', quality: { positive: 100, reviews: 1000 } },
+];
+export const trialSize = 5_000_000;
 export const grades: Rarity[] = ['N', 'R', 'SR', 'SSR', 'UR'];
 export function odds(
   rules: Guarantees,
@@ -22,7 +28,7 @@ export function odds(
   quality: Quality = {},
   initial: Streak = emptyStreak(),
 ) {
-  if (!Number.isInteger(count) || count < 1 || count > 500000) throw Error('请试抽 1 至 500000 张');
+  if (!Number.isInteger(count) || count < 1 || count > trialSize) throw Error('请试抽 1 至 500 万张');
   const rng = seeded(seed);
   let state = initial,
     longest = initial.belowUr,
@@ -42,5 +48,5 @@ export function odds(
     }
     if (i >= count - 10) last.push({ grade: rarity, promoted });
   }
-  return { state, totals, last, longest, extra, srUps, count };
+  return { state, seed: rng.cursor(), totals, last, longest, extra, srUps, count };
 }

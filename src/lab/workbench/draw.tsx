@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { RotateCcw, Dices, Shuffle, Star, Sparkles } from 'lucide-react';
 import { emptyStreak } from '../../core/rarityTrial';
 import { back, type Pack } from '../skin';
-import { odds, presets } from '../odds';
+import { odds, presets, ratingTrials, trialSize } from '../odds';
 import { approaches, explore, sessionPool, type Vote } from '../discovery';
 import type { CloudProps } from './cloud';
 import { noon, votes, sessions } from '../../../tests/lab/catalog';
@@ -10,21 +10,26 @@ import { data, games, Options, Section, Note, Measure, Check, Empty, nameOf } fr
 
 type Rule = (typeof presets)[number];
 const seed = 20261230;
-const forecasts = presets.map((p) => ({ ...p, ...odds(p.rules, 100000, seed) }));
-function Trial({ rule, pack }: { rule: Rule; pack: Pack }) {
+function Trial({ rule, pack, rating }: { rule: Rule; pack: Pack; rating: number }) {
+  const [cursor, setCursor] = useState(seed);
   const [turns, setTurns] = useState(0);
   const [streak, setStreak] = useState(emptyStreak);
   const [face, setFace] = useState(false);
   const [example, setExample] = useState(false);
-  const current = useMemo(() => odds(rule.rules, 10, seed + turns, {}, streak), [rule, turns, streak]);
+  const current = useMemo(
+    () => odds(rule.rules, 10, cursor, ratingTrials[rating].quality, streak),
+    [rule, cursor, rating, streak],
+  );
   function more() {
     setStreak(current.state);
+    setCursor(current.seed);
     setTurns(turns + 1);
     setFace(false);
     setExample(false);
   }
   function reset() {
     setStreak(emptyStreak());
+    setCursor(seed);
     setTurns(0);
     setFace(false);
     setExample(false);
@@ -99,17 +104,34 @@ function Trial({ rule, pack }: { rule: Rule; pack: Pack }) {
 }
 export function Draw({ pack }: { pack: Pack }) {
   const [key, setKey] = useState<Rule['key']>('long');
+  const [rating, setRating] = useState(0);
   const rule = presets.find((r) => r.key === key)!;
   return (
     <>
-      <Options<Rule['key']>
-        label="保底方案"
-        value={key}
-        change={setKey}
-        items={presets.map((p) => [p.key, p.label])}
-      />
-      <Trial key={key} rule={rule} pack={pack} />
-      <Section title="每种方案试抽 10 万张" action={<small>同一组随机数 · 不加评分修正</small>}>
+      <div className="bar">
+        <Options<Rule['key']>
+          label="保底方案"
+          value={key}
+          change={setKey}
+          items={presets.map((p) => [p.key, p.label])}
+        />
+        <select
+          aria-label="评分对概率的影响"
+          value={rating}
+          onChange={(e) => setRating(Number(e.target.value))}
+        >
+          {ratingTrials.map(({ label }, i) => (
+            <option value={i} key={label}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Trial key={key + rating} rule={rule} pack={pack} rating={rating} />
+      <Section
+        title={'每种方案试抽 ' + trialSize / 10000 + ' 万张'}
+        action={<small>同一组随机数 · {ratingTrials[rating].label}</small>}
+      >
         <div className="scroll">
           <table>
             <thead>
@@ -122,7 +144,7 @@ export function Draw({ pack }: { pack: Pack }) {
               </tr>
             </thead>
             <tbody>
-              {forecasts.map((f) => (
+              {data.forecasts[rating].map((f) => (
                 <tr key={f.key} className={key === f.key ? 'selected-row' : ''}>
                   <th>{f.label}</th>
                   <td data-label="UR 占比">{((100 * f.totals.UR) / f.count).toFixed(3)}%</td>
@@ -135,8 +157,8 @@ export function Draw({ pack }: { pack: Pack }) {
           </table>
         </div>
         <Note>
-          正式版沿用原规则，UR 基础概率为 1%。这里按新卡逐张计数，两种保底方案都保证 10 张内至少 1 张 SR
-          或以上。切换规则会重新试抽。
+          正式版的 UR 基础概率为 1%，评分最多上下浮动 0.1 个百分点。这里按新卡逐张计数，两种保底方案都保证 10
+          张内至少 1 张 SR 或以上。切换规则或评分会重新试抽。
         </Note>
       </Section>
     </>

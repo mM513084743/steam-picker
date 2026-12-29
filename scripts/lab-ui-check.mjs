@@ -74,6 +74,15 @@ try {
   await scope.locator('summary').click();
   assert.match(await scope.innerText(), /启动请求不代表实际游玩/);
   await visit('draw');
+  const results = scope.locator('tbody tr');
+  const rating = scope.getByLabel('评分对概率的影响');
+  assert.match(await scope.innerText(), /每种方案试抽 500 万张/);
+  assert.deepEqual(await results.locator('td:nth-child(3)').allTextContents(), ['50183', '84163', '59938']);
+  await rating.selectOption('1');
+  assert(Number(await results.first().locator('td:nth-child(3)').innerText()) < 50183);
+  await rating.selectOption('2');
+  assert(Number(await results.first().locator('td:nth-child(3)').innerText()) > 50183);
+  await rating.selectOption('0');
   await btn('90 抽保底').click();
   assert.equal(await scope.locator('.card').count(), 10);
   let top = false;

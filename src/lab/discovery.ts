@@ -10,7 +10,8 @@ export type Session = { minutes?: number; stage?: 'playing' | 'finished' | 'paus
 export function seeded(seed: number) {
   if (!Number.isSafeInteger(seed)) throw Error('无效种子');
   let state = seed >>> 0;
-  return () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  return Object.assign(next, { cursor: () => state });
 }
 export function eligible(library: readonly GameView[]) {
   return [

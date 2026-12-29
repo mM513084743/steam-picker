@@ -10,10 +10,12 @@ import { type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { catalog } from '../../../tests/lab/catalog';
 import type { vaultDemo } from '../../../tests/lab/vaultDemo';
+import type { forecasts } from '../../../tests/lab/forecasts';
 import type { yearbook } from '../../../tests/lab/yearbook';
 import type { artwork, packs } from '../../../tests/lab/skins';
 
 export type Data = {
+  forecasts: ReturnType<typeof forecasts>;
   vault: Awaited<ReturnType<typeof vaultDemo>>;
   bundles: Record<string, string>;
   book: Awaited<ReturnType<typeof yearbook>>;

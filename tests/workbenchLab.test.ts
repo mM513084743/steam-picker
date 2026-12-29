@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { odds, presets } from '../src/lab/odds';
+import { forecasts } from './lab/forecasts';
 import { readPack, back } from '../src/lab/skin';
 import { packs, artwork } from './lab/skins';
 import { yearbook, periodKey } from './lab/yearbook';
@@ -46,6 +47,20 @@ describe('offline workbench', () => {
     const forced = odds(presets[1].rules, 1, 1, {}, { belowSr: 9, belowUr: 89 });
     expect(forced.last).toEqual([{ grade: 'UR', promoted: true }]);
     expect(forced.state).toEqual({ belowSr: 0, belowUr: 0 });
+  });
+  it('continues one stream across clicks and calculates rating effects without rerolling the sample', () => {
+    const [base, min, max] = forecasts(10000);
+    for (const [i, p] of presets.entries()) {
+      const whole = odds(p.rules, 40, 20261230);
+      const first = odds(p.rules, 30, 20261230);
+      const tail = odds(p.rules, 10, first.seed, {}, first.state);
+      expect(tail.last).toEqual(whole.last);
+      expect(tail.state).toEqual(whole.state);
+      expect(tail.seed).toBe(whole.seed);
+      expect(min[i].totals.UR).toBeLessThanOrEqual(base[i].totals.UR);
+      expect(max[i].totals.UR).toBeGreaterThanOrEqual(base[i].totals.UR);
+      expect(base[i].totals.UR - base[i].extra).toBe(base[0].totals.UR);
+    }
   });
   it('builds consistent daily, weekly, monthly and annual facts with deliberate gaps', async () => {
     const { days, reports, actions } = await yearbook();

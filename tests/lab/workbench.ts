@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { artwork, packs } from './skins';
 import { yearbook } from './yearbook';
+import { forecasts } from './forecasts';
 import { downloads } from './downloads';
 import type { Data } from '../../src/lab/workbench/parts';
 
@@ -34,7 +35,13 @@ async function run() {
   const text = result.outputFiles[0].text.replace(/\r\n?/g, '\n');
   if (/<\/script/i.test(text)) throw Error('内联脚本含提前结束标记');
   const sha = createHash('sha256').update(text).digest('base64');
-  const data: Data = { themes: packs(), art: artwork(), book: await yearbook(), ...(await downloads()) };
+  const data: Data = {
+    forecasts: forecasts(),
+    themes: packs(),
+    art: artwork(),
+    book: await yearbook(),
+    ...(await downloads()),
+  };
   const css = fs.readFileSync('src/lab/workbench/styles.css', 'utf8');
   const notices = ['react', 'react-dom', 'scheduler', 'lunar-typescript', 'lucide-react']
     .map((pkg) => pkg + '\n' + fs.readFileSync('node_modules/' + pkg + '/LICENSE', 'utf8'))
