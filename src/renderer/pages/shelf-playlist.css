@@ -1,0 +1,337 @@
+/* 版心和两张衬页都留在右侧，左侧的收藏架仍可直接操作。 */
+.shelf-playlist {
+  --folio-paper: #202126;
+  --folio-back: #353539;
+  --folio-ink: var(--text, #f6f6f7);
+  --folio-secondary: var(--text-2, #c7c8ce);
+  --folio-accent: #ffd080;
+  --folio-mark: #f6bb56;
+  --folio-active: #3c3327;
+  --folio-field: color-mix(in srgb, var(--folio-paper) 76%, black);
+  --folio-line: color-mix(in srgb, var(--folio-ink) 14%, transparent);
+  --folio-edge: color-mix(in srgb, var(--folio-ink) 24%, transparent);
+  --folio-hover: color-mix(in srgb, var(--folio-ink) 7%, transparent);
+  --folio-radius: var(--radius, 12px);
+  --folio-corner: var(--radius-sm, 8px);
+  --folio-shadow: 0 13px 32px -10px rgb(0 0 0 / 42%);
+  --folio-gutter: 24px;
+  --folio-number: 52px;
+
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: clamp(420px, 53%, 700px);
+  max-width: 100%;
+  isolation: isolate;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 4px 10px 5px 0;
+  color: var(--folio-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme='prism'] .shelf-playlist {
+  --folio-paper: #191e39;
+  --folio-back: #34355b;
+  --folio-surface: linear-gradient(135deg, #1d2c48f5, #171c36f5 58%, #282044f5);
+  --folio-accent: #85efff;
+  --folio-mark: #54e5f9;
+  --folio-active: #1a4056;
+  --folio-blur: var(--v56-blur, blur(14px));
+}
+
+[data-theme='balatro'] .shelf-playlist {
+  --folio-paper: #15372d;
+  --folio-back: #0d291f;
+  --folio-surface: repeating-linear-gradient(0deg, #0001 0 1px, transparent 1px 4px), var(--folio-paper);
+  --folio-accent: #ffdc80;
+  --folio-mark: #ff8067;
+  --folio-active: #602729;
+  --folio-radius: 5px;
+  --folio-corner: 3px;
+  --folio-edge: #f7f4ec85;
+  --folio-shadow: 0 4px 0 #101d19, 0 14px 26px -12px #0009;
+}
+
+[data-theme='endfield'] .shelf-playlist {
+  --folio-paper: #f5f6f6;
+  --folio-back: #cbd0d1;
+  --folio-ink: #151719;
+  --folio-secondary: #41464a;
+  --folio-accent: #101214;
+  --folio-mark: #101214;
+  --folio-active: linear-gradient(90deg, #fffa00 var(--folio-number), #fcfac7 var(--folio-number));
+  --folio-field: #fff;
+  --folio-radius: 2px;
+  --folio-corner: 2px;
+  --folio-edge: #686e72;
+  --folio-shadow: 0 9px 22px -9px #16161642;
+}
+
+[data-theme='rhine'] .shelf-playlist {
+  --folio-paper: #fcf9f2;
+  --folio-back: #e5dfd2;
+  --folio-ink: #24221e;
+  --folio-secondary: #57524a;
+  --folio-accent: #83420e;
+  --folio-mark: #a65109;
+  --folio-active: #f8e8d1;
+  --folio-field: #fffcf7;
+  --folio-shadow: 0 12px 28px -10px #48341b40;
+}
+
+[data-theme='apple'] .shelf-playlist {
+  --folio-paper: #192641;
+  --folio-back: #293b60;
+  --folio-surface: linear-gradient(145deg, #263b60ed, #121e38ef 62%, #1b2849ed);
+  --folio-accent: #badeff;
+  --folio-mark: #6cbeff;
+  --folio-active: #16467b;
+  --folio-radius: 24px;
+  --folio-corner: 14px;
+  --folio-blur: blur(22px) saturate(155%);
+  --folio-shadow: inset 0 1px 0 #ffffff45, 0 14px 30px -10px #030a1e99;
+}
+
+.shelf-playlist::before,
+.shelf-playlist::after {
+  content: '';
+  position: absolute;
+  inset: 13px 0 14px 18px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--folio-edge);
+  border-radius: var(--folio-radius);
+  background: var(--folio-back);
+  transform: rotate(.65deg);
+}
+.shelf-playlist::after {
+  inset: 9px 5px 9px 10px;
+  transform: rotate(-.55deg);
+  background: color-mix(in srgb, var(--folio-paper) 58%, var(--folio-back));
+}
+.shelf-playlist .playlist-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--folio-edge);
+  border-radius: var(--folio-radius);
+  background: var(--folio-surface, var(--folio-paper));
+  backdrop-filter: var(--folio-blur, none);
+  box-shadow: var(--folio-shadow);
+}
+
+/* 独立控件样式，避免继承其他主题的通用按钮底色、投影和文字色。 */
+.shelf-playlist .playlist-sheet button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 7px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: var(--folio-corner);
+  background: transparent;
+  box-shadow: none;
+  color: var(--folio-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.shelf-playlist .playlist-sheet button:is(:hover, :active) {
+  background: var(--folio-hover);
+  border-color: var(--folio-edge);
+}
+.shelf-playlist .playlist-sheet button:focus-visible,
+.shelf-playlist .playlist-tracks:focus-visible .playlist-track[data-current='true'] {
+  outline: 2px solid var(--folio-accent);
+  outline-offset: -2px;
+}
+
+.shelf-playlist .playlist-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px var(--folio-gutter) 14px;
+}
+.shelf-playlist .playlist-nav,
+.shelf-playlist .playlist-heading,
+.shelf-playlist .playlist-search {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: var(--folio-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shelf-playlist .playlist-back { margin-left: -8px; }
+.shelf-playlist .playlist-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--folio-edge);
+}
+.shelf-playlist .playlist-rule::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 3px;
+  margin-top: -1px;
+  background: var(--folio-mark);
+}
+.shelf-playlist .playlist-nav b { color: var(--folio-accent); }
+.shelf-playlist .playlist-heading h2,
+.shelf-playlist .playlist-info strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--folio-ink);
+}
+.shelf-playlist .playlist-heading h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(23px, 2.1vw, 30px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+.shelf-playlist .playlist-search {
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px 0 11px;
+  border: 1px solid var(--folio-edge);
+  border-radius: var(--folio-corner);
+  background: var(--folio-field);
+}
+.shelf-playlist .playlist-search:focus-within {
+  outline: 2px solid var(--folio-accent);
+  outline-offset: 1px;
+}
+.shelf-playlist .playlist-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--folio-ink);
+  background: transparent;
+  font: inherit;
+}
+.shelf-playlist .playlist-search input::placeholder { color: var(--folio-secondary); opacity: 1; }
+.shelf-playlist .playlist-search input::-webkit-search-cancel-button { display: none; }
+
+.shelf-playlist .playlist-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  margin: 0 calc(var(--folio-gutter) - 10px) 12px;
+  border-top: 1px solid var(--folio-line);
+  scrollbar-color: var(--folio-edge) transparent;
+  scrollbar-width: thin;
+}
+.shelf-playlist .playlist-tracks { position: relative; outline: none; }
+.shelf-playlist .playlist-track {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: var(--folio-number) minmax(0, 1fr);
+  align-items: center;
+  padding-right: 78px;
+  border-bottom: 1px solid var(--folio-line);
+  cursor: pointer;
+  user-select: none;
+}
+.shelf-playlist .playlist-track:hover { background: var(--folio-hover); }
+.shelf-playlist .playlist-track[data-current='true'] { background: var(--folio-active); }
+.shelf-playlist .playlist-track[data-current='true']::before {
+  content: '';
+  position: absolute;
+  inset: 14% auto 14% 0;
+  width: 3px;
+  background: var(--folio-mark);
+}
+.shelf-playlist .playlist-number {
+  color: var(--folio-secondary);
+  text-align: center;
+  font: 500 13px/1 var(--mono, monospace);
+}
+.shelf-playlist [data-current='true'] .playlist-number { color: var(--folio-accent); font-weight: 700; }
+.shelf-playlist .playlist-info strong { display: block; font-size: 15px; line-height: 1.4; font-weight: 620; }
+.shelf-playlist .playlist-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--folio-secondary);
+}
+.shelf-playlist .playlist-meta > :first-child { min-width: 5.4em; }
+.shelf-playlist .playlist-install { display: inline-flex; align-items: center; gap: 5px; }
+.shelf-playlist .playlist-install::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.shelf-playlist .playlist-install[data-installed='true']::before { background: currentColor; }
+.shelf-playlist .playlist-meta > :last-child {
+  padding-left: 14px;
+  border-left: 1px solid var(--folio-edge);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shelf-playlist .playlist-sheet .playlist-detail {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  gap: 2px;
+  min-height: 30px;
+  border-color: var(--folio-edge);
+  color: var(--folio-ink);
+  font-size: 12px;
+}
+.shelf-playlist .playlist-empty {
+  min-height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--folio-secondary);
+}
+.shelf-playlist .playlist-empty button { border-color: var(--folio-edge); }
+
+@media (max-height: 740px), (max-width: 1140px) {
+  .shelf-playlist { --folio-gutter: 17px; --folio-number: 46px; }
+  .shelf-playlist .playlist-header { padding-block: 9px 10px; gap: 7px; }
+  .shelf-playlist .playlist-heading h2 { font-size: 21px; }
+  .shelf-playlist .playlist-search { height: 32px; }
+  .shelf-playlist .playlist-viewport { margin-bottom: 7px; }
+  .shelf-playlist .playlist-track { padding-right: 68px; }
+  .shelf-playlist .playlist-info strong { font-size: 14px; }
+  .shelf-playlist .playlist-meta { gap: 10px; margin-top: 2px; }
+  .shelf-playlist .playlist-meta > :last-child { padding-left: 10px; }
+  .shelf-playlist .playlist-sheet .playlist-detail { right: 5px; }
+}
+
+html[data-perf='low'] .shelf-playlist::before,
+html[data-perf='low'] .shelf-playlist::after { display: none; }
+html[data-perf='low'] .shelf-playlist .playlist-sheet {
+  background: var(--folio-paper);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+html[data-perf='low'] .shelf-playlist .playlist-sheet button { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .shelf-playlist .playlist-sheet button { transition: none; }
+}
