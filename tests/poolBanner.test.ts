@@ -229,6 +229,30 @@ describe('带锁卡保存偏好并抽卡', () => {
     expect(draft.blocked).toBe(1);
   });
 
+  it.each([
+    ['完全随机', { equal: true }], ['不限制同类', { diverse: false }],
+  ] as const)('从%s切回同批优先不同类型，补取标签但不改写原锁卡', (_, prior) => {
+    const tagged = (appid: number, ...ids: number[]) => makeGame({
+      appid, tags: ids.map((tagid, i) => ({ tagid, name: String(tagid), rank: i + 1, weight: 1 })),
+    });
+    const library = [tagged(1, 11, 12), tagged(2, 11, 12), tagged(3, 11)];
+    const byId = new Map(library.map(g => [g.appid, g]));
+    const initial = { ...defaults(), ...prior };
+    const previous = rankPool(library, initial, {}, {}, now).items;
+    previous[0].rarity = 'SSR';
+    const draft = rankDrawDraft(library, initial, defaults(), { personal: {}, recent: {} }, now, [1]);
+    const roll = () => 0.4;
+    // 0.4 selects item 2 at equal weights, item 3 after the two-tag penalty.
+    for (const pool of [draft.items, draft.items.slice(1)]) {
+      const next = sampleWithLocks(pool, 2, previous, [1], roll, byId)!;
+      expect(next.shown).toEqual([3]);
+      expect(next.items[0]).toBe(previous[0]);
+      expect(next.items[0].rarity).toBe('SSR');
+      expect(previous[0].signature).toBeUndefined();
+    }
+    expect(sampleWithLocks(previous, 2, previous, [1], roll, byId)?.shown).toEqual([2]);
+  });
+
   it('改为精准匹配时只保留符合条件的锁卡，只有锁卡时不能再抽', () => {
     const draft = rankDrawDraft(games, defaults(), {
       ...defaults(), strength: 'exact', scene: 'relax', votes: { relax: { 2: 1 } },

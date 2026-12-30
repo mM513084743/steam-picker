@@ -570,9 +570,10 @@ function Picker({
     const draft = changed ? rankDrawDraft(candidates, p, value, store, now, activeLocks) : null;
     const retained = draft?.locks ?? activeLocks;
     const available = draft?.items ?? (swap ? remaining : nextPool);
+    const diversity = !value.equal && value.diverse !== false ? byId : undefined;
     const result = swap
-      ? sample(available, cards.length, cards, new Set(cards.map(x => x.id).filter(id => id !== swap)))
-      : sampleWithLocks(available, value.size, cards, retained);
+      ? sample(available, cards.length, cards, new Set(cards.map(x => x.id).filter(id => id !== swap)), Math.random, diversity)
+      : sampleWithLocks(available, value.size, cards, retained, Math.random, diversity);
     if (!result) {
       setLockHintUntil(Date.now() + 4000);
       return;

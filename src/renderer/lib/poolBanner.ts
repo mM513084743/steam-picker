@@ -129,7 +129,10 @@ export function leadingGames(items: readonly Item[]) {
   return top;
 }
 
-export function sampleWithLocks(pool: Item[], size: number, cards: Item[], lockedIds: number[], random = Math.random) {
+export function sampleWithLocks(
+  pool: Item[], size: number, cards: Item[], lockedIds: number[], random = Math.random,
+  games?: ReadonlyMap<number, GameView>,
+) {
   const keep = new Set(lockedIds);
   if (keep.size >= size) return null;
   // sample respects the original slots. Relocate only locks beyond the new last slot,
@@ -141,5 +144,5 @@ export function sampleWithLocks(pool: Item[], size: number, cards: Item[], locke
     while (keep.has(previous[free].id)) free++;
     previous[free++] = card;
   }
-  return sample(pool, size, previous, keep, random);
+  return sample(pool, size, previous, keep, random, games);
 }
