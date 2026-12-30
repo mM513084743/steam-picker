@@ -50,8 +50,22 @@ export async function checkPickerAudit(ctx) {
     await test('picker-page').waitFor();
     await w.evaluate(() => { Math.random = () => 0; });
   };
+  const direct = async (n, mode = '快速') => {
+    await btn(mode).click();
+    if ([1,3,5,10].includes(n)) {
+      await w.locator(`.pool-tiers button[data-count="${n}"]`).click();
+    } else {
+      await btn('抽卡偏好').click();
+      await w.getByLabel('自定义抽卡张数（2–10 款）').selectOption(String(n));
+      await btn('保存并抽 ' + n + ' 款').click();
+    }
+  };
+  const animateFromLibrary = async () => {
+    await test('nav-library').click();
+    await test('library-draw-normal').click();
+  };
   const draw = async (n = 3) => {
-    await btn('开始抽卡').click();
+    await direct(n);
     await waitForBatch(n);
     await settle();
     return (await load()).history[0];
@@ -75,6 +89,58 @@ export async function checkPickerAudit(ctx) {
     if (await mode.getAttribute('aria-pressed') !== 'true') await mode.click();
   };
 
+  if (run('pool')) {
+    await bootPicker({pack:'forest', scene:'any'});
+    const banner = w.locator('.pool-banner');
+    await banner.waitFor();
+    const before = (await load()).history.length;
+    assert.equal(await banner.locator('.pool-markers button').count(), 13);
+    assert.equal(await banner.locator('.pool-print').count(), 9);
+    await btn('卡池目录').click();
+    await w.locator('dialog:modal [data-pool-id="stock"]').click();
+    await w.locator('.pool-banner[data-pool="stock"]').waitFor();
+    const previous = btn('上一个卡池');
+    await previous.focus();
+    await w.keyboard.press('Space');
+    await w.locator('.pool-banner[data-pool="any"]').waitFor();
+    assert.ok(await previous.evaluate(el => el === document.activeElement));
+    await btn('卡池详情与概率公示').click();
+    assert.deepEqual(await w.locator('dialog:modal .pool-rates td').allTextContents(),
+      ['1.0%', '4.0%', '13.0%', '32.0%', '50.0%']);
+    assert.equal(await w.locator('.pool-leaders li').count(), 4);
+    await w.keyboard.press('Escape');
+    await w.locator('dialog').waitFor({state:'detached'});
+    assert.ok(await btn('卡池详情与概率公示').evaluate(el => el === document.activeElement));
+    await btn('赛博忏悔录').click();
+    await w.locator('dialog:modal .pool-confession-intro button').click();
+    await w.getByRole('dialog',{name:'抽卡历史'}).waitFor();
+    await w.keyboard.press('Escape');
+    await w.locator('dialog').waitFor({state:'detached'});
+    assert.equal((await load()).history.length, before);
+    const ten = await draw(10);
+    for (const index of [1, 9]) await w.locator('.pk-pick').nth(index).click();
+    await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
+    await direct(1);
+    await w.locator('.pk-decision [aria-live]').filter({hasText:'当前已锁定 2 张，可先解锁或选更多张数'}).waitFor();
+    assert.equal((await load()).history[0].key, ten.key);
+    const three = await draw();
+    assert.deepEqual(three.items.slice(0,2), [ten.items[9], ten.items[1]]);
+    assert.deepEqual(three.locks, [ten.items[1].id,ten.items[9].id]);
+    assert.ok(!ten.items.some(item => item.id === three.items[2].id));
+    await btn('换卡池').click();
+    await banner.waitFor();
+    assert.ok(await banner.evaluate(el => el === document.activeElement));
+    await btn('返回本批').click();
+    assert.ok(await w.locator('.pk-stage').evaluate(el => el === document.activeElement));
+    assert.deepEqual(await ids(), three.items.map(item => item.id));
+    await btn('全部解锁').click();
+    await w.waitForFunction(() => !document.querySelector('.pk-pick[aria-pressed=true]'));
+    const four = await draw(4);
+    assert.equal(four.options.size,4);
+    assert.equal((await load()).history.length, before + 3);
+    console.log('PASS pool directory, native dialogs, history, 10 → 3 locks, blocked downsize and custom draw');
+  }
+
   if (run('visual')) {
     const { checkPickerVisuals } = await import('./picker-visuals.mjs');
     await checkPickerVisuals({ ...ctx, draw, bootPicker, history });
@@ -84,7 +150,7 @@ export async function checkPickerAudit(ctx) {
     const steamRoot = path.join(dir, 'test-steam');
     const start = async () => {
       await bootPicker({pack:'forest'});
-      await btn('沉浸开包').click();
+      await direct(3, '沉浸');
       await w.locator('.pk-immersive-overlay').waitFor();
       const source = (await load()).history[0];
       await openImmersiveCards(source);
@@ -192,7 +258,7 @@ export async function checkPickerAudit(ctx) {
     await bootPicker({});
     const first = await draw();
     await w.locator('.pk-pick').first().click();
-    await btn('换掉其余 2 款').click();
+    await direct(3);
     await waitForBatch(3, first.items[1].name);
     const current = (await load()).history[0];
     assert.equal(first.items[0].id, current.items[0].id);
@@ -228,7 +294,7 @@ export async function checkPickerAudit(ctx) {
     for (const action of ['r', 'button', 'Escape', 'auto']) {
       await bootPicker({motion:600, revealSpeed:0.25});
       const previous = (await load()).history.length;
-      await btn('开始抽卡').click();
+      await animateFromLibrary();
       await w.locator('.pk-cards.is-fanning-stage').waitFor();
       if (action === 'button') await btn('帮我决定').click();
       else if (action !== 'auto') await w.keyboard.press(action);
@@ -237,7 +303,7 @@ export async function checkPickerAudit(ctx) {
       assert.equal((await load()).history.length, previous + 1);
       if (action === 'r' || action === 'button') await btn('取消选择').click();
       await w.locator('.pk-pick').first().click();
-      await btn('换掉其余 2 款').waitFor();
+      await w.locator('.pk-pick[aria-pressed=true]').waitFor();
       assert.equal((await load()).history.length, previous + 1);
     }
     console.log('PASS I5 0.25x flips with R, button, Esc and automatic completion');
@@ -268,17 +334,18 @@ export async function checkPickerAudit(ctx) {
       }
       const target = row('undo-199');
       await target.waitFor();
-      assert.equal(await target.evaluate(el => [...document.querySelectorAll('[data-batch-key]')].indexOf(el)), (n - 1) % 50);
+      assert.equal(await target.evaluate(el => [...document.querySelectorAll('.pk-rule[data-batch-key]')].indexOf(el)), (n - 1) % 50);
       await target.locator('.pk-outline').click();
       await target.waitFor({state:'detached'});
       await waitForBatch(3);
       const original = sample.items.map(item => item.id);
       assert.deepEqual(await ids(), original);
-      const seen = w.locator('[title^="候选数指本轮"]');
+      const seen = w.locator('.pk-main footer span');
       const counter = await seen.textContent();
       await w.locator('.pk-pick').nth(1).click({button:'right'});
       await btn('本轮跳过').click();
       await waitForBatch(3, sample.items[1].name);
+      await w.locator('.pk-decision .pk-undo').waitFor();
       const replacement = (await load()).history[0].key;
       await w.keyboard.press('Control+z');
       await w.locator('.pk-undo').waitFor({state:'detached'});
@@ -332,7 +399,7 @@ export async function checkPickerAudit(ctx) {
       let i = 0;
       Math.random = () => rolls[i++ % rolls.length];
     });
-    await btn('开始抽卡').click();
+    await animateFromLibrary();
     await w.locator('.pk-cards.is-fanning-stage').waitFor();
     const normal = (await load()).history[0];
     const backs = await test('pick-card').evaluateAll((nodes, keys) => {
@@ -357,7 +424,7 @@ export async function checkPickerAudit(ctx) {
     await shot('backs-normal');
     await w.keyboard.press('Escape');
     await waitForBatch(5);
-    await btn('沉浸开包').click();
+    await direct(5, '沉浸');
     await w.locator('.pk-immersive-overlay').waitFor();
     const batch = (await load()).history[0];
     const stage = immersiveFrame();
@@ -392,8 +459,10 @@ export async function checkPickerAudit(ctx) {
     }), await locator.innerText());
     for (const pack of ['forest','prism','balatro','endfield','rhine','apple']) {
       await bootPicker({pack, scene:'any', lowPerf:pack === 'apple'});
-      await w.locator('.pk-scene-banner[data-variant=empty]').waitFor();
-      await fits(w.locator('.pk-scene-banner'));
+      await w.locator('.pool-banner[data-pool=any]').waitFor();
+      await fits(w.locator('.pool-banner'));
+      await fits(w.locator('.pool-quote'));
+      assert.equal(await w.locator('.pool-tiers button').count(), 4);
       await fits(btn('快捷键与帮助'));
       await shot('scene-idle-' + pack);
       await btn('快捷键与帮助').click();
