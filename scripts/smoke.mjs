@@ -264,6 +264,7 @@ async function main() {
     rendererErrors.push(`console.error: ${text}${url ? ` @ ${url}` : ''}`);
   });
   await win.waitForLoadState('domcontentloaded');
+  await win.getByTestId('mode-full').click({ timeout: 25000 });
   await win.locator('[data-testid="onboarding"]').waitFor({ state: 'visible', timeout: 25000 });
   const title = await win.title();
   need('onboarding-visible', true, title);

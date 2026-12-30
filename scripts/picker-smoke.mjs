@@ -158,6 +158,7 @@ async function boot() {
 try {
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
+  await w.getByTestId('mode-full').click({ timeout: 25000 });
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();

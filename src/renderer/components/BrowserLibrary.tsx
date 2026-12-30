@@ -6,7 +6,8 @@ import type { BootstrapData, LocalSteamAccount } from '../../shared/types';
 import { cleanError, getApi } from '../api';
 import { useToast } from './Toast';
 
-export function BrowserLibrary({ boot, onChanged, open = true }: {
+export function BrowserLibrary({ boot, onChanged, open = true, onCommitting }: {
+  onCommitting?: (active: boolean) => void;
   open?: boolean;
   boot: BootstrapData;
   onChanged: () => Promise<void> | void;
@@ -65,6 +66,7 @@ export function BrowserLibrary({ boot, onChanged, open = true }: {
   async function submit() {
     if (busy || !steamid || !ids.length || (preview && !verified)) return;
     fail('');
+    if (preview) onCommitting?.(true);
     setBusy(preview ? '正在导入……' : '正在预览……');
     try {
       const result = await api.browserLibrary(steamid, ids, preview);
@@ -86,7 +88,10 @@ export function BrowserLibrary({ boot, onChanged, open = true }: {
     } catch (e) {
       reset();
       fail(cleanError(e));
-    } finally { setBusy(''); }
+    } finally {
+      setBusy('');
+      if (preview) onCommitting?.(false);
+    }
   }
 
   return <div className="settings-stack" data-testid="browser-library">

@@ -75,6 +75,7 @@ type Props = {
   refreshKey: number;
   onOpenGame: (context: DetailContext) => void;
   onGoSync: () => void;
+  onMinimal: () => void;
   onSetPlaytimeTrusted: (trusted: boolean) => void;
   onChanged: () => void;
 };
@@ -141,6 +142,7 @@ function Picker({
   onOpenGame,
   onChanged,
   onGoSync,
+  onMinimal,
   onSetPlaytimeTrusted,
 }: Props & { initial: PickState; meta: PickerMeta }) {
   const api = getApi(),
@@ -970,6 +972,9 @@ function Picker({
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
               <ChevronLeft /> 返回游戏库
             </button>}
+            <button type="button" className="mode-shortcut" data-testid="enter-minimal"
+              disabled={busy || !!motion || revealPhase !== 'idle' || !!immersivePack}
+              title="切换到极简模式" onClick={onMinimal}>极简</button>
             <button type="button" className="pk-appearance-trigger" popoverTarget="picker-appearance" aria-label="外观">
               <span className="pk-theme-dot" aria-hidden="true" />
               {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
