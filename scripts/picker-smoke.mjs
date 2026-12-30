@@ -1068,6 +1068,8 @@ async function checkShelf() {
 }
 
 async function exerciseShelf() {
+  // Group draws remember the profile's last mode, including after the audio checks.
+  const immersive = await btn('沉浸').getAttribute('aria-pressed') === 'true';
   const nav = id => w.getByTestId('nav-'+id).click();
   await nav('groups');
   await w.getByText('创建你的第一个分组').waitFor();
@@ -1165,6 +1167,13 @@ async function exerciseShelf() {
   await shot('shelf-no-matches');
   await query.fill('戴夫');
   await w.getByTitle('从「试试这些」抽卡').click();
+  if (immersive) {
+    await immersiveExit().waitFor();
+    const key = (await load()).history[0].key;
+    await immersiveExit().click();
+    await btn('快速').click();
+    assert.equal((await load()).history[0].key, key);
+  }
   await btn('返回分组').waitFor();
   // Search in the playlist has no effect on the full-group draw scope.
   await waitForBatch(2);

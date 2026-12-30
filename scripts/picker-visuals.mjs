@@ -26,6 +26,23 @@ async function colors(locator) {
   });
 }
 
+async function sampleWindow(app, rect, xs, ys) {
+  return app.evaluate(async ({BrowserWindow,nativeImage}, {box,xs,ys}) => {
+    const page = BrowserWindow.getAllWindows()[0].webContents;
+    const bitmap = nativeImage.createFromBuffer((await page.capturePage(undefined, {stayHidden:true})).toPNG());
+    const {width,height} = bitmap.getSize();
+    const pixels = bitmap.toBitmap();
+    const samples = [];
+    for (const u of xs) for (const v of ys) {
+      const x = Math.floor((box.x + box.width*u) * width / box.viewWidth);
+      const y = Math.floor((box.y + box.height*v) * height / box.viewHeight);
+      const i = 4 * (x + y*width);
+      samples.push([pixels[i+2],pixels[i+1],pixels[i]]);
+    }
+    return samples;
+  }, {box:rect,xs,ys});
+}
+
 // Sample the rendered backdrop behind the text, including gradients and translucent layers.
 async function textContrast(app, w, locator) {
   const {ink, opacity} = await colors(locator);
@@ -38,20 +55,7 @@ async function textContrast(app, w, locator) {
   });
   try {
     await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const samples = await app.evaluate(async ({BrowserWindow,nativeImage}, box) => {
-      const page = BrowserWindow.getAllWindows()[0].webContents;
-      const bitmap = nativeImage.createFromBuffer((await page.capturePage(undefined, {stayHidden:true})).toPNG());
-      const {width,height} = bitmap.getSize();
-      const pixels = bitmap.toBitmap();
-      const samples = [];
-      for (const u of [0.35,0.5,0.65,0.8]) for (const v of [0.05,0.5,0.95]) {
-        const x = Math.floor((box.x + box.width*u) * width / box.viewWidth);
-        const y = Math.floor((box.y + box.height*v) * height / box.viewHeight);
-        const i = 4 * (x + y*width);
-        samples.push([pixels[i+2],pixels[i+1],pixels[i]]);
-      }
-      return samples;
-    }, rect);
+    const samples = await sampleWindow(app, rect, [0.35,0.5,0.65,0.8], [0.05,0.5,0.95]);
     const alpha = opacity * ink[3] / 255;
     return Math.min(...samples.map(base =>
       contrast(base.map((v,i) => v + (ink[i] - v)*alpha),base)));
@@ -117,6 +121,9 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     });
     assert.deepEqual(problems, [], label + ' ' + JSON.stringify(problems));
   };
+  // Resizing an Electron offscreen surface can discard unchanged accelerated
+  // canvas layers. Set the viewport before drawing and verify the composed image.
+  await resize(1280,720);
   await bootPicker({ pack:'endfield', badge:'total' });
   // Hold only the pass renderer's Image requests. PosterArt uses ordinary DOM images.
   await w.evaluate(() => {
@@ -159,7 +166,20 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
   await title(0).waitFor();
   await canvas(0).dispatchEvent('contextrestored');
   await canvas(0).waitFor();
-  await resize(1280,720);
+  await waitMotion();
+  const { rect, rgba } = await canvas(0).evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const ctx = el.getContext('2d');
+    return {
+      rect: { x:r.x, y:r.y, width:r.width, height:r.height, viewWidth:innerWidth, viewHeight:innerHeight },
+      rgba: Array.from(ctx.getImageData(el.width/2, el.height/2, 1, 1).data),
+    };
+  });
+  // The synthetic logo has a flat centre. A visible but empty layer must fail.
+  const [painted] = await sampleWindow(app, rect, [0.5], [0.5]);
+  assert.equal(rgba[3], 255);
+  assert.ok(painted.every((v,i) => Math.abs(v-rgba[i]) <= 12),
+    'Restored pass missing from window: ' + JSON.stringify({painted, rgba}));
   assert.ok(!await title(0).isVisible());
   for (const i of [1,2]) {
     assert.ok(await title(i).isVisible());
