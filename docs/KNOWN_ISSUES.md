@@ -11,7 +11,7 @@
 - 清单解析中 `SizeOnDisk` 可能回落为 0。库存洞察接入前应检查如何区分缺失与有效零值。特性列表缺少「云存档」也需先判断数据完整性。
 - Linux 虚拟显示环境没有 GPU 合成时，连续进入卡包会使 Chromium 可回收的共享缓存增长，默认配置触发工作集告警。低内存启动与 84 次回归见[核心专项](CORE_LAB.md)。真机 SteamOS 和游戏模式尚未验收。
 
-- 2026-12-30 在 WSL 的 Xvfb + SwiftShader 软件渲染环境，收藏架从浏览切到特写时超过 30 秒仍未就绪。Windows 独立检出同流程通过。可先在「抽卡 → 外观」开启低性能模式，原有列表已用 1,200 款模拟游戏验证。见 [C031 桌面验证](LAB_PREVIEW.md#桌面验证与限制)，不能据此推断 SteamOS 实机表现。
+- WSL 的 Xvfb 和 SwiftShader 软件渲染在收藏架切到特写时可能停滞。[C037](ENGINEERING.md#验收证据) 对可见窗口设置 18 秒等待期限。即使计时器如期触发，浏览器移除 3D 子页时可能还要等显卡处理完已提交的绘制。实测缩短了这段等待，仍不能保证 18 秒内完成回退。可在列表里继续浏览、重试 3D，或到「抽卡 → 外观」开启低性能模式。早期现场见 [C031](LAB_PREVIEW.md#桌面验证与限制)。Windows 正常路径与故障恢复分开验收，不据此推断 SteamOS 实机表现。
 
 - 2026-12-30 在 WSL 隐藏窗口中运行 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop`，WebGL 上下文创建失败时，完整模式的莱茵卡盒会回退为二维撕包。此时动画掉帧，等待发牌或「再来一包」会超时。Windows 和启用 `PICKER_SWIFTSHADER=1` 的 WSL 六主题专项通过。尚未验证无 GPU 真机。直接启动[极简模式](MINIMAL_MODE.md)不加载卡包动画。
 
@@ -24,8 +24,10 @@
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=backs,flip npm run test:desktop` | 六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
 | 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=pool,draft,visual npm run test:desktop` | 十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
+| 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，补卡失败仍可撤销，连续锁卡按顺序生效。 |
 | 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
 | 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
+| 3D 切换与回退 | `PICKER_SHELF_ONLY=1 npm run test:desktop`，另跑 `PICKER_SHELF_RECOVERY=1 npm run test:desktop` | 第一项走 1,200 款的正常流程。第二项故意暂停绘制，核对列表中的游戏和重试后的 3D 选择，不得产生新抽卡记录。用 `npm test -- tests/shelf.test.ts` 检查目标帧已提交但尚未画完的情形。 |
 | 文案、寄语与极简 | `npm test -- tests/sceneCopy.test.ts tests/minimal.test.ts`，`PICKER_AUDIT=scene npm run test:desktop` 和 `npm run test:minimal` | 对照可见文字及无障碍名称，不能只检查 CSS 选择器能点。极简搜索应只从命中的可推荐游戏中抽，切回保留完整模式现场。 |
 
 [C034](POOL_HANDOFF.md) 已在本地集成。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
@@ -39,8 +41,8 @@
 | [C025 核心专项](CORE_LAB.md#七项修复与验证) | 拒绝误覆盖、双进程备份、单层游戏存档、Linux 多库判断、旧卡情景缺失、基线损坏和极端日期 |
 | 抽选 | 单换、整批、锁定、候选不足、历史返回、连点与跳过。普通和沉浸入口都能取新牌，扣减和历史只记录一次 |
 | 主题、音效与分组 | 六主题明暗对比、矮屏、键盘焦点、Esc 逐层返回、3D 失败降级、音效开启与静音、回到原分组 |
-| C002 图片清理 | 预览数量与空间、删除前重新校验、相同 AppID 与图种、文件变化或写入中跳过。只删软件缓存普通文件，不动 Steam。语言、分辨率或图种差异不自动清理 |
-| 图片清理后续 | 缓存统计、内存、下载队列、离线回退、重复执行、中途取消、多档案共享。已有用例见 [steamArtwork.test.ts](../tests/steamArtwork.test.ts) |
+| C002 图片清理 | 先预览重复数量和可释放的空间。只比对同一 AppID、同一图种的图片。删除前用完整文件编号和纳秒时间戳复核。文件变化、正在写入或 Steam 图片子目录变成链接时保留副本。只删软件缓存普通文件，不动 Steam。语言、分辨率或图种差异不自动清理 |
+| 图片清理后续 | 缓存统计、内存、下载队列、离线回退、重复执行、中途取消、多档案共享。另测文件编号精度、硬链接、预览后换文件或目录。已有用例见 [steamArtwork.test.ts](../tests/steamArtwork.test.ts) |
 | 网络与更新 | 断网、超时、限流、缓存过期、版本号比较及官方仓库链接。缺数据时保持库可浏览 |
 
 ## 问题登记

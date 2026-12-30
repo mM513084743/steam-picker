@@ -7,6 +7,7 @@
 - [x] [v0.5.10](docs/versions/v0.5.10.md) 的库存概览、吃灰游戏、从统计结果抽选与返回、ProtonDB 单款外链。
 - [x] [v0.5.11](docs/versions/v0.5.11.md) 的抽卡历史日历、卡面稀有度、组内游戏浏览、两套卡背、音效恢复、[极简模式](docs/MINIMAL_MODE.md)、情景寄语与说明。与 v0.5.10 一同经 [PR #3](https://github.com/mM513084743/steam-picker/pull/3) 合入。公开下载仍是 v0.5.9。
 - [x] [C034 完整模式卡池](docs/POOL_HANDOFF.md) 的海报、四档直抽、卡池目录与公示、终末地通行证高清显示已在本地合入，版本待定。
+- [x] [C037 工程整理](docs/ENGINEERING.md) 已在本地完成。跨端验收、保存回滚、抽卡与收藏架故障回归见工程记录。
 
 ## 验收与复核 · 版本待定
 

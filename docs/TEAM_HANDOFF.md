@@ -8,7 +8,7 @@
 
 | 角色 | 工作树与快照 | 交接时间与第一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop`，C034 合入点 `5e8088d` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，核对产品与测试路径。 |
+| Codex | `steam-picker` · `develop`，C034 合入点 `5e8088d`，C037 代码至 `a8530c3` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
 | Gemini | `steam-picker-ui` · `ui/integration`，C034 交付至 `df35b52` | 已交付。保留两个未跟踪的旧原型，下个模块动工前对照本地 develop 的后续修复。 |
 | 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `36c00f3`，干净 | 每轮独立审查另起会话，修复后的同轮回归沿用原审查记录。先收到可达的目标提交或完整差异。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review`，`2b528a2`，干净 | 按版本或文案专题换会话。先逐项核对六个独有提交，避免把旧命名带回主线。 |

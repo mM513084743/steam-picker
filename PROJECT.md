@@ -16,7 +16,7 @@
 |---|---|
 | 怎么使用、哪些数据会联网 | [使用说明](README.md) · [安全与隐私](SECURITY.md) |
 | 给谁做、统计怎么定义 | [产品说明](docs/PRODUCT.md) · [决策记录](docs/DECISIONS.md) |
-| 代码、数据和测试入口 | [架构索引](docs/ARCHITECTURE.md) · [已知限制与回归清单](docs/KNOWN_ISSUES.md) |
+| 代码、数据和测试入口 | [架构索引](docs/ARCHITECTURE.md) · [工程验收与回归](docs/ENGINEERING.md) · [已知限制与回归清单](docs/KNOWN_ISSUES.md) |
 | 接下来做什么 | [路线图](ROADMAP.md) · [尚待评估的想法](docs/IDEAS.md) · [版本索引](docs/versions/README.md) |
 | 怎么分工和交接 | [团队协作](docs/TEAM.md) · [Gemini 入口](GEMINI.md) · [交接模板](HANDOFF.md) · [接口契约](docs/contracts/README.md) · [独立审查](docs/REVIEW.md) |
 | 如何处理视觉和交互 | [界面](DESIGN.md) · [主题](THEMES.md) · [开包](EFFECTS.md) · [海报](POSTERS.md) |
