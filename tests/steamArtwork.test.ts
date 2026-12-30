@@ -244,3 +244,20 @@ it('never offers a hard-linked image for cleanup', async () => {
   expect((await cache.command('sync')).files).toBe(1);
   expect(fs.readFileSync(original)).toEqual(fs.readFileSync(copy));
 });
+
+it.each(['app', 'hash'])('keeps an offline copy when the Steam %s directory becomes a link after preview', async level => {
+  const poster = frame(600, 900);
+  const original = put('1/' + hash + '/library_600x900.jpg', poster);
+  const copy = path.join(app, 'library_600x900-1.jpg');
+  fs.writeFileSync(copy, poster);
+  expect((await cache.command('duplicates')).duplicates?.count).toBe(1);
+
+  const folder = level === 'app' ? path.dirname(path.dirname(original)) : path.dirname(original);
+  fs.renameSync(folder, folder + '.moved');
+  fs.symlinkSync(folder + '.moved', folder, process.platform === 'win32' ? 'junction' : 'dir');
+  expect((await cache.command('dedupe')).duplicates).toMatchObject({ removed: 0, kept: 1 });
+  expect(fs.readFileSync(original)).toEqual(poster);
+  expect((await cache.command('scan')).steamFiles).toBe(0);
+  expect(await get('poster')).toEqual(poster);
+  expect(fetchImage).not.toHaveBeenCalled();
+});

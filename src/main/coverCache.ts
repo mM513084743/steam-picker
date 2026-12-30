@@ -421,6 +421,7 @@ export class CoverCache {
         }
         if (remove) {
           if (
+            !(await this.steam.canRescan(source)) ||
             (await this.copyStamp(file, source.file, size)) !== stamp ||
             this.closed ||
             this.tasks.has(key) ||

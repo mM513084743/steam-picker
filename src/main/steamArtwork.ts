@@ -139,6 +139,17 @@ export class SteamArtwork {
       (!own && key.startsWith('capsule_616x353-') ? this.entries.get(key.split('-')[1]) : undefined)
     );
   }
+  // The index walks real app and hash directories only. A link introduced
+  // after scanning can still resolve to the original file but hide it on restart.
+  async canRescan(entry: Entry) {
+    const parts = path.relative(this.root, entry.file).split(path.sep);
+    let dir = this.root;
+    for (const part of parts.slice(0, -1)) {
+      dir = path.join(dir, part);
+      if (!(await fs.lstat(dir)).isDirectory()) return false;
+    }
+    return true;
+  }
   async read(key: string, own: boolean): Promise<Buffer | null> {
     const entry = this.source(key, own);
     if (!entry) return null;
