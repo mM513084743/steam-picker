@@ -191,8 +191,8 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
   console.log('PASS V1 Endfield 6–10, 1080×680 and 1280×720, hover/focus/locked');
 
   const measured = [];
-  const assertContrast = (label, ratio) => {
-    assert.ok(ratio >= 4.5, label + ' contrast ' + ratio);
+  const assertContrast = (label, ratio, minimum = 4.5) => {
+    assert.ok(ratio >= minimum, label + ' contrast ' + ratio);
     measured.push([label, Number(ratio.toFixed(2))]);
   };
   const tabs = async (first,second) => {
@@ -222,26 +222,24 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     await bootPicker({ pack:theme, badge:'total' });
     await draw();
     await w.locator('html[data-theme="' + theme + '"]').waitFor();
-    await resize(1280,721);
-    const select = w.locator('select.pk-compact-size');
-    assert.equal(await select.isVisible(),false);
-    await resize(1280,720);
-    await select.waitFor();
-    await select.focus();
-    const s = await colors(select);
-    assert.equal(s.scheme, ['rhine','endfield'].includes(theme) ? 'light' : 'dark');
-    assertContrast(theme + ' select',contrast(s.ink,s.base));
-    const option = await colors(select.locator('option:not(:checked)').first());
-    assertContrast(theme + ' option',contrast(option.ink,option.base));
-    await select.evaluate(el => el.blur());
+    for (const height of [721,720]) {
+      await resize(1280,height);
+      const sizes = await w.locator('.pool-tiers button').evaluateAll(nodes =>
+        nodes.filter(button => button.checkVisibility() && button.getBoundingClientRect().bottom <= innerHeight)
+          .map(button => Number(button.dataset.count)));
+      assert.deepEqual(sizes, [1,3,5,10]);
+    }
+    for (const count of [1,3,5,10]) {
+      const tier = w.locator(`.pool-tiers button[data-count="${count}"]`);
+      for (const line of ['strong', 'small']) {
+        assertContrast(theme + ' ×' + count + ' ' + line, await textContrast(app,w,tier.locator(line)), count === 10 ? 6.8 : 4.5);
+      }
+    }
     await w.mouse.move(5,5);
     await waitMotion();
     const hint = w.locator('.pk-decision > p');
     await hint.filter({hasText:'点击卡片锁定'}).waitFor();
     assertContrast(theme + ' hint',await textContrast(app,w,hint));
-    if (theme === 'apple') {
-      assertContrast('apple primary',await textContrast(app,w,w.locator('.pk-decision .pk-primary')));
-    }
     await tile.locator('.pk-pick').click();
     await hint.filter({hasText:'已锁定'}).waitFor();
     await waitMotion();
@@ -250,6 +248,9 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     await hint.filter({hasText:'已选中'}).waitFor();
     await waitMotion();
     assertContrast(theme + ' selected',await textContrast(app,w,hint));
+    if (theme === 'apple') {
+      assertContrast('apple primary',await textContrast(app,w,w.locator('.pk-decision .pk-primary')));
+    }
     await w.keyboard.press('Escape');
     await history(false);
     await tabs('最近记录','日历');

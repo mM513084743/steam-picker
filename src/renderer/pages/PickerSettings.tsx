@@ -53,6 +53,9 @@ export function Settings({
   store,
   now,
   apply,
+  onDraw,
+  drawBusy,
+  locks,
   onTrust,
   onSync,
 }: {
@@ -63,6 +66,9 @@ export function Settings({
   store: PickState;
   now: number;
   apply: (p: Preferences) => void;
+  onDraw: (p: Preferences) => void;
+  drawBusy: boolean;
+  locks: number;
   onTrust: () => void;
   onSync: () => void;
 }) {
@@ -70,6 +76,7 @@ export function Settings({
     [search, find] = useState(''),
     [editing, edit] = useState<Scenario | null>(null);
   const [advanced, advancedMode] = useState(false);
+  const size = p.size < 2 ? 4 : p.size;
   const f = p.filters;
   const put = (patch: Partial<Preferences>) => set({ ...p, ...patch });
   const filter = (patch: Partial<PickerFilters>) => put({ filters: { ...f, ...patch } });
@@ -365,6 +372,17 @@ export function Settings({
       )}
       {tab === 'weights' && (
         <>
+          <div className="pk-custom-draw">
+            <Labeled label="自定义抽卡张数（2–10 款）">
+              <select value={size} onChange={e => put({ size: Number(e.target.value) })}>
+                {Array.from({ length: 9 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n} 款</option>)}
+              </select>
+            </Labeled>
+            <button className="pk-primary" disabled={drawBusy || !preview.items.length || locks >= size}
+              onClick={() => onDraw({ ...p, size })}>保存并抽 {size} 款</button>
+            <small>{locks >= size ? '当前已锁定 ' + locks + ' 张，可先解锁或选更多张数'
+              : '候选不足时只抽剩余游戏。'}</small>
+          </div>
           <Labeled label="抽卡方式">
             <Select
               value={p.equal ? 'equal' : 'smart'}

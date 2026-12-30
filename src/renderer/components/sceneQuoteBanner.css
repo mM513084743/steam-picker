@@ -180,7 +180,6 @@ body[data-theme='rhine'] .pk-scene-banner[data-variant='compact'] {
 .pk-scene-banner[data-variant='compact'] .pk-scene-sep {
   margin-inline: 5px;
   color: var(--scene-sub-fg);
-  opacity: 0.6;
 }
 
 .pk-scene-banner[data-variant='compact'] .pk-scene-subtitle {

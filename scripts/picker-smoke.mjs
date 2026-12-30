@@ -42,10 +42,9 @@ let app, w;
 const errors = [];
 const desktopTimeout = env.PICKER_HEADLESS === '1' || env.PICKER_SWIFTSHADER === '1' ? 15000 : 4000;
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
-const setSizeMode = async (name, size) => {
-  const compact = w.getByLabel('抽卡数量', {exact:true});
-  if (await compact.isVisible()) await compact.selectOption(String(size));
-  else await btn(name).click();
+const drawCards = async (count, mode = '快速') => {
+  await btn(mode).click();
+  await w.locator(`.pool-tiers button[data-count="${count}"]`).click();
 };
 async function shot(name) {
   const file = path.join(output, name + '.png');
@@ -249,13 +248,15 @@ try {
     assert.equal((await load()).prefs.pack, 'prism');
   }
   await shot('start');
-  await btn('开始抽卡').click();
   if (process.env.PICKER_PACK) {
+    // A library draw still uses the ordinary animated pack.
+    await w.getByTestId('nav-library').click();
+    await w.getByTestId('library-draw-normal').click();
     await w.locator('.pk-pack[data-ready="true"]').waitFor();
     await shot(process.env.PICKER_PACK === 'prism' ? 'pack-prism' : 'pack');
     await w.keyboard.press('Space');
     await w.locator('.pk-pack').waitFor({state:'detached'});
-  }
+  } else await drawCards(3);
   await waitForBatch(3);
   const initial = await cards();
   const grades = () => w.getByTestId('pick-card').evaluateAll(nodes => nodes.map(n => n.dataset.rarity));
@@ -347,10 +348,10 @@ try {
   await badge.selectOption('total');
   await w.keyboard.press('Escape');
   await w.locator('.pk-pick').first().click();
-  await btn('换掉其余 2 款').waitFor();
+  await w.locator('.pk-pick[aria-pressed=true]').waitFor();
   assert.equal((await load()).history[0].locks.length, 1);
   assert.equal(await btn('上一批').isDisabled(), true);
-  await btn('换掉其余 2 款').click();
+  await drawCards(3);
   await waitForBatch(3, initial[1]);
   const changed = await cards();
   assert.equal((await grades())[0], firstGrades[0]);
@@ -402,8 +403,13 @@ try {
   await btn('筛选').click();
   await shot('filter');
   await w.keyboard.press('Escape');
-  await setSizeMode('单款',1);
-  await btn('开始抽卡').click();
+  const lockedBatch = (await load()).history[0];
+  await drawCards(1);
+  await w.getByText('当前已锁定 1 张，可先解锁或选更多张数').waitFor();
+  assert.deepEqual((await load()).history[0], lockedBatch);
+  await btn('全部解锁').click();
+  await w.locator('.pk-pick[aria-pressed=true]').waitFor({state:'detached'});
+  await drawCards(1);
   await w.locator('.pk-cards.one:not(.revealing)').waitFor();
   assert.ok(await verifySize());
   await shot('one');
@@ -422,8 +428,7 @@ try {
   await w.locator('.pk-final').waitFor();
   await btn('返回本批').click();
   await btn('取消选择').click();
-  await setSizeMode('五选一',5);
-  await btn('开始抽卡').click();
+  await drawCards(5);
   await waitForBatch(5);
   assert.equal((await cards()).length, 5);
   await shot('five');
@@ -501,15 +506,15 @@ try {
       }
       if (theme === 'endfield') {
         assert.equal(await w.locator('.pk-num').first().isVisible(), true);
-        const ink = await w.getByTestId('draw-btn').evaluate(el=>getComputedStyle(el).color);
-        assert.equal(ink,'rgb(20, 21, 23)');
+        const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el=>getComputedStyle(el).color);
+        assert.equal(ink,'rgb(26, 19, 6)');
       }
       assert.deepEqual(await cards(),original);
     }
     await w.locator('.pk-pick').first().click();
     await w.locator('.pk-pick[aria-pressed=true]').waitFor();
     const beforeImmersive = (await load()).history[0];
-    await btn('沉浸开包').click();
+    await drawCards(5, '沉浸');
     await w.locator('.pk-immersive-overlay').waitFor();
     const firstPack = (await load()).history[0];
     assert.notEqual(firstPack.key, beforeImmersive.key);
@@ -583,7 +588,9 @@ try {
   await btn('保存设置').click();
   await w.locator('dialog').waitFor({ state: 'hidden' });
   assert.equal((await load()).prefs.factors.fresh, 2);
-  await btn('更多情景').click();
+  if (await btn('换卡池').isVisible()) await btn('换卡池').click();
+  await btn('卡池目录').click();
+  await btn('情景管理').click();
   await btn('＋ 新建情景').click();
   await w.getByPlaceholder('例如 周五晚上').fill('测试周末');
   await btn('保存并应用').click();
@@ -596,11 +603,11 @@ try {
   await btn('调整筛选').click();
   await btn('重置筛选和情景').click();
   await btn('应用筛选').click();
-  await setSizeMode('自定义',0);
-  await btn('10 款').click();
-  await btn('每批抽卡 10 款').click();
+  await btn(process.env.PICKER_LAYOUT ? '沉浸' : '快速').click();
+  await btn('抽卡偏好').click();
+  await w.getByLabel('自定义抽卡张数（2–10 款）').selectOption('10');
+  await btn('保存并抽 10 款').click();
   if (process.env.PICKER_LAYOUT) {
-    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const pack = (await load()).history[0];
     assert.equal(pack.items.length, 10);
@@ -619,8 +626,6 @@ try {
     await shot('immersive-ten');
     await immersiveExit().click();
     assert.deepEqual(await cards(), pack.items.map(item => item.name));
-  } else {
-    await btn('开始抽卡').click();
   }
   await waitForBatch(10);
   assert.equal((await cards()).length, 10);
@@ -634,11 +639,10 @@ try {
         .every(t => t.getBoundingClientRect().bottom < document.querySelector('.pk-actions').getBoundingClientRect().top);
     }));
   }
-  await btn('抽完剩余 8 款').click();
+  await drawCards(10);
   await waitForBatch(8);
   assert.equal((await cards()).length, 8);
-  await setSizeMode('五选一',5);
-  await btn('开始抽卡').click();
+  await drawCards(5);
   await waitForBatch(5);
   await btn('抽卡偏好').click();
   await btn('排除与推荐管理').click();
@@ -673,6 +677,7 @@ try {
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
   if (process.env.PICKER_GROUPS) {
+    await btn('沉浸').click();
     await app.evaluate(()=>{
       globalThis.fetch=async (url)=>{
         if(String(url).includes('GetTagList')) return Response.json({response:{tags:[{tagid:1,name:'卡牌'},{tagid:2,name:'肉鸽'}]}});
@@ -772,10 +777,10 @@ try {
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
     await manage();
     await draw('周末玩').click();
-    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
     await immersiveExit().click();
+    await btn('快速').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
@@ -792,7 +797,8 @@ try {
     const savedScope=(await load()).prefs.scope;
     await draw('肉鸽卡牌').click();
     await btn('返回分组').waitFor();
-    assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
+    await waitForBatch(1);
+    assert.equal((await load()).history[0].count,1);
     await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
     await w.getByLabel('游玩目标').selectOption('stock');
     await w.getByLabel('最低好评率').selectOption('85');
@@ -801,7 +807,9 @@ try {
     await w.getByPlaceholder('例如 下班半小时').fill('周末清库');
     await btn('保存当前组合').click();
     await btn('应用筛选').click();
+    await btn('卡池目录').click();
     await btn('周末清库').waitFor();
+    await w.keyboard.press('Escape');
     assert.deepEqual((await load()).prefs.scope,savedScope);
     assert.equal((await load()).prefs.plans[0].scope.include.length,1);
     assert.equal((await load()).prefs.plans[0].minScore,85);
@@ -809,14 +817,15 @@ try {
     await w.getByLabel('最低好评率').selectOption('0');
     await btn('应用筛选').click();
     await w.locator('dialog').waitFor({state:'hidden'});
-    await btn('清理游戏库').click();
-    await btn('开始抽卡').click();
+    await btn('旧债清偿').click();
+    await drawCards(1);
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('.pk-lock').first().click();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
     await btn('此情景不再抽卡').click();
+    await btn('查看原因').click();
     await btn('恢复本情景全部排除项').waitFor();
     assert.deepEqual(await cards(),[]);
     assert.deepEqual((await load()).prefs.scope,savedScope);
@@ -1153,7 +1162,8 @@ async function exerciseShelf() {
   await w.getByTitle('从「试试这些」抽卡').click();
   await btn('返回分组').waitFor();
   // Search in the playlist has no effect on the full-group draw scope.
-  assert.equal(await w.locator('.candidate-num').first().textContent(),'2');
+  await waitForBatch(2);
+  assert.equal((await load()).history[0].count,2);
   await btn('返回分组').click();
   await ready();
   await presented('members',1868140);
@@ -1174,7 +1184,8 @@ async function exerciseShelf() {
   await ready();
   await w.getByTitle('从「一起玩」抽卡').click();
   await btn('返回分组').waitFor();
-  assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
+  await waitForBatch(1);
+  assert.equal((await load()).history[0].count,1);
   await btn('返回分组').click();
   await ready();
   assert.equal(await info.textContent(),'星露谷物语');
@@ -1389,7 +1400,7 @@ async function checkSound() {
     await w.getByTestId('picker-page').waitFor();
   }
   async function pack() {
-    await btn('沉浸开包').click();
+    await drawCards(3, '沉浸');
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
     const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
     await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
@@ -1397,7 +1408,7 @@ async function checkSound() {
   }
 
   await configure(true, true);
-  await btn('开始抽卡').click();
+  await drawCards(3);
   await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.equal(await w.locator('.pk-pack').count(), 0);
   await configure(false);
@@ -1503,7 +1514,7 @@ async function checkImmersivePerformance() {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
     const start = Date.now();
-    await btn('沉浸开包').click();
+    await drawCards(5, '沉浸');
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
     const frame = w.frames().find(f => f.url().includes('/prism-holo-pack/'));
     const box = ['rhine','apple','balatro'].includes(pack);
@@ -1596,7 +1607,7 @@ async function stressImmersive() {
     return gpu;
   };
   const open = async (count = 5) => {
-    await btn('沉浸开包').click();
+    await drawCards(5, '沉浸');
     await immersiveFrame().locator(`#grabZone[aria-label^="卡包内有 ${count}"]`).waitFor({state:'attached',timeout:12000});
     return w.frames().find(f => f.url().includes('/prism-holo-pack/'));
   };

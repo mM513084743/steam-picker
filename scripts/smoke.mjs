@@ -528,7 +528,7 @@ async function main() {
 
 
   const pickerButton=(name)=>win.locator('.pk-page').getByRole('button',{name,exact:true}).first();
-  const showFilters=async()=>{await win.locator('.pk-tools .pk-outline').click()};
+  const showFilters=async()=>{await pickerButton('筛选').click()};
   const useFilters=async()=>{await pickerButton('应用筛选').click()};
   const clearPicker=async()=>{
     await showFilters();
@@ -546,11 +546,20 @@ async function main() {
     check('preset-'+preset.id+'-applied',true,{candidates:expected.count});
   }
   await clearPicker();
-  await pickerButton('单款').click();
+  await pickerButton('快速').click();
   const draw=async()=>{
-    await win.locator('.pk-main .pk-primary').click();
-    await win.locator('.pk-cards:not(.revealing)').waitFor();
-    return Number(await win.getByTestId('pick-card').first().getAttribute('data-appid'));
+    const previous=await win.locator('.pk-cards').evaluateAll(nodes=>nodes[0]?.dataset.batchKey);
+    await win.locator('.pool-tiers [data-count="1"]').click();
+    // The old quick-draw grid remains visible until the batch write resolves.
+    return waitUntil('新批次写入并显示', () => win.evaluate(async ({ profile, previous }) => {
+      const grid = document.querySelector('.pk-cards:not(.revealing)');
+      const key = grid?.dataset.batchKey;
+      if (!key || key === previous) return;
+      const card = grid.querySelector('[data-testid="pick-card"]');
+      const latest = (await window.steamPicker.batchCommand(profile, { op: 'load' })).history[0];
+      if (latest?.key === key && latest.items.length === 1 && latest.items[0].id === Number(card?.dataset.appid))
+        return latest.items[0].id;
+    }, { profile: libNow.profile.id, previous }));
   };
   const firstAppid=await draw();
   need('draw-first-valid',defEval0.candidates.some(g=>g.appid===firstAppid),firstAppid);
