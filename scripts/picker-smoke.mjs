@@ -8,22 +8,24 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
-const covers = path.join(dir, 'covers');
-fs.mkdirSync(covers);
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
 const critical = process.argv[2] === '--critical';
 const packaged = critical ? undefined : process.argv[2];
 if (critical) process.env.PICKER_AUDIT = 'pool,draft,history';
-const entry = critical ? (await import('./picker-critical.mjs')).criticalEntry(root, dir) : root;
-const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
-delete env.ELECTRON_RUN_AS_NODE;
 const executablePath = packaged
   ? path.resolve(packaged)
   : createRequire(import.meta.url)('electron');
-const output = path.resolve(process.env.PICKER_OUTPUT || dir);
+// Output belongs to the caller. Only the fresh profile created below is disposable.
+const output = process.env.PICKER_OUTPUT
+  ? path.resolve(process.env.PICKER_OUTPUT)
+  : fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-shots-'));
 fs.mkdirSync(output, { recursive: true });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
+const covers = path.join(dir, 'covers');
+const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
+delete env.ELECTRON_RUN_AS_NODE;
+let entry = root;
 function snapshot(steamid) {
   return JSON.stringify({
     steamid,
@@ -177,6 +179,8 @@ async function boot() {
   });
 }
 try {
+  fs.mkdirSync(covers);
+  if (critical) entry = (await import('./picker-critical.mjs')).criticalEntry(root, dir);
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
@@ -926,10 +930,12 @@ try {
     await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
   }
   console.log(errors);
-  console.error(e.message);
+  console.error(e.message, 'Screenshots:', output);
   throw e;
 } finally {
   await app?.close();
+  if (env.SMOKE_KEEP === '1') console.log('Retained synthetic profile', dir);
+  else fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }
 
 async function checkOverview() {
