@@ -11,8 +11,7 @@ const fail = () => send({ type: 'rhine-shelf-error' });
 async function start() {
   const scene = new ArchiveScene(document.querySelector('main')!);
   const canvas = scene.renderer.domElement;
-  const frames = createShelfFrameQueue(scene.renderer.getContext() as WebGL2RenderingContext,
-    seconds => scene.update(seconds));
+  const frames = createShelfFrameQueue(scene.renderer.getContext() as WebGL2RenderingContext, draw);
   let stopped = false;
   let cancelWait: (() => void) | undefined;
   function stop() {
@@ -39,9 +38,7 @@ async function start() {
   canvas.setAttribute('aria-label', '3D 游戏收藏架');
   let current = -1;
   let stage: ShelfStage = 'archive';
-  let settling = false;
   function markMoving() {
-    settling = true;
     cancelWait?.();
     cancelWait = waitForShelfFrame(stop);
     delete canvas.dataset.presented;
@@ -114,20 +111,28 @@ async function start() {
       }
     } catch { stop(); }
   });
+  function draw(seconds: number) {
+    scene.update(seconds);
+    const cancel = cancelWait;
+    if (!cancel) return;
+    const target = scene.presentedCase;
+    if (!target?.record || target.stage !== stage || target.record !== records[current]) return;
+    // A new selection gets a different timer, even when returning to the
+    // same game. A late frame must not mark that new selection as ready.
+    return () => {
+      if (stopped || cancel !== cancelWait) return;
+      canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + target.record.title);
+      canvas.dataset.presented = target.stage;
+      canvas.dataset.selection = target.record.id;
+      cancel();
+      cancelWait = undefined;
+    };
+  }
   let lastFrame = -Infinity;
   function frame(ms: number) {
     if (stopped) return;
     try {
       if (current >= 0 && !document.hidden && ms - lastFrame >= 15 && frames.update(ms)) {
-        const presented = settling ? scene.presentedCase : undefined;
-        if (presented?.record && presented.stage === stage && presented.record === records[current]) {
-          canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + presented.record.title);
-          canvas.dataset.presented = presented.stage;
-          canvas.dataset.selection = presented.record.id;
-          cancelWait?.();
-          cancelWait = undefined;
-          settling = false;
-        }
         lastFrame = ms;
       }
       requestAnimationFrame(frame);

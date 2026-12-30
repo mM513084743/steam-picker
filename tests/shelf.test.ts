@@ -191,11 +191,49 @@ describe('收藏架绘制队列', () => {
     dispose();
   });
 
+  it('目标画面已提交但一直未完成时，仍按原定的 18 秒回退', () => {
+    vi.useFakeTimers();
+    try {
+      const { gl, draw, update, dispose } = setup();
+      const fail = vi.fn();
+      const cancel = waitForShelfFrame(fail, Object.assign(new EventTarget(), { hidden:false }));
+      draw.mockReturnValueOnce(cancel);
+      gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+      update(0);
+      update(1000);
+      vi.advanceTimersByTime(18_000);
+      expect(fail).toHaveBeenCalledOnce();
+      dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('对应帧完成后才通知一次，随后排队的帧未完成就卸载时不通知', () => {
+    const { gl, draw, update, dispose } = setup();
+    const first = vi.fn(), second = vi.fn();
+    draw.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    update(0);
+    gl.clientWaitSync.mockReturnValueOnce(gl.TIMEOUT_EXPIRED);
+    update(16);
+    expect(first).not.toHaveBeenCalled();
+    update(32);
+    gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+    update(48);
+    update(64);
+    dispose();
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it('图形上下文不再可用时交给现有回退流程，卸载不重复释放', () => {
-    const { gl, update, dispose } = setup();
+    const { gl, draw, update, dispose } = setup();
+    const complete = vi.fn();
+    draw.mockReturnValueOnce(complete);
     update(0);
     gl.clientWaitSync.mockReturnValue(gl.WAIT_FAILED);
     expect(() => update(16)).toThrow(/frame check/);
+    expect(complete).not.toHaveBeenCalled();
     dispose();
     expect(gl.deleteSync).toHaveBeenCalledOnce();
     const lost = setup();
