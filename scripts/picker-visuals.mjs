@@ -80,7 +80,11 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
       if (dx || dy) await size(width+dx, height+dy);
     }
     await w.waitForFunction(([a,b]) => innerWidth === a && innerHeight === b, [width,height]);
-    await w.evaluate(async () => { await document.fonts.ready; });
+    // Native offscreen capture may still refer to the pre-resize surface until a frame is painted.
+    await w.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
   };
   const tile = w.getByTestId('pick-card').first();
   const waitMotion = async () => {
