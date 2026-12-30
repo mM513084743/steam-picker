@@ -1,17 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { shelfTheme, validSelection, type Focus, type HostMessage, type ShelfGroup } from './bridge';
+import { sameShelf, shelfTheme, validSelection, type Focus, type HostMessage, type ShelfGroup, type ShelfStage } from './bridge';
 
 interface Props {
   groups: ShelfGroup[];
   focus: Focus;
-  inspect: boolean;
+  stage: ShelfStage;
   theme?: string;
-  choose: (selection: Focus, inspect: boolean) => void;
+  choose: (selection: Focus, lifted: boolean) => void;
   shortcut: (key: string) => void;
   failed: () => void;
 }
 
-export function ShelfFrame({groups, focus, inspect, theme, choose, shortcut, failed}: Props) {
+export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, failed}: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -28,7 +28,7 @@ export function ShelfFrame({groups, focus, inspect, theme, choose, shortcut, fai
     if (document.querySelector('.modal-overlay,.drawer-overlay,dialog[open]')) return;
     if (msg.type === 'rhine-key' && typeof msg.key === 'string') shortcut(msg.key);
     if (msg.type === 'rhine-group-selected' && validSelection(groups, msg))
-      choose({groupId:msg.groupId,appid:msg.appid}, event.data.inspect === true);
+      choose({groupId:msg.groupId,appid:msg.appid}, event.data.lifted === true);
   });
   const fallback = useEffectEvent(failed);
   useEffect(() => {
@@ -41,17 +41,20 @@ export function ShelfFrame({groups, focus, inspect, theme, choose, shortcut, fai
     const timer = window.setTimeout(() => fallback(), 18000);
     return () => window.clearTimeout(timer);
   }, [visible]);
-  const publish = useEffectEvent(() => send({type:'rhine-set-groups', groups, focus}));
+  const published = useRef<ShelfGroup[] | null>(null);
   useEffect(() => {
     if (!ready) return;
     send({type:'rhine-set-theme',theme:skin.theme});
     send({type:'rhine-set-style',style:skin.style});
   }, [ready,skin.theme,skin.style]);
-  useEffect(() => { if (ready) publish(); }, [ready,groups]);
   useEffect(() => {
-    if (ready) send({type:'rhine-select-group', groupId:focus.groupId, appid:focus.appid});
-  }, [ready,focus.groupId,focus.appid]);
-  useEffect(() => { if (ready) send({type:'rhine-inspect',open:inspect}); }, [ready,inspect]);
+    if (!ready) return;
+    // Stage and focus must change together, even when a search result jumps groups.
+    const changed = !published.current || !sameShelf(published.current, groups);
+    published.current = groups;
+    send(changed ? {type:'rhine-set-groups', groups, focus, stage}
+      : {type:'rhine-select-group', focus, stage});
+  }, [ready,groups,focus.groupId,focus.appid,stage]);
 
   return <>
     <iframe ref={frame} title="3D 收藏架" className="shelf-frame" src={src}

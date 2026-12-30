@@ -45,8 +45,9 @@ import type {
   TagSyncSummary,
 } from '../../shared/types';
 import { cleanError, getApi } from '../api';
-import { copyText, downloadText, formatDateTime, formatIso, maskSteamId } from '../lib/format';
+import { copyText, downloadText, formatDateTime, formatIso, maskSteamId, storeTypeLabel } from '../lib/format';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
+import { HelpTip } from '../components/HelpTip';
 import { SnapshotImporter } from '../components/SnapshotImporter';
 import { SteamPanel } from '../components/SteamPanel';
 import { useToast } from '../components/Toast';
@@ -74,8 +75,14 @@ function Section({
         <div className="section-title">
           <span className="section-icon">{icon}</span>
           <div>
-            <h2>{title}</h2>
-            {subtitle && <div className="muted small">{subtitle}</div>}
+            <h2>
+              {title}
+              {subtitle && (
+                <HelpTip label={`${title}说明`} title={title}>
+                  <p>{subtitle}</p>
+                </HelpTip>
+              )}
+            </h2>
           </div>
         </div>
         {right}
@@ -89,10 +96,10 @@ function Section({
 
 function sourceLabel(source: string | null): string {
   if (source === 'embedded') return '内嵌 Steam 登录同步';
-  if (source === 'browser_owned') return '浏览器导入个人库存';
-  if (source === 'import') return '导入快照文件';
+  if (source === 'browser_owned') return '浏览器导入个人游戏库';
+  if (source === 'import') return '导入游戏库文件';
   if (source === 'web_api') return 'Steam Web API 直连';
-  if (source === 'local_vdf') return '本机 Steam 免登录扫描';
+  if (source === 'local_vdf') return '本机 Steam 免登录建库';
   return source ?? '—';
 }
 
@@ -124,7 +131,7 @@ function OneClickHubPanel({
     if (running) return;
     setRunning(true);
     setResult(null);
-    setProgress({ step: 'library', stepIndex: 1, totalSteps: 5, message: '正在启动一键全量同步…' });
+    setProgress({ step: 'library', stepIndex: 1, totalSteps: 5, message: '正在启动一键同步……' });
     try {
       const res = await api.oneClickSync();
       setResult(res);
@@ -144,16 +151,16 @@ function OneClickHubPanel({
     }
   };
 
-  const runQuickLocal = async (steamid: string) => {
+  const runQuickLocal = async (token: string) => {
     if (quickBusyId || running) return;
-    setQuickBusyId(steamid);
+    setQuickBusyId(token);
     try {
-      const res = await api.localQuickSync(steamid, syncHiddenEnabled);
+      const res = await api.localQuickSync(token, syncHiddenEnabled);
       if (res.ok) {
         notify(res.message ?? '本机免登录建库完成', 'success');
         await onChanged();
       } else {
-        notify(res.error ?? '本机快启失败', 'error');
+        notify(res.error ?? '本机免登录建库失败', 'error');
       }
     } catch (err) {
       notify(cleanError(err), 'error');
@@ -196,8 +203,8 @@ function OneClickHubPanel({
     <Section
       id="one-click"
       icon={<Sparkles size={18} />}
-      title="一键全量同步中心"
-      subtitle="自动串联：静默复用登录态/API/本机增量 → 扫描本机安装 → 排除 Steam 隐藏游戏 → 差量补齐标签与简中名 → 复用本机 Steam 封面。"
+      title="一键同步中心"
+      subtitle="一键刷新全部内容：更新游戏库、扫描本机安装、同步隐藏游戏、补齐标签与中文名，并复用本机 Steam 封面。"
       right={
         <button
           type="button"
@@ -207,7 +214,7 @@ function OneClickHubPanel({
           onClick={() => void runOneClick()}
         >
           {running ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-          {running ? '正在全量同步…' : '一键全量同步'}
+          {running ? '正在同步……' : '一键同步'}
         </button>
       }
     >
@@ -243,7 +250,7 @@ function OneClickHubPanel({
             checked={syncHiddenEnabled}
             onChange={(e) => void toggleSyncHidden(e.target.checked)}
           />
-          <span>自动将本机 Steam 客户端中的「隐藏游戏」同步进抽选排除名单</span>
+          <span>自动把本机 Steam 客户端中的「隐藏游戏」同步进抽卡排除名单</span>
         </label>
         {boot.activeProfile && (
           <button
@@ -263,26 +270,24 @@ function OneClickHubPanel({
         <div className="summary-box" data-testid="local-accounts-box">
           <div className="row gap-8 wrap align-center" style={{ justifyContent: 'space-between' }}>
             <div>
-              <strong>本机检测到 {localAccounts.length} 个登录过的 Steam 账号（免登录 1 秒快启）</strong>
+              <strong>本机检测到 {localAccounts.length} 个登录过的 Steam 账号（可免登录直接建库）</strong>
               <div className="muted small">
-                直接读取本机 <code>loginusers.vdf</code>、<code>appmanifest_*.acf</code> 与 <code>localconfig.vdf</code>，无需输入密码或令牌即可建立/增量刷新本地游戏库。
+                直接读取本机 Steam 客户端的本地记录，无需输入密码或登录凭证就能建立或刷新本地游戏库。
               </div>
             </div>
           </div>
           <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
             {localAccounts.map((acc) => (
               <button
-                key={acc.steamid}
+                key={acc.token}
                 type="button"
                 className="btn btn-secondary btn-sm"
-                data-testid={`local-quick-${acc.steamid}`}
+                data-testid={`local-quick-${acc.token}`}
                 disabled={quickBusyId !== null || running}
-                onClick={() => void runQuickLocal(acc.steamid)}
+                onClick={() => void runQuickLocal(acc.token)}
               >
-                {quickBusyId === acc.steamid ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
-                {acc.personaName}（{acc.steamidMasked} · 本机约 {acc.localAppCount} 款
-                {acc.hiddenCount > 0 ? ` · 隐藏 ${acc.hiddenCount}` : ''}）
-                {acc.mostRecent ? ' [最近登录]' : ''}
+                {quickBusyId === acc.token ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
+                {acc.personaName}（{acc.steamidMasked}）
               </button>
             ))}
           </div>
@@ -292,7 +297,7 @@ function OneClickHubPanel({
       {(running || (progress && progress.step !== 'done')) && (
         <div className="progress-box" data-testid="one-click-progress">
           <div className="progress-head">
-            <span>{progress?.message ?? '正在同步…'}</span>
+            <span>{progress?.message ?? '正在同步……'}</span>
             <span className="muted small">{stepPct}%</span>
           </div>
           <div className="progress-track">
@@ -322,7 +327,7 @@ function OneClickHubPanel({
                 <strong>{result.hiddenSynced} 款</strong>
               </div>
               <div>
-                <span className="muted small">本次补齐标签/简中名</span>
+                <span className="muted small">本次补齐标签/中文名</span>
                 <strong>
                   {result.tagsSucceeded} 款{result.tagsFailed > 0 ? `（失败 ${result.tagsFailed}）` : ''}
                 </strong>
@@ -373,10 +378,10 @@ function ProfilePanel({
       id="profile"
       icon={<Users size={18} />}
       title="账号档案"
-      subtitle="每个 SteamID 对应独立档案：游戏、别名、黑名单/已完成、抽选历史完全隔离，切换账号绝不混合。"
+      subtitle="每个 Steam 账号对应独立档案：游戏、别名、永久排除、已通关和抽卡历史完全隔离，切换账号不会混在一起。"
     >
       {boot.profiles.length === 0 ? (
-        <div className="muted">还没有账号档案。请在下方导入家庭库快照，或通过 Steam 登录同步。</div>
+        <div className="muted">还没有账号档案。请在下方导入游戏库文件，或通过 Steam 登录同步。</div>
       ) : (
         <div className="profile-list">
           {boot.profiles.map((p: ProfileSummary) => (
@@ -386,10 +391,10 @@ function ProfilePanel({
                   <div className="profile-id">
                     {maskSteamId(p.steamid)}
                     {p.isActive && <span className="badge badge-owned">当前档案</span>}
-                    {p.playtimeTrusted && <span className="badge badge-ok">家庭时长可信</span>}
+                    {p.playtimeTrusted && <span className="badge badge-ok">家庭时长算作我的</span>}
                   </div>
                   <div className="muted small">
-                    家庭组 {p.familyGroupId || '—'} · {p.gameCount} 个应用 / {p.playableCount} 个可玩 · 最近同步{' '}
+                    Steam 家庭 {p.familyGroupId || '—'} · {p.gameCount} 款游戏 / {p.playableCount} 款可玩 · 最近同步{' '}
                     {formatDateTime(p.lastSyncedAt)}（{sourceLabel(p.lastSyncSource)}）
                   </div>
                 </div>
@@ -408,7 +413,7 @@ function ProfilePanel({
                     type="button"
                     className="btn btn-danger-ghost btn-sm"
                     disabled={busyId !== null}
-                    title="删除档案及其别名、标记与抽选历史（不影响 Steam 账号）"
+                    title="删除档案及其别名、标记与抽卡历史（不影响 Steam 账号）"
                     onClick={() => void run(p.id, () => onDeleteProfile(p.id))}
                   >
                     <Trash2 size={13} /> 删除
@@ -428,14 +433,12 @@ function ProfilePanel({
                         void run(p.id, () => onSetTrust(p.id, checked));
                       }}
                     />
-                    <span>
-                      <strong>家庭共享时长可信</strong>：把家庭独有游戏的 <code>rt_playtime_raw</code> 直接视为“我的游玩时长”
-                    </span>
+                    <strong>把家庭共享时长算作我的</strong>
                   </label>
-                  <div className="muted small">
-                    关闭时（默认），家庭独有游戏的时长视为“未知”：不能按“未玩过 / 少于 2 小时”筛选，不享受未玩过加成。
-                    开启后它们会按网关返回值参与时长筛选与未玩过加成。可选 Web API 同步若交叉验证通过会自动开启；验证不通过会自动关闭。关闭不会清除已由 API 写入的自有游戏时长。
-                  </div>
+                  <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
+                    <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
+                    <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
+                  </HelpTip>
                 </div>
               )}
             </div>
@@ -444,7 +447,7 @@ function ProfilePanel({
       )}
       {active && (
         <div className="muted small">
-          当前档案：{maskSteamId(active.steamid)} · 档案创建于 {formatDateTime(active.createdAt)} · 快照导出时间{' '}
+          当前档案：{maskSteamId(active.steamid)} · 档案创建于 {formatDateTime(active.createdAt)} · 游戏库文件导出时间{' '}
           {formatIso(active.familyExportedAt)}
         </div>
       )}
@@ -467,8 +470,8 @@ function SnapshotPanel({
     <Section
       id="snapshot"
       icon={<FileUp size={18} />}
-      title="家庭库快照导入"
-      subtitle="导入前先预览差异与账号归属；同一 SteamID 更新同一档案，不同 SteamID 新建/切换独立档案。"
+      title="游戏库文件导入"
+      subtitle="导入前先预览差异与账号归属；同一 Steam 账号更新同一档案，不同账号新建或切换独立档案。"
     >
       {boot.activeProfile && library && (
         <div className="info-row">
@@ -477,17 +480,17 @@ function SnapshotPanel({
             <strong>{maskSteamId(boot.activeProfile.steamid)}</strong>
           </div>
           <div className="info-pill">
-            <span className="muted">快照导出时间</span>
+            <span className="muted">文件导出时间</span>
             <strong>{formatIso(boot.activeProfile.familyExportedAt)}</strong>
           </div>
           <div className="info-pill">
-            <span className="muted">应用 / 可玩</span>
+            <span className="muted">游戏 / 可玩</span>
             <strong>
               {library.stats.total} / {library.stats.playable}
             </strong>
           </div>
           <div className="info-pill">
-            <span className="muted">家庭组</span>
+            <span className="muted">Steam 家庭</span>
             <strong>{boot.activeProfile.familyGroupId || '—'}</strong>
           </div>
         </div>
@@ -512,7 +515,16 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   const [exportResult, setExportResult] = useState<AliasExportResult | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const revision = useRef(0);
+  const exportRevision = useRef(0);
+  useEffect(() => () => { revision.current++; exportRevision.current++; }, []);
+  const invalidate = () => {
+    revision.current++;
+    setPreview(null);
+    setResult(null);
+  };
   const resetImport = () => {
+    revision.current++;
     setText('');
     setFileName('');
     setPreview(null);
@@ -526,7 +538,10 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       notify('文件过大（上限 5 MB）', 'error');
       return;
     }
+    invalidate();
+    const reading = revision.current;
     const content = await file.text();
+    if (revision.current !== reading) return;
     const guessed: 'csv' | 'json' = /\.json$/i.test(file.name) || content.trim().startsWith('[') || content.trim().startsWith('{') ? 'json' : 'csv';
     setFormat(guessed);
     setText(content);
@@ -537,7 +552,7 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
 
   const runPreview = async () => {
     if (!hasProfile) {
-      notify('请先导入家庭库快照', 'error');
+      notify('请先导入游戏库文件', 'error');
       return;
     }
     if (!text.trim()) {
@@ -545,7 +560,9 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       return;
     }
     try {
-      const p = await api.previewAliasImport(format, text);
+      const requested = ++revision.current;
+      const p = await api.previewAliasImport(boot.activeProfile!.id, format, text);
+      if (revision.current !== requested) return;
       setPreview(p);
       setResult(null);
     } catch (error) {
@@ -554,10 +571,13 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   };
 
   const runImport = async () => {
-    if (!hasProfile || importing) return;
+    if (!hasProfile || importing || !preview?.ok || !preview.token) return;
     setImporting(true);
     try {
-      const res = await api.importAliases(format, text);
+      const requested = ++revision.current;
+      const res = await api.importAliases(boot.activeProfile!.id, format, text, preview.token);
+      if (revision.current !== requested) return;
+      setPreview(null);
       setResult(res);
       if (res.ok) {
         notify(
@@ -577,11 +597,13 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
 
   const runExport = async (fmt: 'csv' | 'json') => {
     if (!hasProfile) {
-      notify('请先导入家庭库快照', 'error');
+      notify('请先导入游戏库文件', 'error');
       return;
     }
     try {
-      const res = await api.exportAliases(fmt);
+      const requested = ++exportRevision.current;
+      const res = await api.exportAliases(boot.activeProfile!.id, fmt);
+      if (exportRevision.current !== requested) return;
       if (res.ok && res.content !== undefined) {
         setExportResult(res);
         notify(`已生成 ${res.count ?? 0} 行别名（${fmt.toUpperCase()}）`, res.count ? 'success' : 'info');
@@ -598,18 +620,18 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       id="aliases"
       icon={<Languages size={18} />}
       title="别名批量导入 / 导出"
-      subtitle="为没有官方简中名的游戏补充常用中文译名；支持 CSV 与 JSON，手动别名永远优先且不会被批量导入覆盖。"
+      subtitle="为没有官方中文名的游戏补充常用中文译名；支持 CSV 与 JSON，手动别名永远优先且不会被批量导入覆盖。"
     >
       <div className="alias-grid">
         <div className="alias-col">
           <h3>
             <FileUp size={15} /> 批量导入
+            <HelpTip label="批量导入格式说明" title="CSV / JSON 导入格式">
+              <p>CSV 表头需包含 <code>appid,name_zh</code>（可选 <code>source,confirmed</code>）；也可用导出文件直接编辑后再导入。</p>
+              <p>JSON 为对象数组 <code>[{'{'}"appid": 220, "name_zh": "半衰期2"{'}'}]</code> 或 <code>{'{'}"aliases": [...]{'}'}</code>。</p>
+              <p>仅导入当前档案中存在的 AppID，其余行会被跳过；<code>source</code> 可为 <code>import</code>（默认）或 <code>community</code>。</p>
+            </HelpTip>
           </h3>
-          <div className="muted small">
-            CSV 表头需包含 <code>appid,name_zh</code>（可选 <code>source,confirmed</code>）；也可用导出文件直接编辑后再导入。
-            JSON 为对象数组 <code>[{'{'}"appid": 220, "name_zh": "半衰期2"{'}'}]</code> 或 <code>{'{'}"aliases": [...]{'}'}</code>。
-            仅导入当前档案中存在的 AppID，其余行会被跳过；<code>source</code> 可为 <code>import</code>（默认）或 <code>community</code>。
-          </div>
           <input
             ref={fileRef}
             type="file"
@@ -629,14 +651,14 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               <button
                 type="button"
                 className={`segmented-item ${format === 'csv' ? 'active' : ''}`}
-                onClick={() => setFormat('csv')}
+                onClick={() => { invalidate(); setFormat('csv'); }}
               >
                 CSV
               </button>
               <button
                 type="button"
                 className={`segmented-item ${format === 'json' ? 'active' : ''}`}
-                onClick={() => setFormat('json')}
+                onClick={() => { invalidate(); setFormat('json'); }}
               >
                 JSON
               </button>
@@ -650,9 +672,8 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
             placeholder={'appid,name_zh,source,confirmed\n220,半衰期2,import,1\n1145360,黑帝斯,import,1'}
             value={text}
             onChange={(event) => {
+              invalidate();
               setText(event.target.value);
-              setPreview(null);
-              setResult(null);
             }}
           />
           <div className="row gap-8 wrap">
@@ -669,7 +690,7 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               type="button"
               className="btn btn-primary"
               data-testid="alias-import-button"
-              disabled={!text.trim() || !hasProfile || importing}
+              disabled={!preview?.ok || !preview.token || !hasProfile || importing}
               onClick={() => void runImport()}
             >
               {importing ? <Loader2 size={15} className="spin" /> : <FileUp size={15} />}
@@ -834,7 +855,7 @@ function TagSyncPanel({
       const res = await api.syncTags(force);
       setSummary(res);
       if (res.ok) {
-        notify(res.message ?? (force ? '全量刷新完成' : '标签同步完成'), res.partial ? 'info' : 'success');
+        notify(res.message ?? (force ? '全部重新同步完成' : '标签同步完成'), res.partial ? 'info' : 'success');
       } else {
         notify(res.error ?? '标签同步失败', 'error');
       }
@@ -855,12 +876,12 @@ function TagSyncPanel({
     <Section
       id="tags"
       icon={<Tags size={18} />}
-      title="标签与官方简中名同步"
-      subtitle="通过 Steam 商店公开接口获取标签字典、商店官方简中名、商店类型与每个应用的前 20 个用户标签。"
+      title="标签与官方中文名同步"
+      subtitle="通过 Steam 商店公开接口获取标签字典、商店官方中文名、商店类型与每款游戏的前 20 个用户标签。"
     >
       <div className="info-row">
         <div className="info-pill">
-          <span className="muted">标签字典（简中）</span>
+          <span className="muted">标签字典（简体中文）</span>
           <strong data-testid="tag-dict-count">{dict.count} 条</strong>
         </div>
         <div className="info-pill">
@@ -872,7 +893,7 @@ function TagSyncPanel({
           <strong>{formatDateTime(dict.updatedAt)}</strong>
         </div>
         <div className="info-pill">
-          <span className="muted">商店地区（用于 GetItems）</span>
+          <span className="muted">商店地区</span>
           <strong>{boot.settings.storeCountry}</strong>
         </div>
       </div>
@@ -892,19 +913,19 @@ function TagSyncPanel({
             </strong>
           </div>
           <div className="coverage-item">
-            <span className="muted small">Steam 官方简中名</span>
+            <span className="muted small">Steam 官方中文名</span>
             <strong>
               {stats.zhNameSteam} / {stats.total}
             </strong>
           </div>
           <div className="coverage-item">
-            <span className="muted small">中文显示名覆盖（含别名）</span>
+            <span className="muted small">中文名覆盖（含别名）</span>
             <strong>
               {stats.zhName} / {stats.total}（缺 {stats.missingZhName}）
             </strong>
           </div>
           <div className="coverage-item">
-            <span className="muted small">非游戏条目（type ≠ game）</span>
+            <span className="muted small">非游戏条目</span>
             <strong>{stats.nonGame}</strong>
           </div>
           <div className="coverage-item">
@@ -914,13 +935,7 @@ function TagSyncPanel({
         </div>
       )}
 
-      <div className="muted small">
-        同步策略：<code>IStoreService/GetTagList</code> 获取简中与英文标签字典（中文名缺失时用英文回退，绝不把英文当官方简中名）；
-        <code>IStoreBrowseService/GetItems</code> 按每批 50 个应用、3 并发请求（<code>include_tag_count=20</code>，语言 schinese，商店地区{' '}
-        {boot.settings.storeCountry}），1000 款约 20 批。Steam 接口偶发超时/失败会自动重试，部分失败时保留已成功数据，增量同步会补齐缺失项，并刷新超过 7 天的商店数据，包括开发商、发行商、好评率、手柄、创意工坊和云存档支持。
-      </div>
-
-      <div className="row gap-8 wrap">
+      <div className="row gap-8 wrap align-center">
         <button
           type="button"
           className="btn btn-primary"
@@ -930,8 +945,8 @@ function TagSyncPanel({
         >
           {syncing === 'incremental' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           {stats && stats.tagsMissing > 0
-            ? `增量补齐 / 仅重试未完成项（待补 ${stats.tagsMissing} 款）`
-            : '增量同步（缺失或过期）'}
+            ? `只补缺失和未完成项（待补 ${stats.tagsMissing} 款）`
+            : '只同步缺失或过期的（推荐）'}
         </button>
         <button
           type="button"
@@ -941,15 +956,22 @@ function TagSyncPanel({
           onClick={() => void runSync(true)}
         >
           {syncing === 'force' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          全量刷新全部游戏
+          全部重新同步
         </button>
+        <HelpTip label="标签同步策略说明" title="标签与商店数据同步说明">
+          <p>
+            从 Steam 商店同步游戏标签、官方中文名、开发商、发行商、好评率、手柄、创意工坊和云存档等信息（当前地区{' '}
+            {boot.settings.storeCountry}）。
+          </p>
+          <p>遇到网络波动会自动重试，部分失败也会保留已同步好的数据；日常只需点「只同步缺失或过期的」补齐缺少或超过 7 天的条目。</p>
+        </HelpTip>
         {!hasProfile && <span className="muted small">导入账号档案后可同步。</span>}
       </div>
 
       {(syncing || progress) && (
         <div className="progress-box" data-testid="tag-sync-progress">
           <div className="progress-head">
-            <span>{progress?.message ?? '正在准备同步…'}</span>
+            <span>{progress?.message ?? '正在准备同步……'}</span>
             <span className="muted small">
               {progress && progress.total > 0 ? `${progress.done} / ${progress.total}（${percent}%）` : ''}
             </span>
@@ -986,7 +1008,7 @@ function TagSyncPanel({
             <>
               <div className="summary-grid">
                 <div>
-                  <span className="muted small">本档案应用</span>
+                  <span className="muted small">本档案游戏</span>
                   <strong>{summary.totalGames}</strong>
                 </div>
                 <div>
@@ -1024,7 +1046,7 @@ function TagSyncPanel({
                   </strong>
                 </div>
                 <div>
-                  <span className="muted small">同步后：官方简中名 / 缺失</span>
+                  <span className="muted small">同步后：官方中文名 / 缺失</span>
                   <strong>
                     {summary.zhNameAvailable} / {summary.missingZhName}
                   </strong>
@@ -1035,26 +1057,26 @@ function TagSyncPanel({
                   商店类型分布（本次返回）：
                   {Object.entries(summary.storeTypes)
                     .sort((a, b) => b[1] - a[1])
-                    .map(([type, count]) => `${type} × ${count}`)
+                    .map(([type, count]) => `${type === 'game' ? '游戏' : storeTypeLabel(type)} × ${count}`)
                     .join('，')}
-                  。type 不为 game 的条目在抽选中会被排除。
+                  。非游戏条目不会参与抽卡。
                 </div>
               )}
               {summary.unknownTagIds.length > 0 && (
                 <div className="muted small">
-                  有 {summary.unknownTagIds.length} 个标签 ID 不在本次字典中（界面以 #tagid 显示）：{summary.unknownTagIds.slice(0, 8).join('、')}
-                  {summary.unknownTagIds.length > 8 ? '…' : ''}
+                  有 {summary.unknownTagIds.length} 个标签暂未收录（界面以 #编号 显示）：{summary.unknownTagIds.slice(0, 8).join('、')}
+                  {summary.unknownTagIds.length > 8 ? '……' : ''}
                 </div>
               )}
               {summary.failedAppids.length > 0 && (
                 <div className="muted small">
-                  失败 AppID（网络/接口异常，下次增量同步会重试）：{summary.failedAppids.slice(0, 12).join('、')}
+                  失败的 AppID（网络或接口异常，下次同步会重试）：{summary.failedAppids.slice(0, 12).join('、')}
                   {summary.failedAppids.length > 12 ? ` 等 ${summary.failedAppids.length} 个` : ''}
                 </div>
               )}
               {summary.unavailableAppids.length > 0 && (
                 <div className="muted small">
-                  当前商店地区不可用（测试服、地区限制或已下架，无标签/简中名；切换“商店地区”后可增量重试）：
+                  当前商店地区不可用（测试版、地区限制或已下架，没有标签和中文名；切换「商店地区」后可重试）：
                   {summary.unavailableAppids.slice(0, 12).join('、')}
                   {summary.unavailableAppids.length > 12 ? ` 等 ${summary.unavailableAppids.length} 个` : ''}
                 </div>
@@ -1082,20 +1104,38 @@ function ApiKeyPanel({
   const notify = useToast();
   const [apiKey, setApiKey] = useState('');
   const [steamidInput, setSteamidInput] = useState(
-    boot.activeProfile?.steamid ?? localAccounts[0]?.steamid ?? '',
+    boot.activeProfile?.steamid ?? '',
   );
   const [createProfile, setCreateProfile] = useState(!boot.activeProfile);
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
 
-  useEffect(() => {
-    if (boot.activeProfile?.steamid) {
-      setSteamidInput(boot.activeProfile.steamid);
-    } else if (!steamidInput && localAccounts[0]?.steamid) {
-      setSteamidInput(localAccounts[0].steamid);
+  const chooseLocal = async (token: string) => {
+    setSyncing(true);
+    try { changeTarget(await api.resolveLocalAccount(token)); }
+    catch (err) { notify(cleanError(err), 'error'); }
+    finally { setSyncing(false); }
+  };
+
+  const keyState = boot.settings.apiKeyState;
+  const keyLabel = {
+    none: '未设置',
+    session: '本次运行可用',
+    stored: '已加密保存在本机',
+    other: '其他档案的授权，当前不可用',
+    legacy: '旧版授权未绑定账号，请重新填写',
+    unavailable: '已保存的授权无法读取，请重新填写',
+  }[keyState];
+  const canReuse = boot.settings.hasApiKey && steamidInput.trim() === boot.activeProfile?.steamid;
+  const changeTarget = (id: string) => {
+    if (id !== steamidInput) {
+      setApiKey('');
+      setRemember(false);
+      setSummary(null);
     }
-  }, [boot.activeProfile?.steamid, localAccounts, steamidInput]);
+    setSteamidInput(id);
+  };
 
   const runSync = async () => {
     if (syncing) return;
@@ -1104,13 +1144,14 @@ function ApiKeyPanel({
       notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
       return;
     }
-    if (!apiKey.trim() && !boot.settings.hasApiKey) {
-      notify('请先填写 Steam Web API Key（或先保存一个）。', 'error');
+    if (!apiKey.trim() && !canReuse) {
+      notify('请填写这个 Steam 账号的 API Key。', 'error');
       return;
     }
     setSyncing(true);
     try {
       const res = await api.syncOwned({
+        expectedProfileId: boot.activeProfileId,
         apiKey: apiKey.trim(),
         remember,
         steamid: targetId,
@@ -1138,7 +1179,8 @@ function ApiKeyPanel({
     try {
       await api.clearApiKey();
       setApiKey('');
-      notify('已清除保存的 API Key', 'success');
+      setSummary(null);
+      notify('已清除临时和本机保存的 API Key', 'success');
       await onChanged();
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1152,19 +1194,19 @@ function ApiKeyPanel({
       id="api"
       icon={<KeyRound size={18} />}
       title="Steam Web API 直连建库与精确时长"
-      subtitle="支持单人非家庭组账号免登录直接通过 SteamID64 + API Key 建立/更新自有游戏库，同时精确同步游玩时长。"
+      subtitle="支持没加入 Steam 家庭的单人账号免登录，通过 SteamID64 + API Key 建立或更新自己的游戏库，同时精确同步游玩时长。"
     >
       <div className="info-row">
         <div className="info-pill">
           <span className="muted">API Key 状态</span>
           <strong className={boot.settings.hasApiKey ? 'text-green' : ''}>
-            {boot.settings.hasApiKey ? '已保存（safeStorage 加密）' : '未保存'}
+            {canReuse || !boot.settings.hasApiKey ? keyLabel : '目标账号已变更，请重新填写'}
           </strong>
         </div>
         <div className="info-pill">
-          <span className="muted">当前档案家庭时长</span>
+          <span className="muted">家庭共享时长</span>
           <strong className={boot.playtimeTrusted ? 'text-green' : 'text-amber'}>
-            {boot.playtimeTrusted ? '可信（已启用）' : '未知（未启用）'}
+            {boot.playtimeTrusted ? '算作我的（已开启）' : '未知（未开启）'}
           </strong>
         </div>
       </div>
@@ -1177,14 +1219,16 @@ function ApiKeyPanel({
           data-testid="api-steamid-input"
           placeholder="17 位 SteamID64（如 76561198...）"
           value={steamidInput}
-          onChange={(e) => setSteamidInput(e.target.value)}
+          disabled={syncing || clearing}
+          onChange={(e) => changeTarget(e.target.value)}
         />
         {localAccounts.map((acc) => (
           <button
-            key={acc.steamid}
+            key={acc.token}
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => setSteamidInput(acc.steamid)}
+            disabled={syncing || clearing}
+            onClick={() => void chooseLocal(acc.token)}
           >
             填入 {acc.personaName}（{acc.steamidMasked}）
           </button>
@@ -1197,8 +1241,8 @@ function ApiKeyPanel({
           className="input grow mono"
           data-testid="api-key-input"
           placeholder={
-            boot.settings.hasApiKey
-              ? '已保存 API Key；留空直接同步，或输入新 Key 覆盖'
+            canReuse
+              ? '留空使用当前档案的授权，或输入新的 API Key'
               : '粘贴 32 位十六进制 Steam Web API Key'
           }
           value={apiKey}
@@ -1213,15 +1257,15 @@ function ApiKeyPanel({
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
-          disabled={syncing}
+          disabled={syncing || clearing}
           onClick={() => void runSync()}
         >
           {syncing ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          {!boot.activeProfile || createProfile ? '直连同步自有库与时长' : '同步时长并验证'}
+          {!boot.activeProfile || createProfile ? '直接同步自己的游戏库与时长' : '同步时长并验证'}
         </button>
-        {boot.settings.hasApiKey && (
+        {keyState !== 'none' && (
           <button type="button" className="btn btn-danger-ghost" disabled={clearing} onClick={() => void clearKey()}>
-            清除已保存 Key
+            清除所有 API Key
           </button>
         )}
       </div>
@@ -1232,7 +1276,7 @@ function ApiKeyPanel({
           disabled={!boot.activeProfile}
           onChange={(e) => setCreateProfile(e.target.checked)}
         />
-        <span>同时将 API 返回的新增自有游戏（及已玩过的共享游戏）直接写入档案库（单人账号无需先导家庭快照）</span>
+        <span>同时把 API 返回的新增游戏（以及玩过的家庭共享游戏）直接写入档案（单人账号无需先导入游戏库文件）</span>
       </label>
       <label className="check-row">
         <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
@@ -1242,9 +1286,8 @@ function ApiKeyPanel({
       </label>
       <div className="muted small">
         Key 在 <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">Steam 社区开发者页面</a> 免费获取，必须与当前档案的 SteamID 属于同一账号。
-        同步会调用 <code>IPlayerService/GetOwnedGames</code>（先不带、再带 <code>include_family_licenses=1</code>）：
-        额外返回的共享游戏若全部能与本机快照中的 <code>rt_playtime_raw</code> 对上，则自动启用“家庭共享时长可信”；对不上则自动关闭（自有游戏仍使用 API 时长）。
-        若 API 返回的自有游戏大多不在当前快照中，会判定为账号不匹配并拒绝写入，避免混入其它账号的数据。
+        每个 Key 只用于授权时选择的账号。同步时会与之前保存的家庭库时长交叉验证。样本不足时保留原设置，时长不符时关闭共享时长信任。
+        如果 API 返回的游戏大多不在当前游戏库里，会判定为账号不匹配并拒绝写入，避免混入其他账号的数据。
       </div>
 
       {summary && (
@@ -1256,7 +1299,7 @@ function ApiKeyPanel({
           {summary.ok && (
             <div className="summary-grid">
               <div>
-                <span className="muted small">标准 GetOwnedGames 返回</span>
+                <span className="muted small">不带家庭许可返回</span>
                 <strong>{summary.standardReturned} 个</strong>
               </div>
               <div>
@@ -1268,13 +1311,13 @@ function ApiKeyPanel({
                 <strong>{summary.extraCount} 个</strong>
               </div>
               <div>
-                <span className="muted small">时长与网关吻合</span>
+                <span className="muted small">时长与家庭共享记录吻合</span>
                 <strong>
                   {summary.extraPlaytimeMatched} / {summary.extraPlaytimeChecked}
                 </strong>
               </div>
               <div>
-                <span className="muted small">更新自有游戏时长</span>
+                <span className="muted small">更新自己游戏的时长</span>
                 <strong>{summary.updatedOwn}</strong>
               </div>
               <div>
@@ -1288,7 +1331,7 @@ function ApiKeyPanel({
                 </strong>
               </div>
               <div>
-                <span className="muted small">家庭共享时长可信</span>
+                <span className="muted small">把家庭共享时长算作我的</span>
                 <strong className={summary.playtimeTrusted ? 'text-green' : 'text-amber'}>
                   {summary.playtimeTrusted ? '已启用' : '未启用'}
                 </strong>
@@ -1338,7 +1381,7 @@ function InstallPanel({
     setSavingRoot(true);
     try {
       await api.updateSettings({ steamRootOverride: value.trim() });
-      notify(value.trim() ? '已保存手动 Steam 目录，正在重新扫描…' : '已恢复自动检测 Steam 目录，正在重新扫描…', 'info');
+      notify(value.trim() ? '已保存手动 Steam 目录，正在重新扫描……' : '已恢复自动检测 Steam 目录，正在重新扫描……', 'info');
       await onScanInstall();
       await onChanged();
     } catch (error) {
@@ -1353,7 +1396,7 @@ function InstallPanel({
       id="install"
       icon={<HardDrive size={18} />}
       title="本机 Steam 安装扫描"
-      subtitle="只读取本机 Steam 的 libraryfolders.vdf 与 appmanifest_*.acf（StateFlags & 4 视为完整安装），不修改 Steam 文件。"
+      subtitle="只读取本机 Steam 客户端的安装记录来判断哪些游戏已完整安装，不会修改 Steam 文件。"
       right={
         <button type="button" className="btn btn-secondary btn-sm" data-testid="rescan-install" disabled={scanning} onClick={() => void rescan()}>
           {scanning ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} 重新扫描
@@ -1368,11 +1411,11 @@ function InstallPanel({
               <strong className="mono">{install.steamRoot}</strong>
             </div>
             <div className="info-pill">
-              <span className="muted">steam.exe</span>
+              <span className="muted">Steam 客户端</span>
               <strong>{boot.steamAvailable ? '可用' : '未找到'}</strong>
             </div>
             <div className="info-pill">
-              <span className="muted">清单 / 完整安装 / 未完成</span>
+              <span className="muted">安装记录 / 完整安装 / 未完成</span>
               <strong>
                 {install.manifestCount} / {install.fullyInstalledCount} / {install.incompleteCount}
               </strong>
@@ -1380,7 +1423,7 @@ function InstallPanel({
             <div className="info-pill">
               <span className="muted">匹配当前档案</span>
               <strong>
-                {install.matchedProfileGames} 个（清单中其它 {install.manifestOnlyCount} 个）
+                {install.matchedProfileGames} 款（另有 {install.manifestOnlyCount} 款不在当前档案中）
               </strong>
             </div>
             <div className="info-pill">
@@ -1394,7 +1437,7 @@ function InstallPanel({
                 <FolderOpen size={14} className="muted" />
                 <span className="mono grow">{lib.path}</span>
                 <span className={`badge ${lib.exists ? 'badge-ok' : 'badge-danger'}`}>{lib.exists ? '存在' : '不存在'}</span>
-                <span className="muted small">{lib.manifestCount} 个清单</span>
+                <span className="muted small">{lib.manifestCount} 个安装记录</span>
               </div>
             ))}
           </div>
@@ -1409,7 +1452,7 @@ function InstallPanel({
         </div>
       )}
 
-      <div className="field-label">手动指定 Steam 目录（留空 = 自动：注册表 HKCU\Software\Valve\Steam\SteamPath → 常见安装路径）</div>
+      <div className="field-label">手动指定 Steam 目录（留空则自动检测常见安装位置）</div>
       <div className="row gap-8 wrap">
         <input
           type="text"
@@ -1472,7 +1515,7 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
     setSavingCountry(true);
     try {
       await api.updateSettings({ storeCountry: value });
-      notify(`商店地区已设为 ${value}（下次同步标签与简中名时生效）`, 'success');
+      notify(`商店地区已设为 ${value}（下次同步标签与中文名时生效）`, 'success');
       await onChanged();
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1501,10 +1544,10 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
     <Section id="settings" icon={<Settings2 size={18} />} title="设置与数据" subtitle="商店地区与本地数据库。">
       <div className="settings-grid">
         <div className="setting-block">
-          <h3>商店地区（Store Country）</h3>
+          <h3>商店地区</h3>
           <div className="muted small">
-            用于 GetItems 返回官方简中名、商店类型与标签（同一游戏在不同地区的商店数据可能不同）。
-            默认 US；通过内嵌登录同步成功时会自动记录登录页检测到的 steamCountry。手动修改后立即用于下一次同步（不会自动重新同步已有数据）。
+            决定从哪个地区的 Steam 商店取官方中文名、商店类型与标签（同一游戏在不同地区的商店数据可能不同）。
+            默认 US；通过内嵌登录同步成功时会自动记录登录页检测到的地区。手动修改后立即用于下一次同步（不会自动重新同步已有数据）。
           </div>
           <div className="row gap-8 wrap">
             <select className="select" value={country} onChange={(event) => setCountry(event.target.value)} aria-label="商店地区">
@@ -1529,12 +1572,12 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
         <div className="setting-block">
           <h3>本地数据库</h3>
           <div className="muted small">
-            所有账号档案、游戏、别名、标记与抽选历史都在本机 SQLite 文件中，不包含 Steam 密码、Cookie 或 API Key 明文。
+            所有账号档案、游戏、别名、标记与抽卡历史都存在本机数据库里，不包含 Steam 密码、Cookie 或 API Key 明文。
           </div>
           <div className="mono small db-path">{boot.dbPath}</div>
           <div className="row gap-8 wrap wrap-anywhere">
             <button type="button" className="btn btn-secondary btn-sm" disabled={backingUp} onClick={() => void backup()}>
-              <Database size={14} /> {backingUp ? '正在备份…' : '备份数据库…'}
+              <Database size={14} /> {backingUp ? '正在备份……' : '备份数据库……'}
             </button>
             <span className="muted small">应用版本 v{boot.appVersion}</span>
           </div>
@@ -1596,7 +1639,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
     <Section
       id="network"
       icon={<Globe size={18} />}
-      title="国内网络与代理容错"
+      title="国内网络与代理设置"
       subtitle="默认自动继承 Windows 系统代理（兼容 Clash / v2ray / 加速器系统代理），也可手动指定 HTTP 或 SOCKS5 代理端口并测试连通性。"
       right={
         <button
@@ -1611,6 +1654,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         </button>
       }
     >
+      {boot.settings.proxyError && <div className="alert alert-error" role="alert">{boot.settings.proxyError}</div>}
       <div className="row gap-8 wrap align-center">
         <select
           className="select"
@@ -1628,9 +1672,15 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             type="text"
             className="input grow mono"
             data-testid="proxy-url-input"
+            autoComplete="off" spellCheck={false}
             placeholder="如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808"
             value={proxyUrl}
-            onChange={(e) => setProxyUrl(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value.includes('@')) {
+                setProxyUrl('');
+                notify('代理地址不能包含账号或密码。', 'error');
+              } else setProxyUrl(e.target.value);
+            }}
           />
         )}
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void saveProxy()}>
@@ -1710,7 +1760,7 @@ export function SyncSettingsPage({
             <Settings2 size={24} className="text-blue" /> 同步与设置
           </h1>
           <p className="page-sub">
-            支持一键全量同步、本机免登录快启、后台静默续期、单人/家庭双兼容登录、Web API 直连建库及代理容错。
+            支持一键同步、本机免登录建库、后台自动更新、单人或家庭账号登录、Web API 直接建库以及代理设置。
           </p>
         </div>
       </header>
@@ -1721,7 +1771,7 @@ export function SyncSettingsPage({
             ['hub', '同步中心（常用）'],
             ['data', '数据与标签缓存'],
             ['advanced', '网络代理与高级排障'],
-            ['all', '全部平铺'],
+            ['all', '显示全部'],
           ] as [SyncCategoryTab, string][]
         ).map(([key, label]) => (
           <button
@@ -1742,7 +1792,7 @@ export function SyncSettingsPage({
         <div className="alert alert-info">
           <Info size={16} />
           <div>
-            还没有账号档案：可直接点击下方检测到的<strong>「本机 Steam 账号免登录快启」</strong>，或任选「浏览器导入 / 内嵌登录 / Web API 直连 / 快照导入」建立档案。
+            还没有账号档案：可直接点击下方检测到的<strong>「本机 Steam 账号免登录建库」</strong>，或任选「浏览器导入 / 内嵌登录 / Web API 直连 / 游戏库文件导入」建立档案。
           </div>
         </div>
       )}
@@ -1761,13 +1811,13 @@ export function SyncSettingsPage({
             {category === 'hub' ? (
               <div className="settings-stack" style={{ gap: 10 }}>
                 <div className="row gap-8 wrap align-center">
-                  <span className="muted small">选择入库来源方式：</span>
+                  <span className="muted small">选择建立游戏库的方式：</span>
                   {(
                     [
-                      ['browser', '浏览器导入个人库存'],
-                      ['steam', '内嵌 Steam 登录（支持静默刷新 & 单人库）'],
+                      ['browser', '浏览器导入个人游戏库'],
+                      ['steam', '内嵌 Steam 登录（支持后台自动刷新与单人库）'],
                       ['api', 'Steam Web API 直连建库'],
-                      ['snapshot', '导入快照 JSON 文件'],
+                      ['snapshot', '导入游戏库 JSON 文件'],
                     ] as [SourceMethodTab, string][]
                   ).map(([mKey, mLabel]) => (
                     <button
@@ -1782,21 +1832,21 @@ export function SyncSettingsPage({
                   ))}
                 </div>
 
-                {sourceMethod === 'browser' && <Section id="browser" title="浏览器导入个人库存" icon={<FileUp size={18}/>}>
+                {sourceMethod === 'browser' && <Section id="browser" title="浏览器导入个人游戏库" icon={<FileUp size={18}/>}>
                   <BrowserLibrary boot={boot} onChanged={onChanged} />
                 </Section>}
                 {sourceMethod === 'steam' && (
                   <Section
                     id="steam"
                     icon={<ShieldCheck size={18} />}
-                    title="内嵌 Steam 登录同步（支持家庭共享库与单人自有库）"
-                    subtitle="登录一次后支持后台免弹窗静默刷新；未加入家庭组的单人账号会自动回退同步个人自有游戏库。"
+                    title="内嵌 Steam 登录同步（支持家庭共享库与个人游戏库）"
+                    subtitle="登录一次后支持后台免弹窗自动刷新；没加入 Steam 家庭的单人账号会自动同步个人游戏库。"
                   >
                     <SteamPanel boot={boot} onChanged={onChanged} />
                   </Section>
                 )}
                 {sourceMethod === 'api' && (
-                  <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                  <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 )}
                 {sourceMethod === 'snapshot' && (
                   <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
@@ -1804,18 +1854,18 @@ export function SyncSettingsPage({
               </div>
             ) : (
               <>
-                <Section id="browser" title="浏览器导入个人库存" icon={<FileUp size={18}/>}>
+                <Section id="browser" title="浏览器导入个人游戏库" icon={<FileUp size={18}/>}>
                   <BrowserLibrary boot={boot} onChanged={onChanged} />
                 </Section>
                 <Section
                   id="steam"
                   icon={<ShieldCheck size={18} />}
-                  title="内嵌 Steam 登录同步（支持家庭共享库与单人自有库）"
-                  subtitle="登录一次后支持后台免弹窗静默刷新；未加入家庭组的单人账号会自动回退同步个人自有游戏库。"
+                  title="内嵌 Steam 登录同步（支持家庭共享库与个人游戏库）"
+                  subtitle="登录一次后支持后台免弹窗自动刷新；没加入 Steam 家庭的单人账号会自动同步个人游戏库。"
                 >
                   <SteamPanel boot={boot} onChanged={onChanged} />
                 </Section>
-                <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
               </>
             )}
@@ -1828,7 +1878,7 @@ export function SyncSettingsPage({
           <>
             <TagSyncPanel boot={boot} library={library} onChanged={onChanged} />
             <InstallPanel boot={boot} onScanInstall={onScanInstall} onChanged={onChanged} />
-            <AliasPanel boot={boot} onChanged={onChanged} />
+            <AliasPanel key={boot.activeProfileId} boot={boot} onChanged={onChanged} />
           </>
         )}
 
@@ -1839,8 +1889,8 @@ export function SyncSettingsPage({
             <Section
               id="scripts"
               icon={<FileCode2 size={18} />}
-              title="兜底导出脚本（普通浏览器 · 支持家庭库与单人库）"
-              subtitle="书签脚本 / 油猴脚本 / 控制台脚本：无需本应用登录，在浏览器登录 Steam 商店后一键导出快照 JSON。"
+              title="浏览器备用导出工具（支持家庭库与个人库）"
+              subtitle="书签脚本 / 油猴脚本 / 控制台脚本：无需在本应用登录，在浏览器登录 Steam 商店后一键导出游戏库 JSON。"
             >
               <FallbackScriptsCard />
             </Section>

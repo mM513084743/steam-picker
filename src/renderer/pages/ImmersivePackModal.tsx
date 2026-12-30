@@ -5,11 +5,15 @@ import type { GameView } from '../../shared/types';
 import { BUNDLE_MAP, THEME_BUNDLES, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 
+import type { Rarity } from '../../core/cardRarity';
+
 interface Props {
+  grades: Rarity[];
   initialTheme: ThemeBundle;
   batchKey: string;
   games: GameView[];
   sound: boolean;
+  lowPerf: boolean;
   canDrawAgain: boolean;
   onDrawAgain: () => void;
   onLaunchGame?: (appid: number) => void;
@@ -17,20 +21,15 @@ interface Props {
   onClose: () => void;
 }
 
-function mapGameToPrismCard(g: GameView, index: number) {
-  const pos = g.metadata?.positive ?? 0;
-  const rev = g.metadata?.reviews ?? 0;
-  let rarity: 'secret' | 'ultra' | 'holo' | 'rare' = 'rare';
-  if (pos >= 95 && rev >= 50000) rarity = 'secret';
-  else if (pos >= 90 || index === 0) rarity = 'ultra';
-  else if (pos >= 80 || index === 1) rarity = 'holo';
+function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
+  const rarity = ({N:'common',R:'rare',SR:'holo',SSR:'ultra',UR:'secret'} as const)[grade];
   return {
     id: `steam-${g.appid}`,
     appid: g.appid,
     installed: g.installed,
     serial: String(index + 1).padStart(2, '0'),
     rarity,
-    rarityLabel: { secret: 'UR', ultra: 'SSR', holo: 'SR', rare: 'R' }[rarity],
+    rarityLabel: grade,
     name: g.name,
     tag: g.tags[0]?.name || (g.installed ? '已安装' : 'Steam 游戏'),
     fullArtImage: `steamcover://poster/${g.appid}`,
@@ -39,10 +38,12 @@ function mapGameToPrismCard(g: GameView, index: number) {
 }
 
 export function ImmersivePackModal({
+  grades,
   initialTheme,
   batchKey,
   games,
   sound,
+  lowPerf,
   canDrawAgain,
   onDrawAgain,
   onLaunchGame,
@@ -53,15 +54,15 @@ export function ImmersivePackModal({
   const [zoomedAppid, setZoomedAppid] = useState<number | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
-  const cardPayloads = useMemo(() => games.map(mapGameToPrismCard), [games]);
+  const cardPayloads = useMemo(() => games.map((g,i) => mapGameToPrismCard(g,i,grades[i])), [games, grades]);
   const zoomedGame = useMemo(
     () => (zoomedAppid ? games.find((g) => g.appid === zoomedAppid) ?? null : null),
     [games, zoomedAppid],
   );
 
   const iframeSrc = useMemo(
-    () => `./fx-assets/prism-holo-pack/index.html?theme=${encodeURIComponent(initialTheme)}&embed=1&sound=${sound ? '1' : '0'}`,
-    [initialTheme, sound],
+    () => `./fx-assets/prism-holo-pack/index.html?theme=${encodeURIComponent(initialTheme)}&embed=1&perf=${lowPerf ? 'low' : 'normal'}&sound=${sound ? '1' : '0'}`,
+    [initialTheme, sound, lowPerf],
   );
 
   useEffect(() => setZoomedAppid(null), [batchKey]);
@@ -73,6 +74,7 @@ export function ImmersivePackModal({
   }, [batchKey, cardPayloads, canDrawAgain]);
 
   useEffect(() => {
+    soundEngine.stopAllChannels();
     document.body.classList.add('is-immersive-open');
     return () => {
       document.body.classList.remove('is-immersive-open');
@@ -122,7 +124,7 @@ export function ImmersivePackModal({
     if (next === theme) return;
     setTheme(next);
     setZoomedAppid(null);
-    soundEngine.playUiClick(next);
+    soundEngine.playUiClick(next, 'immersive');
     frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme: next }, '*');
   };
 
@@ -132,16 +134,16 @@ export function ImmersivePackModal({
   };
 
   return createPortal(
-    <div className="pk-immersive-overlay" role="dialog" aria-modal="true" aria-label="沉浸式物理撕包舞台">
+    <div className="pk-immersive-overlay" role="dialog" aria-modal="true" aria-label="沉浸开包舞台">
       <iframe
         ref={frameRef}
         className="pk-immersive-frame"
         src={iframeSrc}
-        title="Steam Picker 沉浸式物理撕包"
+        title="Steam 游戏抽选器 · 沉浸开包"
       />
       <div className="pk-immersive-bar">
-        <span className="pk-immersive-tag">沉浸撕包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
-        <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸撕包风格">
+        <span className="pk-immersive-tag">沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
+        <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸开包风格">
           {THEME_BUNDLES.map((b) => (
             <button
               key={b.key}
@@ -154,7 +156,7 @@ export function ImmersivePackModal({
           ))}
         </div>
         <button type="button" className="pk-immersive-exit" onClick={onClose}>
-          退出沉浸 · 返回选卡 (Esc)
+          退出沉浸 · 返回选卡（Esc）
         </button>
       </div>
       {zoomedGame && (

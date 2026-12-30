@@ -4,7 +4,22 @@
 
 ## 当前状态
 
-暂无进行中的功能任务。待确认方向见[下一版候选](docs/versions/v0.5.10.md)。
+| 编号 | 负责人 | 范围 | 验收条件 | 状态 |
+|---|---|---|---|---|
+| [C033 情景寄语与界面说明](docs/versions/v0.5.11.md#c033-情景寄语与界面说明) | Codex、Gemini | 收起长说明、情景标题与寄语、吃灰游戏 | 回看保留原句，六主题下说明可收起且不改设置 | 本地已合入 |
+| [C032 极简模式](docs/MINIMAL_MODE.md) | Codex、Gemini | 首次选择、搜索与抽一款、导入、切换和状态隔离 | 旧用户默认完整，双向切换保留同档案批次，万款可搜，启动需明示 | 已接入本地开发版，双端验证通过，未发布 |
+| [C031 离线实验室](docs/LAB_PREVIEW.md) | Codex | 实验代码、样本与[极简模式独立稿](docs/MINIMAL_MODE.md) | 存档、联机、估值、平台、推荐、MCP、回顾与黄历，独立交互双端验收 | 九项实验至 `ceb8355`，极简稿 `2bfeb28`。实验保持独立，正式极简见 C032，Linux 纯软件 3D 另记限制 |
+| [C030 罗盘与皇帝卡背](docs/versions/v0.5.11.md#c030-罗盘与皇帝卡背) | Codex | 暮色、极光两套卡背及官网本地实机原型 | 普通和沉浸只对 UR 换图，其余四套不变，简易版不加载卡背 | 客户端 `7f4361f` 和原型均已本地验证，未发布 |
+| [C029 组内游戏浏览](docs/versions/v0.5.11.md#c029-组内游戏浏览) | Codex、Gemini | 3D 收藏架、虚拟列表、六主题与导航 | 左右联动、单击选中、详情与抽选返回、千款游戏和低性能降级 | 本地集成于 `0e200cd`，Windows 专项通过，待林体验 |
+| [C028 音效恢复](docs/versions/v0.5.11.md#c028-恢复原版音效) | Codex | 三套主题普通音效、全部沉浸音效 | 比对旧版触发、音量与时差，检查静音及换肤 | 已在 `746aaad` 完成，Windows 桌面验证通过，待试听 |
+| [C027 GitHub 构建来源证明](docs/RELEASE.md#verify-provenance) | Codex | 工作流、下载和安全说明、发布手册 | 三份文件均通过验证，拒绝错误来源和改动，保留旧版 | 已合入 [develop](https://github.com/mM513084743/steam-picker/pull/1) 和 [main](https://github.com/mM513084743/steam-picker/pull/2)，试构建和本机核验通过 |
+| [C026 发布前审查与修复](docs/diagnostics-v0.5.11-audit.md#修复与回归) | Codex、Gemini，复审由大肥鱼负责 | 库存同步、抽卡与分组、账号隐私、六套皮肤 | 按原复现逐条回归，合入后独立复审 | 18 项已修复，复审至 `36c00f3` 全部通过。同名批次定位与画布回退也已验证，未发布 |
+| [C025 核心专项](docs/CORE_LAB.md) | Codex | src/core、src/main、tests、scripts、兼容性与验证记录 | 合成大库与备份恢复、卡面模拟、活动统计与黄历、存档沙盒、Linux 回归通过 | 五阶段及七项修复完成，大肥鱼复核至 `c79436e` 全部通过，SteamOS 实机待测 |
+| [C024 抽卡与日历](docs/versions/v0.5.11.md) | Codex、Gemini | 抽卡、筛选、历史、六主题 | 等级留存、按日查询、终末首屏 | 本地验收通过 |
+| C023 中文文案审校 | Minmax M4 | copy/zh-review 用户可见文案 | 保留品牌、术语一致、操作后果明确，合并后复核 UI 和测试 | 已合并 d66d06f，216 项测试及 Windows 默认桌面验收通过 |
+| [C022 PickDeck 官网](docs/WEBSITE.md) | Codex | 独立 pickdeck-web 仓库、docs/WEBSITE.md | M3 定稿、同版下载、安全说明、部署与撤回 | W4 正式站 pickdeck.online 已上线，HTTPS、www 跳转、DNSSEC 和 v0.5.9 下载校验通过 |
+| [C021 库存洞察与游戏发现](docs/versions/v0.5.10.md) | Codex 核心和集成、Gemini UI | src/、tests/、scripts/ 与版本说明 | 统计与列表一致、双入口抽选回跳、分组可复用、历史隔离与六主题 | R1–R3 已修复，213 项测试与桌面回归通过，独立复核通过 |
+| [C020 库存概览低保真](docs/versions/v0.5.10.md) | Gemini 原型、Codex 验证与文档 | UI 工作树 prototypes/v0.5.10/，主开发树项目文档 | 矮屏首屏可见四项统计、三款宝藏与操作，从统计进列表、同池抽选并返回 | 林已确认，转入 C021 |
 
 ## 文档维护记录
 

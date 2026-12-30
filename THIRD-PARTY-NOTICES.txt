@@ -1,5 +1,5 @@
 STEAM PICKER - THIRD-PARTY SOFTWARE NOTICES
-Windows x64 installer and portable packages through v0.5.6
+Windows x64 installer and portable packages, including development builds
 
 This file identifies third-party software included in these distributions and
 preserves the applicable notices. It does not grant a license to Steam Picker
@@ -16,6 +16,11 @@ Application runtime:
   in the Lucide license file.
 - OpenCC.js 1.4.2 (MIT), with dictionary data derived from OpenCC Data 1.4.2
   (Apache-2.0). Its upstream third-party file documents the data derivation.
+- pinyin-pro 3.29.5 (MIT, copyright 2022-present zh-lx), used for offline title
+  search in minimal mode. See resources/pinyin-pro-LICENSE.txt.
+- lunar-typescript 1.9.0 (MIT, copyright 2020 6tail), bundled from the
+  v0.5.11 development branch. See resources/lunar-typescript-LICENSE.txt
+  in the application for the full notice.
 - better-sqlite3 13.2.0 (MIT), SQLite (public domain,
   https://www.sqlite.org/copyright.html), and Node.js Addon API 8.9.2 (MIT).
 

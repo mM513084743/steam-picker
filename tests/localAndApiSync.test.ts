@@ -123,12 +123,11 @@ describe('本机零登录快启与隐藏游戏同步', () => {
     const steamRoot = makeTempSteamRoot();
     const db = new AppDatabase(':memory:');
 
-    const accounts = discoverLocalSteamAccounts(steamRoot, db, steamRoot);
+    const accounts = discoverLocalSteamAccounts(steamRoot);
     expect(accounts).toHaveLength(1);
     expect(accounts[0].steamid).toBe('76561197960265729');
     expect(accounts[0].personaName).toBe('Lin');
-    expect(accounts[0].mostRecent).toBe(true);
-    expect(accounts[0].hiddenCount).toBe(2);
+    expect(Object.keys(accounts[0]).sort()).toEqual(['personaName', 'steamid', 'steamidMasked']);
 
     const res = runLocalQuickSync({
       steamRoot,

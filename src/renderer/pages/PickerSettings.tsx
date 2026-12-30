@@ -15,6 +15,7 @@ import {
   type Scenario,
 } from '../../core/batch';
 import type { GameView, PickerFilters, PickerMeta } from '../../shared/types';
+import { getSceneCopy } from '../lib/sceneCopy';
 
 export function Select<T extends string>({
   value,
@@ -110,6 +111,12 @@ export function Settings({
     <>
       {tab === 'filters' && (
         <>
+          <p>当前范围 {games.length} 款 · 符合条件 {preview.items.length} 款</p>
+          <details>
+            <summary>为什么有 {games.length - preview.items.length} 款不参与？</summary>
+            <p>暂停推荐 {preview.snoozed} 款 · 冷却中 {preview.blocked} 款 · 其他筛选和游戏状态限制 {games.length - preview.items.length - preview.snoozed - preview.blocked} 款</p>
+            <p>应用筛选后开始新一轮，已抽过的游戏可再次出现。</p>
+          </details>
           <div className="pk-tags">
             {[...builtins, ...p.custom].map((s) => (
               <button
@@ -128,7 +135,7 @@ export function Settings({
               {Object.entries(p.votes![p.scene]).map(([id, v]) => (
                 <div className="pk-split" key={id}>
                   <span>
-                    {games.find((g) => g.appid === Number(id))?.name ?? id} · {v === 1 ? '很符合' : '不再抽'}
+                    {games.find((g) => g.appid === Number(id))?.name ?? id} · {v === 1 ? '很符合' : '不再抽卡'}
                   </span>
                   <button
                     onClick={() => {
@@ -157,7 +164,7 @@ export function Settings({
             </select>
           </Labeled>
           <details open={ids.length > 0 || undefined}>
-            <summary>抽选范围 · {ids.length ? ids.length + ' 个分组' : '全部库存'}</summary>
+            <summary>抽卡范围 · {ids.length ? ids.length + ' 个分组' : '全部游戏库'}</summary>
             <div className="pk-tags">
               {[false, true].map((all) => (
                 <button
@@ -169,7 +176,7 @@ export function Settings({
                 </button>
               ))}
             </div>
-            <p>排除优先，重复游戏只计一次。未选择包含组时从全库抽取。</p>
+            <p>排除优先，重复游戏只计一次。没有勾选任何分组时从整个游戏库抽卡。</p>
             {ids.some((id) => !store.groups?.some((g) => g.id === id)) && (
               <button onClick={() => put({ scope: undefined })}>分组已删除 · 清空范围</button>
             )}
@@ -230,7 +237,7 @@ export function Settings({
           <Labeled label="游玩状态">
             <Select
               value={f.play}
-              options={{ all: '不限', unplayed: '未游玩', lt2h: '少于 2 小时', not30d: '30 天未玩' }}
+              options={{ all: '不限', unplayed: '没玩过', lt2h: '少于 2 小时', not30d: '30 天没玩' }}
               onChange={(play) => filter({ play })}
             />
           </Labeled>
@@ -276,7 +283,7 @@ export function Settings({
                 setTitle('');
               }}
             >
-              固定当前组合，应用后保存
+              保存当前组合
             </button>
           </details>
           <details>
@@ -304,10 +311,10 @@ export function Settings({
                 {t.missingTags.length ? '（缺部分标签）' : ''}
               </button>
             ))}
-            <Labeled label="信任家庭快照的游玩时长">
+            <Labeled label="把家庭共享时长算作我的">
               <input type="checkbox" checked={meta.playtimeTrusted} onChange={onTrust} />
             </Labeled>
-            <p>请仅在确认快照时长属于当前账号后启用。</p>
+            <p>确认这些时长是你自己玩的再打开。</p>
           </details>
           <Labeled label="包含标签">
             <Select
@@ -358,7 +365,7 @@ export function Settings({
       )}
       {tab === 'weights' && (
         <>
-          <Labeled label="抽选方式">
+          <Labeled label="抽卡方式">
             <Select
               value={p.equal ? 'equal' : 'smart'}
               options={{ equal: '完全随机', smart: '智能加权' }}
@@ -366,7 +373,7 @@ export function Settings({
             />
           </Labeled>
           {p.equal ? (
-            <p>忽略偏好倍率。硬性条件、禁止推荐与本轮去重仍生效。</p>
+            <p>忽略所有偏好权重。筛选条件、禁止推荐和本轮不重复仍然生效。</p>
           ) : (
             <>
               <Labeled label="高好评率优先 · 至少 50 条、80% 好评">
@@ -455,7 +462,7 @@ export function Settings({
                 />
               </Labeled>
               {p.cooling === 'reduce' && !p.equal && (
-                <Labeled label="冷却期倍率">
+                <Labeled label="冷却期降权">
                   <input
                     type="range"
                     min=".1"
@@ -469,7 +476,7 @@ export function Settings({
               )}
             </>
           )}
-          <h3>抽选体验</h3>
+          <h3>抽卡体验</h3>
           <Labeled label="动画">
             <select value={p.motion} onChange={(e) => put({ motion: +e.target.value })}>
               {[0, 200, 600, 1500].map((v, i) => (
@@ -484,12 +491,12 @@ export function Settings({
               value={p.pack ?? 'forest'}
               onChange={(e) => put({ pack: e.target.value as typeof p.pack })}
             >
-              <option value="forest">暮色森林 · 金箔卡包</option>
-              <option value="prism">棱镜极光 · 极光箔包</option>
-              <option value="balatro">小丑牌 · 像素扑克与 CRT</option>
-              <option value="endfield">终末地 · 工业通行证与装甲门</option>
-              <option value="rhine">莱茵生命 · 光学档案盒</option>
-              <option value="apple">苹果流体 · 空间液态玻璃</option>
+              <option value="forest">暮色 · 金箔卡包</option>
+              <option value="prism">极光 · 极光箔包</option>
+              <option value="balatro">像素 · 复古扑克与 CRT</option>
+              <option value="endfield">终末 · 工业通行证与装甲门</option>
+              <option value="rhine">莱茵 · 光学档案盒</option>
+              <option value="apple">流体 · 空间液态玻璃</option>
               <option value="off">关闭卡包动画</option>
             </select>
           </Labeled>
@@ -512,7 +519,7 @@ export function Settings({
               onChange={(foilMode) => put({ foilMode })}
             />
           </Labeled>
-          <Labeled label="抽选音效">
+          <Labeled label="抽卡音效">
             <input type="checkbox" checked={p.sound} onChange={(e) => put({ sound: e.target.checked })} />
           </Labeled>
           <Labeled label="背景">
@@ -558,12 +565,14 @@ export function Settings({
           <p>点名称立即应用。编辑、排序或删除后点底部保存。</p>
           {[...p.custom, ...builtins].map((s) => {
             const own = p.custom.includes(s);
+            const copy = own ? null : getSceneCopy(s.id);
             return (
               <div className="pk-split pk-rule" key={s.id}>
                 <button className="pk-stack" onClick={() => choose(s)}>
                   <b>
                     {s.icon} {s.name}
                     {s.id === p.scene ? ' ✓' : ''}
+                    {copy && <span className="pk-scene-badge">{copy.name}</span>}
                   </b>
                   <small>{s.description || s.rules.length + ' 条偏好'}</small>
                 </button>
@@ -628,7 +637,7 @@ export function Settings({
               onChange={(e) => update({ installed: e.target.checked })}
             />
           </Labeled>
-          <Labeled label="必须未游玩">
+          <Labeled label="必须没玩过">
             <input
               type="checkbox"
               checked={editing.fresh}
@@ -637,7 +646,7 @@ export function Settings({
           </Labeled>
           {editing.kind && (
             <button onClick={() => update({ kind: undefined })}>
-              移除继承的{editing.kind === 'stock' ? '库存' : '遗珠'}加成
+              移除继承的「{goals[editing.kind]}」加成
             </button>
           )}
           <h3>标签规则</h3>

@@ -1,0 +1,527 @@
+/* ==========================================================================
+   v0.5.11 HistoryCalendar — 6-Theme Adaptive Monthly Activity Calendar
+   Designed for inside `.pk-panel` drawer (540px down to narrow viewports),
+   full 6-theme contrast (forest/prism/balatro/endfield/rhine/apple) + low-perf.
+   ========================================================================== */
+
+.hc-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  margin: 8px 0 14px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--panel-2, #25272d);
+  border: 1px solid var(--line, #393a40);
+  color: var(--text, #f6f6f7);
+}
+
+/* ---------- Header & Month Navigation ---------- */
+.hc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hc-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hc-month-title {
+  min-width: 96px;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hc-root .hc-nav-btn,
+.hc-root .hc-chip-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm, 7px);
+  border: 1px solid var(--line, #393a40);
+  background: var(--panel, #1e2026);
+  color: var(--text, #f6f6f7);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.hc-root .hc-nav-btn {
+  width: 28px;
+  padding: 0;
+}
+
+.hc-root .hc-nav-btn:hover,
+.hc-root .hc-chip-btn:hover {
+  border-color: var(--v56-accent-primary, var(--blue, #f6bb56));
+  background: var(--panel-3, #303137);
+}
+
+.hc-root .hc-nav-btn:focus-visible,
+.hc-root .hc-chip-btn:focus-visible,
+.hc-root .hc-day:focus-visible,
+.hc-root .hc-selected-close:focus-visible {
+  outline: 2px solid var(--v56-accent-primary, var(--blue, #f6bb56));
+  outline-offset: 2px;
+}
+
+/* ---------- Monthly Summary Strip ---------- */
+.hc-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hc-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm, 7px);
+  background: var(--panel, #1e2026);
+  border: 1px solid var(--line-soft, var(--line, rgba(255, 255, 255, 0.1)));
+  min-width: 0;
+}
+
+.hc-stat-label {
+  font-size: 11px;
+  color: var(--muted, #a3a4ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hc-stat-val {
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.2;
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 7-Column Calendar Grid ---------- */
+.hc-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #a3a4ad);
+  padding: 2px 0 0;
+}
+
+.hc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.hc-pad {
+  display: block;
+  min-height: 40px;
+}
+
+.hc-root .hc-day {
+  position: relative;
+  min-height: 40px;
+  padding: 4px 2px 5px;
+  border-radius: var(--radius-sm, 7px);
+  border: 1px solid transparent;
+  background: var(--panel, #1e2026);
+  color: var(--text-2, #c7c8ce);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.hc-root .hc-day[data-heat='1'] {
+  background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 14%, var(--panel, #1e2026));
+  color: var(--text, #f6f6f7);
+}
+.hc-root .hc-day[data-heat='2'] {
+  background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 24%, var(--panel, #1e2026));
+  color: var(--text, #f6f6f7);
+}
+.hc-root .hc-day[data-heat='3'] {
+  background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 36%, var(--panel, #1e2026));
+  color: var(--text, #f6f6f7);
+}
+.hc-root .hc-day[data-heat='4'] {
+  background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 48%, var(--panel, #1e2026));
+  color: var(--text, #f6f6f7);
+}
+
+.hc-root .hc-day.is-today {
+  border-color: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 72%, transparent);
+}
+
+.hc-root .hc-day:hover {
+  border-color: var(--v56-accent-primary, var(--blue, #f6bb56));
+  background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 22%, var(--panel-3, #303137));
+  color: var(--text, #f6f6f7);
+}
+
+.hc-root .hc-day.is-selected,
+.hc-root .hc-day[aria-pressed='true'] {
+  background: var(--v56-accent-bg, var(--t-btn-primary, var(--blue, #f6bb56)));
+  color: var(--v56-accent-ink, var(--t-accent-ink, #161410));
+  border-color: var(--v56-accent-primary, var(--blue, #f6bb56));
+  font-weight: 700;
+}
+
+.hc-day-num {
+  font-size: 12.5px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 6px;
+}
+
+.hc-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+}
+
+.hc-dot.is-draw {
+  background: var(--v56-accent-primary, #e0a23b);
+}
+
+.hc-dot.is-chosen {
+  background: var(--green, #58c496);
+}
+
+.hc-dot.is-launch {
+  background: #60a5fa;
+}
+
+.hc-root .hc-day.is-selected .hc-dot {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Selected Day Chip ---------- */
+.hc-selected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 7px);
+  background: var(--panel, #1e2026);
+  border: 1px solid color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 55%, var(--line, #393a40));
+  font-size: 12px;
+  color: var(--text-2, #c7c8ce);
+}
+
+.hc-selected-text strong {
+  color: var(--text, #f6f6f7);
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-root .hc-selected-close {
+  min-height: 24px;
+  width: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #a3a4ad);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hc-root .hc-selected-close:hover {
+  color: var(--text, #f6f6f7);
+  border-color: var(--line, #393a40);
+}
+
+/* ---------- Legend & Launch Note ---------- */
+.hc-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft, var(--line, rgba(255, 255, 255, 0.1)));
+}
+
+.hc-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted, #a3a4ad);
+}
+
+.hc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hc-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.hc-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--panel, #1e2026);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.12));
+}
+.hc-swatch[data-heat='1'] { background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 20%, var(--panel, #1e2026)); }
+.hc-swatch[data-heat='2'] { background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 36%, var(--panel, #1e2026)); }
+.hc-swatch[data-heat='4'] { background: color-mix(in srgb, var(--v56-accent-primary, #e0a23b) 56%, var(--panel, #1e2026)); }
+
+.hc-root .hc-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted, #a3a4ad);
+}
+
+/* ---------- 6-Theme Specific Contrast & Personality Overrides ---------- */
+/* Uses `html body[data-theme='X'][data-theme='X']` (0,2,2) so `.pk-panel button` rules never break states */
+
+/* 1. Balatro (像素) */
+html body[data-theme='balatro'][data-theme='balatro'] .hc-root {
+  background: #141c20;
+  border: 2px solid #f7f4ec;
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #14191c;
+}
+html body[data-theme='balatro'][data-theme='balatro'] .hc-stat-val,
+html body[data-theme='balatro'][data-theme='balatro'] .hc-day-num {
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+}
+html body[data-theme='balatro'][data-theme='balatro'] .hc-root .hc-day.is-selected {
+  background: #d93832;
+  color: #ffd15c;
+  border-color: #f7f4ec;
+}
+
+/* 2. Endfield (终末 — Light Ivory + #161616 + #fffa00, 0px corners) */
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-stat,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-nav-btn,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-chip-btn,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-selected-bar,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-swatch {
+  border-radius: 0;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root {
+  background: #f2efe3;
+  border: 1.5px solid #161616;
+  color: #161616;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-stat,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-selected-bar {
+  background: #fbfaf4;
+  border-color: rgba(22, 22, 22, 0.24);
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-nav-btn,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-chip-btn {
+  background: #fbfaf4;
+  color: #161616;
+  border: 1px solid rgba(22, 22, 22, 0.36);
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-nav-btn:hover,
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-chip-btn:hover {
+  background: #fffa00;
+  border-color: #161616;
+  color: #161616;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day {
+  background: #fbfaf4;
+  color: #2d2e32;
+  border: 1px solid rgba(22, 22, 22, 0.14);
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day[data-heat='1'] { background: #f9f6be; color: #161616; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day[data-heat='2'] { background: #faf38c; color: #161616; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day[data-heat='3'] { background: #fcf356; color: #161616; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day[data-heat='4'] { background: #fffa00; color: #161616; border-color: #161616; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day.is-today {
+  border: 1.5px solid #161616;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day:hover {
+  background: #e6e1d2;
+  border-color: #161616;
+  color: #161616;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day.is-selected {
+  background: #161616;
+  color: #fffa00;
+  border-color: #161616;
+}
+html body[data-theme='endfield'][data-theme='endfield'] .hc-dot.is-draw { background: #b88a00; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-dot.is-chosen { background: #147a46; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-dot.is-launch { background: #1d4ed8; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-root .hc-day.is-selected .hc-dot.is-draw { background: #fffa00; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-swatch[data-heat='1'] { background: #f9f6be; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-swatch[data-heat='2'] { background: #faf38c; }
+html body[data-theme='endfield'][data-theme='endfield'] .hc-swatch[data-heat='4'] { background: #fffa00; border-color: #161616; }
+
+/* 3. Rhine (莱茵 — Warm Alabaster + Caramel Orange + Charcoal Ink) */
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root {
+  background: #ebe6dc;
+  border: 1px solid rgba(31, 29, 27, 0.16);
+  color: #1f1d1b;
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-stat,
+html body[data-theme='rhine'][data-theme='rhine'] .hc-selected-bar {
+  background: #fbf9f5;
+  border-color: rgba(31, 29, 27, 0.12);
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-nav-btn,
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-chip-btn {
+  background: #fbf9f5;
+  color: #1f1d1b;
+  border: 1px solid rgba(31, 29, 27, 0.2);
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-nav-btn:hover,
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-chip-btn:hover {
+  background: #e2dcd0;
+  border-color: #d97a29;
+  color: #1f1d1b;
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day {
+  background: #fbf9f5;
+  color: #413d38;
+  border: 1px solid rgba(31, 29, 27, 0.08);
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day[data-heat='1'] { background: #f8e8d6; color: #1f1d1b; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day[data-heat='2'] { background: #f4d4b2; color: #1f1d1b; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day[data-heat='3'] { background: #ecba84; color: #1f1d1b; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day[data-heat='4'] { background: #e09952; color: #1f1d1b; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day.is-today {
+  border: 1.5px solid #d97a29;
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day:hover {
+  background: #e5ddd0;
+  border-color: #d97a29;
+  color: #1f1d1b;
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-root .hc-day.is-selected {
+  background: #1f1d1b;
+  color: #faf7f3;
+  border-color: #1f1d1b;
+}
+html body[data-theme='rhine'][data-theme='rhine'] .hc-dot.is-draw { background: #c86d1f; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-dot.is-chosen { background: #1f7a4c; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-dot.is-launch { background: #2563eb; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-swatch[data-heat='1'] { background: #f8e8d6; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-swatch[data-heat='2'] { background: #f4d4b2; }
+html body[data-theme='rhine'][data-theme='rhine'] .hc-swatch[data-heat='4'] { background: #e09952; }
+
+/* 4. Apple (流体 — Spatial Deep Glass, solid readable surfaces inside opaque panel) */
+html body[data-theme='apple'][data-theme='apple'] .hc-root {
+  background: rgba(31, 42, 68, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-stat,
+html body[data-theme='apple'][data-theme='apple'] .hc-selected-bar {
+  background: rgba(20, 28, 46, 0.85);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-nav-btn,
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-chip-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef5ff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-nav-btn:hover,
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-chip-btn:hover {
+  background: rgba(125, 211, 252, 0.2);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day {
+  background: rgba(20, 28, 46, 0.75);
+  color: #d2e0f5;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day[data-heat='1'] { background: rgba(56, 189, 248, 0.16); color: #f5f9ff; }
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day[data-heat='2'] { background: rgba(56, 189, 248, 0.28); color: #f5f9ff; }
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day[data-heat='3'] { background: rgba(56, 189, 248, 0.42); color: #ffffff; }
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day[data-heat='4'] { background: rgba(56, 189, 248, 0.56); color: #ffffff; }
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day:hover {
+  background: rgba(125, 211, 252, 0.24);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+html body[data-theme='apple'][data-theme='apple'] .hc-root .hc-day.is-selected {
+  background: linear-gradient(135deg, #7dd3fc, #60a5fa);
+  color: #071624;
+  border-color: #7dd3fc;
+}
+
+/* ---------- Low-Performance Mode & Narrow Viewport ---------- */
+html[data-perf='low'] .hc-root,
+html[data-perf='low'] .hc-root .hc-day,
+html[data-perf='low'] .hc-root .hc-nav-btn,
+html[data-perf='low'] .hc-root .hc-chip-btn {
+  box-shadow: none !important;
+  transition: none !important;
+}
+
+@media (max-width: 440px) {
+  .hc-root {
+    padding: 9px;
+    gap: 8px;
+  }
+
+  .hc-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hc-root .hc-day,
+  .hc-pad {
+    min-height: 36px;
+  }
+
+  .hc-day-num {
+    font-size: 11.5px;
+  }
+}

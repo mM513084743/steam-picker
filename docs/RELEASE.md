@@ -12,9 +12,10 @@ npm run doctor
 npm run verify
 ~~~
 
+- 在没有 Visual Studio 编译工具的 Windows x64 开发机，若 npm 对锁定的 better-sqlite3 13.2.0 误触发 node-gyp，可在新的验收目录执行 `npm.cmd ci --ignore-scripts`，再运行 `node .\node_modules\electron\install.js`。该版 SQLite 模块已附带预编译文件。此方法跳过依赖的安装脚本，仅用于本地验证。仍需用 doctor 和 verify 实测原生模块、构建与桌面功能，发布沿用上面的标准流程。
 - doctor 检查本地分支、依赖、SQLite 加载和资料一致性。工作树落后数按已有引用计算，必要时先运行 `git fetch origin`。
 - verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。单独重跑可用 `npm run docs:check`、`npm run test:desktop`。
-- [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
+- [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。额外的隐藏窗口、掌机尺寸与开包内存复测命令见[核心专项](CORE_LAB.md)。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
 - 功能分支向 develop 提 PR，发布前由 develop 向 main 提 PR。检查名为 Windows verification。变更涉及跨端接口时使用[协作步骤](TEAM.md)。
 
 ## 2. 准备版本与本地验证

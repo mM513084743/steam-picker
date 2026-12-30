@@ -6,6 +6,10 @@ export type SnapshotValidation =
   | { ok: false; errors: string[] };
 
 const STEAM_ID_RE = /^7656\d{13}$/;
+export class SnapshotUpdateCancelled extends Error {
+  constructor() { super('已取消更新，原游戏库未更改。'); }
+}
+
 export const MAX_APPS = 20000;
 
 export function maskSteamId(steamid: string): string {

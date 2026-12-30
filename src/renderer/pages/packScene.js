@@ -249,7 +249,7 @@ export function createPack(canvas, overlay, skin) {
       line(p, x - 129, 363, x + 129, 363, g, 2);
       star(p, x, 363, 16, '#ffe4ae');
     }
-    txt(p, ice ? '棱镜极光' : '暮色森林', 512, 1186, 108, g, '"Microsoft YaHei UI",sans-serif', 700, 24);
+    txt(p, ice ? '极光' : '暮色', 512, 1186, 108, g, '"Microsoft YaHei UI",sans-serif', 700, 24);
     txt(p, ice ? 'AURORA' : 'DUSK   EDITION', 512, 1293, 34, '#f8c574', 'Georgia', 500, 13);
     for (let x of [165, 859]) {
       line(p, x - 66, 1293, x + 66, 1293, g, 2);

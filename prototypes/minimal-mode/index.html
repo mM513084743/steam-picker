@@ -1,0 +1,1039 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PickDeck · 极简模式交互稿</title>
+    <style>
+      :root {
+        --fg: var(--foreground, #24262d);
+        --sub: var(--muted-foreground, #676b75);
+        --edge: var(--border, #e2e5eb);
+        --sheet: var(--card, #fff);
+        --quiet: var(--secondary, #f7f8fa);
+        --key: var(--primary, #2457cf);
+        --ink: var(--primary-foreground, #fff);
+        --r: var(--radius, 12px);
+        --soft: color-mix(in srgb, var(--key) 6%, var(--sheet));
+        --read: color-mix(in srgb, var(--sub) 82%, var(--fg));
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        font: 400 14px/1.5 var(--font-sans, 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif);
+        color: var(--fg);
+        margin: 0;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 700px;
+        margin: auto;
+        min-width: 0;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      button {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        min-height: 36px;
+        font-weight: 550;
+        border-radius: var(--r);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid color-mix(in srgb, var(--key) 62%, transparent);
+        outline-offset: 3px;
+      }
+      svg {
+        display: block;
+        flex: none;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      header,
+      .heading,
+      .actions,
+      .meta,
+      .row,
+      .rowtitle,
+      .subhead,
+      .bar,
+      .brand,
+      .right {
+        display: flex;
+        align-items: center;
+      }
+      header,
+      .heading,
+      .meta,
+      .bar {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        min-height: 52px;
+      }
+      .brand {
+        font-size: 18px;
+        gap: 9px;
+        letter-spacing: -0.7px;
+        font-weight: 730;
+      }
+      .brand .brandicon {
+        color: var(--key);
+      }
+      .ghost {
+        color: var(--read);
+        font-size: 13px;
+        padding: 4px 9px;
+        gap: 6px;
+      }
+      .ghost:hover,
+      .action:hover,
+      .previous:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 6%, transparent);
+      }
+      .flag {
+        color: var(--read);
+        font-size: 12px;
+        letter-spacing: 0.3px;
+        font-weight: 450;
+      }
+      h1 {
+        font-size: clamp(23px, 4vw, 29px);
+        line-height: 1.32;
+        letter-spacing: -0.6px;
+        font-weight: 680;
+      }
+      .mode-title {
+        margin: 23px 0 20px;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .choose {
+        width: 100%;
+        position: relative;
+        display: grid;
+        text-align: left;
+        align-items: start;
+        justify-content: stretch;
+        gap: 0;
+        padding: 16px;
+        border: 1px solid var(--edge);
+        background: var(--sheet);
+        border-radius: calc(var(--r) + 4px);
+      }
+      .choose .sketch {
+        width: 100%;
+        height: 125px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--r);
+        background: color-mix(in srgb, var(--primary, #2457cf) 6%, var(--quiet));
+        overflow: hidden;
+      }
+      .choose .full {
+        background: color-mix(in srgb, var(--chart-2, #0d9488) 6%, var(--quiet));
+      }
+      .sketch svg {
+        max-width: 95%;
+        height: 115px;
+      }
+      .choose strong {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin: 16px 0 4px;
+        font-size: 18px;
+        font-weight: 670;
+      }
+      .choose small {
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--read);
+        font-weight: 400;
+      }
+      .choose:hover {
+        border-color: var(--key);
+        box-shadow: 0 2px 12px color-mix(in srgb, var(--key) 7%, transparent);
+      }
+      .choose:hover strong,
+      .link {
+        color: var(--key);
+      }
+      .fine {
+        font-size: 12px;
+        color: var(--read);
+        margin: 17px 0 10px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        margin: 19px 0 5px;
+        align-items: center;
+      }
+      .search {
+        height: 44px;
+        display: flex;
+        gap: 10px;
+        background: var(--sheet);
+        box-shadow: inset 0 0 0 1px var(--edge);
+        flex: 1;
+        min-width: 0;
+        border-radius: var(--r);
+        align-items: center;
+        padding: 0 12px;
+        color: var(--read);
+      }
+      .search input {
+        flex: 1;
+        outline: 0 !important;
+        background: transparent;
+        height: 100%;
+        font-size: 15px;
+        color: var(--fg);
+        width: 100%;
+      }
+      .search input::placeholder {
+        color: var(--sub);
+        opacity: 1;
+      }
+      .search:focus-within {
+        box-shadow: 0 0 0 1.5px var(--key);
+      }
+      .search button {
+        min-height: 30px;
+        width: 24px;
+      }
+      .solid {
+        color: var(--ink);
+        background: var(--key);
+        font-weight: 620;
+        padding: 0 16px;
+        min-height: 40px;
+        white-space: nowrap;
+      }
+      .solid:not(:disabled):hover {
+        filter: brightness(1.1);
+      }
+      .toolbar .solid {
+        height: 44px;
+      }
+      .meta {
+        min-height: 43px;
+        color: var(--read);
+        font-size: 13px;
+      }
+      .tick {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      .tick input {
+        appearance: auto;
+        accent-color: var(--key);
+        width: 15px;
+        height: 15px;
+        margin: 0;
+      }
+      .list {
+        max-height: 344px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .row {
+        gap: 13px;
+        padding: 10px 1px;
+        min-height: 68px;
+        border-top: 1px solid var(--edge);
+      }
+      .cover {
+        display: block;
+        flex: none;
+        width: 65px;
+        aspect-ratio: 1.48;
+        overflow: hidden;
+        border-radius: 7px;
+      }
+      .cover svg {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .game {
+        flex: 1;
+        min-width: 0;
+      }
+      .game b {
+        font-size: 15px;
+        font-weight: 610;
+      }
+      .game b,
+      .game small {
+        white-space: nowrap;
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .game small {
+        color: var(--read);
+        font-size: 12px;
+        margin-top: 2px;
+      }
+      .action,
+      .previous {
+        border: 1px solid var(--edge);
+        background: var(--sheet);
+        font-weight: 550;
+        font-size: 13px;
+        color: var(--fg);
+        border-radius: calc(var(--r) - 2px);
+        min-width: 66px;
+        padding: 0 11px;
+      }
+      .result {
+        position: relative;
+        border-radius: calc(var(--r) + 4px);
+        padding: 16px;
+        background: var(--soft);
+        margin: 0 0 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .result .cover {
+        width: 92px;
+      }
+      .result .game b {
+        font-size: 18px;
+      }
+      .result .actions {
+        gap: 8px;
+      }
+      .result .actions button {
+        height: 38px;
+        min-height: 38px;
+      }
+      .result .close {
+        width: 28px;
+        height: 32px;
+        min-height: 30px;
+        color: var(--read);
+      }
+      .noitems {
+        padding: 50px 0;
+        text-align: center;
+        color: var(--read);
+      }
+      .noitems strong {
+        display: block;
+        font-size: 16px;
+        color: var(--fg);
+      }
+      .noitems .link {
+        margin-top: 9px;
+      }
+      #status {
+        font-size: 13px;
+        color: var(--read);
+        min-height: 0;
+      }
+      #status:not(:empty) {
+        padding: 8px 0 12px;
+      }
+      .full-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .full-grid button {
+        display: block;
+        text-align: left;
+        padding: 6px;
+        background: var(--sheet);
+        border: 1px solid var(--edge);
+      }
+      .full-grid b {
+        display: block;
+        margin: 10px 4px 5px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .full-grid .cover {
+        width: 100%;
+        max-height: 135px;
+      }
+      .full-grid button[aria-pressed='true'] {
+        border-color: var(--key);
+        box-shadow: 0 0 0 1px var(--key);
+      }
+      .full-actions {
+        justify-content: center;
+        gap: 8px;
+        margin-top: 18px;
+      }
+      @media (max-width: 550px) {
+        .tiles {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .choose {
+          grid-template-columns: min(31%, 118px) 1fr;
+          column-gap: 14px;
+          align-items: center;
+        }
+        .choose strong {
+          font-size: 16px;
+          align-self: end;
+          margin: 0 0 5px;
+        }
+        .choose small {
+          align-self: start;
+        }
+        .choose .sketch {
+          height: 88px;
+          grid-row: 1/3;
+        }
+        .sketch svg {
+          height: auto;
+        }
+        .result {
+          padding: 10px 6px;
+          gap: 8px;
+        }
+        .result .actions button {
+          height: 36px;
+          min-height: 36px;
+          padding: 0 12px;
+          font-size: 13px;
+        }
+        .result .cover {
+          width: 48px;
+        }
+        .result .game b {
+          font-size: 14px;
+        }
+        .result .close {
+          min-width: 22px;
+          width: 22px;
+        }
+        .row {
+          gap: 10px;
+        }
+        .cover {
+          width: 54px;
+        }
+        .game b {
+          font-size: 14px;
+        }
+        .game small {
+          font-size: 12px;
+        }
+        .toolbar {
+          gap: 8px;
+          margin-top: 12px;
+        }
+        .toolbar .solid {
+          padding: 0 13px;
+        }
+        .action {
+          min-width: 52px;
+          padding: 0 9px;
+        }
+        .search {
+          gap: 7px;
+        }
+        .full-grid {
+          gap: 7px;
+        }
+        .full-grid b {
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 355px) {
+        .toolbar .solid svg,
+        .ghost svg {
+          display: none;
+        }
+        .choose {
+          padding: 12px;
+          column-gap: 11px;
+        }
+        .choose small {
+          font-size: 12px;
+        }
+        .search input {
+          font-size: 14px;
+        }
+      }
+      @media (forced-colors: active) {
+        .search,
+        .solid,
+        .result {
+          border: 1px solid CanvasText;
+        }
+        .search:focus-within,
+        button:focus-visible,
+        .tick input:focus-visible {
+          outline: 2px solid Highlight;
+          outline-offset: 2px;
+        }
+        .full-grid button[aria-pressed='true'] {
+          outline: 4px double Highlight;
+          outline-offset: -4px;
+        }
+        .result {
+          border-left: 4px solid Highlight;
+        }
+        .cover,
+        .sketch {
+          forced-color-adjust: none;
+        }
+      }
+      body {
+        padding: clamp(12px, 4vw, 48px) 14px 32px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --foreground: #f2f3f8;
+          --muted-foreground: #acb3c4;
+          --border: #373c49;
+          --card: #20232b;
+          --secondary: #171a21;
+          --primary: #9ebaff;
+          --primary-foreground: #102853;
+          --chart-2: #70cfbd;
+          color-scheme: dark;
+        }
+        body {
+          background: #15171d;
+        }
+      }
+      @media (min-width: 640px) {
+        .list {
+          max-height: 560px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg
+            class="brandicon"
+            viewBox="0 0 32 32"
+            width="28"
+            height="28"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <g transform="rotate(16 20 12)">
+              <rect x="11" y="1.5" width="18" height="22" rx="5" opacity=".26" />
+            </g>
+            <rect x="2" y="7" width="22" height="23" rx="6" />
+            <g fill="var(--sheet)">
+              <circle cx="8" cy="13.5" r="2" />
+              <circle cx="13" cy="18.5" r="2" />
+              <circle cx="18" cy="23.5" r="2" />
+            </g></svg
+          >PickDeck
+        </div>
+        <span id="pro" class="flag">交互稿</span
+        ><button hidden class="ghost" id="switcher" aria-label="切换模式">切换模式</button>
+      </header>
+      <section id="choose" aria-labelledby="question">
+        <h1 class="mode-title" id="question" tabindex="-1">你想怎么用 PickDeck？</h1>
+        <div class="tiles">
+          <button class="choose" id="mini">
+            <span class="sketch" aria-hidden="true"
+              ><svg width="198" height="114" viewBox="0 0 198 114">
+                <rect
+                  x="19"
+                  y="13"
+                  width="160"
+                  height="92"
+                  rx="9"
+                  fill="var(--key)"
+                  opacity=".12"
+                  transform="rotate(-4 99 59)"
+                />
+                <rect x="20" y="10" width="158" height="92" rx="9" fill="var(--sheet)" stroke="var(--edge)" />
+                <rect x="30" y="20" width="96" height="16" rx="4" fill="var(--quiet)" stroke="var(--edge)" />
+                <g stroke="var(--read)" stroke-width="1.6" fill="none" stroke-linecap="round">
+                  <circle cx="39" cy="27" r="3" />
+                  <path d="m41 29 3 3" />
+                </g>
+                <rect x="48" y="26" width="36" height="3" rx="1.5" fill="var(--edge)" />
+                <rect x="130" y="20" width="38" height="16" rx="4" fill="var(--key)" />
+                <rect x="140" y="27" width="18" height="2.5" rx="1" fill="var(--ink)" />
+                <g id="tinylist"></g></svg
+            ></span>
+            <strong>极简模式<i class="go"></i></strong>
+            <small>搜游戏，或让我帮你选一款</small>
+          </button>
+          <button class="choose" id="advanced">
+            <span class="sketch full" aria-hidden="true"
+              ><svg width="198" height="114" viewBox="0 0 198 114">
+                <rect
+                  x="19"
+                  y="13"
+                  width="160"
+                  height="92"
+                  rx="9"
+                  fill="var(--chart-2,#0d9488)"
+                  opacity=".13"
+                  transform="rotate(4 99 59)"
+                />
+                <rect x="20" y="10" width="158" height="92" rx="9" fill="var(--sheet)" stroke="var(--edge)" />
+                <path d="M42 11v90" stroke="var(--edge)" />
+                <rect x="26" y="19" width="10" height="10" rx="3" fill="var(--chart-2,#0d9488)" />
+                <path
+                  stroke="var(--edge)"
+                  stroke-linecap="round"
+                  stroke-width="6"
+                  d="M30 41h2m-2 14h2m-2 14h2"
+                />
+                <path stroke="var(--read)" stroke-width="4" stroke-linecap="round" d="M53 23h40" />
+                <path stroke="var(--edge)" stroke-width="4" stroke-linecap="round" d="M137 23h10m6 0h10" />
+                <g id="tinycards"></g>
+                <rect x="89" y="86" width="43" height="9" rx="3" fill="var(--chart-2,#0d9488)" /></svg
+            ></span>
+            <strong>完整模式<i class="go"></i></strong>
+            <small>多款抽选、游戏分组和主题特效</small>
+          </button>
+        </div>
+        <p class="fine">正式版会记住选择，随时可切换。</p>
+      </section>
+      <section id="library" hidden aria-label="极简模式">
+        <div class="toolbar">
+          <div class="search">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              stroke="currentColor"
+              stroke-width="2"
+              fill="none"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="10.5" cy="10.5" r="7.5" />
+              <path d="m16 16 5 5" />
+            </svg>
+            <input
+              id="q"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="搜索游戏"
+              aria-label="搜索游戏"
+            />
+            <button hidden id="clear" type="button" aria-label="清空搜索"></button>
+          </div>
+          <button class="solid" id="random">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.8"
+              transform="rotate(12)"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="4" />
+              <path stroke-width="3.2" stroke-linecap="round" d="M8 8h.01M12 12h.01M16 16h.01" /></svg
+            >帮我选
+          </button>
+        </div>
+        <div class="meta">
+          <span id="amount" aria-live="polite"></span
+          ><label class="tick"><input type="checkbox" id="local" />仅已安装</label>
+        </div>
+        <div class="result" id="result" hidden aria-label="本次抽选" aria-live="polite"></div>
+        <div id="status" role="status"></div>
+        <div class="list" id="rows" role="list" aria-label="库存游戏"></div>
+        <div class="noitems" hidden id="empty">
+          <strong>没找到符合条件的游戏</strong><button class="link" id="reset">查看全部</button>
+        </div>
+      </section>
+      <section id="complete" hidden aria-label="完整模式示意">
+        <div class="bar mode-title">
+          <h1>今天玩什么？</h1>
+          <span class="flag">完整模式示意</span>
+        </div>
+        <div class="full-grid" id="fullcards"></div>
+        <div class="actions full-actions">
+          <button class="previous" id="refresh">换一批</button
+          ><button class="solid" id="fullplay">就玩这个</button>
+        </div>
+        <div class="fine" role="status" id="fullnotice"></div>
+      </section>
+    </main>
+    <script>
+      'use strict';
+      const get = (id) => document.getElementById(id);
+      const items = [
+        ['看火人', 'Firewatch', 'kanhuoren khr', true, ['#FECA68', '#E15E39', '#622C32'], 0],
+        [
+          '星露谷物语',
+          'Stardew Valley',
+          'xinglugu wuyu xlgwy 星露谷',
+          true,
+          ['#8BC6EF', '#77AF52', '#285642'],
+          1,
+        ],
+        [
+          '潜水员戴夫',
+          'DAVE THE DIVER',
+          'qsydf qianshuiyuan daifu 戴夫',
+          true,
+          ['#54D8DA', '#1177AB', '#163461'],
+          2,
+        ],
+        [
+          '黑暗之魂 III',
+          'DARK SOULS III',
+          '黑魂 黑魂3 黑魂三 黑暗之魂3 heihun heianzhihun hazh',
+          true,
+          ['#E5B879', '#84685B', '#27232B'],
+          3,
+        ],
+        ['小丑牌', 'Balatro', 'xiaochoupai xcp', false, ['#E2B69A', '#C4544D', '#363556'], 4],
+        [
+          '黑暗之魂 重制版',
+          'DARK SOULS REMASTERED',
+          '黑魂 黑魂1 黑魂一 黑暗之魂1 heihun heianzhihun hazh',
+          false,
+          ['#AFC8CF', '#688391', '#263549'],
+          3,
+        ],
+        ['极乐迪斯科', 'Disco Elysium', 'jiledisike jldsk', false, ['#F1AA84', '#AD5256', '#4C394F'], 5],
+        [
+          '赤痕：夜之仪式',
+          'Bloodstained: Ritual of the Night',
+          'chihen yzys 赤痕',
+          false,
+          ['#C9A9EB', '#925DAC', '#37305D'],
+          5,
+        ],
+      ];
+      const arrow =
+        '<svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>';
+      const close =
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="m6 6 12 12M6 18 18 6"/></svg>';
+      get('clear').innerHTML = close;
+      document.querySelectorAll('.go').forEach((n) => (n.innerHTML = arrow));
+      function artwork(i) {
+        const [, , , , [sky, mid, fg], scene] = items[i];
+        const sun = '<circle fill="#fff7ce" cx="69" cy="18" r="10" opacity=".9"/>';
+        const hills = '<path fill="' + mid + '" d="M0 27 14 19 32 31 55 14 75 29 87 21 100 29V68H0Z"/>';
+        const nature = [
+          sun +
+            hills +
+            '<path fill="' +
+            fg +
+            '" d="M0 53 23 44 41 49 75 40 100 44V68H0ZM2 53l8-21 7 21m61-7 6-17 8 17m-4 3 9-26 9 26M41 28V17h20v11zm-4-12 15-6 13 6Z"/><path fill="none" stroke="' +
+            fg +
+            '" stroke-width="3" d="M44 25v27m14-27v26M44 27l14 19M58 27 44 46"/><path d="M44 20h14v4H44z" fill="#FFD08A"/>',
+          sun +
+            hills +
+            '<path fill="' +
+            fg +
+            '" d="M0 41Q32 31 66 42T110 37V68H0Z"/><path d="M35 40V28l11-8 12 8v12" fill="#CC6041"/><path d="M31 29l15-13 16 13" stroke="#FFF5C1" stroke-width="3" fill="none"/><path d="M43 40V30h7v10M23 43V30M72 43V29" stroke="' +
+            fg +
+            '" stroke-width="4"/><g fill="#538737"><circle cx="22" cy="26" r="9"/><circle cx="72" cy="29" r="8"/></g><path d="m46 40-9 29h30L50 40" fill="#F1CB78"/>',
+          '<path d="M0 11q9-5 20 0t20 0 20 0 20 0 20 0V68H0" fill="' +
+            mid +
+            '"/><path d="M22 10h13L12 68H3m38-58h5L29 63H16" fill="#c5ffff" opacity=".22"/><path fill="' +
+            fg +
+            '" d="M0 41Q25 49 27 64L49 60Q81 57 100 29V68H0ZM39 33q11-12 26-1l8-7v14l-8-6Q52 44 39 33"/><g fill="#b2f4f6"><circle cx="29" cy="28" r="2"/><circle cx="33" cy="21" r="1.5"/></g>',
+          sun +
+            hills +
+            '<path fill="' +
+            fg +
+            '" d="M0 40 40 47 63 39 100 50V68H0ZM36 51V17l5-11 5 11v33m1 0V26h7v25m2-2V14l4-10 4 10v36M11 51V30l3-6 3 6v21Z"/><path d="M40 21h2v8h-2zm19-3h2v11h-2z" fill="' +
+            sky +
+            '"/>',
+          '<path fill="' +
+            mid +
+            '" d="M0 0 100 37v31H0Z"/><g transform="rotate(-13 50 34)"><rect x="29" y="7" width="41" height="53" rx="6" fill="' +
+            fg +
+            '"/><rect x="33" y="9" width="39" height="52" rx="4" fill="#FFF3C7"/><path fill="' +
+            mid +
+            '" d="m52 19 11 15-11 15-11-15Z"/></g>',
+          sun +
+            '<path fill="' +
+            mid +
+            '" d="M0 50V22h12v9h8V19h8v23h5V28h19V17h11v23h27V20h10v48H0Z"/><path fill="' +
+            fg +
+            '" d="M0 54Q36 49 45 47L78 39 100 43V68H0ZM40 54V17l5-9 6 9v37M65 50V26l3-5 5 5v24Z"/>',
+        ];
+        return '<rect x="0" y="0" width="100" height="68" fill="' + sky + '"/>' + nature[scene];
+      }
+      function cover(i) {
+        return (
+          '<span class="cover"><svg viewBox="0 0 100 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+          artwork(i) +
+          '</svg></span>'
+        );
+      }
+      get('tinylist').innerHTML = [0, 1, 2]
+        .map(
+          (i) =>
+            '<g transform="translate(30 ' +
+            (42 + i * 18) +
+            ')"><svg x="0" y="0" width="19" height="13" viewBox="0 0 100 68">' +
+            artwork(i) +
+            '</svg><rect x="25" y="3" width="' +
+            [45, 66, 51][i] +
+            '" height="2.9" rx="1.4" fill="var(--read)" opacity=".86"/><rect x="25" y="9" width="30" height="2" rx="1" fill="var(--edge)"/><rect x="116" y="3" width="21" height="8" rx="2.5" fill="var(--edge)"/></g>',
+        )
+        .join('');
+      get('tinycards').innerHTML = [3, 0, 2]
+        .map(
+          (i, k) =>
+            '<g transform="translate(' +
+            (51 + k * 39) +
+            ' 32)"><clipPath id="clip' +
+            k +
+            '"><rect width="35" height="47" rx="4"/></clipPath><g clip-path="url(#clip' +
+            k +
+            ')"><svg viewBox="0 0 100 68" width="35" height="47" preserveAspectRatio="xMidYMid slice">' +
+            artwork(i) +
+            '</svg></g><rect x="4" y="39" width="20" height="2.5" rx="1" fill="white" opacity=".9"/></g>',
+        )
+        .join('');
+      const search = get('q'),
+        rows = get('rows'),
+        result = get('result');
+      const mix = (s) =>
+        s
+          .normalize('NFKC')
+          .toLowerCase()
+          .replace(/[\s:：·_\-]/g, '');
+      let scope = [],
+        pool = [],
+        chosen = -1,
+        lastPick = -1,
+        fullset = [],
+        page = 'choose',
+        lastPage = 'mini';
+      const title = (i) =>
+        '<div class="game"><b>' + items[i][0] + '</b><small>' + items[i][1] + '</small></div>';
+      const verb = (i) => (items[i][3] ? '启动' : '安装');
+      const play = (i, style) =>
+        '<button class="' +
+        style +
+        '" data-play="' +
+        i +
+        '" aria-label="' +
+        verb(i) +
+        '「' +
+        items[i][0] +
+        '」">' +
+        verb(i) +
+        '</button>';
+      function change(next) {
+        page = next;
+        for (const id of ['choose', 'library', 'complete']) get(id).hidden = id !== page;
+        get('switcher').hidden = next === 'choose';
+        get('pro').hidden = next !== 'choose';
+        get('status').textContent = '';
+        if (next === 'library') {
+          lastPage = 'mini';
+          search.focus({ preventScroll: true });
+        } else if (next === 'complete') {
+          lastPage = 'advanced';
+          fillFull();
+          get('refresh').focus({ preventScroll: true });
+        } else {
+          get(lastPage).focus({ preventScroll: true });
+        }
+      }
+      function update() {
+        const query = mix(search.value);
+        scope = items
+          .map((_, i) => i)
+          .filter(
+            (i) =>
+              (!get('local').checked || items[i][3]) &&
+              (!query || items[i].slice(0, 3).some((s) => mix(s).includes(query))),
+          );
+        get('amount').textContent =
+          (query ? '搜索结果' : get('local').checked ? '已安装' : '全部游戏') + ' · ' + scope.length + ' 款';
+        get('empty').hidden = scope.length > 0;
+        get('random').disabled = !scope.length;
+        get('random').title = '从当前列表的 ' + scope.length + ' 款中选一款';
+        get('clear').hidden = !search.value;
+        get('status').textContent = '';
+        chosen = -1;
+        lastPick = -1;
+        pool = [];
+        result.hidden = true;
+        result.replaceChildren();
+        renderRows();
+      }
+      function renderRows() {
+        get('random').lastChild.textContent =
+          chosen === -1 ? '帮我选' : scope.length === 1 ? '已选中' : '换一个';
+        get('random').disabled = !scope.length || (scope.length === 1 && chosen !== -1);
+        rows.innerHTML = scope
+          .filter((i) => i !== chosen)
+          .map(
+            (i) => '<div class="row" role="listitem">' + cover(i) + title(i) + play(i, 'action') + '</div>',
+          )
+          .join('');
+        rows.scrollTop = 0;
+      }
+      function draw() {
+        if (!scope.length) return;
+        if (scope.length === 1 && chosen === scope[0]) {
+          result.querySelector('[data-play]').focus();
+          return;
+        }
+        if (!pool.length) pool = scope.slice();
+        // Every round contains the complete scope. Avoid an immediate repeat across rounds.
+        const candidates = pool.length > 1 ? pool.filter((i) => i !== lastPick) : pool;
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        lastPick = chosen;
+        pool.splice(pool.indexOf(chosen), 1);
+        result.hidden = false;
+
+        result.innerHTML =
+          cover(chosen) +
+          title(chosen) +
+          '<div class="actions">' +
+          play(chosen, 'solid') +
+          '</div><button class="close" aria-label="收起推荐">' +
+          close +
+          '</button>';
+        result.querySelector('.close').onclick = () => {
+          result.hidden = true;
+          result.replaceChildren();
+          chosen = -1;
+          get('status').textContent = '';
+          renderRows();
+          get('random').focus({ preventScroll: true });
+        };
+        renderRows();
+        if (scope.length === 1) result.querySelector('[data-play]').focus({ preventScroll: true });
+        get('status').textContent = '';
+      }
+      function simulate(i, node) {
+        node.textContent = '交互演示 · 将通过 Steam ' + verb(i) + '「' + items[i][0] + '」';
+      }
+      function fillFull() {
+        const ids = items.map((_, i) => i);
+        fullset = [0, 1, 2].map(() => ids.splice(Math.floor(Math.random() * ids.length), 1)[0]);
+        chosenFull = fullset[0];
+        get('fullcards').innerHTML = fullset
+          .map(
+            (i) =>
+              '<button data-full="' +
+              i +
+              '" aria-pressed="' +
+              (i === chosenFull) +
+              '">' +
+              cover(i) +
+              '<b>' +
+              items[i][0] +
+              '</b></button>',
+          )
+          .join('');
+        get('fullnotice').textContent = '这里仅演示三选一。';
+      }
+      let chosenFull = 0;
+      get('fullcards').onclick = (e) => {
+        const tile = e.target.closest('[data-full]');
+        if (!tile) return;
+        chosenFull = Number(tile.dataset.full);
+        get('fullcards')
+          .querySelectorAll('button')
+          .forEach((b) => b.setAttribute('aria-pressed', String(b === tile)));
+        get('fullnotice').textContent = '选中「' + items[chosenFull][0] + '」';
+      };
+      get('refresh').onclick = fillFull;
+      get('fullplay').onclick = () => simulate(chosenFull, get('fullnotice'));
+      get('mini').onclick = () => change('library');
+      get('advanced').onclick = () => change('complete');
+      get('switcher').onclick = () => change('choose');
+      get('random').onclick = draw;
+      search.oninput = () => {
+        if (!composing) update();
+      };
+      let composing = false;
+      search.addEventListener('compositionstart', () => {
+        composing = true;
+      });
+      search.addEventListener('compositionend', () => {
+        composing = false;
+        update();
+      });
+      search.onkeydown = (e) => {
+        if (e.isComposing || composing) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          get('clear').click();
+        }
+        if (e.key === 'Enter' && scope.length) {
+          e.preventDefault();
+          (result.querySelector('[data-play]') || rows.querySelector('button'))?.focus();
+        }
+      };
+      get('local').onchange = update;
+      get('clear').onclick = () => {
+        search.value = '';
+        update();
+        search.focus();
+      };
+      get('reset').onclick = () => {
+        get('local').checked = false;
+        get('clear').click();
+      };
+      get('library').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-play]');
+        if (b) simulate(Number(b.dataset.play), get('status'));
+      });
+      update();
+    </script>
+  </body>
+</html>

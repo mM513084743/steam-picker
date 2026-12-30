@@ -351,7 +351,7 @@
     if (!/^7656\d{13}$/.test(steamId)) {
       throw new GatewayError("parse", "SteamID64 \u683C\u5F0F\u4E0D\u6B63\u786E");
     }
-    onProgress?.("\u8BFB\u53D6\u5BB6\u5EAD\u7EC4\u4FE1\u606F\u2026");
+    onProgress?.("\u8BFB\u53D6 Steam \u5BB6\u5EAD\u4FE1\u606F\u2026\u2026");
     const groupResult = await callUm(
       fetchImpl,
       baseUrl,
@@ -364,10 +364,10 @@
     try {
       group = parseFamilyGroup(groupResult.bytes);
     } catch (error) {
-      throw new GatewayError("parse", `\u89E3\u6790\u5BB6\u5EAD\u7EC4\u54CD\u5E94\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`, groupResult.diagnostics);
+      throw new GatewayError("parse", `\u89E3\u6790 Steam \u5BB6\u5EAD\u54CD\u5E94\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`, groupResult.diagnostics);
     }
     if (!group.familyGroupId || group.familyGroupId === "0" || group.isNotMember) {
-      throw new GatewayError("no_family_group", "\u63A5\u53E3\u5DF2\u54CD\u5E94\uFF0C\u4F46\u5F53\u524D\u8D26\u53F7\u6CA1\u6709\u5BB6\u5EAD\u7EC4\u6216\u672A\u88AB\u8BC6\u522B\u4E3A\u6210\u5458", groupResult.diagnostics);
+      throw new GatewayError("no_family_group", "\u63A5\u53E3\u5DF2\u54CD\u5E94\uFF0C\u4F46\u5F53\u524D\u8D26\u53F7\u6CA1\u6709 Steam \u5BB6\u5EAD\uFF0C\u6216\u672A\u88AB\u8BC6\u522B\u4E3A\u6210\u5458", groupResult.diagnostics);
     }
     const variants = [];
     const variantErrors = [];
@@ -396,7 +396,7 @@
       if (networkOnly) {
         throw new GatewayError("network", "\u8BFB\u53D6\u5171\u4EAB\u6E38\u620F\u5E93\u5931\u8D25\uFF1A\u65E0\u6CD5\u8FDE\u63A5 Steam \u5546\u5E97", variantErrors.flatMap((v) => v.diagnostics));
       }
-      throw new GatewayError("empty_library", "\u5BB6\u5EAD\u7EC4\u63A5\u53E3\u5DF2\u8C03\u7528\uFF0C\u4F46\u6CA1\u6709\u8BFB\u53D6\u5230\u4EFB\u4F55\u5171\u4EAB\u5E94\u7528", variantErrors.flatMap((v) => v.diagnostics));
+      throw new GatewayError("empty_library", "Steam \u5BB6\u5EAD\u63A5\u53E3\u5DF2\u8C03\u7528\uFF0C\u4F46\u6CA1\u6709\u8BFB\u53D6\u5230\u4EFB\u4F55\u5171\u4EAB\u6E38\u620F", variantErrors.flatMap((v) => v.diagnostics));
     }
     const apps = best.apps;
     const own = apps.filter((a) => a.owned_by_me);
@@ -486,9 +486,9 @@
         case "session_expired":
           return { code: error.code, message: "Steam \u767B\u5F55\u4F1A\u8BDD\u65E0\u6548\u6216\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5728\u767B\u5F55\u7A97\u53E3\u91CD\u65B0\u767B\u5F55\u540E\u518D\u8BD5\u3002" };
         case "no_family_group":
-          return { code: error.code, message: "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709 Steam \u5BB6\u5EAD\u7EC4\uFF0C\u6216\u672A\u88AB\u8BC6\u522B\u4E3A\u5BB6\u5EAD\u6210\u5458\u3002" };
+          return { code: error.code, message: "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709 Steam \u5BB6\u5EAD\uFF0C\u6216\u672A\u88AB\u8BC6\u522B\u4E3A\u5BB6\u5EAD\u6210\u5458\u3002" };
         case "empty_library":
-          return { code: error.code, message: "\u5BB6\u5EAD\u7EC4\u63A5\u53E3\u5DF2\u54CD\u5E94\uFF0C\u4F46\u6CA1\u6709\u8FD4\u56DE\u5171\u4EAB\u6E38\u620F\u3002\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u5728 Steam \u5BA2\u6237\u7AEF\u786E\u8BA4\u5BB6\u5EAD\u7EC4\u72B6\u6001\u3002" };
+          return { code: error.code, message: "Steam \u5BB6\u5EAD\u63A5\u53E3\u5DF2\u54CD\u5E94\uFF0C\u4F46\u6CA1\u6709\u8FD4\u56DE\u5171\u4EAB\u6E38\u620F\u3002\u8BF7\u7A0D\u540E\u91CD\u8BD5\uFF0C\u6216\u5728 Steam \u5BA2\u6237\u7AEF\u786E\u8BA4\u5BB6\u5EAD\u72B6\u6001\u3002" };
         case "parse":
           return { code: error.code, message: `\u89E3\u6790 Steam \u8FD4\u56DE\u6570\u636E\u5931\u8D25\uFF1A${error.message}` };
         default:
@@ -581,7 +581,7 @@
     hint.textContent = "Steam \u62BD\u9009\u5668 \xB7 \u53EA\u5411 store.steampowered.com \u53D1\u9001\u53EA\u8BFB\u8BF7\u6C42\uFF0C\u4E0D\u8BFB\u53D6\u5BC6\u7801\u3002";
     panel.appendChild(hint);
     const btn = document.createElement("button");
-    btn.textContent = kind === "info" ? "\u8BF7\u7A0D\u5019\u2026" : "\u5173\u95ED";
+    btn.textContent = kind === "info" ? "\u8BF7\u7A0D\u5019\u2026\u2026" : "\u5173\u95ED";
     btn.disabled = kind === "info";
     btn.style.cssText = `margin-top:16px;padding:8px 18px;border-radius:8px;border:none;background:${kind === "info" ? "#2a3a4a" : accent};color:${kind === "info" ? "#9fb3c8" : "#04121c"};font-weight:700;cursor:pointer;`;
     if (kind !== "info") btn.onclick = () => overlay.remove();
@@ -608,7 +608,7 @@
     }
     const fetchImpl = window.fetch.bind(window);
     try {
-      showPanel("\u6B63\u5728\u5BFC\u51FA Steam \u5BB6\u5EAD\u5E93\u2026", ["\u8BFB\u53D6\u5BB6\u5EAD\u7EC4\u4FE1\u606F\u4E0E\u5171\u4EAB\u6E38\u620F\u5217\u8868\u3002", "\u6570\u636E\u8F83\u591A\u65F6\u53EF\u80FD\u9700\u8981\u5341\u51E0\u79D2\uFF0C\u8BF7\u4E0D\u8981\u5173\u95ED\u9875\u9762\u3002"], "info");
+      showPanel("\u6B63\u5728\u5BFC\u51FA Steam \u6E38\u620F\u5E93\u2026\u2026", ["\u8BFB\u53D6 Steam \u5BB6\u5EAD\u4FE1\u606F\u4E0E\u5171\u4EAB\u6E38\u620F\u5217\u8868\u3002", "\u6570\u636E\u8F83\u591A\u65F6\u53EF\u80FD\u9700\u8981\u5341\u51E0\u79D2\uFF0C\u8BF7\u4E0D\u8981\u5173\u95ED\u9875\u9762\u3002"], "info");
       const steamId = await detectSteamIdOnPage(fetchImpl, document, window);
       if (!steamId) {
         showPanel(
@@ -674,10 +674,10 @@
       showPanel(
         "\u5BFC\u51FA\u5B8C\u6210",
         [
-          `\u5171 ${total} \u4E2A\u5E94\u7528\uFF1A\u81EA\u5DF1\u62E5\u6709 ${owned} \u4E2A\uFF0C\u5BB6\u5EAD\u7EC4\u72EC\u6709 ${familyOnly} \u4E2A\uFF08\u5176\u4E2D\u53EF\u73A9 ${familyPlayable} \u4E2A\uFF09\u3002`,
+          `\u5171 ${total} \u6B3E\u6E38\u620F\uFF1A\u81EA\u5DF1\u62E5\u6709 ${owned} \u6B3E\uFF0C\u5BB6\u5EAD\u5171\u4EAB ${familyOnly} \u6B3E\uFF08\u5176\u4E2D\u53EF\u73A9 ${familyPlayable} \u6B3E\uFF09\u3002`,
           "\u5DF2\u4E0B\u8F7D steam_family_probe_report.json\u3002",
-          "\u8BF7\u56DE\u5230 Steam \u6E38\u620F\u62BD\u9009\u5668\uFF0C\u5728\u201C\u540C\u6B65\u4E0E\u8BBE\u7F6E \u2192 \u5BB6\u5EAD\u5E93\u5FEB\u7167\u201D\u4E2D\u5BFC\u5165\u8BE5\u6587\u4EF6\u3002",
-          "\u5FEB\u7167\u5305\u542B\u5BB6\u5EAD\u6210\u5458 SteamID\uFF0C\u8BF7\u52FF\u516C\u5F00\u4E0A\u4F20\u3002"
+          "\u8BF7\u56DE\u5230 Steam \u6E38\u620F\u62BD\u9009\u5668\uFF0C\u5728\u300C\u540C\u6B65\u4E0E\u8BBE\u7F6E \u2192 \u6E38\u620F\u5E93\u6587\u4EF6\u5BFC\u5165\u300D\u4E2D\u5BFC\u5165\u8BE5\u6587\u4EF6\u3002",
+          "\u6587\u4EF6\u5305\u542B\u5BB6\u5EAD\u6210\u5458 SteamID\uFF0C\u8BF7\u52FF\u516C\u5F00\u4E0A\u4F20\u3002"
         ],
         "success"
       );

@@ -8,19 +8,21 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
-  ShieldAlert,
   UserCheck,
 } from 'lucide-react';
 import type { BootstrapData, SteamSyncResult } from '../../shared/types';
 import { cleanError, getApi } from '../api';
+import { HelpTip } from './HelpTip';
 import { useToast } from './Toast';
 
 const STATE_LABEL: Record<string, string> = {
   idle: '未打开登录窗口',
   window_open: '登录窗口已打开，等待登录',
   logged_in: '已登录 Steam 商店',
-  syncing: '正在同步家庭库…',
+  syncing: '正在同步游戏库……',
   error: '登录窗口加载失败',
+  clearing: '正在清除登录数据…',
+  clear_failed: '登录数据未清除完整',
 };
 
 type Action = 'open' | 'sync' | 'silent' | 'logout' | 'apply' | 'discard';
@@ -68,7 +70,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         const d = res.diff;
         notify(
-          `Steam 同步成功：${d ? `新增 ${d.added}、移除 ${d.removed}、所有者变化 ${d.ownersChanged}、当前共 ${d.totalAfter} 个应用` : '家庭库已更新'}`,
+          `Steam 同步成功：${d ? `新增 ${d.added} 款、移除 ${d.removed} 款、拥有者变化 ${d.ownersChanged} 款、当前共 ${d.totalAfter} 款游戏` : '游戏库已更新'}`,
           'success',
         );
       } else if (res.code === 'account_mismatch') {
@@ -85,13 +87,13 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         const d = res.diff;
         notify(
-          `后台静默同步成功：${d ? `新增 ${d.added}、移除 ${d.removed}、当前共 ${d.totalAfter} 个应用` : '游戏库已更新'}`,
+          `后台自动同步成功：${d ? `新增 ${d.added} 款、移除 ${d.removed} 款、当前共 ${d.totalAfter} 款游戏` : '游戏库已更新'}`,
           'success',
         );
       } else if (res.code === 'account_mismatch') {
         notify('后台会话与当前档案不是同一个 Steam 账号，请在下方确认是否切换。', 'info');
       } else {
-        setError(res.message ?? '静默同步未完成，请先打开登录窗口完成一次登录。');
+        setError(res.message ?? '后台同步未完成，请先打开登录窗口完成一次登录。');
       }
     });
 
@@ -101,7 +103,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       if (res.ok) {
         setResult(res);
         notify(
-          `已切换到 ${res.steamidMasked ?? '检测到的账号'} 并导入家庭库（${res.diff?.totalAfter ?? 0} 个应用）`,
+          `已切换到 ${res.steamidMasked ?? '检测到的账号'} 并导入游戏库（${res.diff?.totalAfter ?? 0} 款游戏）`,
           'success',
         );
       } else {
@@ -119,46 +121,43 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
   const logout = () =>
     run('logout', async () => {
       setResult(null);
-      await api.steamLogout();
+      const cleared = await api.steamLogout();
+      if (cleared.state !== 'idle') throw Error(cleared.message || '登录数据未能全部清除，请重试。');
       notify('已退出并清除内嵌登录窗口的 Cookie 与缓存', 'success');
     });
 
+  const needsCleanup = status.state === 'clearing' || status.state === 'clear_failed';
   const canSync = status.windowOpen || status.state === 'logged_in';
 
   return (
     <div className="steam-panel">
-      <div className="alert alert-warn small-alert">
-        <ShieldAlert size={16} />
-        <div>
-          <strong>家庭库 + 单人自有库双兼容：</strong>
-          首次在独立窗口登录一次 Steam 商店后，Cookie 安全保存在应用独立分区；后续可直接点
-          <strong>「后台静默刷新」</strong>免弹窗增量更新。若账号未加入 Steam 家庭组，会自动回退读取同源商店个人自有游戏库。
-        </div>
-      </div>
-
       <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
         <span className={`status-dot status-dot-${status.state}`} />
         <div className="steam-status-main">
           <div className="steam-status-title">
             {STATE_LABEL[status.state] ?? status.state}
             {status.steamidMasked && (
-              <span className="badge badge-owned" title="脱敏显示的 SteamID64">
+              <span className="badge badge-owned" title="已隐藏部分号码的 SteamID">
                 当前登录 {status.steamidMasked}
               </span>
             )}
+            <HelpTip label="内嵌 Steam 登录说明" title="家庭库 + 个人库通用">
+              <p>在独立窗口登录一次 Steam 后，后续可以直接点「后台自动刷新」免弹窗更新。</p>
+              <p>没加入 Steam 家庭的账号会自动同步个人游戏库。</p>
+            </HelpTip>
           </div>
           <div className="muted small">
-            {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为“已登录”。' : '尚未打开登录窗口。')}
+            {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为「已登录」。' : '尚未打开登录窗口。')}
           </div>
         </div>
       </div>
 
       <div className="row gap-8 wrap">
-        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null} onClick={() => void syncSilent()}>
+        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null || needsCleanup} onClick={() => void syncSilent()}>
           {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          后台静默刷新（免弹窗）
+          后台自动刷新（免弹窗）
         </button>
-        <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => void openLogin()}>
+        <button type="button" className="btn btn-secondary" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
           {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
         </button>
@@ -169,11 +168,11 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={busy !== null || (!status.windowOpen && status.state === 'idle')}
+          disabled={busy !== null || status.state === 'clearing'}
           onClick={() => void logout()}
         >
           {busy === 'logout' ? <Loader2 size={15} className="spin" /> : <LogOut size={15} />}
-          退出并清除登录数据
+          {status.state === 'clear_failed' ? '重试清除登录数据' : '退出并清除登录数据'}
         </button>
       </div>
 
@@ -184,7 +183,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             <strong>检测到另一个 Steam 账号：{pending.steamidMasked ?? '未知'}</strong>
           </div>
           <div className="muted small">
-            本次同步的家庭库属于 {pending.steamidMasked}，与当前档案
+            本次同步的游戏库属于 {pending.steamidMasked}，与当前档案
             {boot.activeProfile ? `（${boot.activeProfile.steamid.slice(0, 5)}…${boot.activeProfile.steamid.slice(-4)}）` : ''}
             不同。账号档案彼此隔离：确认后只会切换到该账号自己的档案（已有则更新，没有则新建），不会把两个账号的数据合并。
           </div>
@@ -231,13 +230,13 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             {result.diff && (
               <div className="small">
                 新增 {result.diff.added} · 移除 {result.diff.removed} · 所有者变化 {result.diff.ownersChanged} · 排除状态变化{' '}
-                {result.diff.excludedChanged} · 当前 {result.diff.totalAfter} 个应用（自有 {result.diff.ownedAfter}，家庭独有可玩{' '}
+                {result.diff.excludedChanged} · 当前共 {result.diff.totalAfter} 款游戏（自己拥有 {result.diff.ownedAfter}，家庭共享可玩{' '}
                 {result.diff.familyPlayableAfter}）
               </div>
             )}
             {result.detectedCountry && (
               <div className="small">
-                <Eye size={12} style={{ verticalAlign: '-2px' }} /> 已从登录页检测商店地区：{result.detectedCountry}（用于标签与简中名同步）
+                <Eye size={12} style={{ verticalAlign: '-2px' }} /> 已从登录页检测商店地区：{result.detectedCountry}（用于标签与中文名同步）
               </div>
             )}
           </div>

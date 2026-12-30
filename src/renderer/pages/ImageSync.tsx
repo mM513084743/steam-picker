@@ -5,6 +5,7 @@ import { getApi, cleanError } from '../api';
 import { Modal } from '../components/Modal';
 import { formatBytes } from '../lib/format';
 import { useToast } from '../components/Toast';
+import { imageSpace } from '../lib/imageSpace';
 import './images.css';
 
 type Control = {
@@ -57,7 +58,8 @@ export function ImageProvider({
     return () => clearInterval(id);
   }, [s?.phase]);
   const later = () => send('later');
-  const mb = (perImage: number) => s ? Math.ceil((s.total * s.counts.length - sum(s)) * perImage) : 0;
+  const estimate = s && imageSpace(s.bytes, s.total * s.counts.length - sum(s));
+
   return (
     <Context.Provider value={s ? { s, send } : null}>
       {children}
@@ -65,8 +67,8 @@ export function ImageProvider({
         <Modal title="让游戏图片加载得更快" onClose={later}>
           <div className="image-stack">
             <p>
-              所有档案共 {s.total} 款应用。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
-              {mb(0.12)}–{mb(0.45)} MB。下载时可正常抽选。
+              所有账号共 {s.total} 款游戏。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
+              {estimate?.extra}，补齐后本软件共占约 {estimate?.total}。下载时可正常抽卡。
             </p>
             <label>
               <input
@@ -134,6 +136,7 @@ export function ImageSettings() {
   const busy = s.phase !== 'idle',
     running = s.phase === 'running';
   const eta = Math.ceil(s.eta);
+  const space = imageSpace(s.bytes, total - n);
   return (
     <section className="card settings-section" data-testid="image-settings">
       <header className="section-head">
@@ -144,12 +147,12 @@ export function ImageSettings() {
           <div>
             <h2>游戏图片缓存</h2>
             <span className="muted small">
-              优先复用 Steam 本地图片，所有档案共用。清理仅影响本软件的缓存。
+              优先复用 Steam 本地图片，所有账号共用。下方仅统计本软件的占用，清理不会删除 Steam 原图。
             </span>
           </div>
         </div>
-        <strong data-testid="cover-cache-stats">
-          软件缓存 {s.files} 张 · {formatBytes(s.bytes)}
+        <strong data-testid="steam-reuse-stats">
+          {s.steamFound ? `已复用 Steam 图片 ${s.steamFiles} 张` : '未找到 Steam 图片目录'}
         </strong>
       </header>
       <div className="image-stack">
@@ -158,7 +161,7 @@ export function ImageSettings() {
             已集齐 {s.complete} / {s.total} 款
           </strong>
           <span>
-            {busy ? labels[s.phase] : n === total && total ? '已全部缓存' : '还缺 ' + (total - n) + ' 张'}　
+            {busy ? labels[s.phase] : n === total && total ? '已全部缓存' : '还缺 ' + (total - n) + ' 张'}{' · '}
             {total ? Math.floor((n / total) * 100) : 0}%
           </span>
         </div>
@@ -166,26 +169,22 @@ export function ImageSettings() {
         <div className="image-line muted small">
           {['横版封面', '游戏背景', '游戏库横图', '竖版海报'].map((t, i) => (
             <span key={t}>
-              {t}　{s.counts[i]} / {s.total}
+              {t} · {s.counts[i]} / {s.total}
             </span>
           ))}
         </div>
         <div className="image-sources">
           <div>
-            <strong>Steam 本地复用　{s.steamFiles} 张</strong>
-            <span>
-              {s.steamFound
-                ? '覆盖 ' + s.steamSlots + ' 个位置 · 原图 ' + formatBytes(s.steamBytes)
-                : '未找到 Steam 图片目录'}
-            </span>
+            <strong data-testid="cover-cache-stats">当前占用 · {formatBytes(s.bytes)}</strong>
+            <span>本软件已缓存 {s.files} 张，所有账号共用</span>
           </div>
           <div>
-            <strong>软件缓存命中　{s.appSlots} 张</strong>
-            <span>仅统计游戏库当前使用的缓存</span>
+            <strong>预计新增 · {space.extra}</strong>
+            <span>可下载 {Math.max(0, total - n - s.missing)} 张 · 官方暂缺 {s.missing} 张</span>
           </div>
           <div>
-            <strong>仍需下载　{total - n} 张</strong>
-            <span>本地横图可同时用于抽选和游戏库</span>
+            <strong>补齐后预计共占 · {space.total}</strong>
+            <span>按每张 0.12–0.45 MB 估算，含暂缺图片</span>
           </div>
         </div>
         {running && (
@@ -196,7 +195,7 @@ export function ImageSettings() {
         )}
         {s.failed + s.missing > 0 && (
           <div className="small muted">
-            下载失败 {s.failed} 张 · 官方暂缺 {s.missing} 张，7 天后再次请求时检查。可手动重试。
+            下载失败 {s.failed} 张 · 官方暂缺 {s.missing} 张，7 天后再次请求时会再检查，也可以手动重试。
           </div>
         )}
         <div className="row gap-8 wrap">
@@ -213,14 +212,14 @@ export function ImageSettings() {
                     notify(
                       '扫描完成，复用 ' +
                         result.steamFiles +
-                        ' 张 Steam 图片，覆盖 ' +
+                        ' 张 Steam 图片，用于 ' +
                         result.steamSlots +
                         ' 个图片位置',
                       'success',
                     );
                 }}
               >
-                {scanning ? '正在扫描…' : '扫描本地图片'}
+                {scanning ? '正在扫描……' : '扫描本地图片'}
               </button>
               <button
                 className="btn btn-primary"
@@ -267,7 +266,7 @@ export function ImageSettings() {
             </button>
           )}
           <button className="btn btn-ghost" disabled={busy || !s.unused} onClick={() => ask('clean')}>
-            清理库外图片 ({s.unused})
+            清理不再使用的图片 ({s.unused})
           </button>
           <button className="btn btn-danger-ghost" disabled={busy || !s.files} onClick={() => ask('clear')}>
             清空缓存
@@ -298,7 +297,7 @@ export function ImageSettings() {
               ? '重新核对并删除本软件中与 Steam 完全相同的图片副本？Steam 原文件会保留。'
               : confirm === 'clear'
                 ? '删除本软件的全部图片缓存？Steam 原文件会保留。'
-                : '删除所有档案都不再使用的 ' + s.unused + ' 张图片？'}{' '}
+                : '删除所有账号都不再使用的 ' + s.unused + ' 张图片？'}{' '}
             游戏记录和偏好将保留。
           </p>
           <button

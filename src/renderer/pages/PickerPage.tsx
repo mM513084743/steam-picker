@@ -1,16 +1,23 @@
+import { manualMembership } from '../../core/groups';
+import { HistoryCalendar } from './HistoryCalendar';
+import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
+import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
+import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
+import { getSceneCopy, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 import { runThemeRipple } from '../fx/themeRipple.js';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Check,
+  CircleHelp,
   Dices,
   Download,
   History,
@@ -30,11 +37,11 @@ import {
 import {
   builtins,
   currentScene,
-  defaults,
   emptyFilters,
   normal,
   rankPool,
-  drawWeights,
+  recentBatchLimit,
+  retainBatches,
   sample,
   type Batch,
   type Command,
@@ -47,30 +54,32 @@ import type { GameView, LibraryResponse, PickerMeta } from '../../shared/types';
 import { getApi, cleanError } from '../api';
 import { formatDateTime, formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
-import { importLegacy } from './pickerLegacy';
+import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
-import { Art, PosterArt, Skyline, Panel, Odds, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
+import { Art, PosterArt, Skyline, Panel, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
 import './picker.css';
 
 const titles = {
   filters: '筛选游戏',
-  weights: '抽选偏好',
-  history: '抽选历史',
+  weights: '抽卡偏好',
+  history: '抽卡历史',
   scenes: '情景管理',
-  odds: '首抽概率',
   feedback: '更多操作',
-  manage: '抽选偏好',
-  size: '自定义抽选数量',
+  manage: '排除与推荐管理',
+  size: '自定义抽卡数量',
   help: '键盘快捷键',
 };
 type Tab = keyof typeof titles;
 type Props = {
+  sceneQuotes: ReturnType<typeof createSceneQuoteSession>;
+  fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
   library: LibraryResponse;
   refreshKey: number;
   onOpenGame: (context: DetailContext) => void;
   onGoSync: () => void;
+  onMinimal: () => void;
   onSetPlaytimeTrusted: (trusted: boolean) => void;
   onChanged: () => void;
 };
@@ -92,10 +101,7 @@ export function PickerPage(props: Props) {
       .then(([state, meta]) => {
         if (!live || !state || meta.activeProfileId !== profile) return;
         if (!state.prefs) {
-          // 旧设置仅迁移给首次升级的档案。
-          const migrated = localStorage.getItem('steam-picker.legacyOwner');
-          state.prefs = !migrated || migrated === String(profile) ? importLegacy() : defaults();
-          if (!migrated) localStorage.setItem('steam-picker.legacyOwner', String(profile));
+          state.prefs = initialPreferences(profile, true);
           void api
             .batchCommand(profile, { op: 'prefs', value: state.prefs })
             .catch((e) => toast(cleanError(e), 'error'));
@@ -127,10 +133,12 @@ export function PickerPage(props: Props) {
   return data ? (
     <Picker {...props} initial={data.state} meta={data.meta} />
   ) : (
-    <div className="page-scroll">正在读取抽选偏好…</div>
+    <div className="page-scroll">正在读取抽卡偏好……</div>
   );
 }
 function Picker({
+  sceneQuotes,
+  fromLibrary,
   origin,
   back,
   library,
@@ -139,6 +147,7 @@ function Picker({
   onOpenGame,
   onChanged,
   onGoSync,
+  onMinimal,
   onSetPlaytimeTrusted,
 }: Props & { initial: PickState; meta: PickerMeta }) {
   const api = getApi(),
@@ -146,20 +155,47 @@ function Picker({
     profile = library.profile.id;
   // Direct draws own their scope for this session. Plans still capture the displayed scope.
   const [store, setStore] = useState<PickState>(() =>
+    fromLibrary ? {...initial, prefs: libraryPreferences(initial.prefs)} :
     origin
       ? { ...initial, prefs: { ...initial.prefs!, scope: { include: [origin], exclude: [], all: false } } }
       : initial,
   );
   useEffect(() => {
-    setStore((prev) =>
-      origin ? { ...initial, prefs: { ...initial.prefs!, scope: prev.prefs?.scope } } : initial,
-    );
-  }, [initial, origin]);
-  const persistent = (prefs: Preferences) => (origin ? { ...prefs, scope: initial.prefs?.scope } : prefs);
+    setStore(prev => {
+      const history = retainBatches(initial.history, prev.history.slice(recentBatchLimit));
+      const prefs = fromLibrary ? prev.prefs : origin
+        ? { ...initial.prefs!, scope: prev.prefs?.scope } : initial.prefs;
+      return { ...initial, history, prefs };
+    });
+  }, [initial, origin, fromLibrary]);
+  const persistent = (prefs: Preferences): Preferences => {
+    const saved = initial.prefs!;
+    if (fromLibrary) return {
+      ...prefs, scope:saved.scope, filters:saved.filters, scene:saved.scene,
+      minScore:saved.minScore, goal:saved.goal, time:saved.time,
+    };
+    return origin ? { ...prefs, scope: saved.scope } : prefs;
+  };
   const p = store.prefs!,
     scene = currentScene(p);
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
+  const [calendar, showCalendar] = useState(false);
+  const [month, setMonth] = useState(() => localDay(new Date()).slice(0, 7));
+  const [date, setDate] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [archive, setArchive] = useState<PickState | null>(null);
+  const [archiveError, setArchiveError] = useState('');
+  useEffect(() => {
+    if (tab !== 'history' || !calendar) return;
+    let live = true;
+    setArchive(null);
+    setArchiveError('');
+    api.batchCommand(profile, {op:'load', month, date, offset})
+      .then(result => { if (live) setArchive(result); })
+      .catch(error => { if (live) setArchiveError(cleanError(error)); });
+    return () => { live = false; };
+  }, [profile, tab, calendar, month, date, offset]);
   const lockQueue = useRef<number[] | null>(null);
   const [lockUses, setLockUses] = useState(() => lockCount(profile));
   const [roundSeen, markSeen] = useState<number[]>([]);
@@ -176,7 +212,7 @@ function Picker({
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
     [revealPhase, setRevealPhase] = useState<'idle' | 'emerging' | 'fanning'>('idle'),
     [flippedIds, setFlippedIds] = useState<number[]>([]),
-    [immersivePack, setImmersivePack] = useState<{ key: string; games: GameView[] }>(),
+    [immersivePack, setImmersivePack] = useState<{ key: string; grades: Rarity[]; games: GameView[] }>(),
     [custom, setCustom] = useState(4);
   const immersiveClosed = useRef(false);
   const flipTimers = useRef<number[]>([]);
@@ -187,8 +223,21 @@ function Picker({
     motionTimer = useRef(0);
   // Only batch keys belong to this round. A null entry marks an exhausted replacement.
   const batch = store.history.find(h => h.key === timeline[pos]);
+  const batchKey = batch?.key;
+  const sceneCopy = builtins.includes(scene) ? getSceneCopy(scene.id) : null;
+  const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
+  const [quote, setQuote] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setQuote(sceneQuotes.read(sceneCopy, batchKey, quoteDay));
+  }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
+  // History and game management always resolve against the full profile.
+  const [restoredOutside, setRestoredOutside] = useState(false);
+  const rangeIds = useMemo(() => fromLibrary && !restoredOutside ? new Set(fromLibrary.ids) : null,
+    [fromLibrary, restoredOutside]);
+  const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
+    [library.games, rangeIds]);
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
   const safe = (id: number) => {
     const g = byId.get(id);
@@ -207,8 +256,8 @@ function Picker({
     selectedVisible = !!picked && cards.some((x) => x.id === selected);
   const activeLocks = locks.filter((id) => cards.some((x) => x.id === id));
   const pool = useMemo(
-    () => rankPool(library.games, p, store.personal, store.recent, now, store.groups),
-    [library.games, p, store.personal, store.recent, now, store.groups],
+    () => rankPool(candidates, p, store.personal, store.recent, now, store.groups),
+    [candidates, p, store.personal, store.recent, now, store.groups],
   );
   const remaining = useMemo(() => {
     const ids = new Set(seen);
@@ -227,14 +276,16 @@ function Picker({
           ? selected
           : cards[0]?.id;
   const warm = p.backdrop === 'dynamic' ? cards.map((x) => x.id).join(',') : '';
+  // Reuse detached loaders. Removing src on every draw creates fallback shadow DOM.
+  const heroLoaders = useRef<HTMLImageElement[]>([]);
   useEffect(() => {
-    if (!warm) return;
-    const images = warm.split(',').map((id) => {
-      const img = new Image();
+    const ids = warm ? warm.split(',') : [];
+    const images = heroLoaders.current;
+    ids.forEach((id, index) => {
+      const img = images[index] ??= new Image();
       img.src = 'steamcover://hero/' + id + '?warm';
-      return img;
     });
-    return () => images.forEach((img) => img.removeAttribute('src'));
+    images.length = ids.length;
   }, [warm]);
   const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6 - (p.plans?.length ?? 0));
   const range = [...(p.scope?.include ?? []), ...(p.scope?.exclude ?? [])];
@@ -251,13 +302,6 @@ function Picker({
       p.filters.includeCompleted,
       range.length,
     ].filter(Boolean).length;
-  const odds =
-    tab === 'odds'
-      ? drawWeights(
-          remaining,
-          cards.filter((c) => activeLocks.includes(c.id)),
-        )
-      : [];
   const included = tabs.some((s) => s.id === scene.id);
   const reduced = !!p.lowPerf || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
@@ -408,7 +452,7 @@ function Picker({
     }
   }
   function resetSelection() {
-    settleAllCards();
+    clearTimeout(motionTimer.current);
     finish(false);
     select(0);
     light(0);
@@ -535,34 +579,40 @@ function Picker({
       return;
     }
     const { custom, plans, votes, badge, lowPerf, ...options } = p;
+    const fresh = new Set(shown);
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
       scene,
       options,
       count,
-      items,
+      items: items.map(item => {
+        if (!fresh.has(item.id)) return item;
+        const meta = byId.get(item.id)?.metadata;
+        return { ...item, rarity: rollRarity(meta?.positive ?? undefined, meta?.reviews ?? 0) };
+      }),
       locks: restart ? [] : activeLocks.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
+    const previous = restart ? [] : timeline.slice(0, pos + 1);
+    const updated = [...previous, next.key].slice(-recentBatchLimit);
+    const activeKeys = new Set(updated);
     setStore((s) => {
       const recent = { ...s.recent };
       for (const id of shown) recent[id] = { ...recent[id], view: next.at };
-      return { ...s, recent, history: [next, ...s.history].slice(0, 200) };
+      const history = retainBatches([next, ...s.history], s.history.filter(h => activeKeys.has(h.key)));
+      return { ...s, recent, history };
     });
     if (restart) skipIds([]);
     const viewed = [...(restart ? [] : seen), ...shown];
     markSeen(viewed);
-    const retained = new Set(store.history.slice(0, 199).map(h => h.key));
-    const previous = restart ? [] : timeline.slice(0, pos + 1).filter(key => key === null || retained.has(key));
-    const updated = [...previous, next.key].slice(-200);
     setTimeline(updated);
     go(updated.length - 1);
     resetSelection();
     tick(seconds());
     if (presentation === 'immersive') {
       if (!immersiveClosed.current) {
-        setImmersivePack({ key: next.key, games: next.items.map(({ id }) => byId.get(id)!) });
+        setImmersivePack({ key: next.key, grades: next.items.map(x => x.rarity ?? 'N'), games: next.items.map(({ id }) => byId.get(id)!) });
       }
     } else {
       reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
@@ -575,11 +625,21 @@ function Picker({
     select(selected === id ? 0 : id);
   }
   function decide() {
-    if (cards.length) {
-      light(0);
-      select(cards[Math.floor(Math.random() * cards.length)].id);
+    if (!cards.length || pending.current) return;
+    // R and the button share this path. Clearing the timers alone would leave the cards inert.
+    if (motion || revealPhase !== 'idle') {
+      clearTimeout(motionTimer.current);
+      animate(false);
+      settleAllCards();
+    } else {
       reveal();
     }
+    light(0);
+    select(cards[Math.floor(Math.random() * cards.length)].id);
+  }
+  function closeImmersive() {
+    immersiveClosed.current = true;
+    setImmersivePack(undefined);
   }
   function confirm(id = selected) {
     if (!batch || !cards.some((x) => x.id === id)) return;
@@ -588,6 +648,8 @@ function Picker({
       await write({ op: 'choose', id, key: batch.key });
       select(id);
       record('choose', id);
+      // The zoomed game may differ from the one confirmed after paging in details.
+      if (immersivePack?.key === batch.key) closeImmersive();
       finish(true);
     });
   }
@@ -620,16 +682,14 @@ function Picker({
     launchGameById(selected, batch.key);
   }
   function assignGroup(groupId: number) {
-    const ids = (store.groups ?? [])
-      .filter(
-        (g) =>
-          g.mode === 'manual' &&
-          !g.steam &&
-          (g.id === groupId ? !g.members.includes(menu) : g.members.includes(menu)),
-      )
-      .map((g) => g.id);
+    const expected = manualMembership(store.groups ?? [], menu);
+    const ids = expected.includes(groupId) ? expected.filter(id => id !== groupId) : [...expected, groupId];
     void run(async () => {
-      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
+      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids, expected }).catch(async error => {
+        const latest = await api.groups(profile, { op: 'list' });
+        setStore(s => ({ ...s, groups: latest }));
+        throw error;
+      });
       setStore((s) => ({ ...s, groups }));
       if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
       notify('已更新所属分组');
@@ -650,13 +710,18 @@ function Picker({
       open(null);
       if (value === -1) {
         await draw(menu, false, true);
-        notify('已从「' + scene.name + '」排除，可在筛选中恢复');
-      } else notify('已更新「' + scene.name + '」偏好，下次抽取生效');
+        notify('已从「' + scene.name + '」排除，可在「筛选游戏 → 本情景的个人反馈」中恢复');
+      } else notify('已更新「' + scene.name + '」偏好，下次抽卡生效');
     });
   }
   function detail(id: number, compare = false) {
     open(null);
     onOpenGame(cards.some((c) => c.id === id) ? { id, items: cards, compare, pick: confirm } : { id });
+  }
+  function historyDetail(id: number, source?: Batch) {
+    if (!byId.has(id)) return notify('游戏已移出本地库');
+    open(null);
+    onOpenGame({ id, items: source?.items, history: true });
   }
   const feedback: Feedback = (id, value, patch, skip = false) => {
     const game = byId.get(id)!;
@@ -687,6 +752,9 @@ function Picker({
             setUndo(null);
             open(null);
             if (remove && cards.some((c) => c.id === id)) {
+              const referenced = new Set(timeline);
+              const prior = store.history.filter(h => referenced.has(h.key));
+              setStore(s => ({ ...s, history: retainBatches(s.history, prior) }));
               markSeen(seen);
               setTimeline(timeline);
               go(pos);
@@ -698,6 +766,9 @@ function Picker({
       if (remove && cards.some((c) => c.id === id)) await draw(id, false, true);
     });
   };
+  function outsideRange(h: Batch) {
+    return !!rangeIds && h.items.some(x => byId.has(x.id) && !rangeIds.has(x.id));
+  }
   function restore(h: Batch) {
     setUndo(null);
     const index = timeline.indexOf(h.key);
@@ -732,15 +803,23 @@ function Picker({
     }
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
-      setStore((s) => ({ ...s, prefs: config }));
+      if (outsideRange(h)) setRestoredOutside(true);
+      setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
       skipIds([]);
       markSeen(h.items.map((x) => x.id));
       setTimeline([h.key]);
       go(0);
-      notify('已恢复该批次，移除或暂停推荐的游戏会隐藏');
+      notify('已恢复这一批；被你移出或暂停推荐的游戏不会显示');
     });
   }
+  // Both entry points consume a single real batch. Preference reloads must not draw again.
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!fromLibrary || entered.current) return;
+    entered.current = true;
+    if (pool.items.length) void run(() => draw(0,false,false,fromLibrary.immersive ? 'immersive' : 'normal'));
+  }, [fromLibrary]);
   const canDrawImmersive = !busy && !allLocked && !motion && revealPhase === 'idle' && !!pool.items.length;
   function drawImmersive() {
     if (!canDrawImmersive || pending.current) return;
@@ -751,7 +830,7 @@ function Picker({
   const immersiveButton = (
     <button type="button" className="pk-immersive-btn" disabled={!canDrawImmersive} onClick={drawImmersive}>
       <Sparkles />
-      沉浸撕包
+      沉浸开包
     </button>
   );
   const button = () => {
@@ -781,6 +860,7 @@ function Picker({
         (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')
       )
         return;
+      if (e.key === '?' && !e.ctrlKey) { e.preventDefault(); open('help'); return; }
       if (e.key === 'Escape') {
         if (motion || revealPhase !== 'idle') {
           animate(false);
@@ -821,7 +901,7 @@ function Picker({
       ['不限安装状态', { ...p, filters: { ...p.filters, install: 'all' } }],
       ['不限游玩状态', { ...p, filters: { ...p.filters, play: 'all' } }],
       ['放宽标签', { ...p, filters: { ...p.filters, tagIds: [], excludeTagIds: [] } }],
-      ['自由抽选', { ...p, scene: 'any' }],
+      ['自由抽卡', { ...p, scene: 'any' }],
       [
         '重置筛选',
         {
@@ -836,10 +916,10 @@ function Picker({
       ],
     ];
     return options.map(([label, v]) => {
-      const n = rankPool(library.games, v, store.personal, store.recent, now, store.groups).items.length;
+      const n = rankPool(candidates, v, store.personal, store.recent, now, store.groups).items.length;
       return n ? (
         <button key={label} onClick={() => apply(v)}>
-          {label} · 可抽 {n} 款
+          {label} · 可抽卡 {n} 款
         </button>
       ) : null;
     });
@@ -847,23 +927,21 @@ function Picker({
   const label = motion
     ? '跳过动画'
     : revealPhase !== 'idle'
-      ? activeTheme === 'endfield'
-        ? '全部解封'
-        : '跳过动画'
+      ? '跳过动画'
       : selectedVisible
-      ? '就玩这个'
+      ? '就玩这款'
       : allLocked
-        ? cards.length === 1 ? '就玩这个' : '帮我决定'
+        ? cards.length === 1 ? '就玩这款' : '帮我决定'
         : !pool.items.length
           ? '调整筛选'
           : !remaining.length
-            ? '新一轮抽选'
+            ? '新一轮抽卡'
             : activeLocks.length
-              ? '换其余 ' + count + ' 款'
+              ? '换掉其余 ' + count + ' 款'
               : p.size === 1
-                ? '再抽一次'
+                ? '再抽卡一次'
                 : count < p.size
-                  ? '抽剩余 ' + count + ' 款'
+                  ? '抽完剩余 ' + count + ' 款'
                   : '换一批';
   const primary = (text: string, icon: ReactNode) => (
     <button className="pk-primary" data-testid="draw-btn" disabled={busy} onClick={button}>
@@ -871,6 +949,9 @@ function Picker({
       {text}
     </button>
   );
+  const sceneBanner = !final && sceneCopy && quote && (cards.length > 0 || pool.items.length > 0) ? (
+    <SceneQuoteBanner variant={cards.length ? 'compact' : 'empty'} copy={sceneCopy} quote={quote} />
+  ) : null;
   return (
     <div className="pk-page" data-testid="picker-page">
       {typeof motion === 'string' && (
@@ -887,23 +968,28 @@ function Picker({
         <ImmersivePackModal
           initialTheme={activeTheme}
           batchKey={immersivePack.key}
+          grades={immersivePack.grades}
           games={immersivePack.games}
+          lowPerf={!!p.lowPerf}
           sound={p.sound}
           canDrawAgain={canDrawImmersive}
           onDrawAgain={drawImmersive}
           onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
           onOpenDetail={(id) => detail(id)}
-          onClose={() => {
-            immersiveClosed.current = true;
-            setImmersivePack(undefined);
-          }}
+          onClose={closeImmersive}
         />
       )}
       <Skyline id={bg} mode={p.backdrop} />
       <main className="pk-main">
         <header>
-          <h1>{final && selectedVisible ? '就玩这款' : '今天玩什么？'}</h1>
+          <h1>{final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}</h1>
           <div className="pk-toolbar">
+            {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
+              <ChevronLeft /> 返回游戏库
+            </button>}
+            <button type="button" className="mode-shortcut" data-testid="enter-minimal"
+              disabled={busy || !!motion || revealPhase !== 'idle' || !!immersivePack}
+              title="切换到极简模式" onClick={onMinimal}>极简</button>
             <button type="button" className="pk-appearance-trigger" popoverTarget="picker-appearance" aria-label="外观">
               <span className="pk-theme-dot" aria-hidden="true" />
               {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
@@ -948,8 +1034,16 @@ function Picker({
                 <label>低性能模式<input type="checkbox" disabled={busy} checked={!!p.lowPerf}
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
             </div>
-            <button onClick={() => open('weights')}><Settings2 />抽选偏好</button>
-            <button onClick={() => open('history')}><History />抽选历史</button>
+            <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
+            <button onClick={() => open('history')}><History />抽卡历史</button>
+            <button
+              type="button"
+              aria-label="快捷键与帮助"
+              title="键盘快捷键"
+              onClick={() => open('help')}
+            >
+              <CircleHelp />
+            </button>
           </div>
         </header>
         {final && selectedVisible ? (
@@ -957,7 +1051,7 @@ function Picker({
             <div className="pk-feature">
               <Art key={selected} game={picked} />
               <div>
-                <small>{batch?.scene.name}　/　本次选择</small>
+                <small>{batch?.scene.name} · 本次选择</small>
                 <h2>{picked.name}</h2>
                 <p>{picked.nameOriginal !== picked.name ? picked.nameOriginal : ''}</p>
                 <p>
@@ -1008,7 +1102,7 @@ function Picker({
                   </button>
                 </div>
                 <div className="pk-tools">
-                  <select className="pk-compact-size" aria-label="抽选数量" value={p.size}
+                  <select className="pk-compact-size" aria-label="抽卡数量" value={p.size}
                     onChange={e => Number(e.target.value) ? switchMode(Number(e.target.value)) : open('size')}>
                     <option value="1">单款</option>
                     <option value="3">三选一</option>
@@ -1035,7 +1129,7 @@ function Picker({
                     ))}
                   </div>
                   <div className="pk-toolbar">
-                    {back && <button onClick={back}>返回分组</button>}
+                    {back && !fromLibrary && <button onClick={back}>返回分组</button>}
                     {!!range.length && (
                       <button
                         className="pk-scope"
@@ -1054,13 +1148,8 @@ function Picker({
                         对比候选
                       </button>
                     )}
-                    <button title="查看下一抽概率" data-testid="candidate-count" onClick={() => open('odds')}>
-                      候选 <span className="candidate-num">{remaining.length}</span> 款 <ChevronRight />
-                    </button>
-                    <button className="pk-outline" onClick={() => open('filters')}>
-                      <SlidersHorizontal />
-                      筛选
-                      {filterCount ? ' · ' + filterCount : ''}
+                    <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
+                      <SlidersHorizontal /> 筛选 · <span data-testid="candidate-count"><span className="candidate-num">{remaining.length}</span> 款</span>{filterCount > 0 ? '（已筛选）' : ''}
                     </button>
                   </div>
                 </div>
@@ -1070,13 +1159,13 @@ function Picker({
                 {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
                 {pos < timeline.length - 1 && <button onClick={() => visit(pos + 1)}>下一批</button>}
                 <Dices size={48} />
-                <h2>
-                  {!pool.items.length
-                    ? '没有符合条件的游戏'
-                    : !batch
-                      ? '准备好挑一款游戏了吗？'
-                      : '本批已没有可选游戏'}
-                </h2>
+                {sceneBanner ?? (
+                  <h2>
+                    {!pool.items.length
+                      ? '没有符合条件的游戏'
+                      : batch ? '本批已没有可选游戏' : '准备好挑一款游戏了吗？'}
+                  </h2>
+                )}
                 {pool.missingTags > 0 && (
                   <button onClick={onGoSync}>
                     {pool.missingTags} 款缺少标签 ·{' '}
@@ -1086,10 +1175,12 @@ function Picker({
                 {pool.items.length ? (
                   <>
                     <p>
-                      {scene.name}　·　{p.equal ? '完全随机' : '智能加权'}　·　
+                      {!sceneBanner && scene.name + ' · '}
+                      {sceneBanner && batch && '本批已没有可选游戏 · '}
+                      {p.equal ? '完全随机' : '智能加权'} ·{' '}
                       {remaining.length
-                        ? '本次抽出 ' + Math.min(p.size, remaining.length) + ' 款'
-                        : '本轮已看完'}
+                        ? '本次抽卡 ' + Math.min(p.size, remaining.length) + ' 款'
+                        : '这一轮已经抽完'}
                     </p>
                     {!p.equal && scene.rules.length > 0 && !meta.tags.length && (
                       <button onClick={onGoSync}>
@@ -1097,15 +1188,15 @@ function Picker({
                       </button>
                     )}
                     <div className="pk-actions">
-                      {primary(remaining.length ? '开始抽选' : '新一轮抽选', <Shuffle />)}
+                      {primary(remaining.length ? '开始抽卡' : '新一轮抽卡', <Shuffle />)}
                       {immersiveButton}
                     </div>
                   </>
                 ) : (
                   <>
                     <p>
-                      游戏库 {library.games.length} 款 · 基础池 {pool.base} 款 · 暂停 {pool.snoozed} 款 ·
-                      冷却排除 {pool.blocked} 款
+                      {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 符合条件 {pool.base} 款 · 已暂停推荐 {pool.snoozed} 款 ·
+                      冷却中 {pool.blocked} 款
                     </p>
                     <p>
                       {pool.unknown ? '其中 ' + pool.unknown + ' 款游玩时长未知。' : ''}
@@ -1131,13 +1222,14 @@ function Picker({
                     <div>{relaxations()}</div>
                     <div>
                       <button onClick={() => open('weights')}>冷却设置</button>
-                      <button onClick={() => open('manage')}>推荐管理</button>
+                      <button onClick={() => open('manage')}>排除与推荐管理</button>
                     </div>
                   </>
                 )}
               </div>
             ) : (
               <>
+                {sceneBanner}
                 <div className="pk-stage">
                 <div
                   className={
@@ -1159,8 +1251,7 @@ function Picker({
                       g = byId.get(id)!,
                       locked = activeLocks.includes(id),
                       chosen = selected === id,
-                      pos = g.metadata?.positive ?? 0,
-                      rarity = pos >= 94 || index === 0 ? 'UR' : pos >= 82 || index === 1 ? 'SSR' : 'SR',
+                      rarity = item.rarity ?? 'N',
                       isEndfieldPass = activeTheme === 'endfield',
                       isBackShown =
                         revealPhase === 'emerging' ||
@@ -1252,9 +1343,10 @@ function Picker({
                               <span className="pk-info">
                             <strong title={g.name}>{g.name}</strong>
                             <small title={formatPlaytime(g.playtimeMinutes, g.playtimeSource)}>
+                              {item.rarity && <b title="卡面稀有度，不影响游戏抽中概率">{item.rarity} · </b>}
                               <Monitor />
                               {g.installed ? '已安装' : '未安装'}
-                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自有' : '共享'}
+                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自己拥有' : '家庭共享'}
                             </small>
                             <span
                               title={
@@ -1373,11 +1465,11 @@ function Picker({
                         >
                           {locked ? <Lock /> : <LockOpen />}
                         </button>
-                        <button className="pk-confirm-card" aria-label={'就玩这个 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这个</button>
+                        <button className="pk-confirm-card" aria-label={'就玩这款 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这款</button>
                         <div className="pk-foot" onClick={e => e.stopPropagation()}>
                           <button
                             aria-label={"换一个 " + g.name}
-                            title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '本轮已看完'}
+                            title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '这一轮已经抽完'}
                             disabled={locked || !remaining.length || busy}
                             onClick={() => void run(() => draw(id))}
                           >
@@ -1433,7 +1525,7 @@ function Picker({
                     {selectedVisible
                       ? '已选中「' + picked.name + '」'
                       : !remaining.length
-                        ? '本轮已看完，重开将清除锁定'
+                        ? '这一轮已经抽完，重开会清除锁定'
                         : activeLocks.length
                           ? '已锁定 ' + activeLocks.length + ' 款，换批时保留'
                           : lockUses < 3 ? '点击卡片锁定，换一批时保留' : ''}
@@ -1442,11 +1534,9 @@ function Picker({
               </>
             )}
               <footer>
-                <div>
-                  <button onClick={() => open('help')}>快捷键</button>
-                </div>
-                <span title="候选数指本轮尚未展示、下一次可抽的游戏数">
-                  本轮看过 {seen.length} / {total} 款　·　剩余 {remaining.length} 款
+
+                <span title="候选数指本轮尚未展示、下一次可抽卡的游戏数">
+                  本轮看过 {seen.length} / {total} 款 · 剩余 {remaining.length} 款
                 </span>
               </footer>
           </>
@@ -1472,8 +1562,8 @@ function Picker({
         >
           {(tab === 'weights' || tab === 'manage') && (
             <div className="pk-tags" role="group" aria-label="偏好分类">
-              <button aria-pressed={tab === 'weights'} onClick={() => open('weights')}>抽选权重偏好</button>
-              <button aria-pressed={tab === 'manage'} onClick={() => open('manage')}>排除/推荐管理</button>
+              <button aria-pressed={tab === 'weights'} onClick={() => open('weights')}>抽卡权重偏好</button>
+              <button aria-pressed={tab === 'manage'} onClick={() => open('manage')}>排除与推荐管理</button>
             </div>
           )}
           {['weights', 'manage', 'filters', 'scenes'].includes(tab) && (
@@ -1482,7 +1572,7 @@ function Picker({
               tab={tab === "manage" ? "weights" : tab}
               initial={p}
               store={store}
-              games={library.games}
+              games={candidates}
               meta={meta}
               now={now}
               apply={apply}
@@ -1491,9 +1581,10 @@ function Picker({
             />
             </div>
           )}
+          {tab === 'weights' && <button className="pk-link" onClick={() => open('help')}>键盘快捷键（?）</button>}
           {tab === 'size' && (
             <>
-              <p>每批抽取 2–10 款。候选不足时只展示剩余游戏。</p>
+              <p>每批抽卡 2–10 款。候选不足时只展示剩余游戏。</p>
               <div className="pk-tags">
                 {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                   <button key={n} className={n === custom ? 'marked' : ''} onClick={() => setCustom(n)}>
@@ -1502,7 +1593,7 @@ function Picker({
                 ))}
               </div>
               <button className="pk-primary" onClick={() => switchMode(custom)}>
-                应用数量
+                每批抽卡 {custom} 款
               </button>
             </>
           )}
@@ -1579,7 +1670,7 @@ function Picker({
                     >
                       很符合
                     </button>
-                    <button onClick={() => rate(-1)}>此情景不再抽</button>
+                    <button onClick={() => rate(-1)}>此情景不再抽卡</button>
                     <button onClick={() => rate(0)}>恢复默认判断</button>
                   </div>
                 </>
@@ -1593,9 +1684,6 @@ function Picker({
                 skip={() => feedback(menu, {}, undefined, true)}
               />
             </>
-          )}
-          {tab === 'odds' && (
-            <Odds list={remaining.map((item, i) => ({ ...item, chance: odds[i] }))} open={detail} />
           )}
           {tab === 'manage' && (
             <Manage
@@ -1618,12 +1706,27 @@ function Picker({
           )}
           {tab === 'history' && (
             <>
-              <p>最近 200 批 · 本轮可直接跳转，恢复其他批次会载入当时的抽选条件。</p>
-              {!store.history.length && !meta.history.length && <p>还没有抽选记录。</p>}
-              {store.history.map((h) => (
-                <div className="pk-rule" key={h.key}>
+              <div className="pk-tags">
+                <button aria-pressed={!calendar} onClick={() => showCalendar(false)}>最近记录</button>
+                <button aria-pressed={calendar} onClick={() => showCalendar(true)}>日历</button>
+              </div>
+              {calendar ? <>
+                <HistoryCalendar month={month} selected={date} days={archive?.days ?? {}}
+                  onMonth={m => { setMonth(m); setDate(''); setOffset(0); }}
+                  onSelect={d => { setDate(d === date ? '' : d); setOffset(0); }} />
+                <p>按抽卡日期统计批次，记录按时间从新到旧排列。</p>
+                {archiveError || (!archive ? '读取中……' : !archive.history.length ? '这段时间没有抽卡记录。' : null)}
+                {(offset > 0 || archive?.more) && <div className="pk-tags">
+                  <button disabled={!offset} onClick={() => setOffset(offset-50)}>上一页</button>
+                  <span>第 {1 + offset/50} 页</span>
+                  <button disabled={!archive?.more} onClick={() => setOffset(offset+50)}>下一页</button>
+                </div>}
+              </> : <p>最近 200 批 · 恢复其他批次会载入当时的抽卡条件。</p>}
+              {!calendar && !store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
+              {(calendar ? archive?.history ?? [] : store.history.slice(0, recentBatchLimit)).map((h) => (
+                <div className="pk-rule" data-batch-key={h.key} key={h.key}>
                   <small>
-                    {formatDateTime(h.at)} · {h.scene.name} · 参与抽选 {h.count} 款
+                    {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
                   </small>
                   <div className="pk-tags">
                     {h.items.map((x) => (
@@ -1631,25 +1734,26 @@ function Picker({
                         title={'权重 ' + x.weight.toFixed(2)}
                         className={h.chosen === x.id ? 'marked' : ''}
                         key={x.id}
-                        onClick={() => (byId.has(x.id) ? detail(x.id) : notify('游戏已移出本地库'))}
+                        onClick={() => historyDetail(x.id, h)}
                       >
                         {x.name}
-                        {h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
+                        {x.rarity && ' · ' + x.rarity}{h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
                       </button>
                     ))}
                   </div>
                   <button className="pk-outline" onClick={() => restore(h)}>
-                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" : "恢复本批"}
+                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" :
+                      outsideRange(h) ? "退出筛选并恢复本批" : "恢复本批"}
                   </button>
                 </div>
               ))}
-              {!!meta.history.length && <h3>旧版单款抽选</h3>}
-              {meta.history.map((x) => (
+              {!calendar && !!meta.history.length && <h3>旧版单款抽卡</h3>}
+              {!calendar && meta.history.map((x) => (
                 <button
                   key={x.id}
                   className="pk-link"
                   disabled={!byId.has(x.appid)}
-                  onClick={() => detail(x.appid)}
+                  onClick={() => historyDetail(x.appid)}
                 >
                   {x.name}
                   <small>{formatDateTime(x.drawnAt)}</small>
@@ -1659,12 +1763,12 @@ function Picker({
           )}
           {tab === 'help' &&
             [
-              '空格　开始或换批，动画中可跳过',
-              '1–9、0　选择卡片，0 代表第十款',
-              'R　帮我决定',
-              '← / →　上一批 / 下一批',
-              'Esc　关闭面板或返回',
-              'Ctrl + Z　8 秒内撤销反馈',
+              '空格 · 开始或换批，动画中可跳过',
+              '1–9、0 · 选择卡片，0 代表第十款',
+              'R · 帮我决定',
+              '← / → · 上一批 / 下一批',
+              'Esc · 关闭面板或返回',
+              'Ctrl + Z · 8 秒内撤销反馈',
             ].map((t) => <p key={t}>{t}</p>)}
         </Panel>
       )}

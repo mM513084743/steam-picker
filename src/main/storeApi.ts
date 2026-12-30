@@ -147,58 +147,48 @@ async function fetchJson(
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timer: ReturnType<typeof setTimeout>;
+    // Electron 收到响应头后，正文仍可能卡住。信号通知连接终止，独立的截止时间保证调用方也能退出。
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new DOMException('请求超时', 'AbortError'));
+      }, timeoutMs);
+    });
     try {
-      const response = await fetchImpl(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          'User-Agent': STORE_BROWSER_USER_AGENT,
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      const text = await response.text();
+      const request = async () => {
+        const response = await fetchImpl(url, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'User-Agent': STORE_BROWSER_USER_AGENT,
+          },
+          signal: controller.signal,
+        });
+        return { response, text: await response.text() };
+      };
+      const { response, text } = await Promise.race([request(), deadline]);
       if (!response.ok) {
-        const err = new StoreApiError(`${opts.label} 返回 HTTP ${response.status}`, response.status);
-        if (isRetryableStatus(response.status) && attempt < retries) {
-          lastError = err;
-          await sleep(retryDelayMs * (attempt + 1));
-          continue;
-        }
-        throw err;
+        throw new StoreApiError(`${opts.label} 返回 HTTP ${response.status}`, response.status);
       }
       try {
         return { json: JSON.parse(text) as unknown, status: response.status };
       } catch {
-        const err = new StoreApiError(`${opts.label} 返回了非 JSON 内容`, response.status);
-        if (attempt < retries) {
-          lastError = err;
-          await sleep(retryDelayMs * (attempt + 1));
-          continue;
-        }
-        throw err;
+        lastError = new StoreApiError(`${opts.label} 返回了非 JSON 内容`, response.status);
       }
     } catch (error) {
-      clearTimeout(timer);
       if (error instanceof StoreApiError) {
         if (error.status !== null && !isRetryableStatus(error.status)) throw error;
         lastError = error;
-        if (attempt < retries) {
-          await sleep(retryDelayMs * (attempt + 1));
-          continue;
-        }
-        throw error;
+      } else {
+        const reason = controller.signal.aborted ? `请求超时（${timeoutMs}ms）` : '未能读取 Steam 响应';
+        lastError = new StoreApiError(`${opts.label} 网络失败：${reason}`);
       }
-      const reason = error instanceof Error ? (error.name === 'AbortError' ? `请求超时（${timeoutMs}ms）` : error.message) : String(error);
-      lastError = new StoreApiError(`${opts.label} 网络失败：${reason}`);
-      if (attempt < retries) {
-        await sleep(retryDelayMs * (attempt + 1));
-        continue;
-      }
-      throw lastError;
+    } finally {
+      clearTimeout(timer!);
     }
+    if (attempt < retries) await sleep(retryDelayMs * (attempt + 1));
   }
   throw lastError ?? new StoreApiError(`${opts.label} 请求失败`);
 }

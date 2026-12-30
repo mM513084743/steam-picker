@@ -13,6 +13,8 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: SteamPickerApi = {
+  activityReport:(id,day,unit)=>ipcRenderer.invoke(IPC.activityReport,id,day,unit),
+  gameAlmanac:(day)=>ipcRenderer.invoke(IPC.gameAlmanac,day),
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),
   getBootstrap: () => ipcRenderer.invoke(IPC.bootstrap),
   checkUpdate: () => ipcRenderer.invoke(IPC.checkUpdate),
@@ -21,7 +23,7 @@ const api: SteamPickerApi = {
   getLibrary: () => ipcRenderer.invoke(IPC.library),
   scanInstall: () => ipcRenderer.invoke(IPC.scanInstall),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
-  launchGame: (appid, mode) => ipcRenderer.invoke(IPC.launchGame, appid, mode),
+  launchGame: (appid, mode, profileId) => ipcRenderer.invoke(IPC.launchGame, appid, mode, profileId),
   backupDatabase: () => ipcRenderer.invoke(IPC.backupDatabase),
   getFallbackScripts: () => ipcRenderer.invoke(IPC.fallbackScripts),
   images: (action, value) => ipcRenderer.invoke(IPC.images, action, value),
@@ -44,9 +46,9 @@ const api: SteamPickerApi = {
   getGameDetail: (appid) => ipcRenderer.invoke(IPC.gameDetail, appid),
   setAlias: (appid, nameZh) => ipcRenderer.invoke(IPC.setAlias, appid, nameZh),
   deleteAlias: (aliasId) => ipcRenderer.invoke(IPC.deleteAlias, aliasId),
-  previewAliasImport: (format, text) => ipcRenderer.invoke(IPC.previewAliasImport, format, text),
-  importAliases: (format, text) => ipcRenderer.invoke(IPC.importAliases, format, text),
-  exportAliases: (format) => ipcRenderer.invoke(IPC.exportAliases, format),
+  previewAliasImport: (id, format, text) => ipcRenderer.invoke(IPC.previewAliasImport, id, format, text),
+  importAliases: (id, format, text, token) => ipcRenderer.invoke(IPC.importAliases, id, format, text, token),
+  exportAliases: (id, format) => ipcRenderer.invoke(IPC.exportAliases, id, format),
 
   syncTags: (force, steamid) => ipcRenderer.invoke(IPC.syncTags, force, steamid),
   browserLibrary: (id, ids, confirm) => ipcRenderer.invoke(IPC.browserLibrary, id, ids, confirm),
@@ -63,7 +65,8 @@ const api: SteamPickerApi = {
   steamApplyPending: () => ipcRenderer.invoke(IPC.steamApplyPending),
   steamDiscardPending: () => ipcRenderer.invoke(IPC.steamDiscardPending),
   listLocalAccounts: () => ipcRenderer.invoke(IPC.localAccounts),
-  localQuickSync: (steamid, syncHidden) => ipcRenderer.invoke(IPC.localQuickSync, steamid, syncHidden),
+  resolveLocalAccount: token => ipcRenderer.invoke(IPC.resolveLocalAccount, token),
+  localQuickSync: (token, syncHidden) => ipcRenderer.invoke(IPC.localQuickSync, token, syncHidden),
   syncHiddenGames: () => ipcRenderer.invoke(IPC.syncHidden),
 
   getNameQueue: () => ipcRenderer.invoke(IPC.nameQueue),

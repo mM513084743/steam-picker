@@ -1,0 +1,586 @@
+/* 完整模式的终末地顶边挂在 body 上，切回完整模式时仍沿用原主题。 */
+html[data-mode='choose'] body[data-theme='endfield']::before,
+html[data-mode='minimal'] body[data-theme='endfield']::before {
+  content: none;
+}
+
+.minimal-choice,
+.minimal-view {
+  --minimal-bg: #fff;
+  --minimal-surface: #fff;
+  --minimal-text: #202531;
+  --minimal-secondary: #536075;
+  --minimal-line: #e1e5ed;
+  --minimal-border: #ccd3df;
+  --minimal-quiet: #f4f6fa;
+  --minimal-soft: #edf3ff;
+  --minimal-accent: #2457cf;
+  --minimal-hover: #1947b6;
+  --minimal-on-accent: #fff;
+  --minimal-art-line: #b9cbee;
+  color-scheme: light;
+  display: flex;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  box-sizing: border-box;
+  background: var(--minimal-bg);
+  color: var(--minimal-text);
+  font: 400 14px/1.5 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+  letter-spacing: normal;
+}
+
+@media (prefers-color-scheme: dark) {
+  .minimal-choice,
+  .minimal-view {
+    --minimal-bg: #15181e;
+    --minimal-surface: #1d222b;
+    --minimal-text: #f3f5fa;
+    --minimal-secondary: #b2bed0;
+    --minimal-line: #303745;
+    --minimal-border: #465065;
+    --minimal-quiet: #282f3c;
+    --minimal-soft: #1d2d45;
+    --minimal-accent: #60a5fa;
+    --minimal-hover: #8abfff;
+    --minimal-on-accent: #081a32;
+    --minimal-art-line: #49678d;
+    color-scheme: dark;
+  }
+}
+
+.minimal-choice *,
+.minimal-view * {
+  box-sizing: border-box;
+}
+
+.minimal-choice :where(h1, p, button),
+.minimal-view :where(h1, p, button, input) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.minimal-choice button,
+.minimal-view button {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.minimal-choice button:focus-visible,
+.minimal-view button:focus-visible,
+.minimal-view input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--minimal-accent);
+  outline-offset: 3px;
+}
+
+/* 模式选择 */
+.minimal-choice {
+  background: color-mix(in srgb, var(--minimal-bg) 55%, var(--minimal-quiet));
+  padding: clamp(16px, 4vw, 48px);
+  overflow: auto;
+}
+
+.minimal-choice .minimal-options {
+  width: min(100%, 744px);
+  margin: auto;
+}
+
+.minimal-choice h1 {
+  display: block;
+  margin-bottom: 24px;
+  font-size: 29px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+
+.minimal-choice .minimal-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.minimal-choice button {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  text-align: left;
+  padding: 16px 16px 20px;
+  background: var(--minimal-surface);
+  border: 1px solid var(--minimal-line);
+  border-radius: 18px;
+  box-shadow: 0 3px 10px rgb(14 35 74 / 4%);
+}
+
+.minimal-choice .minimal-sketch {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: clamp(128px, 20vh, 156px);
+  background: var(--minimal-soft);
+  color: var(--minimal-accent);
+  border-radius: 11px;
+}
+
+.minimal-choice .minimal-sketch svg {
+  width: min(95%, 218px);
+  height: 88%;
+}
+
+.minimal-choice strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 17px 2px 5px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.minimal-choice strong svg,
+.minimal-choice small,
+.minimal-choice p {
+  color: var(--minimal-secondary);
+}
+
+.minimal-choice small {
+  margin: 0 2px;
+  font-size: 13.5px;
+}
+
+.minimal-choice p {
+  text-align: center;
+  font-size: 13px;
+  margin-top: 22px;
+}
+
+.minimal-choice button:is(:hover, :focus-visible) {
+  border-color: var(--minimal-accent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--minimal-accent) 9%, transparent);
+}
+
+.minimal-choice button:is(:hover, :focus-visible) :is(strong, strong svg) {
+  color: var(--minimal-accent);
+}
+
+@container (max-width: 640px) {
+  .minimal-choice h1 { font-size: 25px; margin-bottom: 18px; }
+  .minimal-choice .minimal-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .minimal-choice button {
+    grid-template-columns: min(30%, 132px) minmax(0, 1fr);
+    grid-template-rows: 1fr 1fr;
+    column-gap: 14px;
+    padding: 13px;
+  }
+  .minimal-choice .minimal-sketch { height: 88px; grid-row: 1 / 3; }
+  .minimal-choice strong { align-self: end; margin: 0 0 4px; font-size: 16px; }
+  .minimal-choice small { margin: 0; font-size: 13px; }
+}
+
+/* 搜索与筛选 */
+.minimal-view {
+  padding: clamp(12px, 3.6vh, 40px) clamp(14px, 4vw, 40px) 0;
+}
+
+.minimal-view .minimal-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(100%, 820px);
+  margin-inline: auto;
+}
+
+.minimal-view :is(header, h1, .minimal-actions, .minimal-toolbar, .minimal-search, .minimal-pick,
+  .minimal-meta, .minimal-count, .minimal-filters, label, .minimal-row, .minimal-name, .minimal-info, .minimal-playtime) {
+  display: flex;
+  align-items: center;
+}
+
+.minimal-view header {
+  position: relative;
+  z-index: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 36px;
+  margin-bottom: clamp(12px, 2.5vh, 24px);
+}
+
+.minimal-view h1 {
+  gap: 9px;
+  font-weight: 660;
+  font-size: 19px;
+}
+
+.minimal-view h1 svg,
+.minimal-view .minimal-empty button {
+  color: var(--minimal-accent);
+}
+
+.minimal-view .minimal-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--minimal-secondary);
+  font-size: 13px;
+}
+
+.minimal-view .minimal-actions > button,
+.minimal-view .minimal-search button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+}
+
+.minimal-view .minimal-actions > button:enabled:hover,
+.minimal-view .minimal-search button:hover {
+  color: var(--minimal-text);
+  background: var(--minimal-quiet);
+}
+
+.minimal-view .minimal-toolbar {
+  gap: 12px;
+}
+
+.minimal-view .minimal-search,
+.minimal-view .minimal-pick {
+  height: 46px;
+  border-radius: 11px;
+  border: 1px solid var(--minimal-border);
+}
+
+.minimal-view .minimal-search {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px 0 14px;
+  gap: 10px;
+  color: var(--minimal-secondary);
+  background: var(--minimal-surface);
+}
+
+.minimal-view .minimal-search:focus-within {
+  border-color: var(--minimal-accent);
+  box-shadow: 0 0 0 1px var(--minimal-accent);
+}
+
+.minimal-view .minimal-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  outline: none;
+  font-size: 15px;
+  color: var(--minimal-text);
+}
+
+.minimal-view .minimal-search input::placeholder {
+  color: var(--minimal-secondary);
+  opacity: 1;
+}
+
+.minimal-view .minimal-search input::-webkit-search-cancel-button { display: none; }
+.minimal-view .minimal-search button { outline-offset: 0; }
+
+.minimal-view .minimal-pick {
+  flex: none;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 19px;
+  background: var(--minimal-accent);
+  border-color: transparent;
+  color: var(--minimal-on-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.minimal-view .minimal-pick svg { transform: rotate(12deg); }
+.minimal-view .minimal-pick:enabled:hover { background: var(--minimal-hover); }
+
+.minimal-view .minimal-meta {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  padding-block: 8px;
+  font-size: 13px;
+  color: var(--minimal-secondary);
+}
+
+.minimal-view .minimal-count {
+  flex: 1 1 150px;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.minimal-view .minimal-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.minimal-view .minimal-filters { gap: 18px; }
+
+.minimal-view label {
+  gap: 7px;
+  min-height: 34px;
+  cursor: pointer;
+}
+
+.minimal-view input[type='checkbox'] {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--minimal-accent);
+  cursor: pointer;
+}
+
+/* 只有列表滚动。行高和纵向位置由虚拟列表统一给出。 */
+.minimal-view .minimal-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--minimal-border) transparent;
+  border-top: 1px solid var(--minimal-line);
+}
+
+.minimal-view .minimal-list { position: relative; }
+
+.minimal-view .minimal-row {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  gap: 14px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--minimal-line);
+}
+
+.minimal-view .minimal-row[data-picked] {
+  background: var(--minimal-soft);
+  border-color: transparent;
+  border-radius: 10px;
+}
+
+.minimal-view .minimal-row[data-picked]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  border-left: 3px solid var(--minimal-accent);
+  border-radius: 3px;
+}
+
+.minimal-view .minimal-row .cover.minimal-cover {
+  position: relative;
+  width: 88px;
+  aspect-ratio: 460 / 215;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--minimal-quiet);
+  color: var(--minimal-secondary);
+}
+
+.minimal-view .minimal-cover img,
+.minimal-view .minimal-cover .cover-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.minimal-view .minimal-cover .cover-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--minimal-quiet);
+}
+
+.minimal-view .minimal-cover .cover-fallback-letter {
+  color: var(--minimal-secondary);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.minimal-view .minimal-cover .cover-fallback-id { display: none; }
+.minimal-view .minimal-game { flex: 1; min-width: 0; }
+.minimal-view .minimal-name { gap: 10px; }
+
+.minimal-view .minimal-name button,
+.minimal-view .minimal-original {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.minimal-view .minimal-name button {
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 3px;
+}
+
+.minimal-view .minimal-name button:hover,
+.minimal-view .minimal-empty button:hover {
+  color: var(--minimal-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.minimal-view .minimal-name span {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--minimal-accent);
+}
+
+.minimal-view .minimal-info {
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--minimal-secondary);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.minimal-view .minimal-playtime { min-width: 0; gap: inherit; }
+
+.minimal-view .minimal-flag {
+  margin-left: 5px;
+  padding: 0 5px;
+  background: var(--minimal-quiet);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.minimal-view .minimal-open {
+  flex: none;
+  min-width: 68px;
+  min-height: 35px;
+  border: 1px solid var(--minimal-border);
+  border-radius: 9px;
+  background: var(--minimal-surface);
+  font-size: 13.5px;
+  font-weight: 550;
+  scroll-margin-block: 18px;
+}
+
+.minimal-view .minimal-row[data-picked] .minimal-open:enabled,
+.minimal-view .minimal-open:enabled:hover {
+  border-color: var(--minimal-accent);
+  color: var(--minimal-accent);
+}
+
+.minimal-view .minimal-row[data-picked] .minimal-open:enabled:hover {
+  background: var(--minimal-accent);
+  color: var(--minimal-on-accent);
+}
+
+.minimal-view button:disabled {
+  background: var(--minimal-quiet);
+  border-color: var(--minimal-line);
+  color: var(--minimal-secondary);
+  cursor: default;
+  opacity: 1;
+}
+
+.minimal-view .minimal-empty {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 0;
+  color: var(--minimal-secondary);
+}
+
+.minimal-view .minimal-empty p { color: var(--minimal-text); font-size: 16px; }
+.minimal-view .minimal-empty button { min-height: 36px; font-weight: 600; padding-inline: 10px; }
+
+@container (max-width: 660px) {
+  .minimal-view .minimal-toolbar { gap: 9px; }
+  .minimal-view .minimal-pick { padding-inline: 14px; }
+  .minimal-view .minimal-search { padding-left: 10px; gap: 7px; }
+  .minimal-view .minimal-search input { font-size: 14px; }
+  .minimal-view .minimal-filters { gap: 12px; }
+  .minimal-view .minimal-row { gap: 10px; padding-inline: 8px; }
+  .minimal-view .minimal-row .cover.minimal-cover { width: 70px; aspect-ratio: 1.9; }
+  .minimal-view .minimal-name button { font-size: 14px; }
+  .minimal-view .minimal-info { font-size: 12px; }
+  .minimal-view .minimal-open { min-width: 56px; }
+}
+
+@container (max-width: 415px) {
+  .minimal-view .minimal-row > [aria-hidden],
+  .minimal-view .minimal-pick svg { display: none; }
+  .minimal-view .minimal-info { gap: 3px; }
+  .minimal-view .minimal-flag { margin-left: 2px; padding: 0 2px; }
+}
+
+@container (max-width: 350px) {
+  .minimal-view .minimal-info:has(.minimal-flag + .minimal-flag) {
+    flex-wrap: wrap;
+    margin-top: 0;
+    row-gap: 0;
+  }
+  .minimal-view .minimal-info:has(.minimal-flag + .minimal-flag) .minimal-playtime { flex-basis: 100%; }
+}
+
+@media (forced-colors: active) {
+  .minimal-choice,
+  .minimal-view {
+    --minimal-bg: Canvas;
+    --minimal-surface: Canvas;
+    --minimal-text: CanvasText;
+    --minimal-secondary: CanvasText;
+    --minimal-line: CanvasText;
+    --minimal-border: ButtonText;
+    --minimal-quiet: Canvas;
+    --minimal-soft: Canvas;
+    --minimal-accent: Highlight;
+    --minimal-on-accent: HighlightText;
+    --minimal-art-line: CanvasText;
+  }
+
+  .minimal-choice .minimal-sketch svg { forced-color-adjust: none; }
+  /* Keep the user's Highlight / HighlightText pair. Chromium otherwise
+     paints a Canvas-colored backplate under the button's text only. */
+  .minimal-view .minimal-pick:enabled {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .minimal-view .minimal-pick:enabled:hover {
+    background: Highlight;
+    text-decoration: underline;
+  }
+  .minimal-choice button,
+  .minimal-view .minimal-open,
+  .minimal-view .minimal-pick { border: 1px solid ButtonText; }
+  .minimal-view button:disabled { border-color: GrayText; color: GrayText; }
+  .minimal-choice button:focus-visible,
+  .minimal-view .minimal-search:focus-within,
+  .minimal-view button:focus-visible,
+  .minimal-view input[type='checkbox']:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .minimal-view .minimal-row[data-picked]::before { border-left-color: Highlight; }
+  .minimal-view .minimal-row[data-picked] { outline: 1px solid Highlight; outline-offset: -1px; }
+  .minimal-view .minimal-viewport { scrollbar-color: auto; }
+}

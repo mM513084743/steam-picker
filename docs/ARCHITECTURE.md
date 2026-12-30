@@ -12,6 +12,8 @@ Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有
 
 | 业务 | 先看这些文件 |
 |---|---|
+| 桌面模式切换 | [App](../src/renderer/App.tsx) 按需加载[完整工作区](../src/renderer/FullWorkspace.tsx)或[极简工作区](../src/renderer/MinimalWorkspace.tsx)。按档案切换，首次只挂载已选模式 |
+| [极简模式](MINIMAL_MODE.md) | [视图](../src/renderer/components/MinimalView.tsx) · [过滤与抽选](../src/core/minimal.ts) · [本地拼音](../src/renderer/lib/minimalPinyin.ts) · [桌面验收](../scripts/minimal-smoke.mjs) |
 | 普通与沉浸抽选 | [PickerPage](../src/renderer/pages/PickerPage.tsx) → [pickerStore](../src/main/pickerStore.ts) · [batch](../src/core/batch.ts) · [picker](../src/core/picker.ts) |
 | 偏好与演出 | [PickerSettings](../src/renderer/pages/PickerSettings.tsx) · [PackReveal](../src/renderer/pages/PackReveal.tsx) · [ImmersivePackModal](../src/renderer/pages/ImmersivePackModal.tsx) · [主题表](../src/renderer/fx/themeBundles.ts) |
 | 库存、搜索、中文名 | [LibraryPage](../src/renderer/pages/LibraryPage.tsx) · [librarySearch](../src/core/librarySearch.ts) · [NameFixPage](../src/renderer/pages/NameFixPage.tsx) |

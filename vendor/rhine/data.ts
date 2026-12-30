@@ -7,6 +7,7 @@ export type ArchiveRecord = {
   id: string;
   title: string;
   groupId: number;
+  positionInGroup: number;
   album: ShelfGroup['games'][number] & {id: string};
 };
 export let records: ArchiveRecord[] = [];
@@ -24,7 +25,7 @@ export function setGroups(groups: ShelfGroup[]) {
     const id = group.id + '/' + game.appid;
     const row = i + 12;
     positions.push({ lane, row, slot: lane * slotStride + row });
-    return records.push({ id, groupId: group.id, title: game.title, album: {...game, id} }) - 1;
+    return records.push({ id, groupId: group.id, positionInGroup: i + 1, title: game.title, album: {...game, id} }) - 1;
   }));
 }
 

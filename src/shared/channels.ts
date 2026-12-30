@@ -1,6 +1,8 @@
 /** IPC 通道名（主进程 / preload 共用）。 */
 
 export const IPC = {
+  activityReport:'picker:activity-report',
+  gameAlmanac:'picker:almanac',
   batchCommand:'picker:command',
   bootstrap: 'app:bootstrap',
   checkUpdate: 'app:check-update',
@@ -51,6 +53,7 @@ export const IPC = {
   steamApplyPending: 'steam:apply-pending',
   steamDiscardPending: 'steam:discard-pending',
   localAccounts: 'steam:local-accounts',
+  resolveLocalAccount: 'steam:resolve-local-account',
   localQuickSync: 'steam:local-quick-sync',
   syncHidden: 'steam:sync-hidden',
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { emptyGroup } from '../src/core/groups';
-import { drawWeights, day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
+import { retainBatches, type Batch, drawWeights, day, defaults, normal, rankPool, sample, untilTime, builtins } from '../src/core/batch';
 import { makeGame } from './helpers';
 const now = 1800000000;
 const games = Array.from({ length: 20 }, (_, i) => makeGame({ appid: i + 1, installed: i % 2 === 0 }));
@@ -50,6 +50,7 @@ describe('动态权重', () => {
     const mixed = rankPool([games[0], unknown], p, {}, {}, now);
     expect(mixed.items.map((x) => x.weight)).toEqual([1.5, 1]);
     expect(mixed.items[1].reasons.join()).not.toContain('未玩');
+    expect(mixed.items[1].reasons.join()).not.toContain('没玩过');
   });
   it('完全随机忽略权重，不忽略硬性排除', () => {
     const p = defaults();
@@ -203,4 +204,49 @@ describe('情景组合', () => {
     ).items;
     expect(pool.map((x) => x.weight)).toEqual([3, 1]);
   });
+});
+
+it('incremental diversity matches full rescoring after locks, removals and tier exhaustion', () => {
+  const pool = list.map((item, i) => ({
+    ...item, tier: i % 3, share: [10,30,60][i % 3], signature: [0, i % 5, 10 + i % 3],
+  }));
+  const previous = pool.slice(0, 8);
+  const locked = [previous[2], previous[7]];
+  const keep = new Set(locked.map(item => item.id));
+  const original = structuredClone(pool);
+  for (let n = 0; n < 100; n++) {
+    const rolls = Array.from({length: 10}, (_, i) => ((n + i * 31) % 100) / 100);
+    let index = 0;
+    const actual = sample(pool,10,previous,keep,()=>rolls[index++]);
+    const left = pool.filter(item=>!keep.has(item.id));
+    const held = [...locked];
+    const shown = [];
+    for (const roll of rolls.slice(0,8)) {
+      const weights = drawWeights(left,held);
+      let cursor = roll * weights.reduce((a,b)=>a+b,0);
+      const [card] = left.splice(weights.findIndex(w=>(cursor-=w)<0),1);
+      shown.push(card.id);
+      held.push(card);
+    }
+    expect(actual.shown).toEqual(shown);
+    expect(actual.items[2]).toBe(locked[0]);
+    expect(actual.items[7]).toBe(locked[1]);
+  }
+  expect(pool).toEqual(original);
+});
+
+it.each([199, 200, 201])('I4 · 第 %i 批恢复、补位和撤销后保留批次，近期记录仍为最新 200 批', position => {
+  const batches: Batch[] = Array.from({ length: 201 }, (_, n) => ({
+    key: String(n + 1), at: now - n, count: 20, items: list.slice(0, 3), locks: [list[1].id],
+    options: defaults(), scene: builtins[0],
+  }));
+  const source = batches[position - 1];
+  const loaded = retainBatches(batches.slice(0, 200), [source]);
+  const next = { ...source, key: 'replacement', items: list.slice(1, 4) };
+  const after = retainBatches([next, ...loaded], [source]);
+  const undone = retainBatches(after, [source]);
+  expect(undone.slice(0, 200)).toEqual([next, ...batches.slice(0, 199)]);
+  expect(undone.filter(h => h.key === source.key)).toEqual([source]);
+  expect(undone.length).toBe(position === 199 ? 200 : 201);
+  expect(retainBatches(undone, [])).toHaveLength(200);
 });

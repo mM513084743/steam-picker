@@ -56,9 +56,12 @@ export type ProxyMode = 'system' | 'direct' | 'custom';
 export interface AppSettings {
   storeCountry: string;
   steamRootOverride: string;
+  /** 只有当前档案可以直接使用的密钥才为 true。 */
   hasApiKey: boolean;
+  apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;
+  proxyError?: string;
   syncHiddenGames?: boolean;
 }
 
@@ -117,6 +120,8 @@ export interface GameView {
   installed: boolean;
   fullyInstalled: boolean;
   stateFlags: number | null;
+  /** 完整安装清单的字节数，缺失或旧清单占位值为 null。 */
+  sizeOnDisk?: number | null;
   libraryPath: string | null;
   installDir: string | null;
   playtimeMinutes: number | null;
@@ -346,6 +351,7 @@ export interface TagSyncSummary {
 
 export interface OwnedSyncSummary {
   ok: boolean;
+  cancelled?: boolean;
   error?: string;
   standardReturned: number;
   familyReturned: number;
@@ -360,9 +366,10 @@ export interface OwnedSyncSummary {
   createdProfile?: boolean;
   profileId?: number;
   totalImported?: number;
+  addedGames?: number;
 }
 
-export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error';
+export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error' | 'clearing' | 'clear_failed';
 
 export interface PendingAccount {
   steamid: string;
@@ -381,6 +388,8 @@ export interface SteamStatus {
 export interface SteamSyncResult {
   ok: boolean;
   code?:
+    | 'cancelled'
+    | 'save_failed'
     | 'account_mismatch'
     | 'not_logged_in'
     | 'network'
@@ -491,6 +500,7 @@ export interface AliasMutationResult {
 }
 
 export interface AliasImportPreview {
+  token?: string;
   ok: boolean;
   totalRows: number;
   validRows: number;
@@ -515,6 +525,7 @@ export interface SettingsPatch {
 }
 
 export interface SyncOwnedRequest {
+  expectedProfileId: number | null;
   apiKey?: string;
   remember?: boolean;
   steamid?: string;
@@ -522,15 +533,9 @@ export interface SyncOwnedRequest {
 }
 
 export interface LocalSteamAccount {
-  steamid: string;
+  token: string;
   steamidMasked: string;
-  accountName: string;
   personaName: string;
-  mostRecent: boolean;
-  lastLoginAt: number;
-  localAppCount: number;
-  hiddenCount: number;
-  hasExistingProfile: boolean;
 }
 
 export interface LocalQuickSyncResult {
@@ -589,6 +594,7 @@ export interface OneClickSyncResult {
 
 export interface LaunchGameResult {
   ok: boolean;
+  stale?: boolean;
   error?: string;
 }
 

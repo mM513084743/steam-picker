@@ -15,9 +15,9 @@ const TABS: { kind: ScriptKind; label: string; file: string; mime: string; steps
     mime: 'text/plain;charset=utf-8',
     steps: [
       '在浏览器中打开并登录 https://store.steampowered.com/ ，确认右上角是自己的账号。',
-      '新建一个书签（收藏夹），名称比如“Steam 家庭库导出”，把复制的整段 javascript: 代码粘贴到“网址 / URL”。',
-      '停留在 Steam 商店页面，点击该书签，等待弹窗提示“导出完成”，浏览器会下载 steam_family_probe_report.json。',
-      '回到本应用，在“家庭库快照导入”中选择下载的 JSON 文件。',
+      '新建一个书签（收藏夹），名称比如「导出 Steam 游戏库」，把复制的整段 javascript: 代码粘贴到「网址 / URL」。',
+      '停留在 Steam 商店页面，点击该书签，等待弹窗提示「导出完成」，浏览器会下载 steam_family_probe_report.json。',
+      '回到本应用，在「同步与设置 → 游戏库文件导入」中选择下载的 JSON 文件。',
     ],
   },
   {
@@ -28,7 +28,7 @@ const TABS: { kind: ScriptKind; label: string; file: string; mime: string; steps
     steps: [
       '先安装浏览器扩展 Tampermonkey（油猴）或 Violentmonkey。',
       '打开扩展管理面板 → 添加新脚本，用本脚本内容替换编辑器中的全部内容并保存。',
-      '打开并登录 https://store.steampowered.com/ ，页面右下角会出现“导出 Steam 家庭库”悬浮按钮。',
+      '打开并登录 https://store.steampowered.com/ ，页面右下角会出现「导出 Steam 游戏库」悬浮按钮。',
       '点击按钮，等待提示完成并下载 steam_family_probe_report.json，再回到本应用导入。',
     ],
   },
@@ -41,7 +41,7 @@ const TABS: { kind: ScriptKind; label: string; file: string; mime: string; steps
       '在浏览器中打开并登录 https://store.steampowered.com/ 。',
       '按 F12 打开开发者工具，切换到 Console（控制台）标签。',
       '粘贴本脚本全部内容并回车（首次粘贴可能需要在控制台输入 allow pasting 确认）。',
-      '等待提示“导出完成”，下载 steam_family_probe_report.json，再回到本应用导入。',
+      '等待提示「导出完成」，下载 steam_family_probe_report.json，再回到本应用导入。',
     ],
   },
 ];
@@ -90,8 +90,8 @@ export function FallbackScriptsCard() {
   return (
     <div className="scripts-card">
       <div className="muted small">
-        如果内嵌登录窗口无法使用（Steam 要求验证码、人机验证或网络受限），可以在普通浏览器登录 Steam 商店后，用下列任意一种方式导出快照，再回到这里导入。
-        脚本只向 <code>store.steampowered.com</code> 发送只读的家庭组查询，不读取密码、令牌或 Cookie，也不上传到任何第三方。
+        如果内嵌登录窗口无法使用（Steam 要求验证码、人机验证或网络受限），可以在自己常用的浏览器登录 Steam 商店后，用下列任意一种方式导出游戏清单，再回到这里导入。
+        脚本只向 <code>store.steampowered.com</code> 发送只读的家庭共享查询，不读取密码、登录凭证或 Cookie，也不上传到任何第三方。
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -162,7 +162,7 @@ export function FallbackScriptsCard() {
           </>
         ) : (
           <div className="alert alert-warn">
-            未找到脚本文件（resources/family-bookmarklet.txt 等）。请先执行 <code>npm run build</code> 生成页面脚本。
+            没有找到导出脚本文件，请重新安装本软件后再试。
           </div>
         )}
       </div>
