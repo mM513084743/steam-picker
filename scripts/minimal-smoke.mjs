@@ -178,6 +178,23 @@ try {
   await page.reload();
   await test('minimal-empty').waitFor();
   assert.equal(await app.evaluate(() => globalThis.opened.length), 0);
+  // Two local-only sources, one missing cover. Use a generated test pattern, never a user's Steam cache.
+  const jpeg = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 460;
+    c.height = 215;
+    const ctx = c.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, 460, 215);
+    gradient.addColorStop(0, '#162536');
+    gradient.addColorStop(1, '#c18d54');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg').split(',')[1];
+  });
+  const headerDir = path.join(dir, 'test-steam', 'appcache', 'librarycache', '10');
+  mkdirSync(headerDir, { recursive: true });
+  writeFileSync(path.join(headerDir, 'header.jpg'), Buffer.from(jpeg, 'base64'));
+  writeFileSync(path.join(dir, 'covers', '11.jpg'), Buffer.from(jpeg, 'base64'));
   await importFile(me, names.length);
   await focus('minimal-search');
   await noFull();
@@ -194,6 +211,14 @@ try {
   await rows().first().waitFor();
   await noFull();
   await page.emulateMedia({ colorScheme: 'light' });
+  for (const id of [10, 11]) {
+    const image = page.locator(`[data-testid="minimal-row"][data-appid="${id}"] img`);
+    await image.evaluate(el => el.decode());
+    assert.deepEqual(await image.evaluate(el => [el.naturalWidth, el.naturalHeight]), [460, 215]);
+  }
+  await page.locator('[data-testid="minimal-row"][data-appid="12"] .cover-fallback-letter').waitFor();
+  await noFull();
+  console.log('PASS offline Steam header, application cache and missing artwork');
   await shoot('04-library');
   await checkLayout();
   const search = test('minimal-search'), pick = test('minimal-pick');
