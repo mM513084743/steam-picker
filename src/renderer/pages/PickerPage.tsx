@@ -6,7 +6,7 @@ import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
-import { createQuoteRotator, getSceneCopy } from '../lib/sceneCopy';
+import { getSceneCopy, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
@@ -71,6 +71,7 @@ const titles = {
 };
 type Tab = keyof typeof titles;
 type Props = {
+  sceneQuotes: ReturnType<typeof createSceneQuoteSession>;
   fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
@@ -136,6 +137,7 @@ export function PickerPage(props: Props) {
   );
 }
 function Picker({
+  sceneQuotes,
   fromLibrary,
   origin,
   back,
@@ -224,21 +226,10 @@ function Picker({
   const batchKey = batch?.key;
   const sceneCopy = builtins.includes(scene) ? getSceneCopy(scene.id) : null;
   const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
-  const rotatorRef = useRef<ReturnType<typeof createQuoteRotator>>(null);
-  const previousQuote = useRef({ scene: p.scene, batchKey });
   const [quote, setQuote] = useState<string | null>(null);
   useLayoutEffect(() => {
-    // A repeated mount effect or clearing the current batch must not consume another quote.
-    const previous = previousQuote.current;
-    previousQuote.current = { scene: p.scene, batchKey };
-    if (!sceneCopy) {
-      setQuote(null);
-      return;
-    }
-    const rotator = rotatorRef.current ??= createQuoteRotator();
-    const advance = previous.scene !== p.scene || (batchKey !== undefined && previous.batchKey !== batchKey);
-    setQuote(advance ? rotator.next(sceneCopy.id, quoteDay) : rotator.current(sceneCopy.id, quoteDay));
-  }, [p.scene, batchKey, sceneCopy, quoteDay]);
+    setQuote(sceneQuotes.read(sceneCopy, batchKey, quoteDay));
+  }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.

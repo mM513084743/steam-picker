@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins } from '../src/core/batch';
-import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
+import { createQuoteRotator, createSceneQuoteSession, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 
 const scenes = [
   ['free_draw', 'any', '万游归藏', '常驻自由抽卡'],
@@ -116,5 +116,54 @@ describe('寄语轮换', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('同一账号的寄语回看', () => {
+  const copy = getSceneCopy('any')!;
+  const session = () => createSceneQuoteSession(() => 0.5);
+
+  it('上一批、下一批、恢复旧批次与重复挂载都不消耗新寄语', () => {
+    const { read } = session();
+    const expected = createQuoteRotator(() => 0.5);
+    expect(read(copy)).toBe(expected.current(copy.id));
+    const a = read(copy, 'a');
+    expect(a).toBe(expected.next(copy.id));
+    const b = read(copy, 'b');
+    expect(b).toBe(expected.next(copy.id));
+    expect(a).not.toBe(b);
+    expect(read(copy, 'a')).toBe(a);
+    expect(read(copy, 'b')).toBe(b);
+    expect(read(copy, 'b')).toBe(b);
+    expect(read(copy)).toBe(b);
+    expect(read(getSceneCopy('relax'))).toBeTruthy();
+    expect(read(copy, 'a')).toBe(a);
+    expect(read(copy, 'c')).toBe(expected.next(copy.id));
+  });
+
+  it('不同档案独立，重名批次不串用，上一次的自定义情景不带出旧句子', () => {
+    const first = session(), second = session();
+    first.read(copy, 'other');
+    const a = first.read(copy, 'same');
+    const b = second.read(copy, 'same');
+    expect(a).not.toBe(b);
+    expect(first.read(null, 'same')).toBeNull();
+    expect(first.read(copy, 'same')).toBe(a);
+    expect(second.read(copy, 'same')).toBe(b);
+    expect(session().read(copy, 'same')).toBe(b);
+  });
+
+  it('新批次按场景轮换，日课按本地日期更新', () => {
+    const { read } = session();
+    const daily = getSceneCopy('daily_fortune');
+    expect(read(copy)).toBe(read(copy));
+    const first = read(copy, 'a');
+    expect(read(getSceneCopy('relax'))).toBeTruthy();
+    const other = read(copy);
+    expect(other).not.toBe(first);
+    expect(read(copy)).toBe(other);
+    const day = read(daily, 'day', '2028-02-29');
+    expect(read(daily, 'next', '2028-02-29')).toBe(day);
+    expect(read(daily, 'day', '2028-03-01')).not.toBe(day);
   });
 });

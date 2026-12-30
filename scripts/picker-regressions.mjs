@@ -377,6 +377,98 @@ export async function checkPickerAudit(ctx) {
     console.log('PASS C030 ordinary and immersive card backs, 6 themes x 5 grades, unchanged batch');
   }
 
+  if (run('scene')) {
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
+    const quote = () => w.locator('.pk-scene-quote').innerText();
+    const tip = w.locator('.ht-popover:popover-open');
+    const closeTip = async () => {
+      await w.keyboard.press('Escape');
+      await tip.waitFor({state:'hidden'});
+    };
+    const fits = async locator => assert.ok(await locator.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 &&
+        el.scrollWidth <= el.clientWidth + 1;
+    }), await locator.innerText());
+    for (const pack of ['forest','prism','balatro','endfield','rhine','apple']) {
+      await bootPicker({pack, scene:'any', lowPerf:pack === 'apple'});
+      await w.locator('.pk-scene-banner[data-variant=empty]').waitFor();
+      await fits(w.locator('.pk-scene-banner'));
+      await fits(btn('快捷键与帮助'));
+      await shot('scene-idle-' + pack);
+      await btn('快捷键与帮助').click();
+      await w.getByRole('dialog',{name:'键盘快捷键'}).waitFor();
+      await w.keyboard.press('Escape');
+      const first = await draw();
+      const a = await quote();
+      await w.locator('.pk-scene-banner[data-variant=compact]').waitFor();
+      await fits(w.locator('.pk-scene-banner'));
+      await fits(test('draw-btn'));
+      await shot('scene-result-' + pack);
+      if (pack === 'forest') {
+        await test('draw-btn').click();
+        await waitForBatch(3,first.items[1].name);
+        await settle();
+        const b = await quote();
+        assert.notEqual(a,b);
+        await btn('上一批').click();
+        assert.equal(await quote(),a);
+        await btn('下一批').click();
+        assert.equal(await quote(),b);
+        await test('enter-minimal').click();
+        await test('minimal-search').waitFor();
+        await test('enter-full').click();
+        await test('picker-page').waitFor();
+        assert.equal(await quote(),b);
+      }
+      await history(true);
+      await btn('日历统计说明').click();
+      await tip.waitFor();
+      await fits(tip);
+      await shot('scene-tip-' + pack);
+      await closeTip();
+      await test('history-calendar').waitFor();
+      await w.keyboard.press('Escape');
+      await test('history-calendar').waitFor({state:'detached'});
+      console.log('PASS C033 scene, batch, help and calendar', pack);
+    }
+    await test('nav-sync').click();
+    await test('sync-tab-all').click();
+    const trust = test('trust-playtime-toggle');
+    const original = await trust.isChecked();
+    const trigger = btn('家庭共享时长说明');
+    await trigger.click();
+    await tip.waitFor();
+    await fits(tip);
+    await tip.locator('p').first().click();
+    assert.equal(await trust.isChecked(),original,'reading the explanation never changes consent');
+    await trigger.click();
+    assert.equal(await tip.count(),0,'second click on ? closes the tip');
+    assert.equal(await trust.isChecked(),original);
+    await trigger.focus();
+    await w.keyboard.press('Enter');
+    await tip.waitFor();
+    await closeTip();
+    assert.ok(await trigger.evaluate(el => el === document.activeElement),'keyboard help keeps focus');
+    await btn('批量导入格式说明').click();
+    await tip.waitFor();
+    await fits(tip);
+    await closeTip();
+    await test('nav-library').click();
+    await test('library-tab-overview').click();
+    await w.getByRole('region',{name:'吃灰游戏'}).waitFor();
+    await test('library-tab-list').click();
+    await test('game-card-383870').click();
+    await w.locator('.showcase aside button').last().click();
+    await btn('名称显示优先顺序').click();
+    await tip.waitFor();
+    await closeTip();
+    assert.ok(await w.locator('.drawer').isVisible(), 'Escape keeps the underlying game drawer open');
+    await w.locator('.drawer-close').click();
+    await w.locator('.drawer').waitFor({state:'hidden'});
+    console.log('PASS C033 help toggles, playtime consent, library overview and nested dismissal');
+  }
+
   if (run('alias')) {
     await w.evaluate(sample => window.steamPicker.importSnapshot(sample), snapshot(other));
     await w.reload();

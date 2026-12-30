@@ -2140,8 +2140,7 @@ html[data-perf='low'] .modal-dialog::backdrop {
   padding-top: 10px;
   border-top: 1px dashed var(--line);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
 }
 
 .trust-row .check-row {

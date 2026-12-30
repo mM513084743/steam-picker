@@ -15,6 +15,7 @@ export function Panel({ title, close, children }: { title: string; close: () => 
     <dialog
       ref={ref}
       className="pk-panel"
+      aria-label={title}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();

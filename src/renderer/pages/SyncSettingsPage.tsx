@@ -433,14 +433,12 @@ function ProfilePanel({
                         void run(p.id, () => onSetTrust(p.id, checked));
                       }}
                     />
-                    <span>
-                      <strong>把家庭共享时长算作我的</strong>
-                      <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
-                        <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
-                        <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
-                      </HelpTip>
-                    </span>
+                    <strong>把家庭共享时长算作我的</strong>
                   </label>
+                  <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
+                    <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
+                    <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
+                  </HelpTip>
                 </div>
               )}
             </div>

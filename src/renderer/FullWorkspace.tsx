@@ -1,7 +1,7 @@
 import { mergeMetadata } from '../shared/ratings';
 import type { Insight } from '../shared/types';
 import type { LibraryDraw } from '../core/libraryOverview';
-import { useCallback, useEffect, useState, useLayoutEffect, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useState, useLayoutEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
 import {
   Dices,
   Folders,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { BootstrapData, LibraryResponse, NameQueueSummary } from '../shared/types';
 import { getApi } from './api';
+import { createSceneQuoteSession } from './lib/sceneCopy';
 import { FallbackScriptsCard } from './components/FallbackScriptsCard';
 import {RatingContext,Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
@@ -51,6 +52,8 @@ export default function FullWorkspace({
 }) {
   const api = getApi();
   const profileId = library?.profile.id;
+  // Keep the batch captions across navigation, but never across account changes.
+  const sceneQuotes = useMemo(() => createSceneQuoteSession(), [profileId]);
   const acceptRating = useCallback((id: number, data: Insight) => {
     setLibrary(prev => {
       if (!prev || prev.profile.id !== profileId) return prev;
@@ -198,6 +201,7 @@ export default function FullWorkspace({
           (hasData ? (
             <PickerPage key={library!.profile.id+'-'+(scoped?'library':origin?.id??'home')}
               onMinimal={onMinimal}
+              sceneQuotes={sceneQuotes}
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
               back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}
