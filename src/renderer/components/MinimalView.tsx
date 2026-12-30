@@ -194,7 +194,7 @@ export function MinimalView(props: MinimalViewProps) {
           </div>
           <button type="button" className="minimal-pick" data-testid="minimal-pick"
             disabled={pickDisabled} onClick={onPick}>
-            <Dice3 size={18} aria-hidden="true" />{pickedId !== null ? '换一个' : '帮我选'}
+            <Dice3 size={18} aria-hidden="true" />{pickedId === null ? '帮我选' : eligibleCount === 1 ? '仅此一款' : '换一个'}
           </button>
         </div>
         <div className="minimal-meta">
@@ -248,7 +248,7 @@ export function MinimalView(props: MinimalViewProps) {
                             <span className="minimal-original" title={game.nameOriginal}>{game.nameOriginal}</span>
                             <span> · </span>
                           </>}
-                          <span>{formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</span>
+                          <span>{game.playtimeMinutes === 0 && game.playtimeSource !== 'unknown' ? '没玩过' : formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</span>
                         </span>
                         {excluded && <span className="minimal-flag">{excluded}</span>}
                         {!game.playable && <span className="minimal-flag">暂不支持共享</span>}

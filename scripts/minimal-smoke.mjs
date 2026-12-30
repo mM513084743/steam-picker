@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const dir = mkdtempSync(path.join(os.tmpdir(), 'picker-minimal-'));
 const env = { ...process.env, STEAM_PICKER_USER_DATA: dir, STEAM_PICKER_TEST_ART: '1', PICKER_HEADLESS: '1' };
 delete env.ELECTRON_RUN_AS_NODE;
@@ -18,7 +18,7 @@ for (const id of [10, 13]) writeFileSync(path.join(library, 'appmanifest_' + id 
 const output = process.env.PICKER_OUTPUT;
 if (output) mkdirSync(output, { recursive: true });
 
-const me = '76561190000000001', other = '76561190000000002';
+const me = '76561197960265729', other = '76561197960265730';
 const names = ['黑暗之魂 III', '黑暗之魂 重制版', '星露谷物语', '看火人', '暂不共享', '共享游戏', '已通关', '暂停推荐', '永久排除',
   '短途远行', '空洞骑士', '极乐迪斯科', '潜水员戴夫', '小丑牌', '传送门 2', '杀戮尖塔'];
 const snapshot = (steamid, count) => JSON.stringify({
@@ -79,6 +79,9 @@ async function importFile(steamid, count) {
   await test('snapshot-file-input').setInputFiles({
     name: 'test.json', mimeType: 'application/json', buffer: Buffer.from(snapshot(steamid, count)),
   });
+  await test('snapshot-confirm-import').waitFor();
+  await checkDialogContrast();
+  if (steamid === me) await shoot('03-snapshot-preview');
   await test('snapshot-confirm-import').click();
   await test('snapshot-confirm-import').waitFor({ state: 'detached' });
   await test('minimal-search').waitFor();
@@ -99,6 +102,31 @@ const size = async (width, height) => {
   await app.evaluate(({ BrowserWindow }, wh) => BrowserWindow.getAllWindows()[0].setSize(...wh), [width, height]);
   await page.waitForTimeout(180);
 };
+// A visible heading can still be unreadable when a legacy dark surface leaks into light mode.
+async function checkDialogContrast() {
+  const weak = await page.locator('dialog[open] .modal-panel').last().evaluate(panel => {
+    const channels = color => color.match(/[\d.]+/g).map(Number);
+    const luminance = color => {
+      const [r, g, b] = channels(color).slice(0, 3).map(n => {
+        const x = n / 255;
+        return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const issues = [];
+    for (const el of panel.querySelectorAll('h3, h2, strong, p, .muted, .input, .stat-label, .drop-title, .btn-secondary, .lite-button')) {
+      if (!el.checkVisibility()) continue;
+      let surface = el;
+      while (surface !== panel && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+      const bg = luminance(getComputedStyle(surface).backgroundColor);
+      const fg = luminance(getComputedStyle(el).color);
+      const ratio = (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+      if (ratio < 4.5) issues.push(el.tagName + '.' + el.className + ' ' + ratio.toFixed(2));
+    }
+    return issues;
+  });
+  assert.deepEqual(weak, []);
+}
 async function checkLayout() {
   const problems = await page.evaluate(() => {
     const labels = [];
@@ -126,10 +154,24 @@ try {
   await shoot('02-empty');
   await test('minimal-browser').click();
   await test('browser-library').getByText(/安全说明/).waitFor();
+  await checkDialogContrast();
   await shoot('03-browser');
+  const target = test('browser-library').getByLabel('导入目标 SteamID64');
+  await target.fill('76561190000000001');
+  await test('browser-library-file').setInputFiles({
+    name: 'steam.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ rgOwnedApps: [10, 11] })),
+  });
+  await page.getByText(/已读取 2 款/).waitFor();
+  assert.equal(await page.getByRole('button', { name: '预览个人游戏库' }).isDisabled(), true);
+  await target.fill(me);
+  await page.getByRole('button', { name: '预览个人游戏库' }).click();
+  await page.getByRole('button', { name: '确认合并游戏库' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '确认合并游戏库' }).isDisabled(), true);
+  await checkDialogContrast();
   await page.keyboard.press('Escape');
   await test('browser-library').waitFor({ state: 'detached' });
   await test('minimal-snapshot').click();
+  await checkDialogContrast();
   await test('snapshot-file-input').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
   await page.keyboard.press('Escape');
   await test('snapshot-file-input').waitFor({ state: 'detached' });
@@ -200,6 +242,7 @@ try {
   await count(1);
   await test('minimal-details').click();
   await test('minimal-summary').waitFor();
+  await checkDialogContrast();
   await shoot('06-details');
   await page.keyboard.press('Escape');
   await test('minimal-summary').waitFor({ state: 'detached' });
@@ -291,6 +334,7 @@ try {
   console.log('PASS two-way switch, six themes, preserved cards and lock, no hidden keyboard shortcuts');
   await test('enter-minimal').click();
   await test('minimal-manage').click();
+  await checkDialogContrast();
   await shoot('10-manage');
   await test('minimal-rescan').click();
   await test('minimal-rescan').waitFor({ state: 'detached' });

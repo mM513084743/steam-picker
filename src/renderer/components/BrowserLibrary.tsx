@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { maskSteamId } from '../../core/snapshot';
 import { ExternalLink, FileUp, ShieldCheck } from 'lucide-react';
 import { maxBrowserFileSize, profileNumber, readBrowserLibrary, type BrowserPreview } from '../../core/browserLibrary';
@@ -13,6 +13,7 @@ export function BrowserLibrary({ boot, onChanged, open = true, onCommitting }: {
   onChanged: () => Promise<void> | void;
 }) {
   const api = getApi();
+  const fileRef = useRef<HTMLInputElement>(null);
   const notify = useToast();
   const [accounts, setAccounts] = useState<LocalSteamAccount[]>([]);
   const [target, setTarget] = useState('');
@@ -130,15 +131,15 @@ export function BrowserLibrary({ boot, onChanged, open = true, onCommitting }: {
         <input className="input grow mono" aria-label="导入目标 SteamID64" placeholder="SteamID64 或 https://steamcommunity.com/profiles/……"
           value={target} disabled={!!busy} maxLength={100}
           onChange={e => { reset(); setTarget(e.target.value); }} />
-        <label className="btn btn-secondary">
+        <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => fileRef.current?.click()}>
           <FileUp size={15}/>{ids.length ? '重新选择文件' : '选择数据文件'}
-          <input hidden type="file" data-testid="browser-library-file" disabled={!!busy}
-            onChange={e => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void loadFile(file);
-            }} />
-        </label>
+        </button>
+        <input ref={fileRef} hidden type="file" data-testid="browser-library-file" disabled={!!busy}
+          onChange={e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void loadFile(file);
+          }} />
       </div>
       {target && !steamid && <div className="small text-amber">请到「查看我的 SteamID」复制数字编号。自定义 /id/ 短链接无法离线识别。</div>}
       {ids.length > 0 && <p className="small" role="status">已读取 {ids.length} 款你拥有的游戏，可能包含 DLC 和工具。文件不含时长和家庭共享清单。</p>}

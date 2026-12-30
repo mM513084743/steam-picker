@@ -128,12 +128,12 @@ export default function MinimalWorkspace({
   function open(g: GameView) {
     if (!profile || !g.playable || !games.includes(g)) return;
     void perform(async () => {
+      setDetail(null);
       const result = await getApi().launchGame(g.appid, g.installed ? 'run' : 'install', profile);
       if (!result.ok) {
         if (result.stale) await refreshAll();
         throw Error(result.error || '没有打开 Steam，请启动客户端后再试');
       }
-      setDetail(null);
       notify(g.installed ? '已请求 Steam 启动游戏' : '已请求 Steam 安装游戏', 'success');
     });
   }
@@ -190,7 +190,7 @@ export default function MinimalWorkspace({
             {profile && <button className="lite-button" type="button" data-testid="minimal-rescan" disabled={busy}
               onClick={() => void perform(async () => { await scanInstall(); show(null); })}>
               <RefreshCw size={16} />重新扫描已安装游戏</button>}
-            <div>检查更新 <UpdateCheck version={boot.appVersion} /></div>
+            <div>检查更新 <UpdateCheck version={boot.appVersion} inline /></div>
           </div>
         </Modal>
       )}

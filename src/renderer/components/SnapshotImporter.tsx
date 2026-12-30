@@ -206,7 +206,7 @@ export function SnapshotImporter({ onImported, onCommitting }: {
                 {formatIso(preview.generatedAt)}
               </div>
             </div>
-            <button type="button" className="icon-btn" onClick={reset} aria-label="取消预览">
+            <button type="button" className="icon-btn" onClick={reset} disabled={importing} aria-label="取消预览">
               <X size={17} />
             </button>
           </div>

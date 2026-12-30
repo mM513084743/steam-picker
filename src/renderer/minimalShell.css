@@ -36,7 +36,52 @@ html:is([data-mode="minimal"], [data-mode="choose"]) {
   --red: light-dark(#ae1d29, #ff9191);
   --lite-on-accent: light-dark(#fff, #081a32);
 }
-html[data-mode="minimal"] .modal-panel { border-radius: 16px; }
+/* Shared dialogs predate the theme tokens. Keep every layer, including
+   nested update results rendered via a portal, on the same color scheme. */
+html[data-mode="minimal"] .modal-dialog::backdrop { background: rgb(12 20 34 / 42%); }
+html[data-mode="minimal"] .modal-panel {
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: 0 18px 60px rgb(10 20 40 / 22%);
+}
+html[data-mode="minimal"] .toast {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(10 20 40 / 14%);
+}
+html[data-mode="minimal"] :is(.drop-zone, .stat-box, .btn-secondary, .alert) {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--text);
+}
+html[data-mode="minimal"] :is(.btn-secondary, .btn-ghost, .icon-btn):hover:not(:disabled),
+html[data-mode="minimal"] .drop-zone-active {
+  background: var(--panel-3);
+  color: var(--blue);
+}
+html[data-mode="minimal"] :is(.input, .textarea, .select) {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--line);
+}
+html[data-mode="minimal"] :is(.input, .textarea)::placeholder { color: var(--muted); }
+html[data-mode="minimal"] .modal-panel :is(input, button, select, a, textarea):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+html[data-mode="minimal"] .alert-error { color: var(--red); border-color: currentColor; }
+html[data-mode="minimal"] .alert-warn { color: var(--amber); border-color: currentColor; }
+html[data-mode="minimal"] .alert-success { color: var(--green); }
+html[data-mode="minimal"] .text-violet { color: light-dark(#6941a7, #c4aeff); }
+html[data-mode="minimal"] .alert a { color: var(--blue); }
+html[data-mode="minimal"] .snapshot-head { overflow-wrap: anywhere; }
+html[data-mode="minimal"] .snapshot-head .icon-btn { flex-shrink: 0; }
+html[data-mode="minimal"] .modal-panel code { background: var(--panel-2); color: var(--text-2); }
+html[data-mode="minimal"] .modal-panel input[type="checkbox"] { accent-color: var(--blue); }
+.lite-summary .cover-fallback .cover-fallback-letter { color: var(--blue); }
 html[data-mode="minimal"] .modal-body { padding: 22px; }
 html[data-mode="minimal"] .btn-primary,
 .lite-shell .lite-solid {
