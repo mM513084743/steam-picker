@@ -116,6 +116,11 @@ async function boot() {
     executablePath,
     // Opt in only for offline fixtures on software-rendered Linux displays.
     args: process.argv[2] ? [] : [
+      // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
+      // Only pin the scale for offscreen suites that check exact CSS breakpoints.
+      ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
+        (env.PICKER_DECK || env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
+        ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
       ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
       ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),

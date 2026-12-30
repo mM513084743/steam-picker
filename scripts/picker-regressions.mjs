@@ -65,10 +65,19 @@ export async function checkPickerAudit(ctx) {
     await test('library-draw-normal').click();
   };
   const draw = async (n = 3) => {
+    const grid = w.locator('.pk-cards');
+    const previous = await grid.evaluateAll(nodes => nodes[0]?.dataset.batchKey);
     await direct(n);
+    // An equally sized old grid can stay visible until the write completes.
+    if (previous) await w.waitForFunction(key => {
+      const current = document.querySelector('.pk-cards')?.dataset.batchKey;
+      return current && current !== key;
+    }, previous);
     await waitForBatch(n);
     await settle();
-    return (await load()).history[0];
+    const latest = (await load()).history[0];
+    assert.equal(await grid.getAttribute('data-batch-key'), latest.key);
+    return latest;
   };
   const row = key => w.locator('.pk-rule[data-batch-key="' + key + '"]');
   const verifyDetail = async name => {
@@ -118,6 +127,9 @@ export async function checkPickerAudit(ctx) {
     await w.locator('dialog').waitFor({state:'detached'});
     assert.equal((await load()).history.length, before);
     const ten = await draw(10);
+    const confirmations = await w.locator('.pk-confirm-card').evaluateAll(nodes =>
+      nodes.map(node => [node.textContent, node.getAttribute('aria-label')]));
+    assert.deepEqual(confirmations, ten.items.map(item => ['就玩这款', '就玩这款 ' + item.name]));
     for (const index of [1, 9]) await w.locator('.pk-pick').nth(index).click();
     await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
     await direct(1);
@@ -138,7 +150,12 @@ export async function checkPickerAudit(ctx) {
     const four = await draw(4);
     assert.equal(four.options.size,4);
     assert.equal((await load()).history.length, before + 3);
-    console.log('PASS pool directory, native dialogs, history, 10 → 3 locks, blocked downsize and custom draw');
+    const one = await draw(1);
+    const redraw = await draw(1);
+    assert.notEqual(redraw.items[0].id, one.items[0].id);
+    assert.deepEqual(await ids(), [redraw.items[0].id]);
+    assert.equal((await load()).history.length, before + 5);
+    console.log('PASS pool directory, native dialogs, confirmation text, 10 → 3 locks, blocked downsize, custom draw and redraw');
   }
 
   if (run('visual')) {
