@@ -180,6 +180,8 @@ async function boot() {
 }
 try {
   fs.mkdirSync(covers);
+  // On Windows a missing executable can abort Playwright outside this try/finally.
+  fs.accessSync(executablePath, fs.constants.X_OK);
   if (critical) entry = (await import('./picker-critical.mjs')).criticalEntry(root, dir);
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();

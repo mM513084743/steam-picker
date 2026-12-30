@@ -28,6 +28,7 @@ it('桌面检查即使启动失败也只清自己的合成档案，截图和指�
       if (result.error) throw result.error;
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain('missing-app.exe');
+      expect(result.stderr).toContain('Screenshots:');
       for (const folder of [output, previous]) expect(readFileSync(join(folder, 'marker'), 'utf8')).toBe('keep');
       return readdirSync(temp).filter(name => name.startsWith('steam-picker-040-') && join(temp, name) !== previous);
     };
