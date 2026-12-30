@@ -58,7 +58,7 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await count.selectOption('4');
   await app.evaluate(() => {
     globalThis.pickerFixture.writes = [];
-    globalThis.pickerFixture.rejectNext = true;
+    globalThis.pickerFixture.rejectNext = 'batch';
   });
   const save = btn('保存并抽 4 款');
   await save.click();
@@ -89,4 +89,89 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
     assert.deepEqual(await ids(), saved.history[0].items.map(item => item.id));
   }
   console.log('PASS switching all six themes preserves the current cards, grades and history');
+
+  const expectFailure = op => app.evaluate((_, op) => { globalThis.pickerFixture.rejectNext = op; }, op);
+  const current = saved.history[0];
+  const originalIds = current.items.map(item => item.id);
+  const card = w.getByTestId('pick-card');
+  const pick = w.locator('.pk-confirm-card').first();
+  const undo = w.locator('.pk-undo');
+  await arm('batch');
+  await w.locator('.pk-pick').nth(1).click({ button:'right' });
+  await btn('本轮跳过').click();
+  await w.locator('.pk-actions button.pk-outline:disabled').first().waitFor({state:'attached'});
+  assert.ok(await pick.isDisabled(), 'Confirm must not discard undo during replacement');
+  await pick.evaluate(node => node.click());
+  await btn('抽卡历史').click();
+  assert.ok(await btn('当前批次').isDisabled(), 'History may be read but not restored during a write');
+  await btn('当前批次').evaluate(node => node.click());
+  await w.keyboard.press('Escape');
+  assert.deepEqual(await release(), ['batch']);
+  await waitForBatch(4, current.items[1].name);
+  await undo.waitFor();
+  const replacement = await load();
+  assert.equal(replacement.history.length, saved.history.length + 1);
+  assert.ok(!(await ids()).includes(originalIds[1]));
+
+  await expectFailure('prefs');
+  await btn('抽卡历史').click();
+  await w.locator('[data-batch-key="' + original.history[0].key + '"] .pk-outline').click();
+  await w.getByText(/模拟恢复写入失败/).first().waitFor();
+  await w.keyboard.press('Escape');
+  await expectFailure('choose');
+  await card.first().hover();
+  await pick.click();
+  await w.getByText(/模拟确认写入失败/).first().waitFor();
+  assert.ok(await undo.isVisible());
+  assert.deepEqual((await load()).history, replacement.history);
+  assert.deepEqual((await load()).prefs, replacement.prefs);
+  await w.keyboard.press('Control+z');
+  await undo.waitFor({state:'detached'});
+  await waitForBatch(4);
+  assert.deepEqual(await ids(), originalIds);
+  console.log('PASS failed restore and confirm keep undo after replacement, Ctrl+Z restores the original hand');
+
+  // A skip already took effect even if storing the replacement card fails.
+  await arm('batch');
+  await expectFailure('batch');
+  await w.locator('.pk-pick').nth(1).click({ button:'right' });
+  await btn('本轮跳过').click();
+  await w.locator('.pk-confirm-card:disabled').first().waitFor({state:'attached'});
+  assert.equal(await undo.count(), 0, 'Do not consume the undo window while waiting for a card');
+  assert.deepEqual(await release(), ['batch']);
+  await undo.waitFor();
+  assert.ok(!(await ids()).includes(originalIds[1]));
+  assert.deepEqual((await load()).history, replacement.history);
+  await btn('撤销').click();
+  await undo.waitFor({state:'detached'});
+  assert.deepEqual(await ids(), originalIds);
+  console.log('PASS a rejected replacement can still be undone without adding history');
+
+  // Locks have a real queue. A second fast click must still reach the store.
+  const lock = w.locator('.pk-lock');
+  await arm('locks');
+  await lock.nth(0).evaluate(node => node.click());
+  await w.locator('.pk-confirm-card:disabled').first().waitFor({state:'attached'});
+  assert.ok(await lock.nth(1).isEnabled());
+  await lock.nth(1).evaluate(node => node.click());
+  assert.deepEqual(await release(), ['locks']);
+  await w.locator('.pk-lock[aria-pressed=true]').nth(1).waitFor();
+  await w.locator('.pk-confirm-card:enabled').first().waitFor({state:'attached'});
+  const locked = (await load()).history.find(h => h.key === current.key);
+  assert.deepEqual(locked.locks, originalIds.slice(0, 2));
+  await arm('choose');
+  await w.keyboard.press('1');
+  await btn('就玩这款').click();
+  assert.ok(await btn('取消选择').isDisabled());
+  assert.ok(await lock.nth(2).isDisabled());
+  assert.ok(await w.locator('.pk-foot button:last-child').nth(2).isDisabled());
+  await card.nth(2).dispatchEvent('contextmenu');
+  assert.equal(await w.locator('dialog[open]').count(), 0);
+  await btn('取消选择').evaluate(node => node.click());
+  await w.keyboard.press('3');
+  assert.equal(await w.locator('.pk-cards article.picked').getAttribute('data-appid'), String(originalIds[0]));
+  assert.deepEqual(await release(), ['choose']);
+  await w.locator('.pk-final').waitFor();
+  assert.equal((await load()).history.find(h => h.key === current.key).chosen, originalIds[0]);
+  console.log('PASS rapid locks queue in order, pending choice cannot be replaced or cancelled');
 }

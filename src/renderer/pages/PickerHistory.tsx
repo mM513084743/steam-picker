@@ -22,6 +22,7 @@ interface Props {
   legacy: PickerMeta['history'];
   byId: ReadonlyMap<number, GameView>;
   current?: string;
+  busy: boolean;
   timeline: (string | null)[];
   outsideRange: (batch: Batch) => boolean;
   onDetail: (id: number, source?: Batch) => void;
@@ -29,7 +30,7 @@ interface Props {
 }
 
 export function PickerHistory({
-  profile, view, onView, recent, legacy, byId, current, timeline, outsideRange, onDetail, onRestore,
+  profile, view, onView, recent, legacy, byId, current, busy, timeline, outsideRange, onDetail, onRestore,
 }: Props) {
   const { calendar, month, date, offset } = view;
   const [result, setResult] = useState<{ profile: number; view: View; data?: PickState | null; error?: string }>();
@@ -82,7 +83,7 @@ export function PickerHistory({
               </button>
             ))}
           </div>
-          <button className="pk-outline" onClick={() => onRestore(h)}>
+          <button className="pk-outline" disabled={busy} onClick={() => onRestore(h)}>
             {h.key === current ? "当前批次" : timeline.includes(h.key) ? "跳至本批" :
               outsideRange(h) ? "退出筛选并恢复本批" : "恢复本批"}
           </button>

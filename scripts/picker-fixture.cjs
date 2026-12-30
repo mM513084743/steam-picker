@@ -12,7 +12,7 @@ ipcMain.handle = (channel, handler) => {
   ipcMain.handle = register;
   return register(channel, async (event, id, command) => {
     const op = command?.op;
-    if (op === 'batch' || op === 'prefs') fixture.writes.push(op);
+    if (['batch', 'prefs', 'choose', 'locks'].includes(op)) fixture.writes.push(op);
     if (fixture.hold === op) {
       fixture.hold = null;
       await new Promise((resolve, reject) => {
@@ -20,9 +20,9 @@ ipcMain.handle = (channel, handler) => {
         fixture.release = () => { clearTimeout(timer); fixture.release = null; resolve(); };
       });
     }
-    if (op === 'batch' && fixture.rejectNext) {
-      fixture.rejectNext = false;
-      throw Error('模拟抽卡写入失败');
+    if (fixture.rejectNext && op === fixture.rejectNext) {
+      fixture.rejectNext = null;
+      throw Error(op === 'choose' ? '模拟确认写入失败' : op === 'prefs' ? '模拟恢复写入失败' : '模拟抽卡写入失败');
     }
     return handler(event, id, command);
   });

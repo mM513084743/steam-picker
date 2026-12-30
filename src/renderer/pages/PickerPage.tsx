@@ -212,8 +212,10 @@ function Picker({
     [final, finish] = useState(false),
     [hover, light] = useState(0);
   const [now, tick] = useState(seconds),
-    [busy, wait] = useState(false),
+    [operation, setOperation] = useState<'write' | 'locks' | null>(null),
     pending = useRef(false);
+  const busy = operation !== null;
+  const lockBlocked = operation === 'write';
   const [undo, setUndo] = useState<{ msg: string; run: () => void } | null>(null);
   const [lockHintUntil, setLockHintUntil] = useState(0);
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
@@ -417,9 +419,9 @@ function Picker({
     }
   }, [selectedVisible, selected]);
   const write = (cmd: Command) => api.batchCommand(profile, cmd);
-  async function run(fn: () => Promise<void>) {
+  async function run(fn: () => Promise<void>, kind: 'write' | 'locks' = 'write') {
     if (pending.current) return;
-    wait(true);
+    setOperation(kind);
     pending.current = true;
     try {
       await fn();
@@ -427,7 +429,7 @@ function Picker({
       notify(cleanError(e), 'error');
     } finally {
       pending.current = false;
-      wait(false);
+      setOperation(null);
     }
   }
   function resetSelection() {
@@ -476,7 +478,7 @@ function Picker({
     go(index);
   }
   function toggle(id: number) {
-    if (!batch || motion || revealPhase !== 'idle') return;
+    if (!batch || motion || revealPhase !== 'idle' || (pending.current && !lockQueue.current)) return;
     setLockHintUntil(0);
     if (lockQueue.current) {
       lockQueue.current.push(id);
@@ -504,7 +506,7 @@ function Picker({
       } finally {
         lockQueue.current = null;
       }
-    });
+    }, 'locks');
   }
   function reveal(full = false, nextIds: number[] = []) {
     if (p.sound) {
@@ -573,6 +575,7 @@ function Picker({
     }
   }
   function choose(id: number) {
+    if (pending.current) return;
     clearTimeout(timer.current);
     light(0);
     finish(false);
@@ -597,9 +600,9 @@ function Picker({
   }
   function confirm(id = selected) {
     if (!batch || !cards.some((x) => x.id === id)) return;
-    setUndo(null);
     void run(async () => {
       await write({ op: 'choose', id, key: batch.key });
+      setUndo(null);
       select(id);
       record('choose', id);
       // The zoomed game may differ from the one confirmed after paging in details.
@@ -650,6 +653,7 @@ function Picker({
     });
   }
   function more(id: number) {
+    if (pending.current) return;
     target(id);
     open('feedback');
   }
@@ -697,7 +701,7 @@ function Picker({
       await change(value);
       if (skip) skipIds((old) => [...old, id]);
       open(null);
-      setUndo({
+      const action = {
         msg: skip ? '本轮跳过 · ' + game.name : game.name + (remove ? ' · 已移出本批' : ' · 已更新偏好'),
         run: () =>
           void run(async () => {
@@ -716,21 +720,28 @@ function Picker({
               finish(final);
             }
           }),
-      });
-      if (remove && cards.some((c) => c.id === id)) await draw({ swap: id, remove: true });
+      };
+      // Feedback already took effect. Start the full undo window after the
+      // replacement finishes, even if that separate write fails.
+      try {
+        if (remove && cards.some((c) => c.id === id)) await draw({ swap: id, remove: true });
+      } finally {
+        setUndo(action);
+      }
     });
   };
   function outsideRange(h: Batch) {
     return !!rangeIds && h.items.some(x => byId.has(x.id) && !rangeIds.has(x.id));
   }
   function restore(h: Batch) {
-    setUndo(null);
+    if (pending.current) return;
     const index = timeline.indexOf(h.key);
     if (index >= 0) return visit(index);
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
     const config = restorePreferences(p, h);
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
+      setUndo(null);
       if (outsideRange(h)) setRestoredOutside(true);
       setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
@@ -822,7 +833,7 @@ function Picker({
   const undoBar = undo && (
     <div className="pk-undo" role="status">
       <span title={undo.msg}>{undo.msg}</span>
-      <button onClick={undo.run}><Undo2 />撤销</button>
+      <button disabled={busy} onClick={undo.run}><Undo2 />撤销</button>
       <button aria-label="关闭" onClick={() => setUndo(null)}><X /></button>
     </div>
   );
@@ -885,7 +896,7 @@ function Picker({
                   </button>
                 )}
                 {!poster && cards.length > 1 && (
-                  <button onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>对比候选</button>
+                  <button disabled={busy} onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>对比候选</button>
                 )}
                 <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
                   <SlidersHorizontal />筛选 · <span data-testid="candidate-count" title="本轮剩余"><span className="candidate-num">{remaining.length}</span> 款</span>
@@ -1112,7 +1123,7 @@ function Picker({
                           <div className="pk-card-edge" aria-hidden="true" />
                           <div className="pk-card-front" inert={isBackShown}>
                             <div className="pk-foil-sheen" aria-hidden="true" />
-                            <button className="pk-pick" onClick={() => toggle(id)} aria-pressed={locked} aria-label={g.name + (locked ? "，点击解锁" : "，点击锁定")}>
+                            <button className="pk-pick" disabled={lockBlocked} onClick={() => toggle(id)} aria-pressed={locked} aria-label={g.name + (locked ? "，点击解锁" : "，点击锁定")}>
                               <PosterArt key={id} game={g} />
                               {isEndfieldPass && <EndfieldPassCanvas game={g} index={index} />}
                               <span className="pk-info">
@@ -1230,6 +1241,7 @@ function Picker({
                         />
                         <button
                           className="pk-lock"
+                          disabled={lockBlocked}
                           aria-label={(locked ? '解锁' : '锁定') + g.name}
                           title={locked ? '解锁' : '换批时保留'}
                           aria-pressed={locked}
@@ -1240,7 +1252,7 @@ function Picker({
                         >
                           {locked ? <Lock /> : <LockOpen />}
                         </button>
-                        <button className="pk-confirm-card" aria-label={'就玩这款 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这款</button>
+                        <button className="pk-confirm-card" disabled={busy} aria-label={'就玩这款 ' + g.name} onClick={(e) => { e.stopPropagation(); confirm(id); }}>就玩这款</button>
                         <div className="pk-foot" onClick={e => e.stopPropagation()}>
                           <button
                             aria-label={"换一个 " + g.name}
@@ -1253,6 +1265,7 @@ function Picker({
                           </button>
                           <button
                             className="pk-details"
+                            disabled={busy}
                             aria-label={'详情 ' + g.name}
                             onClick={() => detail(id)}
                           >
@@ -1260,6 +1273,7 @@ function Picker({
                           </button>
                           <button
                             title="详情和反馈"
+                            disabled={busy}
                             aria-label={'更多操作 ' + g.name}
                             onClick={() => more(id)}
                           >
@@ -1282,7 +1296,7 @@ function Picker({
                 {selectedVisible ? (
                   <>
                     <button className="pk-primary" disabled={busy} onClick={() => confirm()}><Check />就玩这款</button>
-                    <button onClick={() => choose(selected)}>取消选择</button>
+                    <button disabled={busy} onClick={() => choose(selected)}>取消选择</button>
                   </>
                 ) : (
                   <>
@@ -1374,6 +1388,7 @@ function Picker({
               <p>{cards.find((c) => c.id === menu)?.reasons.join(' · ')}</p>
               <div className="pk-tags">
                 <button
+                  disabled={busy}
                   onClick={() => {
                     choose(menu);
                     open(null);
@@ -1382,6 +1397,7 @@ function Picker({
                   {selected === menu ? '取消选择' : '选中'}
                 </button>
                 <button
+                  disabled={lockBlocked}
                   onClick={() => {
                     toggle(menu);
                     open(null);
@@ -1390,7 +1406,7 @@ function Picker({
                   {activeLocks.includes(menu) ? '解锁' : '锁定'}
                 </button>
                 <button
-                  disabled={activeLocks.includes(menu) || !remaining.length}
+                  disabled={busy || activeLocks.includes(menu) || !remaining.length}
                   onClick={() => {
                     open(null);
                     void run(() => draw({ swap: menu }));
@@ -1481,7 +1497,7 @@ function Picker({
               profile={profile} view={historyView} onView={setHistoryView}
               recent={store.history} legacy={meta.history} byId={byId}
               current={batchKey} timeline={timeline} outsideRange={outsideRange}
-              onDetail={historyDetail} onRestore={restore}
+              busy={busy} onDetail={historyDetail} onRestore={restore}
             />
           )}
           {tab === 'help' &&
