@@ -12,13 +12,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { BootstrapData, LibraryResponse, NameQueueSummary } from '../shared/types';
-import { cleanError, getApi } from './api';
+import { getApi } from './api';
 import { FallbackScriptsCard } from './components/FallbackScriptsCard';
 import {RatingContext,Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { UpdateCheck } from './components/UpdateCheck';
 import { Modal } from './components/Modal';
-import { useToast } from './components/Toast';
 import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
 import { GroupsPage, type GroupTarget } from './pages/GroupsPage';

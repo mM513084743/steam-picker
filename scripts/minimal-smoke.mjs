@@ -292,6 +292,7 @@ try {
   await shoot('07-dark');
   await page.emulateMedia({ forcedColors: 'active' });
   await checkLayout();
+  assert.equal(await pick.evaluate(el => getComputedStyle(el).forcedColorAdjust), 'none');
   await shoot('08-contrast');
   await page.emulateMedia({ forcedColors: 'none' });
   await pick.click();
@@ -359,8 +360,11 @@ try {
   await search.fill('独立游戏 10000');
   await count(1);
   assert.equal(await rows().first().getAttribute('data-appid'), '909999');
+  const startSearch = await page.evaluate(() => performance.now());
   await search.fill('hazh');
   await count(2);
+  const searchTime = (await page.evaluate(() => performance.now())) - startSearch;
+  console.log('10k first pinyin query, ms incl. browser round trip:', Math.round(searchTime));
   await test('minimal-installed').check();
   await count(1);
   await test('minimal-manage').click();
@@ -372,6 +376,29 @@ try {
   assert.equal(await test('minimal-installed').isChecked(), false);
   assert.equal(await picked().count(), 0);
   assert.deepEqual((await status()).history, saved.history);
+  // Commit a real browser import over the snapshot. It should only add owned games.
+  await test('minimal-manage').click();
+  await test('minimal-import').click();
+  await test('minimal-browser').click();
+  const panel = test('browser-library');
+  await panel.getByLabel('导入目标 SteamID64').fill(me);
+  await test('browser-library-file').setInputFiles({
+    name: 'userdata.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ rgOwnedApps: [10, 991122, 480], rgWishlist: [999999] })),
+  });
+  await panel.getByRole('button', { name: '预览个人游戏库' }).click();
+  const submit = panel.getByRole('button', { name: '确认合并游戏库' });
+  await submit.waitFor();
+  assert.equal(await submit.isDisabled(), true);
+  assert.equal(await panel.getByRole('checkbox', { name: /联网补全/ }).isChecked(), false);
+  await panel.getByRole('checkbox', { name: /已核对/ }).check();
+  await submit.click();
+  await panel.waitFor({ state: 'detached' });
+  await page.waitForFunction(size => document.querySelector('[data-testid="minimal-row"]')?.getAttribute('aria-setsize') === size, String(names.length + 1));
+  const after = await page.evaluate(async () => (await window.steamPicker.getLibrary()).games.map(g => g.appid));
+  assert.deepEqual(after.sort((a, b) => a - b), [...names.map((_, i) => 10 + i), 991122]);
+  assert.deepEqual((await status()).history, saved.history);
+  console.log('PASS verified browser merge keeps existing games and skips wishlist and Spacewar');
   // Existing installations without a mode setting must bypass first-run choice.
   await page.evaluate(() => localStorage.removeItem('steam-picker.mode'));
   await page.reload();
