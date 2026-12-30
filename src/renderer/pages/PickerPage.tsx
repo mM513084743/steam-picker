@@ -1,14 +1,15 @@
 import './picker.css';
 import { manualMembership } from '../../core/groups';
 import { HistoryCalendar } from './HistoryCalendar';
-import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
+import { localDay, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
-import { activePool, adjacentPool, drawRules, leadingGames, nextDrawPool, poolList, rankDrawDraft, sampleWithLocks, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { activePool, adjacentPool, leadingGames, poolList, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { advanceRound, applyBatch, drawRules, planDraw, roundPool, visibleBatch } from '../../core/pickerRound';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
@@ -44,7 +45,6 @@ import {
   rankPool,
   recentBatchLimit,
   retainBatches,
-  sample,
   type Batch,
   type Command,
   type Personal,
@@ -251,7 +251,6 @@ function Picker({
   useLayoutEffect(() => {
     setQuote(batchKey ? sceneQuotes.read(sceneCopy, batchKey, quoteDay) : null);
   }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
-  const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.
   const [restoredOutside, setRestoredOutside] = useState(false);
@@ -260,36 +259,23 @@ function Picker({
   const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
     [library.games, rangeIds]);
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
-  const safe = (id: number) => {
-    const g = byId.get(id);
-    return (
-      !!g &&
-      (p.equal || p.votes?.[scene.id]?.[id] !== -1) &&
-      !skips.includes(id) &&
-      g.playable &&
-      !g.blacklisted &&
-      (p.filters.includeCompleted || !g.completed) &&
-      (store.personal[id]?.until ?? 0) <= now
-    );
-  };
-  const cards = (batch?.items ?? []).filter((x) => safe(x.id));
+  const { cards, locks: activeLocks } = useMemo(
+    () => visibleBatch(batch, byId, p, store.personal, skips, now),
+    [batch, byId, p, store.personal, skips, now],
+  );
   const picked = byId.get(selected),
     selectedVisible = !!picked && cards.some((x) => x.id === selected);
-  const activeLocks = locks.filter((id) => cards.some((x) => x.id === id));
   const lockHint = lockHintUntil && activeLocks.length
     ? '当前已锁定 ' + activeLocks.length + ' 张，可先解锁或选更多张数' : '';
   const pool = useMemo(
     () => rankPool(candidates, p, store.personal, store.recent, now, store.groups),
     [candidates, p, store.personal, store.recent, now, store.groups],
   );
-  const remaining = useMemo(() => {
-    const ids = new Set(seen);
-    return pool.items.filter((x) => !ids.has(x.id));
-  }, [pool, seen]);
-  const total = new Set([...pool.items.map((x) => x.id), ...seen]).size;
+  const { remaining, total, nextPool } = useMemo(
+    () => roundPool(pool.items, seen, activeLocks), [pool.items, seen, activeLocks],
+  );
   const poster = browsing || !cards.length;
   const newRound = pos >= 0 && !remaining.length && !!pool.items.length;
-  const nextPool = nextDrawPool(pool.items, remaining, activeLocks);
   const featured = useMemo(() => poster && !entering
     ? leadingGames(nextPool).map(item => byId.get(item.id)!)
     : [], [poster, entering, nextPool, byId]);
@@ -563,63 +549,32 @@ function Picker({
   async function draw({
     swap = 0, remove = false, presentation = 'normal', value = p,
   }: { swap?: number; remove?: boolean; presentation?: DrawMode | 'normal'; value?: Preferences } = {}) {
-    // The preferences drawer can save a draft and draw in one step. Rank that exact
-    // draft here, without waiting for a React render or drawing a second batch.
-    const changed = value !== p && drawRules(value) !== drawRules(p);
-    const restart = !swap && (changed || !remaining.length);
-    const draft = changed ? rankDrawDraft(candidates, p, value, store, now, activeLocks) : null;
-    const retained = draft?.locks ?? activeLocks;
-    const available = draft?.items ?? (swap ? remaining : nextPool);
-    const diversity = !value.equal && value.diverse !== false ? byId : undefined;
-    const result = swap
-      ? sample(available, cards.length, cards, new Set(cards.map(x => x.id).filter(id => id !== swap)), Math.random, diversity)
-      : sampleWithLocks(available, value.size, cards, retained, Math.random, diversity);
-    if (!result) {
+    const plan = planDraw({
+      candidates, byId, store, now, prefs: p, cards, locks: activeLocks, remaining, nextPool,
+    }, { swap, remove, value });
+    if (plan.kind === 'locked') {
       setLockHintUntil(Date.now() + 4000);
       return;
     }
-    const { items, shown, count } = result;
-    if (!shown.length && !remove) {
+    if (plan.kind === 'exhausted') {
       notify('已没有新的候选游戏');
       return;
     }
-    if (!items.length) {
+    if (plan.kind === 'removed-last') {
       setTimeline((t) => [...t.slice(0, pos + 1), null]);
       go(pos + 1);
       resetSelection();
       return;
     }
-    const { custom, plans, votes, badge, lowPerf, ...options } = value;
-    const fresh = new Set(shown);
-    const next: Batch = {
-      key: crypto.randomUUID(),
-      at: seconds(),
-      scene: currentScene(value),
-      options,
-      count,
-      items: items.map(item => {
-        if (!fresh.has(item.id)) return item;
-        const meta = byId.get(item.id)?.metadata;
-        return { ...item, rarity: rollRarity(meta?.positive ?? undefined, meta?.reviews ?? 0) };
-      }),
-      locks: retained.filter((id) => id !== swap),
-    };
-    await write({ op: 'batch', batch: next, shown, prefs: value !== p ? persistent(value) : undefined });
+    const { batch: next, shown, prefs } = plan;
+    await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) });
     if (!remove) setUndo(null);
-    const previous = restart ? [] : timeline.slice(0, pos + 1);
-    const updated = [...previous, next.key].slice(-recentBatchLimit);
-    const activeKeys = new Set(updated);
-    setStore((s) => {
-      const recent = { ...s.recent };
-      for (const id of shown) recent[id] = { ...recent[id], view: next.at };
-      const history = retainBatches([next, ...s.history], s.history.filter(h => activeKeys.has(h.key)));
-      return { ...s, prefs: value !== p ? value : s.prefs, recent, history };
-    });
-    if (restart) skipIds([]);
-    const viewed = [...(restart ? next.locks : seen), ...shown];
-    markSeen(viewed);
-    setTimeline(updated);
-    go(updated.length - 1);
+    const updated = advanceRound(plan, timeline, pos, seen);
+    setStore(s => applyBatch(s, plan, updated.timeline));
+    if (plan.restart) skipIds([]);
+    markSeen(updated.seen);
+    setTimeline(updated.timeline);
+    go(updated.timeline.length - 1);
     resetSelection();
     tick(seconds());
     if (presentation === 'immersive') {

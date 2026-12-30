@@ -1,5 +1,4 @@
-import { builtins, currentScene, rankPool, sample, type Item, type PickState, type Preferences } from '../../core/batch';
-import type { GameView } from '../../shared/types';
+import { builtins, currentScene, type Item, type Preferences } from '../../core/batch';
 import type { Rarity } from '../../core/cardRarity';
 import type { Group } from '../../core/groups';
 import { sceneCopies, type SceneCopy } from './sceneCopy';
@@ -86,37 +85,6 @@ export function selectPool(p: Preferences, id: PoolId, groups?: Group[], groupId
   return next;
 }
 
-// Switching the number of cards or their presentation never resets locks or the round.
-export function drawRules(cfg: Preferences) {
-  const { lowPerf, sound, motion, pack, revealSpeed, foilMode, backdrop, custom, plans, badge, size, ...other } = cfg;
-  return JSON.stringify([other, currentScene(cfg)]);
-}
-
-// Preview and submit must agree on which old cards the new rules still allow.
-export function rankDrawDraft(
-  games: GameView[], initial: Preferences, draft: Preferences,
-  store: Pick<PickState, 'personal' | 'recent' | 'groups'>, now: number, lockedIds: number[],
-) {
-  const recheck = lockedIds.length > 0 && drawRules(initial) !== drawRules(draft);
-  let recent = store.recent;
-  if (recheck && initial.cooling === 'exclude' && draft.cooling === 'exclude' &&
-      initial.trigger === 'view' && draft.trigger === 'view' && initial.days === draft.days) {
-    // A carried card triggered its own view cooldown. It is not a fresh draw.
-    recent = { ...recent };
-    for (const id of lockedIds) delete recent[id];
-  }
-  const pool = rankPool(games, draft, store.personal, recent, now, store.groups);
-  const locks = recheck ? lockedIds.filter(id => pool.items.some(item => item.id === id)) : lockedIds;
-  const canAdd = pool.items.some(item => !locks.includes(item.id));
-  return { ...pool, locks, canAdd };
-}
-
-// On a restart the sampler keeps locked cards in place, outside the new draw.
-export function nextDrawPool(items: Item[], remaining: Item[], locks: number[]) {
-  if (remaining.length) return remaining;
-  return locks.length ? items.filter(item => !locks.includes(item.id)) : items;
-}
-
 // rankPool returns candidates in library order. Never sort that sampling array in place.
 export function leadingGames(items: readonly Item[]) {
   const top: Item[] = [];
@@ -127,22 +95,4 @@ export function leadingGames(items: readonly Item[]) {
     if (top.length > 9) top.pop();
   }
   return top;
-}
-
-export function sampleWithLocks(
-  pool: Item[], size: number, cards: Item[], lockedIds: number[], random = Math.random,
-  games?: ReadonlyMap<number, GameView>,
-) {
-  const keep = new Set(lockedIds);
-  if (keep.size >= size) return null;
-  // sample respects the original slots. Relocate only locks beyond the new last slot,
-  // leaving every still-valid locked position and its original foil intact.
-  const previous = cards.slice(0, size);
-  let free = 0;
-  for (const card of cards.slice(size)) {
-    if (!keep.has(card.id)) continue;
-    while (keep.has(previous[free].id)) free++;
-    previous[free++] = card;
-  }
-  return sample(pool, size, previous, keep, random, games);
 }

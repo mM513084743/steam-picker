@@ -14,7 +14,7 @@ import {
   type Scenario,
 } from '../../core/batch';
 import type { GameView, PickerFilters, PickerMeta } from '../../shared/types';
-import { rankDrawDraft } from '../lib/poolBanner';
+import { rankDrawDraft } from '../../core/pickerRound';
 import { getSceneCopy } from '../lib/sceneCopy';
 
 export function Select<T extends string>({

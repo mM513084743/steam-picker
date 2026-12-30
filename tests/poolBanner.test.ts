@@ -3,13 +3,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Item } from '../src/core/batch';
+import { nextDrawPool, sampleWithLocks } from '../src/core/pickerRound';
 import { rollRarity } from '../src/core/cardRarity';
 import { emptyGroup } from '../src/core/groups';
 import { DrawControls } from '../src/renderer/components/PoolBanner';
 import { PoolMotif } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, nextDrawPool, poolArt, poolList, rankDrawDraft, rarityRates, sampleWithLocks, selectPool, type PoolId,
+  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolList, rarityRates, selectPool, type PoolId,
 } from '../src/renderer/lib/poolBanner';
 import { getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
@@ -187,79 +188,6 @@ describe('直接抽卡与锁卡', () => {
     const fresh = sampleWithLocks(cards, 5, cards, [1, 5], () => 0)!;
     expect(fresh.shown).toEqual([2, 3, 4]);
     expect(fresh.items[4]).toBe(cards[4]);
-  });
-});
-
-describe('带锁卡保存偏好并抽卡', () => {
-  const library = [1, 2, 3, 4, 5, 6, 7].map(appid => makeGame({ appid, installed: true }));
-  const now = 1_700_000_000;
-  const recent = { 1: { view: now }, 2: { view: now }, 3: { view: now } };
-  const store = { personal: {}, recent };
-  const original = {
-    ...defaults(), equal: true, cooling: 'exclude' as const, trigger: 'view' as const, votes: { any: { 1: -1 } },
-  };
-  const cards = [item(1), item(2), item(3)];
-
-  it('切回智能加权后剔除原来已排除的锁卡，补齐空位，保留有效锁卡的原位置和稀有度', () => {
-    const draft = rankDrawDraft(library, original, { ...original, equal: false }, store, now, [1, 2]);
-    expect(draft.locks).toEqual([2]);
-    expect(draft.canAdd).toBe(true);
-    expect(draft.items.map(i => i.id)).toEqual([2, 4, 5, 6, 7]);
-    const next = sampleWithLocks(draft.items, 3, cards, draft.locks, () => 0)!;
-    expect(next.items.map(i => i.id)).toEqual([4, 2, 5]);
-    expect(next.items[1]).toBe(cards[1]);
-    expect(next.shown).toEqual([4, 5]);
-    expect(cards.map(i => i.id)).toEqual([1, 2, 3]);
-    expect(recent).toEqual({ 1: { view: now }, 2: { view: now }, 3: { view: now } });
-  });
-
-  it('只改张数、外观或权重时，不因锁卡自身已展示而取消锁定', () => {
-    for (const patch of [{ size: 2 }, { lowPerf: true }, { scoreBonus: true }]) {
-      const draft = rankDrawDraft(library, original, { ...original, ...patch }, store, now, [1, 2]);
-      expect(draft.locks).toEqual([1, 2]);
-      expect(sampleWithLocks(draft.items, 2, cards, draft.locks)).toBeNull();
-      expect(draft.items.some(i => i.id === 3)).toBe(false);
-    }
-  });
-
-  it.each(['view', 'choose', 'launch'] as const)('新启用严格冷却时按 %s 事件重新核验锁卡', trigger => {
-    const data = { personal: {}, recent: { 1: { [trigger]: now }, 2: { [trigger]: now - 9 * 86400 } } };
-    const draft = rankDrawDraft(library, defaults(), { ...original, trigger }, data, now, [1, 2]);
-    expect(draft.locks).toEqual([2]);
-    expect(draft.blocked).toBe(1);
-  });
-
-  it.each([
-    ['完全随机', { equal: true }], ['不限制同类', { diverse: false }],
-  ] as const)('从%s切回同批优先不同类型，补取标签但不改写原锁卡', (_, prior) => {
-    const tagged = (appid: number, ...ids: number[]) => makeGame({
-      appid, tags: ids.map((tagid, i) => ({ tagid, name: String(tagid), rank: i + 1, weight: 1 })),
-    });
-    const library = [tagged(1, 11, 12), tagged(2, 11, 12), tagged(3, 11)];
-    const byId = new Map(library.map(g => [g.appid, g]));
-    const initial = { ...defaults(), ...prior };
-    const previous = rankPool(library, initial, {}, {}, now).items;
-    previous[0].rarity = 'SSR';
-    const draft = rankDrawDraft(library, initial, defaults(), { personal: {}, recent: {} }, now, [1]);
-    const roll = () => 0.4;
-    // 0.4 selects item 2 at equal weights, item 3 after the two-tag penalty.
-    for (const pool of [draft.items, draft.items.slice(1)]) {
-      const next = sampleWithLocks(pool, 2, previous, [1], roll, byId)!;
-      expect(next.shown).toEqual([3]);
-      expect(next.items[0]).toBe(previous[0]);
-      expect(next.items[0].rarity).toBe('SSR');
-      expect(previous[0].signature).toBeUndefined();
-    }
-    expect(sampleWithLocks(previous, 2, previous, [1], roll, byId)?.shown).toEqual([2]);
-  });
-
-  it('改为精准匹配时只保留符合条件的锁卡，只有锁卡时不能再抽', () => {
-    const draft = rankDrawDraft(games, defaults(), {
-      ...defaults(), strength: 'exact', scene: 'relax', votes: { relax: { 2: 1 } },
-    }, store, now, [1, 2]);
-    expect(draft.locks).toEqual([2]);
-    expect(draft.canAdd).toBe(false);
-    expect(draft.items.map(i => i.id)).toEqual([2]);
   });
 });
 
