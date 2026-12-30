@@ -16,6 +16,7 @@ Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有
 | [极简模式](MINIMAL_MODE.md) | [视图](../src/renderer/components/MinimalView.tsx) · [过滤与抽选](../src/core/minimal.ts) · [本地拼音](../src/renderer/lib/minimalPinyin.ts) · [桌面验收](../scripts/minimal-smoke.mjs) |
 | 普通与沉浸抽选 | [PickerPage](../src/renderer/pages/PickerPage.tsx) → [pickerStore](../src/main/pickerStore.ts) · [batch](../src/core/batch.ts) · [picker](../src/core/picker.ts) |
 | 偏好与演出 | [PickerSettings](../src/renderer/pages/PickerSettings.tsx) · [PackReveal](../src/renderer/pages/PackReveal.tsx) · [ImmersivePackModal](../src/renderer/pages/ImmersivePackModal.tsx) · [主题表](../src/renderer/fx/themeBundles.ts) |
+| 主题、声音及模型回退 | [界面与素材对应](../THEMES.md) · [普通与沉浸入口](../EFFECTS.md) · [音效路由](../src/renderer/fx/soundEngine.js) · [卡面规则](../src/core/cardRarity.ts) |
 | 库存、搜索、中文名 | [LibraryPage](../src/renderer/pages/LibraryPage.tsx) · [librarySearch](../src/core/librarySearch.ts) · [NameFixPage](../src/renderer/pages/NameFixPage.tsx) |
 | 分组与收藏架 | [GroupsPage](../src/renderer/pages/GroupsPage.tsx) · [Showcase](../src/renderer/components/Showcase.tsx) · [分组规则](../src/core/groups.ts) · [Steam 收藏夹](../src/main/steamCollections.ts) |
 | 账号与同步 | [SyncSettingsPage](../src/renderer/pages/SyncSettingsPage.tsx) · [本机读取](../src/main/localSteam.ts) · [会话](../src/main/steamSession.ts) · [个人库同步](../src/main/ownedSync.ts) |

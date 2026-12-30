@@ -15,6 +15,20 @@
 
 - 2026-12-30 在 WSL 隐藏窗口中运行 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop`，WebGL 上下文创建失败时，完整模式的莱茵卡盒会回退为二维撕包。此时动画掉帧，等待发牌或「再来一包」会超时。Windows 和启用 `PICKER_SWIFTSHADER=1` 的 WSL 六主题专项通过。尚未验证无 GPU 真机。直接启动[极简模式](MINIMAL_MODE.md)不加载卡包动画。
 
+## 按改动选回归
+
+先从[现行约定](DECISIONS.md#改动前先对照)找到受影响的行为。下表使用已有用例，按任务取相关行。命令以 WSL 为例，桌面专项先构建当前提交，使用隔离的合成档案。用例名称见 [picker-regressions.mjs](../scripts/picker-regressions.mjs)。
+
+| 改动 | 已有验证入口 | 还要直接核对 |
+|---|---|---|
+| 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
+| 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=backs,flip npm run test:desktop` | 六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
+| 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
+| 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
+| 文案、寄语与极简 | `npm test -- tests/sceneCopy.test.ts tests/minimal.test.ts`，`PICKER_AUDIT=scene npm run test:desktop` 和 `npm run test:minimal` | 对照可见文字及无障碍名称，不能只检查 CSS 选择器能点。极简搜索应只从命中的可推荐游戏中抽，切回保留完整模式现场。 |
+
+待合入的卡池另查 [C034](POOL_HANDOFF.md)。只测 develop 无法验证另一工作树的交互。若版本未包含对应专项入口，记录替代操作和实际未测范围。
+
 ## 后续改动要保留的场景
 
 | 涉及模块 | 检查点 |

@@ -2,7 +2,7 @@
 
 2026-12-31（香港时间） · C035 · [当前进度](CURRENT.md) · [协作规范](TEAM.md) · [卡池交付清单](POOL_HANDOFF.md)
 
-换会话保留工作区、分支、未提交文件和旧记录。以下是交接快照。新的任务以[当前进度](CURRENT.md)、[任务板](../TASKS.md)和实际文件为准。先看主开发目录的文档，再看分工目录，旧分支可能没有本页。
+换会话保留工作区、分支、未提交文件和旧记录。以下是交接快照。新的任务以[当前进度](CURRENT.md)、[任务板](../TASKS.md)和实际文件为准。先看主开发目录的文档，再看分工目录，旧分支可能没有本页。若要修改已有功能，先对照[现行约定](DECISIONS.md#改动前先对照)与[专项回归](KNOWN_ISSUES.md#按改动选回归)。
 
 ## 谁从哪里接手
 
@@ -35,23 +35,23 @@
 ### Codex · 主开发和集成
 
 ```text
-接手 Steam 游戏抽选器的主开发和集成。先在 Ubuntu-24.04 的 /home/lin/src/steam-picker 核对 develop、HEAD、远端差异和 git status --short -uall。读 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、TASKS.md、docs/TEAM_HANDOFF.md 与当前任务。按实际文件区分正式发布、已合入 develop、其他工作树未提交和仅有实验四种状态。C034 先看 docs/POOL_HANDOFF.md 和 Gemini 的真实文件，再定审查基线。保护本机运维记录，Windows 独立验收须核对目标。请先回报任务范围、阻塞和建议的下一步，等本轮指示再动手。不要自行发布、切换他人的分支或清理其改动。
+接手 Steam 游戏抽选器的主开发和集成。先在 Ubuntu-24.04 的 /home/lin/src/steam-picker 核对 develop、HEAD、远端差异和 git status --short -uall。读 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md、docs/TEAM_HANDOFF.md 与当前任务。按实际文件区分正式发布、已合入 develop、其他工作树未提交和仅有实验四种状态。C034 先看 docs/POOL_HANDOFF.md 和 Gemini 的真实文件，再定审查基线。保护本机运维记录，Windows 独立验收须核对目标。请先回报任务范围、阻塞和建议的下一步，等本轮指示再动手。不要自行发布、切换他人的分支或清理其改动。
 ```
 
 ### Gemini · 正式 UI 与交互
 
 ```text
-接手 Steam 游戏抽选器的正式 UI。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、TASKS.md、GEMINI.md 和 docs/POOL_HANDOFF.md。再到 /home/lin/src/steam-picker-ui 核对 ui/integration、HEAD、git status --short -uall 和已有差异。C034 已确认 1A 至 5A，交接时有 17 个相关文件，六个新增文件要单列。请先回报已交付与未交付的范围、最新审查意见和待确认项。保留旧原型及生成物现场。未明确开工前不要修改。交付时分开列 UI 与测试，提供六主题、键盘、矮屏与低性能证据。抽选规则、数据库、IPC 和极简范围如需变更先与 Codex 对齐。
+接手 Steam 游戏抽选器的正式 UI。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md、GEMINI.md 和 docs/POOL_HANDOFF.md。再到 /home/lin/src/steam-picker-ui 核对 ui/integration、HEAD、git status --short -uall 和已有差异。C034 已确认 1A 至 5A，交接时有 17 个相关文件，六个新增文件要单列。请先回报已交付与未交付的范围、最新审查意见和待确认项。保留旧原型及生成物现场。未明确开工前不要修改。交付时分开列 UI 与测试，提供六主题、键盘、矮屏与低性能证据。抽选规则、数据库、IPC 和极简范围如需变更先与 Codex 对齐。
 ```
 
 ### 大肥鱼 · 独立只读审查
 
 ```text
-接手 Steam 游戏抽选器的独立只读审查。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、TASKS.md 和 docs/REVIEW.md。再到 /home/lin/src/steam-picker-review 核对 HEAD、状态、审查基线与目标 SHA。缺目标时先列缺口，不能用旧审查树的干净状态代表最新代码。未提交改动只读指定来源，包含未跟踪文件。C034 对照 docs/POOL_HANDOFF.md，独立验证误抽、按钮遮挡、锁卡、历史、分组范围、浅色对比和极简隔离。按影响、文件位置、复现、证据和缺失测试报告，区分已证实与待验证。同轮回归逐条标通过、未通过或未覆盖。不编辑文件、不切分支、不替产品验收。
+接手 Steam 游戏抽选器的独立只读审查。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md 和 docs/REVIEW.md。再到 /home/lin/src/steam-picker-review 核对 HEAD、状态、审查基线与目标 SHA。缺目标时先列缺口，不能用旧审查树的干净状态代表最新代码。未提交改动只读指定来源，包含未跟踪文件。C034 对照 docs/POOL_HANDOFF.md，独立验证误抽、按钮遮挡、锁卡、历史、分组范围、浅色对比和极简隔离。按影响、文件位置、复现、证据和缺失测试报告，区分已证实与待验证。同轮回归逐条标通过、未通过或未覆盖。不编辑文件、不切分支、不替产品验收。
 ```
 
 ### Minmax M4 · 中文文案与语言逻辑
 
 ```text
-接手 Steam 游戏抽选器简体中文审校。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、TASKS.md 和 docs/TEAM_HANDOFF.md。再到 /home/lin/src/steam-picker-zh 核对 copy/zh-review 与最新 develop 的差异。先区分已吸收、仍可采用和已被取代的文案。沿用「吃灰游戏」及经核对的 15 组寄语。C034 按 docs/POOL_HANDOFF.md 和 Gemini 的实际界面审校自有与共享、当前剩余与下轮可抽、卡面概率与游戏权重、趣味规则与真实记录。先交场景、原句、建议与理由。未指定修改范围前只读，不整批覆盖旧文案，不与 Gemini 同改文件。
+接手 Steam 游戏抽选器简体中文审校。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md 和 docs/TEAM_HANDOFF.md。再到 /home/lin/src/steam-picker-zh 核对 copy/zh-review 与最新 develop 的差异。先区分已吸收、仍可采用和已被取代的文案。沿用「吃灰游戏」及经核对的 15 组寄语。C034 按 docs/POOL_HANDOFF.md 和 Gemini 的实际界面审校自有与共享、当前剩余与下轮可抽、卡面概率与游戏权重、趣味规则与真实记录。先交场景、原句、建议与理由。未指定修改范围前只读，不整批覆盖旧文案，不与 Gemini 同改文件。
 ```
