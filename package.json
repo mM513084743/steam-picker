@@ -42,7 +42,7 @@
     "start:all": "node scripts/start.mjs",
     "start:quick": "node scripts/start.mjs --quick",
     "start:smoke": "node scripts/start.mjs --smoke",
-    "build": "npm run build:renderer && npm run build:page && npm run build:main",
+    "build": "npm run build:renderer && npm run build:main",
     "build:renderer": "vite build && vite build --config vite.shelf.config.mts",
     "build:main": "node scripts/build-main.mjs",
     "build:page": "node scripts/build-page.mjs",

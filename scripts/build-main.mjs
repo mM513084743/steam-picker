@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The main process embeds the page API and reads all three exports at runtime.
+// A previous build may have left only the API in dist/page.
+import './build-page.mjs';
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const pageApiFile = path.join(root, 'dist', 'page', 'familyPageApi.js');
-if (!fs.existsSync(pageApiFile)) {
-  console.error('[build-main] 缺少 dist/page/familyPageApi.js，请先运行 npm run build:page');
-  process.exit(1);
-}
-const pageScript = fs.readFileSync(pageApiFile, 'utf8');
+const pageScript = fs.readFileSync(path.join(root, 'dist', 'page', 'familyPageApi.js'), 'utf8');
 
 /** 把页面脚本作为字符串模块提供给主进程 */
 const virtualPageScript = {
