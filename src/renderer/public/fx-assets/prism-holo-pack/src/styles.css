@@ -1114,6 +1114,15 @@ html[data-studio-light="day"] .stage-backdrop-light {
   transition: box-shadow 0.28s var(--ease-out), border-color 0.28s var(--ease-out);
 }
 
+/* ImmersivePackModal maps the drawn UR to secret. Other packs keep their own backs. */
+html:is([data-pack-theme="forest"], [data-pack-theme="prism"]) .card-back {
+  background-image: url("../../card-back-compass.webp");
+  background-size: 100% 100%;
+}
+html:is([data-pack-theme="forest"], [data-pack-theme="prism"]) .card.rarity-secret .card-back {
+  background-image: url("../../card-back-emperor.webp"), url("../../card-back-compass.webp");
+}
+
 .card-back-guilloche,
 .card-back-crest,
 .card-back-top,

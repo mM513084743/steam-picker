@@ -7,7 +7,10 @@ import { useToast } from './Toast';
 
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
-export function SnapshotImporter({ onImported }: { onImported: () => void | Promise<void> }) {
+export function SnapshotImporter({ onImported, onCommitting }: {
+  onImported: () => void | Promise<void>;
+  onCommitting?: (active: boolean) => void;
+}) {
   const api = getApi();
   const notify = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -75,6 +78,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
   const confirmImport = async () => {
     if (!rawText || importing) return;
     setImporting(true);
+    onCommitting?.(true);
     setImportErrors([]);
     try {
       const result = await api.importSnapshot(rawText);
@@ -101,6 +105,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
       notify(message, 'error');
     } finally {
       setImporting(false);
+      onCommitting?.(false);
     }
   };
 
@@ -201,7 +206,7 @@ export function SnapshotImporter({ onImported }: { onImported: () => void | Prom
                 {formatIso(preview.generatedAt)}
               </div>
             </div>
-            <button type="button" className="icon-btn" onClick={reset} aria-label="取消预览">
+            <button type="button" className="icon-btn" onClick={reset} disabled={importing} aria-label="取消预览">
               <X size={17} />
             </button>
           </div>

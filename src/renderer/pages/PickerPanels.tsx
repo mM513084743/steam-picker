@@ -1,23 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { type GameView, type UserStatePatch } from '../../shared/types';
 import { normal, untilTime, type Personal, type Preferences } from '../../core/batch';
 import { formatDateTime } from '../lib/format';
 import { Labeled } from './PickerSettings';
+import { openDialog } from '../components/dialogFocus';
 import { getApi, cleanError } from '../api';
 import { useToast } from '../components/Toast';
 
 export function Panel({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
+  useLayoutEffect(() => openDialog(ref.current!), []);
   return (
     <dialog
       ref={ref}
       className="pk-panel"
+      aria-label={title}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();

@@ -1,10 +1,62 @@
-// CC0 theme samples, see public/fx-assets/theme-sfx/sources.txt.
-const THEMES = ['forest', 'prism', 'balatro', 'endfield', 'rhine', 'apple'];
+// The original CC0 recordings use the slightly faster playback of the first mix.
+function classic(file, gain, rate = 1) {
+  return { url: `./fx-assets/sfx-cc0/${file}`, gain, rate: rate * 1.06 };
+}
 
-const SAMPLE_MAP = Object.fromEntries(THEMES.map(theme => [
-  theme, Object.fromEntries(Object.entries({ click: 0.52, flip: 0.46, open: 0.76, reveal: 0.66 })
-    .map(([cue, gain]) => [cue, [{ cue, gain, url: `./fx-assets/theme-sfx/${theme}-${cue}.wav` }]])),
-]));
+// Keep the newer mix for ordinary Forest, Prism and Apple interactions.
+function themeSamples(theme) {
+  const sample = (cue, gain, rate = 1) => [{ cue, gain, rate, url: `./fx-assets/theme-sfx/${theme}-${cue}.wav` }];
+  return {
+    click: sample('click', 0.52),
+    flip: sample('flip', 0.46),
+    open: sample('open', 0.76, theme === 'prism' ? 1.06 : 1),
+    reveal: sample('reveal', 0.66),
+  };
+}
+
+const SAMPLE_MAP = {
+  forest: themeSamples('forest'),
+  prism: themeSamples('prism'),
+  balatro: {
+    click: [classic('balatro/press.mp3', 0.74)],
+    flip: [classic('balatro/snap.mp3', 0.84)],
+    open: [classic('balatro/start.mp3', 0.84)],
+    reveal: [classic('balatro/level-up.mp3', 0.82)],
+  },
+  endfield: {
+    click: [classic('wyzowl/ef-click.wav', 0.88)],
+    flip: [classic('wyzowl/ef-flip.wav', 0.88)],
+    open: [
+      classic('wyzowl/ef-lock.wav', 0.92, 0.95),
+      { ...classic('wyzowl/ef-metal.wav', 0.48, 0.92), delaySec: 0.24, fadeAfterSec: 0.32, fadeDurSec: 0.24 },
+    ],
+    reveal: [
+      classic('wyzowl/ef-switch.wav', 0.90),
+      { ...classic('wyzowl/ef-latch.wav', 0.82, 0.96), delaySec: 0.14 },
+    ],
+  },
+  rhine: {
+    click: [classic('wyzowl/rl-click.wav', 0.84, 1.05)],
+    flip: [classic('wyzowl/rl-flip.wav', 0.84)],
+    open: [
+      classic('wyzowl/rl-gslide.wav', 0.82),
+      { ...classic('wyzowl/rl-pslide.wav', 0.74), delaySec: 0.22 },
+    ],
+    reveal: [
+      classic('wyzowl/rl-unlock.wav', 0.84, 1.05),
+      { ...classic('wyzowl/rl-gtouch.wav', 0.62, 1.08), delaySec: 0.22 },
+    ],
+  },
+  apple: themeSamples('apple'),
+};
+const THEMES = Object.keys(SAMPLE_MAP);
+
+// The switcher lives in the host, outside the immersive frame's sound controller.
+const IMMERSIVE_CLICKS = {
+  forest: classic('forest/select.mp3', 0.72),
+  prism: classic('prism/select.mp3', 0.72),
+  apple: classic('apple/select.mp3', 0.70),
+};
 
 class SoundEngine {
   constructor() {
@@ -12,7 +64,7 @@ class SoundEngine {
     this.enabled = false;
     this.activeTheme = 'forest';
     this.master = null;
-    /** @type {Record<string, { gain: GainNode, timers: number[], sources: Set<AudioScheduledSourceNode> }>} */
+    /** @type {Record<string, { gain: GainNode, generation: number, timers: number[], sources: Set<AudioScheduledSourceNode> }>} */
     this.channels = {};
     /** @type {Map<string, Promise<ArrayBuffer | null>>} */
     this.rawPromises = new Map();
@@ -61,6 +113,8 @@ class SoundEngine {
   stopChannel(theme) {
     const ch = this.channels[theme];
     if (!ch) return;
+    // Decoding can finish after a fast mute/unmute or a round trip between themes.
+    ch.generation++;
     for (const id of ch.timers) window.clearTimeout(id);
     ch.timers.length = 0;
     for (const src of ch.sources) {
@@ -108,7 +162,7 @@ class SoundEngine {
       const gain = ctx.createGain();
       gain.gain.value = theme === this.activeTheme ? 1 : 0;
       gain.connect(this.master);
-      this.channels[theme] = { gain, timers: [], sources: new Set() };
+      this.channels[theme] = { gain, generation: 0, timers: [], sources: new Set() };
     }
     return this.channels[theme];
   }
@@ -183,8 +237,9 @@ class SoundEngine {
     const fadeAfter = typeof entry === 'string' ? 0 : (entry.fadeAfterSec ?? 0);
     const fadeDur = typeof entry === 'string' ? 0 : (entry.fadeDurSec ?? 0.6);
 
+    const generation = ch.generation;
     const trigger = (buf) => {
-      if (!buf || theme !== this.activeTheme || !this.enabled) return;
+      if (!buf || generation !== ch.generation || theme !== this.activeTheme || !this.enabled) return;
       const t0 = ctx.currentTime;
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -200,7 +255,7 @@ class SoundEngine {
         }
         src.isFlip = true;
       }
-      src.playbackRate.value = rate * (entry.cue === 'open' && theme === 'prism' ? 1.06 : 1);
+      src.playbackRate.value = rate;
       const g = ctx.createGain();
       g.gain.setValueAtTime(gAmt, t0);
       if (fadeAfter > 0) {
@@ -236,12 +291,34 @@ class SoundEngine {
     }
   }
 
+  /** Short latch transient for the Endfield opening */
+  playEndfieldLatch() {
+    const key = 'endfield';
+    if (key !== this.activeTheme || !this.enabled) return;
+    const ch = this.getChannel(key);
+    const ctx = this.ctx;
+    if (!ch || !ctx) return;
+    const t = ctx.currentTime;
+
+    const bolt = ctx.createOscillator();
+    const bg = ctx.createGain();
+    bolt.type = 'triangle';
+    bolt.frequency.setValueAtTime(480, t);
+    bolt.frequency.exponentialRampToValueAtTime(185, t + 0.075);
+    bg.gain.setValueAtTime(0.19, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
+    bolt.connect(bg).connect(ch.gain);
+    this.track(key, bolt);
+    bolt.start(t);
+    bolt.stop(t + 0.12);
+  }
+
   /** Unified isolated UI click per theme */
-  playUiClick(theme = this.activeTheme) {
+  playUiClick(theme = this.activeTheme, surface = 'normal') {
     const key = THEMES.includes(theme) ? theme : this.activeTheme;
     if (key !== this.activeTheme) this.setTheme(key);
-    const entries = SAMPLE_MAP[key]?.click;
-    if (entries?.[0]) this.playSample(key, entries[0], 0, 0.75);
+    const click = surface === 'immersive' ? IMMERSIVE_CLICKS[key] : undefined;
+    this.playSample(key, click ?? SAMPLE_MAP[key].click[0]);
   }
 
   /** Unified isolated card flip per theme */
@@ -260,9 +337,8 @@ class SoundEngine {
     if (key !== this.activeTheme) return;
 
     const cue = phase === 'open' ? 'open' : 'reveal';
-    const entries = SAMPLE_MAP[key]?.[cue] || [];
-
-    if (entries[0]) this.playSample(key, entries[0]);
+    for (const entry of SAMPLE_MAP[key][cue]) this.playSample(key, entry, entry.delaySec);
+    if (key === 'endfield' && cue === 'open') this.playEndfieldLatch();
   }
 
   playPackTear(isPrism = false) { this.playThemeStage(isPrism ? 'prism' : 'forest', 'open'); }

@@ -26,6 +26,7 @@ export function isInBasePool(game: GameView): boolean {
 }
 
 function matchesTags(game: GameView, filters: PickerFilters): boolean {
+  if (!filters.excludeTagIds.length && !filters.tagIds.length) return true;
   const tagSet = new Set(game.tags.map((t) => t.tagid));
   if (filters.excludeTagIds.some((id) => tagSet.has(id))) return false;
   if (filters.tagIds.length === 0) return true;

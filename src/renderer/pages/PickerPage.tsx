@@ -1,3 +1,4 @@
+import { manualMembership } from '../../core/groups';
 import { HistoryCalendar } from './HistoryCalendar';
 import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
@@ -5,7 +6,7 @@ import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
-import { createQuoteRotator, getSceneCopy } from '../lib/sceneCopy';
+import { getSceneCopy, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
@@ -39,6 +40,8 @@ import {
   emptyFilters,
   normal,
   rankPool,
+  recentBatchLimit,
+  retainBatches,
   sample,
   type Batch,
   type Command,
@@ -68,6 +71,7 @@ const titles = {
 };
 type Tab = keyof typeof titles;
 type Props = {
+  sceneQuotes: ReturnType<typeof createSceneQuoteSession>;
   fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
@@ -75,6 +79,7 @@ type Props = {
   refreshKey: number;
   onOpenGame: (context: DetailContext) => void;
   onGoSync: () => void;
+  onMinimal: () => void;
   onSetPlaytimeTrusted: (trusted: boolean) => void;
   onChanged: () => void;
 };
@@ -132,6 +137,7 @@ export function PickerPage(props: Props) {
   );
 }
 function Picker({
+  sceneQuotes,
   fromLibrary,
   origin,
   back,
@@ -141,6 +147,7 @@ function Picker({
   onOpenGame,
   onChanged,
   onGoSync,
+  onMinimal,
   onSetPlaytimeTrusted,
 }: Props & { initial: PickState; meta: PickerMeta }) {
   const api = getApi(),
@@ -154,10 +161,12 @@ function Picker({
       : initial,
   );
   useEffect(() => {
-    setStore((prev) =>
-      fromLibrary ? {...initial, prefs: prev.prefs} :
-      origin ? { ...initial, prefs: { ...initial.prefs!, scope: prev.prefs?.scope } } : initial,
-    );
+    setStore(prev => {
+      const history = retainBatches(initial.history, prev.history.slice(recentBatchLimit));
+      const prefs = fromLibrary ? prev.prefs : origin
+        ? { ...initial.prefs!, scope: prev.prefs?.scope } : initial.prefs;
+      return { ...initial, history, prefs };
+    });
   }, [initial, origin, fromLibrary]);
   const persistent = (prefs: Preferences): Preferences => {
     const saved = initial.prefs!;
@@ -217,21 +226,10 @@ function Picker({
   const batchKey = batch?.key;
   const sceneCopy = builtins.includes(scene) ? getSceneCopy(scene.id) : null;
   const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
-  const rotatorRef = useRef<ReturnType<typeof createQuoteRotator>>(null);
-  const previousQuote = useRef({ scene: p.scene, batchKey });
   const [quote, setQuote] = useState<string | null>(null);
   useLayoutEffect(() => {
-    // A repeated mount effect or clearing the current batch must not consume another quote.
-    const previous = previousQuote.current;
-    previousQuote.current = { scene: p.scene, batchKey };
-    if (!sceneCopy) {
-      setQuote(null);
-      return;
-    }
-    const rotator = rotatorRef.current ??= createQuoteRotator();
-    const advance = previous.scene !== p.scene || (batchKey !== undefined && previous.batchKey !== batchKey);
-    setQuote(advance ? rotator.next(sceneCopy.id, quoteDay) : rotator.current(sceneCopy.id, quoteDay));
-  }, [p.scene, batchKey, sceneCopy, quoteDay]);
+    setQuote(sceneQuotes.read(sceneCopy, batchKey, quoteDay));
+  }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.
@@ -454,7 +452,7 @@ function Picker({
     }
   }
   function resetSelection() {
-    settleAllCards();
+    clearTimeout(motionTimer.current);
     finish(false);
     select(0);
     light(0);
@@ -596,17 +594,18 @@ function Picker({
       locks: restart ? [] : activeLocks.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
+    const previous = restart ? [] : timeline.slice(0, pos + 1);
+    const updated = [...previous, next.key].slice(-recentBatchLimit);
+    const activeKeys = new Set(updated);
     setStore((s) => {
       const recent = { ...s.recent };
       for (const id of shown) recent[id] = { ...recent[id], view: next.at };
-      return { ...s, recent, history: [next, ...s.history].slice(0, 200) };
+      const history = retainBatches([next, ...s.history], s.history.filter(h => activeKeys.has(h.key)));
+      return { ...s, recent, history };
     });
     if (restart) skipIds([]);
     const viewed = [...(restart ? [] : seen), ...shown];
     markSeen(viewed);
-    const retained = new Set(store.history.slice(0, 199).map(h => h.key));
-    const previous = restart ? [] : timeline.slice(0, pos + 1).filter(key => key === null || retained.has(key));
-    const updated = [...previous, next.key].slice(-200);
     setTimeline(updated);
     go(updated.length - 1);
     resetSelection();
@@ -626,11 +625,21 @@ function Picker({
     select(selected === id ? 0 : id);
   }
   function decide() {
-    if (cards.length) {
-      light(0);
-      select(cards[Math.floor(Math.random() * cards.length)].id);
+    if (!cards.length || pending.current) return;
+    // R and the button share this path. Clearing the timers alone would leave the cards inert.
+    if (motion || revealPhase !== 'idle') {
+      clearTimeout(motionTimer.current);
+      animate(false);
+      settleAllCards();
+    } else {
       reveal();
     }
+    light(0);
+    select(cards[Math.floor(Math.random() * cards.length)].id);
+  }
+  function closeImmersive() {
+    immersiveClosed.current = true;
+    setImmersivePack(undefined);
   }
   function confirm(id = selected) {
     if (!batch || !cards.some((x) => x.id === id)) return;
@@ -639,6 +648,8 @@ function Picker({
       await write({ op: 'choose', id, key: batch.key });
       select(id);
       record('choose', id);
+      // The zoomed game may differ from the one confirmed after paging in details.
+      if (immersivePack?.key === batch.key) closeImmersive();
       finish(true);
     });
   }
@@ -671,16 +682,14 @@ function Picker({
     launchGameById(selected, batch.key);
   }
   function assignGroup(groupId: number) {
-    const ids = (store.groups ?? [])
-      .filter(
-        (g) =>
-          g.mode === 'manual' &&
-          !g.steam &&
-          (g.id === groupId ? !g.members.includes(menu) : g.members.includes(menu)),
-      )
-      .map((g) => g.id);
+    const expected = manualMembership(store.groups ?? [], menu);
+    const ids = expected.includes(groupId) ? expected.filter(id => id !== groupId) : [...expected, groupId];
     void run(async () => {
-      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids });
+      const groups = await api.groups(profile, { op: 'assign', appid: menu, ids, expected }).catch(async error => {
+        const latest = await api.groups(profile, { op: 'list' });
+        setStore(s => ({ ...s, groups: latest }));
+        throw error;
+      });
       setStore((s) => ({ ...s, groups }));
       if (p.scope?.include.includes(groupId) || p.scope?.exclude.includes(groupId)) reset();
       notify('已更新所属分组');
@@ -708,6 +717,11 @@ function Picker({
   function detail(id: number, compare = false) {
     open(null);
     onOpenGame(cards.some((c) => c.id === id) ? { id, items: cards, compare, pick: confirm } : { id });
+  }
+  function historyDetail(id: number, source?: Batch) {
+    if (!byId.has(id)) return notify('游戏已移出本地库');
+    open(null);
+    onOpenGame({ id, items: source?.items, history: true });
   }
   const feedback: Feedback = (id, value, patch, skip = false) => {
     const game = byId.get(id)!;
@@ -738,6 +752,9 @@ function Picker({
             setUndo(null);
             open(null);
             if (remove && cards.some((c) => c.id === id)) {
+              const referenced = new Set(timeline);
+              const prior = store.history.filter(h => referenced.has(h.key));
+              setStore(s => ({ ...s, history: retainBatches(s.history, prior) }));
               markSeen(seen);
               setTimeline(timeline);
               go(pos);
@@ -787,8 +804,7 @@ function Picker({
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
       if (outsideRange(h)) setRestoredOutside(true);
-      setStore((s) => ({ ...s, prefs: config,
-        history: s.history.slice(0,200).some(b => b.key === h.key) ? s.history.slice(0,200) : [...s.history.slice(0,200), h] }));
+      setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
       skipIds([]);
       markSeen(h.items.map((x) => x.id));
@@ -960,10 +976,7 @@ function Picker({
           onDrawAgain={drawImmersive}
           onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
           onOpenDetail={(id) => detail(id)}
-          onClose={() => {
-            immersiveClosed.current = true;
-            setImmersivePack(undefined);
-          }}
+          onClose={closeImmersive}
         />
       )}
       <Skyline id={bg} mode={p.backdrop} />
@@ -974,6 +987,9 @@ function Picker({
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
               <ChevronLeft /> 返回游戏库
             </button>}
+            <button type="button" className="mode-shortcut" data-testid="enter-minimal"
+              disabled={busy || !!motion || revealPhase !== 'idle' || !!immersivePack}
+              title="切换到极简模式" onClick={onMinimal}>极简</button>
             <button type="button" className="pk-appearance-trigger" popoverTarget="picker-appearance" aria-label="外观">
               <span className="pk-theme-dot" aria-hidden="true" />
               {THEME_BUNDLES.find(b => b.key === activeTheme)?.label} <ChevronDown />
@@ -1707,8 +1723,8 @@ function Picker({
                 </div>}
               </> : <p>最近 200 批 · 恢复其他批次会载入当时的抽卡条件。</p>}
               {!calendar && !store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
-              {(calendar ? archive?.history ?? [] : store.history.slice(0,200)).map((h) => (
-                <div className="pk-rule" key={h.key}>
+              {(calendar ? archive?.history ?? [] : store.history.slice(0, recentBatchLimit)).map((h) => (
+                <div className="pk-rule" data-batch-key={h.key} key={h.key}>
                   <small>
                     {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
                   </small>
@@ -1718,7 +1734,7 @@ function Picker({
                         title={'权重 ' + x.weight.toFixed(2)}
                         className={h.chosen === x.id ? 'marked' : ''}
                         key={x.id}
-                        onClick={() => (byId.has(x.id) ? detail(x.id) : notify('游戏已移出本地库'))}
+                        onClick={() => historyDetail(x.id, h)}
                       >
                         {x.name}
                         {x.rarity && ' · ' + x.rarity}{h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
@@ -1737,7 +1753,7 @@ function Picker({
                   key={x.id}
                   className="pk-link"
                   disabled={!byId.has(x.appid)}
-                  onClick={() => detail(x.appid)}
+                  onClick={() => historyDetail(x.appid)}
                 >
                   {x.name}
                   <small>{formatDateTime(x.drawnAt)}</small>

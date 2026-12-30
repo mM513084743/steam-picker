@@ -66,11 +66,17 @@ export type Group = {
   developers: string[];
   publishers: string[];
 };
+export function manualMembership(groups: Group[], appid: number): number[] {
+  return groups
+    .filter(g => g.mode === 'manual' && !g.steam && g.members.includes(appid))
+    .map(g => g.id);
+}
+
 export type GroupCommand =
   | { op: 'list' }
   | { op: 'save'; group: Group }
   | { op: 'delete'; id: number }
-  | { op: 'assign'; appid: number; ids: number[] };
+  | { op: 'assign'; appid: number; ids: number[]; expected: number[] };
 
 export function emptyGroup(): Group {
   return {

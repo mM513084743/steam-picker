@@ -22,6 +22,10 @@ it('ranks exact titles, abbreviations and tags without losing broad matches', ()
   expect(searchRank(g, '黑魂')).toBe(2);
   expect(searchRank({ ...g, name: '别的', nameOriginal: '' }, '黑魂')).toBe(1);
   expect(searchRank({ ...g, name: '别的' }, '黑魂')).toBe(2);
+  expect(searchRank({ ...g, name: '黑魂：外传', nameFamily: '黑魂' }, '黑魂')).toBe(5);
+  expect(searchRank({ ...g, nameSchinese: '黑魂重制版' }, '黑魂')).toBe(4);
+  expect(searchRank({ ...g, name: '魂系黑魂' }, '黑魂')).toBe(3);
+  expect(searchRank({ ...g, note: 'Co-Op' }, 'co-op')).toBe(1);
 });
 it('does not invent scores when data is missing', () => {
   expect(parseMetadata({ reviews: { summary_filtered: { percent_positive: 99, review_count: 0 } } })).toEqual(

@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { AppDatabase } from './db';
 import type { GameView } from '../shared/types';
-import { groupFilter, ruleNames, emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
+import { groupFilter, manualMembership, ruleNames, emptyGroup, hasRule, type Group, type GroupCommand } from '../core/groups';
 
 export function createGroupTable(db: Database.Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS library_groups (
@@ -140,6 +140,10 @@ export function groupCommand(app: AppDatabase, profile: number, cmd: GroupComman
       if (!db.prepare('DELETE FROM library_groups WHERE profile_id=? AND id=?').run(profile, cmd.id).changes)
         throw Error('分组已不存在，请刷新后重试');
     } else if (cmd.op === 'assign' && idOk(cmd.appid)) {
+      const expected = new Set(ids(cmd.expected));
+      const current = manualMembership(groups, cmd.appid);
+      if (expected.size !== current.length || current.some(id => !expected.has(id)))
+        throw Error('游戏分组已经更新，未覆盖现有归属。请重新选择。');
       const selected = new Set(ids(cmd.ids));
       const manual = groups.filter((g) => g.mode === 'manual' && !g.steam);
       if ([...selected].some((id) => !manual.some((g) => g.id === id))) throw Error('请选择当前档案的手动组');

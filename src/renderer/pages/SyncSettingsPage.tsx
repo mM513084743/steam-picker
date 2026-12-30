@@ -151,11 +151,11 @@ function OneClickHubPanel({
     }
   };
 
-  const runQuickLocal = async (steamid: string) => {
+  const runQuickLocal = async (token: string) => {
     if (quickBusyId || running) return;
-    setQuickBusyId(steamid);
+    setQuickBusyId(token);
     try {
-      const res = await api.localQuickSync(steamid, syncHiddenEnabled);
+      const res = await api.localQuickSync(token, syncHiddenEnabled);
       if (res.ok) {
         notify(res.message ?? '本机免登录建库完成', 'success');
         await onChanged();
@@ -279,17 +279,15 @@ function OneClickHubPanel({
           <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
             {localAccounts.map((acc) => (
               <button
-                key={acc.steamid}
+                key={acc.token}
                 type="button"
                 className="btn btn-secondary btn-sm"
-                data-testid={`local-quick-${acc.steamid}`}
+                data-testid={`local-quick-${acc.token}`}
                 disabled={quickBusyId !== null || running}
-                onClick={() => void runQuickLocal(acc.steamid)}
+                onClick={() => void runQuickLocal(acc.token)}
               >
-                {quickBusyId === acc.steamid ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
-                {acc.personaName}（{acc.steamidMasked} · 本机约 {acc.localAppCount} 款
-                {acc.hiddenCount > 0 ? ` · 隐藏 ${acc.hiddenCount}` : ''}）
-                {acc.mostRecent ? ' [最近登录]' : ''}
+                {quickBusyId === acc.token ? <Loader2 size={13} className="spin" /> : <HardDrive size={13} />}
+                {acc.personaName}（{acc.steamidMasked}）
               </button>
             ))}
           </div>
@@ -435,14 +433,12 @@ function ProfilePanel({
                         void run(p.id, () => onSetTrust(p.id, checked));
                       }}
                     />
-                    <span>
-                      <strong>把家庭共享时长算作我的</strong>
-                      <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
-                        <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
-                        <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
-                      </HelpTip>
-                    </span>
+                    <strong>把家庭共享时长算作我的</strong>
                   </label>
+                  <HelpTip label="家庭共享时长说明" title="把家庭共享时长算作我的">
+                    <p>把家庭共享游戏的游玩时长直接当作你本人的时长。</p>
+                    <p>默认关闭，家庭共享游戏的时长视为“未知”，不参与“没玩过 / 少于 2 小时”筛选。确认这些时长就是你自己玩的再打开。</p>
+                  </HelpTip>
                 </div>
               )}
             </div>
@@ -519,7 +515,16 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   const [exportResult, setExportResult] = useState<AliasExportResult | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const revision = useRef(0);
+  const exportRevision = useRef(0);
+  useEffect(() => () => { revision.current++; exportRevision.current++; }, []);
+  const invalidate = () => {
+    revision.current++;
+    setPreview(null);
+    setResult(null);
+  };
   const resetImport = () => {
+    revision.current++;
     setText('');
     setFileName('');
     setPreview(null);
@@ -533,7 +538,10 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       notify('文件过大（上限 5 MB）', 'error');
       return;
     }
+    invalidate();
+    const reading = revision.current;
     const content = await file.text();
+    if (revision.current !== reading) return;
     const guessed: 'csv' | 'json' = /\.json$/i.test(file.name) || content.trim().startsWith('[') || content.trim().startsWith('{') ? 'json' : 'csv';
     setFormat(guessed);
     setText(content);
@@ -552,7 +560,9 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       return;
     }
     try {
-      const p = await api.previewAliasImport(format, text);
+      const requested = ++revision.current;
+      const p = await api.previewAliasImport(boot.activeProfile!.id, format, text);
+      if (revision.current !== requested) return;
       setPreview(p);
       setResult(null);
     } catch (error) {
@@ -561,10 +571,13 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
   };
 
   const runImport = async () => {
-    if (!hasProfile || importing) return;
+    if (!hasProfile || importing || !preview?.ok || !preview.token) return;
     setImporting(true);
     try {
-      const res = await api.importAliases(format, text);
+      const requested = ++revision.current;
+      const res = await api.importAliases(boot.activeProfile!.id, format, text, preview.token);
+      if (revision.current !== requested) return;
+      setPreview(null);
       setResult(res);
       if (res.ok) {
         notify(
@@ -588,7 +601,9 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
       return;
     }
     try {
-      const res = await api.exportAliases(fmt);
+      const requested = ++exportRevision.current;
+      const res = await api.exportAliases(boot.activeProfile!.id, fmt);
+      if (exportRevision.current !== requested) return;
       if (res.ok && res.content !== undefined) {
         setExportResult(res);
         notify(`已生成 ${res.count ?? 0} 行别名（${fmt.toUpperCase()}）`, res.count ? 'success' : 'info');
@@ -636,14 +651,14 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               <button
                 type="button"
                 className={`segmented-item ${format === 'csv' ? 'active' : ''}`}
-                onClick={() => setFormat('csv')}
+                onClick={() => { invalidate(); setFormat('csv'); }}
               >
                 CSV
               </button>
               <button
                 type="button"
                 className={`segmented-item ${format === 'json' ? 'active' : ''}`}
-                onClick={() => setFormat('json')}
+                onClick={() => { invalidate(); setFormat('json'); }}
               >
                 JSON
               </button>
@@ -657,9 +672,8 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
             placeholder={'appid,name_zh,source,confirmed\n220,半衰期2,import,1\n1145360,黑帝斯,import,1'}
             value={text}
             onChange={(event) => {
+              invalidate();
               setText(event.target.value);
-              setPreview(null);
-              setResult(null);
             }}
           />
           <div className="row gap-8 wrap">
@@ -676,7 +690,7 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
               type="button"
               className="btn btn-primary"
               data-testid="alias-import-button"
-              disabled={!text.trim() || !hasProfile || importing}
+              disabled={!preview?.ok || !preview.token || !hasProfile || importing}
               onClick={() => void runImport()}
             >
               {importing ? <Loader2 size={15} className="spin" /> : <FileUp size={15} />}
@@ -1090,20 +1104,38 @@ function ApiKeyPanel({
   const notify = useToast();
   const [apiKey, setApiKey] = useState('');
   const [steamidInput, setSteamidInput] = useState(
-    boot.activeProfile?.steamid ?? localAccounts[0]?.steamid ?? '',
+    boot.activeProfile?.steamid ?? '',
   );
   const [createProfile, setCreateProfile] = useState(!boot.activeProfile);
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
 
-  useEffect(() => {
-    if (boot.activeProfile?.steamid) {
-      setSteamidInput(boot.activeProfile.steamid);
-    } else if (!steamidInput && localAccounts[0]?.steamid) {
-      setSteamidInput(localAccounts[0].steamid);
+  const chooseLocal = async (token: string) => {
+    setSyncing(true);
+    try { changeTarget(await api.resolveLocalAccount(token)); }
+    catch (err) { notify(cleanError(err), 'error'); }
+    finally { setSyncing(false); }
+  };
+
+  const keyState = boot.settings.apiKeyState;
+  const keyLabel = {
+    none: '未设置',
+    session: '本次运行可用',
+    stored: '已加密保存在本机',
+    other: '其他档案的授权，当前不可用',
+    legacy: '旧版授权未绑定账号，请重新填写',
+    unavailable: '已保存的授权无法读取，请重新填写',
+  }[keyState];
+  const canReuse = boot.settings.hasApiKey && steamidInput.trim() === boot.activeProfile?.steamid;
+  const changeTarget = (id: string) => {
+    if (id !== steamidInput) {
+      setApiKey('');
+      setRemember(false);
+      setSummary(null);
     }
-  }, [boot.activeProfile?.steamid, localAccounts, steamidInput]);
+    setSteamidInput(id);
+  };
 
   const runSync = async () => {
     if (syncing) return;
@@ -1112,13 +1144,14 @@ function ApiKeyPanel({
       notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
       return;
     }
-    if (!apiKey.trim() && !boot.settings.hasApiKey) {
-      notify('请先填写 Steam Web API Key（或先保存一个）。', 'error');
+    if (!apiKey.trim() && !canReuse) {
+      notify('请填写这个 Steam 账号的 API Key。', 'error');
       return;
     }
     setSyncing(true);
     try {
       const res = await api.syncOwned({
+        expectedProfileId: boot.activeProfileId,
         apiKey: apiKey.trim(),
         remember,
         steamid: targetId,
@@ -1146,7 +1179,8 @@ function ApiKeyPanel({
     try {
       await api.clearApiKey();
       setApiKey('');
-      notify('已清除保存的 API Key', 'success');
+      setSummary(null);
+      notify('已清除临时和本机保存的 API Key', 'success');
       await onChanged();
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1166,7 +1200,7 @@ function ApiKeyPanel({
         <div className="info-pill">
           <span className="muted">API Key 状态</span>
           <strong className={boot.settings.hasApiKey ? 'text-green' : ''}>
-            {boot.settings.hasApiKey ? '已加密保存在本机' : '未保存'}
+            {canReuse || !boot.settings.hasApiKey ? keyLabel : '目标账号已变更，请重新填写'}
           </strong>
         </div>
         <div className="info-pill">
@@ -1185,14 +1219,16 @@ function ApiKeyPanel({
           data-testid="api-steamid-input"
           placeholder="17 位 SteamID64（如 76561198...）"
           value={steamidInput}
-          onChange={(e) => setSteamidInput(e.target.value)}
+          disabled={syncing || clearing}
+          onChange={(e) => changeTarget(e.target.value)}
         />
         {localAccounts.map((acc) => (
           <button
-            key={acc.steamid}
+            key={acc.token}
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => setSteamidInput(acc.steamid)}
+            disabled={syncing || clearing}
+            onClick={() => void chooseLocal(acc.token)}
           >
             填入 {acc.personaName}（{acc.steamidMasked}）
           </button>
@@ -1205,8 +1241,8 @@ function ApiKeyPanel({
           className="input grow mono"
           data-testid="api-key-input"
           placeholder={
-            boot.settings.hasApiKey
-              ? '已保存 API Key；留空直接同步，或输入新 Key 覆盖'
+            canReuse
+              ? '留空使用当前档案的授权，或输入新的 API Key'
               : '粘贴 32 位十六进制 Steam Web API Key'
           }
           value={apiKey}
@@ -1221,15 +1257,15 @@ function ApiKeyPanel({
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
-          disabled={syncing}
+          disabled={syncing || clearing}
           onClick={() => void runSync()}
         >
           {syncing ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           {!boot.activeProfile || createProfile ? '直接同步自己的游戏库与时长' : '同步时长并验证'}
         </button>
-        {boot.settings.hasApiKey && (
+        {keyState !== 'none' && (
           <button type="button" className="btn btn-danger-ghost" disabled={clearing} onClick={() => void clearKey()}>
-            清除已保存 Key
+            清除所有 API Key
           </button>
         )}
       </div>
@@ -1250,7 +1286,7 @@ function ApiKeyPanel({
       </label>
       <div className="muted small">
         Key 在 <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">Steam 社区开发者页面</a> 免费获取，必须与当前档案的 SteamID 属于同一账号。
-        同步时会额外请求一次含家庭许可的游戏清单：多出来的共享游戏如果全部能和本机记录的家庭共享时长对上，就自动开启「把家庭共享时长算作我的」；对不上就自动关闭（自己购买的游戏仍使用 API 时长）。
+        每个 Key 只用于授权时选择的账号。同步时会与之前保存的家庭库时长交叉验证。样本不足时保留原设置，时长不符时关闭共享时长信任。
         如果 API 返回的游戏大多不在当前游戏库里，会判定为账号不匹配并拒绝写入，避免混入其他账号的数据。
       </div>
 
@@ -1618,6 +1654,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         </button>
       }
     >
+      {boot.settings.proxyError && <div className="alert alert-error" role="alert">{boot.settings.proxyError}</div>}
       <div className="row gap-8 wrap align-center">
         <select
           className="select"
@@ -1635,9 +1672,15 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             type="text"
             className="input grow mono"
             data-testid="proxy-url-input"
+            autoComplete="off" spellCheck={false}
             placeholder="如 http://127.0.0.1:7890 或 socks5://127.0.0.1:10808"
             value={proxyUrl}
-            onChange={(e) => setProxyUrl(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value.includes('@')) {
+                setProxyUrl('');
+                notify('代理地址不能包含账号或密码。', 'error');
+              } else setProxyUrl(e.target.value);
+            }}
           />
         )}
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void saveProxy()}>
@@ -1803,7 +1846,7 @@ export function SyncSettingsPage({
                   </Section>
                 )}
                 {sourceMethod === 'api' && (
-                  <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                  <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 )}
                 {sourceMethod === 'snapshot' && (
                   <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
@@ -1822,7 +1865,7 @@ export function SyncSettingsPage({
                 >
                   <SteamPanel boot={boot} onChanged={onChanged} />
                 </Section>
-                <ApiKeyPanel boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
+                <ApiKeyPanel key={boot.activeProfileId} boot={boot} localAccounts={localAccounts} onChanged={onChanged} />
                 <SnapshotPanel boot={boot} library={library} onChanged={onChanged} />
               </>
             )}
@@ -1835,7 +1878,7 @@ export function SyncSettingsPage({
           <>
             <TagSyncPanel boot={boot} library={library} onChanged={onChanged} />
             <InstallPanel boot={boot} onScanInstall={onScanInstall} onChanged={onChanged} />
-            <AliasPanel boot={boot} onChanged={onChanged} />
+            <AliasPanel key={boot.activeProfileId} boot={boot} onChanged={onChanged} />
           </>
         )}
 

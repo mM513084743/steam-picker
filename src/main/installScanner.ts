@@ -64,10 +64,23 @@ function queryRegistryValue(key: string, valueName: string): string | null {
   }
 }
 
-export function linuxSteamRoots(home: string): string[] {
-  return ['.steam/steam', '.local/share/Steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam',
-    '.var/app/com.valvesoftware.Steam/data/Steam']
-    .map(relative => path.join(home, relative));
+export function linuxSteamRoots(home: string, dataHome?: string): string[] {
+  const flatpak = path.join(home, '.var/app/com.valvesoftware.Steam');
+  const roots = [
+    path.join(home, '.steam/steam'),
+    ...(dataHome && path.isAbsolute(dataHome) ? [path.join(dataHome, 'Steam')] : []),
+    path.join(home, '.local/share/Steam'),
+    path.join(home, '.steam/root'),
+    path.join(home, '.steam/debian-installation'),
+    path.join(flatpak, '.local/share/Steam'),
+    path.join(flatpak, 'data/Steam'),
+    path.join(flatpak, '.steam/steam'),
+  ];
+  return [...new Set(roots)];
+}
+
+function isDirectory(dir: string) {
+  try { return fs.statSync(dir).isDirectory(); } catch { return false; }
 }
 
 export function steamClientAvailable(file: string | null, platform: NodeJS.Platform = process.platform): boolean {
@@ -95,7 +108,7 @@ export function findSteamRoot(override?: string | null): SteamRootResult {
   const trimmed = (override ?? '').trim();
   if (trimmed) {
     const dir = normalizeDir(trimmed);
-    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+    if (isDirectory(dir)) {
       return { root: dir, source: 'override' };
     }
     return {
@@ -115,7 +128,7 @@ export function findSteamRoot(override?: string | null): SteamRootResult {
       const raw = queryRegistryValue(key, value);
       if (!raw) continue;
       const dir = normalizeDir(raw);
-      if (dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+      if (dir && isDirectory(dir)) {
         return { root: dir, source: 'registry' };
       }
     }
@@ -129,10 +142,12 @@ export function findSteamRoot(override?: string | null): SteamRootResult {
   } else if (process.platform === 'darwin') {
     fallbackCandidates.push(path.join(env.HOME ?? '', 'Library/Application Support/Steam'));
   } else {
-    if (env.HOME) fallbackCandidates.push(...linuxSteamRoots(env.HOME));
+    if (env.HOME) fallbackCandidates.push(...linuxSteamRoots(env.HOME, env.XDG_DATA_HOME));
+    const active = chooseLinuxRoot(fallbackCandidates);
+    if (active) return { root: normalizeDir(active), source: 'fallback' };
   }
   for (const candidate of fallbackCandidates) {
-    if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+    if (candidate && isDirectory(candidate)) {
       return { root: normalizeDir(candidate), source: 'fallback' };
     }
   }
@@ -150,7 +165,11 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
   const add = (raw: string) => {
     const dir = normalizeDir(raw);
     if (!dir) return;
-    const key = process.platform === 'linux' ? dir : dir.toLowerCase();
+    let key = process.platform === 'linux' ? dir : dir.toLowerCase();
+    if (process.platform === 'linux') {
+      // ~/.steam/steam and the library path in the VDF often point to the same disk.
+      try { key = fs.realpathSync(dir); } catch { /* keep disconnected libraries visible */ }
+    }
     if (seen.has(key)) return;
     seen.add(key);
     out.push(dir);
@@ -161,7 +180,9 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
     try {
       if (!fs.existsSync(file)) continue;
       const text = fs.readFileSync(file, 'utf8');
-      for (const p of parseLibraryFolders(text)) add(p);
+      for (const p of parseLibraryFolders(text)) {
+        if (path.isAbsolute(p) && !p.includes('\0')) add(p);
+      }
     } catch {
       // 单个 VDF 读取失败不影响其它库
     }
@@ -171,32 +192,119 @@ export function resolveLibraryFolders(steamRoot: string): string[] {
 
 const MANIFEST_RE = /^appmanifest_(\d+)\.acf$/i;
 
+function isManifest(entry: fs.Dirent) {
+  return entry.isFile() && MANIFEST_RE.test(entry.name);
+}
+
+function listManifests(steamapps: string) {
+  try {
+    return fs.readdirSync(steamapps, { withFileTypes: true })
+      .filter(isManifest)
+      .map(entry => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+function readManifest(steamapps: string, fileName: string) {
+  try {
+    const fields = parseAppManifest(fs.readFileSync(path.join(steamapps, fileName), 'utf8'));
+    return fields && Number(MANIFEST_RE.exec(fileName)?.[1]) === fields.appid ? fields : null;
+  } catch {
+    return null;
+  }
+}
+
+// Keep only identity stamps for incomplete installs from the previous lookup.
+// No manifest contents or final root decisions are cached. The inventory scan
+// always reads the actual files. Bound memory even for very large libraries.
+const maxPartialStamps = 8192;
+let partialStamps = new Map<string, string>();
+
+function probeLibrary(steamapps: string, previous: ReadonlyMap<string, string>) {
+  let result: 'none' | 'partial' | 'full' = 'none';
+  let directory: fs.Dir | undefined;
+  try {
+    // A root lookup can stop at the first full install without sorting or
+    // allocating the directory listing used by the inventory scanner.
+    directory = fs.opendirSync(steamapps);
+    for (let entry = directory.readSync(); entry; entry = directory.readSync()) {
+      if (!isManifest(entry)) continue;
+      const file = path.join(steamapps, entry.name);
+      let stat;
+      try {
+        stat = fs.lstatSync(file, { bigint: true });
+      } catch {
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
+      if (previous.get(file) !== stamp) {
+        const fields = readManifest(steamapps, entry.name);
+        if (!fields) continue;
+        if (fields.stateFlags & 4) return 'full';
+      }
+      result = 'partial';
+      if (partialStamps.size < maxPartialStamps) partialStamps.set(file, stamp);
+    }
+  } catch {
+    // An unavailable library should not hide the next candidate.
+  } finally {
+    try { directory?.closeSync(); } catch { /* removable volume disconnected */ }
+  }
+  return result;
+}
+
+// Native Steam and Flatpak often leave the same folders behind after a
+// switch. Probe only when there are competing installations, never for an
+// explicit override or when all paths are aliases of one physical directory.
+function chooseLinuxRoot(candidates: string[]) {
+  const roots = new Map<string, string>();
+  for (const dir of candidates) {
+    if (!isDirectory(dir)) continue;
+    let key = dir;
+    try { key = fs.realpathSync(dir); } catch { /* keep the original path */ }
+    if (!roots.has(key)) roots.set(key, dir);
+  }
+  const previous = partialStamps;
+  partialStamps = new Map();
+  if (roots.size < 2) return roots.values().next().value;
+
+  let best: string | undefined;
+  let bestRank = -1;
+  for (const dir of roots.values()) {
+    const libraries = resolveLibraryFolders(dir);
+    let hasPartial = false;
+    for (const library of libraries) {
+      const status = probeLibrary(path.join(library, 'steamapps'), previous);
+      if (status === 'full') return dir;
+      if (status === 'partial') hasPartial = true;
+    }
+    // Preserve original path order on ties. A partial download still
+    // provides stronger evidence than a launcher or empty directories.
+    const hasFolders = isDirectory(path.join(dir, 'steamapps')) || isDirectory(path.join(dir, 'userdata'));
+    const rank = hasPartial ? 4 : findSteamClient(dir) ? 3 : libraries.length > 1 ? 2 : hasFolders ? 1 : 0;
+    if (rank > bestRank) {
+      bestRank = rank;
+      best = dir;
+    }
+  }
+  return best;
+}
+
 export function scanSteamLibraries(steamRoot: string): { entries: ManifestEntry[]; libraries: InstallSummary['libraries'] } {
   const libraries = resolveLibraryFolders(steamRoot);
   const byAppId = new Map<number, ManifestEntry>();
   const librarySummaries: InstallSummary['libraries'] = [];
 
   for (const library of libraries) {
-    const exists = fs.existsSync(library);
+    const exists = isDirectory(library);
     const steamapps = path.join(library, 'steamapps');
-    let manifestFiles: string[] = [];
-    if (exists) {
-      try {
-        manifestFiles = fs.readdirSync(steamapps).filter((name) => MANIFEST_RE.test(name));
-      } catch {
-        manifestFiles = [];
-      }
-    }
+    const manifestFiles = exists ? listManifests(steamapps) : [];
     librarySummaries.push({ path: library, exists, manifestCount: manifestFiles.length });
 
     for (const fileName of manifestFiles) {
-      let text: string;
-      try {
-        text = fs.readFileSync(path.join(steamapps, fileName), 'utf8');
-      } catch {
-        continue;
-      }
-      const fields = parseAppManifest(text);
+      const fields = readManifest(steamapps, fileName);
       if (!fields) continue;
       const fullyInstalled = (fields.stateFlags & 4) === 4;
       const entry: ManifestEntry = {

@@ -1,9 +1,11 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
-import { createInsights } from './insights';
+import { createInsights, requestInsight } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
+import { readActivityReport } from './activityReport';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
@@ -269,27 +271,24 @@ export function registerIpc(ctx: AppContext): void {
       ctx.settings.setSteamRootOverride(patch.steamRootOverride);
       await ctx.coverCache.command('scan');
     }
-    let proxyChanged = false;
-    if (patch.proxyMode === 'system' || patch.proxyMode === 'direct' || patch.proxyMode === 'custom') {
-      ctx.settings.setProxyMode(patch.proxyMode);
-      proxyChanged = true;
-    }
-    if (typeof patch.proxyUrl === 'string') {
-      ctx.settings.setProxyUrl(patch.proxyUrl);
-      proxyChanged = true;
+    if (patch.proxyMode !== undefined || patch.proxyUrl !== undefined) {
+      const mode = patch.proxyMode ?? ctx.settings.getProxyMode();
+      if (mode !== 'custom' && mode !== 'direct' && mode !== 'system') throw Error('代理模式不正确。');
+      if (patch.proxyUrl !== undefined && typeof patch.proxyUrl !== 'string') throw Error('代理地址不正确。');
+      await ctx.settings.configureProxy(ctx.applyNetworkProxy, mode, patch.proxyUrl);
     }
     if (typeof patch.syncHiddenGames === 'boolean') {
       ctx.settings.setSyncHiddenGames(patch.syncHiddenGames);
     }
-    if (proxyChanged) {
-      await ctx.applyNetworkProxy(ctx.settings.getProxyMode(), ctx.settings.getProxyUrl());
-    }
     return buildBootstrap(ctx);
   });
-  handle(IPC.launchGame, async (rawAppid, rawMode): Promise<LaunchGameResult> => {
+  handle(IPC.launchGame, async (rawAppid, rawMode, profileId): Promise<LaunchGameResult> => {
     const appid = asInt(rawAppid, 0);
     const mode = rawMode === 'install' ? 'install' : 'run';
     if (appid <= 0) return { ok: false, error: 'AppID 无效' };
+    if (profileId !== undefined && !ctx.db.canLaunchFromLibrary(asInt(profileId, 0), appid, mode)) {
+      return { ok: false, stale: true, error: '账号或游戏状态已变化，请刷新后重新选择' };
+    }
     if (mode === 'run' && !ctx.db.getActiveProfile()) return { ok: false, error: '请先导入游戏库文件' };
     try {
       await shell.openExternal(buildSteamLaunchUrl(appid, mode));
@@ -329,7 +328,11 @@ export function registerIpc(ctx: AppContext): void {
     return buildBootstrap(ctx);
   });
   handle(IPC.deleteProfile, (rawId): BootstrapData => {
-    ctx.db.deleteProfile(asInt(rawId, 0));
+    const deleting = asInt(rawId, 0);
+    ctx.db.raw().transaction(() => {
+      ctx.db.deleteProfile(deleting);
+      ctx.settings.clearApiKey(deleting);
+    })();
     if (ctx.steam.getPendingAccount()) ctx.steam.discardPendingReport();
     return buildBootstrap(ctx);
   });
@@ -365,6 +368,16 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // --------------------------------------------------------------- picker
+  handle(IPC.activityReport, (id, day, unit) => {
+    if (typeof id !== 'number' || typeof day !== 'string' ||
+        (unit !== 'week' && unit !== 'month' && unit !== 'year')) throw Error('统计参数无效');
+    return readActivityReport(ctx.db,id,day,unit);
+  });
+  handle(IPC.gameAlmanac, async day => {
+    if (typeof day !== 'string') throw Error('日期无效');
+    const { gameAlmanac } = await import('../core/gameAlmanac');
+    return gameAlmanac(day);
+  });
   handle(IPC.batchCommand, (id, command) =>
     pickerCommand(ctx.db,asInt(id,0),command as import('../core/batch').Command));
   handle(IPC.pickerMeta, (): PickerMeta => {
@@ -413,7 +426,7 @@ export function registerIpc(ctx: AppContext): void {
     ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
     return ctx.db.getGameDetail(active.id, appid);
   });
-  const insights=createInsights(ctx.db.raw());
+  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind));
   handle(IPC.insight,(id,kind,refresh)=>insights(requireActiveProfile(ctx).id,asInt(id),kind,refresh===true));
   handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
     const active = requireActiveProfile(ctx);
@@ -439,29 +452,41 @@ export function registerIpc(ctx: AppContext): void {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  handle(IPC.previewAliasImport, (rawFormat, rawText): AliasImportPreview => {
+  // 只保留最近一次预览的指纹，档案切走再切回、修改内容或格式都必须重新预览。
+  let aliasPreview: { token: string; revision: number; digest: string } | undefined;
+  const aliasDigest = (format: string, content: string) => createHash('sha256').update(format).update(content).digest('hex');
+  handle(IPC.previewAliasImport, (expectedId, rawFormat, rawText): AliasImportPreview => {
     const active = ctx.db.getActiveProfile();
-    if (!active) return { ok: false, totalRows: 0, validRows: 0, errors: ['请先导入游戏库文件'], sample: [] };
+    if (!active || active.id !== expectedId) throw Error('档案已变化，请重新选择文件并预览。');
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const text = typeof rawText === 'string' ? rawText : '';
     const parsed = parseAliasImport(format, text);
     const existing = new Set(ctx.db.getGameAppIds(active.id));
     const valid = parsed.rows.filter((r) => existing.has(r.appid));
+    aliasPreview = valid.length ? {
+      token: randomUUID(), revision: ctx.db.profileRevision, digest: aliasDigest(format, text),
+    } : undefined;
     const missing = parsed.rows.length - valid.length;
     const errors = [...parsed.errors];
     if (missing > 0) errors.push(`${missing} 行指向 AppID 不在当前账号档案中（导入时会跳过）`);
     return {
       ok: valid.length > 0,
+      token: aliasPreview?.token,
       totalRows: parsed.rows.length,
       validRows: valid.length,
       errors,
       sample: valid.slice(0, 5).map((r) => ({ appid: r.appid, nameZh: r.nameZh })),
     };
   });
-  handle(IPC.importAliases, (rawFormat, rawText): AliasImportResult => {
+  handle(IPC.importAliases, (expectedId, rawFormat, rawText, token): AliasImportResult => {
     const active = requireActiveProfile(ctx);
     const format = rawFormat === 'json' ? 'json' : 'csv';
     const text = typeof rawText === 'string' ? rawText : '';
+    if (!aliasPreview || expectedId !== active.id || token !== aliasPreview.token ||
+        ctx.db.profileRevision !== aliasPreview.revision || aliasDigest(format, text) !== aliasPreview.digest) {
+      throw Error('档案或别名内容已变化，请重新预览。');
+    }
+    aliasPreview = undefined;
     const parsed = parseAliasImport(format, text);
     if (parsed.rows.length === 0) {
       return {
@@ -481,10 +506,11 @@ export function registerIpc(ctx: AppContext): void {
       errors: parsed.errors,
     };
   });
-  handle(IPC.exportAliases, (rawFormat): AliasExportResult => {
+  handle(IPC.exportAliases, (expectedId, rawFormat): AliasExportResult => {
     const active = ctx.db.getActiveProfile();
     if (!active) return { ok: false, error: '请先导入游戏库文件' };
     const format = rawFormat === 'json' ? 'json' : 'csv';
+    if (active.id !== expectedId) throw Error('档案已切换，请重新导出。');
     const rows = ctx.db.exportAliases(active.id);
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return {
@@ -569,8 +595,10 @@ export function registerIpc(ctx: AppContext): void {
       remember?: unknown;
       steamid?: unknown;
       createProfile?: unknown;
+      expectedProfileId?: unknown;
     };
     const active = ctx.db.getActiveProfile();
+    if (rec.expectedProfileId !== (active?.id ?? null)) return emptyOwnedSummary('档案已切换，请重新打开同步页面。');
     const allowDirectBuild = rec.createProfile === true || !active;
     const requestedSteamId = typeof rec.steamid === 'string' ? rec.steamid.trim() : '';
     const targetSteamId = requestedSteamId || active?.steamid || '';
@@ -578,7 +606,11 @@ export function registerIpc(ctx: AppContext): void {
       return emptyOwnedSummary('请先选择本机检测到的 Steam 账号，或输入 17 位 SteamID64。');
     }
     const providedKey = typeof rec.apiKey === 'string' ? rec.apiKey.trim() : '';
-    const apiKey = ctx.settings.resolveApiKey(providedKey);
+    if (active && active.steamid !== targetSteamId && !allowDirectBuild) {
+      return emptyOwnedSummary('请切换到对应档案，或选择直接建立该账号的游戏库。');
+    }
+    const keyVersion = ctx.settings.keyRevision;
+    const apiKey = providedKey || ctx.settings.resolveApiKey(targetSteamId);
     if (!apiKey) {
       return {
         ...emptyOwnedSummary('请先填写 Steam Web API Key（在 https://steamcommunity.com/dev/apikey 获取）。'),
@@ -592,17 +624,20 @@ export function registerIpc(ctx: AppContext): void {
       apiKey,
       steamid: targetSteamId,
       allowDirectBuild,
+      authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
       sleep,
     });
-    if (summary.ok && providedKey) {
+    if (summary.ok && providedKey && summary.profileId && summary.profileId === ctx.db.getActiveProfile()?.id
+        && keyVersion === ctx.settings.keyRevision) {
       if (rec.remember === true) {
         try {
-          ctx.settings.storeApiKey(providedKey);
+          ctx.settings.storeApiKey(providedKey, summary.profileId);
         } catch (error) {
+          ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
           summary.message = `${summary.message ?? ''}（未能记住 API Key：${error instanceof Error ? error.message : String(error)}）`;
         }
       } else {
-        ctx.settings.useApiKeyThisSession(providedKey);
+        ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
       }
     }
     return summary;
@@ -638,14 +673,38 @@ export function registerIpc(ctx: AppContext): void {
     }
     return { ...result, detectedCountry: country };
   });
-  handle(IPC.localAccounts, (): LocalSteamAccount[] =>
-    discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride()),
-  );
-  handle(IPC.localQuickSync, async (rawSteamId, rawSyncHidden): Promise<LocalQuickSyncResult> => {
-    const steamid = typeof rawSteamId === 'string' ? rawSteamId.trim() : '';
+  // 不把未选择的本机账号编号送入渲染进程。条目在同一安装目录内可重复列举。
+  let accountRoot: string | null = null;
+  const accountTokens = new Map<string, string>();
+  handle(IPC.localAccounts, (): LocalSteamAccount[] => {
+    const root = ctx.locateSteam();
+    if (root !== accountRoot) {
+      accountRoot = root;
+      accountTokens.clear();
+    }
+    const accounts = discoverLocalSteamAccounts(root);
+    const ids = new Set(accounts.map(a => a.steamid));
+    for (const id of accountTokens.keys()) if (!ids.has(id)) accountTokens.delete(id);
+    return accounts.map(({ steamid, personaName, steamidMasked }) => {
+      const token = accountTokens.get(steamid) ?? randomUUID();
+      accountTokens.set(steamid, token);
+      return { token, personaName, steamidMasked };
+    });
+  });
+  function selectedAccount(token: unknown) {
+    const root = ctx.locateSteam();
+    const steamid = typeof token === 'string' && root && root === accountRoot
+      ? discoverLocalSteamAccounts(root).find(a => accountTokens.get(a.steamid) === token)?.steamid
+      : undefined;
+    if (!steamid) throw Error('本机账号列表已变化，请重新选择。');
+    return { steamid, steamRoot: root };
+  }
+  handle(IPC.resolveLocalAccount, token => selectedAccount(token).steamid);
+  handle(IPC.localQuickSync, async (token, rawSyncHidden): Promise<LocalQuickSyncResult> => {
+    const { steamid, steamRoot } = selectedAccount(token);
     const syncHidden = typeof rawSyncHidden === 'boolean' ? rawSyncHidden : ctx.settings.getSyncHiddenGames();
     const res = runLocalQuickSync({
-      steamRoot: ctx.locateSteam(),
+      steamRoot,
       steamRootOverride: ctx.settings.getSteamRootOverride(),
       db: ctx.db,
       steamid,
@@ -715,7 +774,22 @@ export function registerIpc(ctx: AppContext): void {
 
     // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
     emitStep('library', 1, '第 1/5 步：正在检查并同步最新的 Steam 游戏清单……');
+    const revision = ctx.db.profileRevision;
+    const keyVersion = ctx.settings.keyRevision;
     const silent = await ctx.steam.syncSilent();
+    // 取消或写入失败均为终止结果。不要再尝试其他来源，也不继续改标签、安装与隐藏记录。
+    const stop = (message: string): OneClickSyncResult => {
+      emitStep('done', 5, message);
+      return {
+        ok: false, error: message, libraryMessage: message, librarySource: 'none',
+        addedGames: 0, installedMatched: 0, hiddenSynced: 0, tagsSucceeded: 0,
+        tagsFailed: 0, localCoversReused: 0, warnings,
+      };
+    }
+    if (silent.code === 'cancelled' || silent.code === 'save_failed') return stop(silent.message ?? '游戏库未更新。');
+    if (!silent.ok && (ctx.db.profileRevision !== revision || ctx.settings.keyRevision !== keyVersion)) {
+      return stop('档案或授权已变化，本次同步已取消。');
+    }
     if (silent.ok) {
       librarySource = 'silent_steam';
       addedGames = silent.diff?.added ?? 0;
@@ -732,9 +806,8 @@ export function registerIpc(ctx: AppContext): void {
       warnings.push(silent.message ?? '内嵌登录会话与当前档案账号不一致，未自动覆盖，请在下方确认切换。');
     } else {
       const activeBefore = ctx.db.getActiveProfile();
-      const apiKey = ctx.settings.resolveApiKey();
-      const localUsers = discoverLocalSteamAccounts(ctx.locateSteam(), ctx.db, ctx.settings.getSteamRootOverride());
-      const fallbackSteamId = activeBefore?.steamid ?? localUsers[0]?.steamid ?? '';
+      const apiKey = activeBefore && ctx.settings.resolveApiKey(activeBefore.steamid);
+      const fallbackSteamId = activeBefore?.steamid;
       if (apiKey && fallbackSteamId) {
         const owned = await syncOwnedGames({
           db: ctx.db,
@@ -743,10 +816,13 @@ export function registerIpc(ctx: AppContext): void {
           apiKey,
           steamid: fallbackSteamId,
           allowDirectBuild: true,
+          authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
           sleep,
         });
+        if (owned.cancelled) return stop(owned.error ?? '已取消同步。');
         if (owned.ok) {
           librarySource = 'web_api';
+          addedGames = owned.addedGames ?? 0;
           libraryMessage = owned.message ?? '已通过 Steam Web API 更新自己购买的游戏与精确时长';
         } else if (owned.error) {
           warnings.push(owned.error);
@@ -770,26 +846,13 @@ export function registerIpc(ctx: AppContext): void {
             librarySource = 'existing';
             libraryMessage = '沿用当前本地档案清单（登录一次内嵌 Steam 或配置 API Key 后即可自动拉取新购未安装游戏）';
           }
-        } else if (localUsers.length > 0) {
-          const localRes = runLocalQuickSync({
-            steamRoot: ctx.locateSteam(),
-            steamRootOverride: ctx.settings.getSteamRootOverride(),
-            db: ctx.db,
-            steamid: localUsers[0].steamid,
-            syncHidden: ctx.settings.getSyncHiddenGames(),
-          });
-          if (localRes.ok) {
-            librarySource = 'local_vdf';
-            addedGames = localRes.diff?.added ?? 0;
-            libraryMessage = `已通过本机 Steam 记录免登录建库（${localRes.appCount ?? 0} 款）`;
-          }
         }
       }
     }
 
     const active = ctx.db.getActiveProfile();
     if (!active) {
-      emitStep('done', 5, '尚未检测到任何 Steam 账号或游戏库文件，请先登录、导入文件或检测本机 Steam 目录。');
+      emitStep('done', 5, '请先选择本机账号、登录 Steam 或导入游戏库文件。');
       return {
         ok: false,
         error: '尚未建立账号档案：请先通过本机免登录建库、内嵌登录、Web API 或游戏库文件建立档案。',

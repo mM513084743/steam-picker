@@ -1,0 +1,188 @@
+/* Mode controls sit next to appearance, outside the theme switch. */
+.pk-page .pk-toolbar .mode-shortcut {
+  position: relative;
+  padding-inline: 10px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.pk-page .mode-shortcut::after {
+  content: '';
+  position: absolute;
+  width: 1px;
+  height: 16px;
+  top: calc(50% - 8px);
+  right: -7px;
+  background: currentColor;
+  opacity: .26;
+}
+.onboarding .mode-onboarding { float: right; margin: 0 0 8px 18px; }
+html:is([data-mode="minimal"], [data-mode="choose"]) {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #15181e);
+  --bg-2: light-dark(#f4f6fa, #1d222b);
+  --panel: light-dark(#fff, #1d222b);
+  --panel-2: light-dark(#f4f6fa, #282f3c);
+  --panel-3: light-dark(#edf3ff, #1d2d45);
+  --line: light-dark(#ccd3df, #465065);
+  --line-soft: light-dark(#e1e5ed, #303745);
+  --text: light-dark(#202531, #f3f5fa);
+  --text-2: light-dark(#414e62, #cbd5e1);
+  --muted: light-dark(#536075, #b2bed0);
+  --dim: var(--muted);
+  --blue: light-dark(#2457cf, #60a5fa);
+  --blue-strong: light-dark(#1947b6, #8abfff);
+  --green: light-dark(#087549, #83d7ac);
+  --amber: light-dark(#895200, #ffd482);
+  --red: light-dark(#ae1d29, #ff9191);
+  --lite-on-accent: light-dark(#fff, #081a32);
+}
+/* Shared dialogs predate the theme tokens. Keep every layer, including
+   nested update results rendered via a portal, on the same color scheme. */
+html[data-mode="minimal"] .modal-dialog::backdrop { background: rgb(12 20 34 / 42%); }
+html[data-mode="minimal"] .modal-panel {
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: 0 18px 60px rgb(10 20 40 / 22%);
+}
+html[data-mode="minimal"] .toast {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(10 20 40 / 14%);
+}
+html[data-mode="minimal"] :is(.drop-zone, .stat-box, .btn-secondary, .alert) {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--text);
+}
+html[data-mode="minimal"] :is(.btn-secondary, .btn-ghost, .icon-btn):hover:not(:disabled),
+html[data-mode="minimal"] .drop-zone-active {
+  background: var(--panel-3);
+  color: var(--blue);
+}
+html[data-mode="minimal"] :is(.input, .textarea, .select) {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--line);
+}
+html[data-mode="minimal"] :is(.input, .textarea)::placeholder { color: var(--muted); }
+html[data-mode="minimal"] .modal-panel :is(input, button, select, a, textarea):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+html[data-mode="minimal"] .alert-error { color: var(--red); border-color: currentColor; }
+html[data-mode="minimal"] .alert-warn { color: var(--amber); border-color: currentColor; }
+html[data-mode="minimal"] .alert-success { color: var(--green); }
+html[data-mode="minimal"] .text-violet { color: light-dark(#6941a7, #c4aeff); }
+html[data-mode="minimal"] .alert a { color: var(--blue); }
+html[data-mode="minimal"] .snapshot-head { overflow-wrap: anywhere; }
+html[data-mode="minimal"] .snapshot-head .icon-btn { flex-shrink: 0; }
+html[data-mode="minimal"] .modal-panel code { background: var(--panel-2); color: var(--text-2); }
+html[data-mode="minimal"] .modal-panel input[type="checkbox"] { accent-color: var(--blue); }
+.lite-summary .cover-fallback .cover-fallback-letter { color: var(--blue); }
+html[data-mode="minimal"] .modal-body { padding: 22px; }
+html[data-mode="minimal"] .btn-primary,
+.lite-shell .lite-solid {
+  color: var(--lite-on-accent);
+  border: 1px solid transparent;
+  background: var(--blue);
+}
+html[data-mode="minimal"] .btn-primary:hover:not(:disabled),
+.lite-shell .lite-solid:hover:not(:disabled) { background: var(--blue-strong); }
+html[data-mode="minimal"] .alert-info {
+  background: var(--panel-3);
+  border-color: var(--line-soft);
+  color: var(--text);
+}
+html[data-mode="minimal"] .alert-info > svg { color: var(--blue); }
+html[data-mode="minimal"] .alert p { color: var(--text-2); }
+.lite-shell {
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.55;
+}
+.lite-actions { display: flex; align-items: center; gap: 8px; }
+.lite-shell .lite-button,
+.lite-shell .lite-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 9px;
+  min-height: 36px;
+  font-weight: 550;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lite-shell .lite-button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+}
+.lite-shell .lite-gear { padding-inline: 8px; border-color: transparent; }
+.lite-shell .lite-button:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.lite-shell :is(.lite-button, .lite-solid, .lite-sources button):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.lite-welcome {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  max-width: 1040px;
+  margin-inline: auto;
+  padding: clamp(18px, 4vw, 42px);
+  overflow: auto;
+}
+.lite-welcome .lite-actions { align-self: flex-end; }
+.lite-welcome section {
+  width: min(410px, 100%);
+  text-align: center;
+  margin: auto;
+  padding: 28px 0 68px;
+}
+.lite-welcome section > svg { color: var(--blue); }
+.lite-welcome h1 { font-size: 26px; margin: 10px 0 4px; }
+.lite-welcome p { color: var(--muted); margin-bottom: 25px; }
+.lite-sources { display: grid; gap: 12px; }
+.lite-sources button {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.lite-sources button:hover { background: var(--panel-3); border-color: var(--blue); }
+.lite-sources button svg { color: var(--blue); flex: none; }
+.lite-sources button svg:last-child { width: 18px; color: var(--muted); margin-left: auto; }
+.lite-sources strong { display: block; font-size: 15px; }
+.lite-sources small { color: var(--muted); font-size: 13px; margin-top: 3px; display: block; }
+.lite-summary { display: grid; gap: 6px; color: var(--muted); overflow-wrap: anywhere; }
+.lite-summary .cover { width: 100%; aspect-ratio: 460/215; border-radius: 10px; margin-bottom: 10px; }
+.lite-summary .cover-fallback { background: var(--panel-3); color: var(--blue); }
+.lite-summary .cover-fallback-id { display: none; }
+.lite-summary h2 { color: var(--text); font-size: 21px; }
+.lite-summary .lite-solid { margin-top: 14px; }
+.lite-manage { display: grid; gap: 12px; }
+.lite-manage :is(label, div) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lite-manage select.input { width: auto; max-width: 70%; }
+.lite-manage .version-check { display: inline-flex; width: auto; gap: 6px; color: var(--blue); }
+.lite-manage > div { border-top: 1px solid var(--line-soft); margin-top: 4px; padding-top: 12px; }
+.lite-safety { color: var(--muted); margin: 0 0 15px; }
+.lite-retry { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.lite-retry button { margin-left: 12px; }
+@media (forced-colors: active) {
+  .lite-sources button, .lite-shell :is(.lite-solid, .lite-button) { border-color: ButtonText; }
+}

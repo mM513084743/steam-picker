@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyGroup } from '../src/core/groups';
-import { shelfGroups, validSelection, moveFocus, shelfTheme } from '../src/renderer/shelf/bridge';
+import { songCardRect } from '../vendor/rhine/viewport-layout';
+import { shelfGroups, validSelection, moveFocus, moveInPlaylist, sameShelf, shelfTheme } from '../src/renderer/shelf/bridge';
 import { makeGame } from './helpers';
 import { columnFiles, fileAtSlot, fileLocation, records, setGroups } from '../vendor/rhine/data';
 
@@ -32,6 +33,42 @@ describe('收藏架与宿主的接口', () => {
     expect(moveFocus(groups,empty,'ArrowDown')).toEqual(empty);
     expect(moveFocus(groups,empty,'ArrowRight')).toEqual(a);
   });
+  it('组内只在可见结果中循环，空结果和横向按键不越界',()=>{
+    const visible = [{appid:12},{appid:72},{appid:99}];
+    expect(moveInPlaylist(visible,12,'ArrowUp')).toBe(99);
+    expect(moveInPlaylist(visible,12,'ArrowDown')).toBe(72);
+    expect(moveInPlaylist(visible,99,'ArrowDown')).toBe(12);
+    expect(moveInPlaylist(visible,72,'End')).toBe(99);
+    expect(moveInPlaylist(visible,72,'Home')).toBe(12);
+    expect(moveInPlaylist(visible,36,'ArrowDown')).toBe(12);
+    expect(moveInPlaylist(visible,12,'ArrowRight')).toBeUndefined();
+    expect(moveInPlaylist([],12,'ArrowUp')).toBeUndefined();
+    expect(moveInPlaylist([visible[1]],72,'ArrowDown')).toBe(72);
+  });
+  it('评分变化不会重置镜头，分组、顺序或显示字段变化会刷新',()=>{
+    const again = structuredClone(groups);
+    expect(sameShelf(groups,again)).toBe(true);
+    const projected = (positive:number) => shelfGroups([{...emptyGroup(),id:1}],
+      new Map([[1,new Set([12])]]),[{...games[0],metadata:{positive}}]);
+    expect(sameShelf(projected(60),projected(65))).toBe(true);
+    expect(sameShelf(groups,again.slice(1))).toBe(false);
+    expect(sameShelf(groups,[...again].reverse())).toBe(false);
+    again[0].games.reverse();
+    expect(sameShelf(groups,again)).toBe(false);
+    again[0].games.reverse();
+    again[0].games[0].title = '新别名';
+    expect(sameShelf(groups,again)).toBe(false);
+    again[0].games.pop();
+    expect(sameShelf(groups,again)).toBe(false);
+  });
+  it('歌单相机在窄窗、竖屏和超宽屏都给右侧名单留出空间',()=>{
+    for (const [width,height] of [[960,680],[1140,720],[1120,1220],[1920,1080],[2600,900]]) {
+      const rect = songCardRect(width,height,10,4.45,3.35);
+      expect(rect.x + rect.width / 2).toBeLessThan(width * 0.44);
+      expect(rect.x - rect.width / 2).toBeGreaterThan(0);
+      expect(rect.width / rect.height).toBeCloseTo(4.45 / 3.35);
+    }
+  });
   it('六套主题与原型灯光一致',()=>{
     expect(shelfTheme('rhine')).toEqual({style:'default',theme:'day'});
     expect(shelfTheme('endfield')).toEqual({style:'endfield',theme:'day'});
@@ -43,6 +80,8 @@ describe('收藏架与宿主的接口', () => {
     setGroups([{...groups[0], games:large},groups[1]]);
     expect(columnFiles(1)).toEqual([1600]);
     expect(records[35].id).not.toEqual(records[1600].id);
+    expect(records[35].positionInGroup).toBe(36);
+    expect(records[1600].positionInGroup).toBe(1);
     for (const i of [0,35,1599,1600]) expect(fileAtSlot(fileLocation(i).slot)).toBe(i);
     setGroups([groups[1]]);
     expect(records.map(r=>r.album.appid)).toEqual([36]);

@@ -6,18 +6,21 @@ import { getApi } from '../api';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 
-export function UpdateCheck({ version }: { version: string }) {
+export function UpdateCheck({ version, inline = false }: { version: string; inline?: boolean }) {
   const notify = useToast();
   const trigger = useRef<HTMLButtonElement>(null);
   const [checking, setChecking] = useState(false);
+  const [current, setCurrent] = useState(false);
   const [result, setResult] = useState<{ newer?: string } | null>(null);
 
   async function check() {
     if (checking) return;
     setChecking(true);
+    setCurrent(false);
     try {
       const newer = await getApi().checkUpdate();
       if (newer) setResult({ newer });
+      else if (inline) setCurrent(true);
       else notify('当前已是最新版本 v' + version, 'success');
     } catch {
       setResult({});
@@ -30,7 +33,7 @@ export function UpdateCheck({ version }: { version: string }) {
   return <>
     <button ref={trigger} type="button" className="version-check" title={label} aria-label={label + '，当前版本 v' + version}
       onClick={check} aria-disabled={checking} aria-busy={checking}>
-      v{version} <RefreshCw size={12} className={checking ? 'spin' : undefined} />
+      {current && <span role="status">已是最新版本</span>}v{version} <RefreshCw size={12} className={checking ? 'spin' : undefined} />
     </button>
     {result && createPortal(
       <Modal size="sm" title={result.newer ? '发现新版本 v' + result.newer : '检查更新失败'}

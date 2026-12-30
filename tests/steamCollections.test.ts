@@ -118,8 +118,8 @@ it('follows just the selected IDs, survives rename/removal/restoration, and stop
 it('prevents direct changes to linked groups and isolates profiles', () => {
   const [g] = apply(follow()).groups;
   expect(() => groupCommand(db, id, { op: 'save', group: { ...g, steam: undefined } })).toThrow();
-  expect(() => groupCommand(db, id, { op: 'assign', appid: 12, ids: [g.id] })).toThrow();
-  expect(groupCommand(db, id, { op: 'assign', appid: 10, ids: [] })[0]).toEqual(g);
+  expect(() => groupCommand(db, id, { op: 'assign', appid: 12, ids: [g.id], expected: [] })).toThrow();
+  expect(groupCommand(db, id, { op: 'assign', appid: 10, ids: [], expected: [] })[0]).toEqual(g);
   const other = db.importSnapshot(makeSnapshot(OTHER, [makeApp({ appid: 20 })]), {
     source: 'import',
   }).profileId;

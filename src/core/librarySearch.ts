@@ -8,21 +8,23 @@ export function searchRank(
   q: string,
 ) {
   if (/^\d+$/.test(q) && Number(q) === g.appid) return 6;
-  const names = [g.name, g.nameOriginal, g.nameSchinese, g.nameFamily].map((n) => (n ?? '').toLowerCase());
-  if (names.includes(q)) return 5;
-  if (names.some((n) => n.startsWith(q))) return 4;
-  if (names.some((n) => n.includes(q))) return 3;
-  if (q === '黑魂' && names.some((n) => /dark\s*souls/.test(n))) return 2;
-  if (
-    /^[一-鿿]{2,8}$/.test(q) &&
-    names.some((n) => {
-      let i = 0;
-      for (const c of n) if (c === q[i] && ++i === q.length) return true;
-      return false;
-    })
-  )
-    return 2;
-  return [g.customTags, g.note, ...g.tags.map((t) => t.name)].some((t) => t.toLowerCase().includes(q))
-    ? 1
-    : 0;
+  const chinese = /^[一-鿿]{2,8}$/.test(q);
+  let rank = 0;
+  for (const name of [g.name, g.nameOriginal, g.nameSchinese, g.nameFamily]) {
+    const n = (name ?? '').toLowerCase();
+    if (n === q) return 5;
+    if (n.startsWith(q)) rank = 4;
+    else if (rank < 3 && n.includes(q)) rank = 3;
+    else if (rank < 2 && chinese) {
+      if (q === '黑魂' && /dark\s*souls/.test(n)) rank = 2;
+      else if (n.includes(q[0])) {
+        let i = 0;
+        for (const c of n) if (c === q[i] && ++i === q.length) { rank = 2; break; }
+      }
+    }
+  }
+  if (rank) return rank;
+  // Chinese queries have no case variants. Avoid folding every tag of every game.
+  const matches = (text: string) => (chinese ? text : text.toLowerCase()).includes(q);
+  return matches(g.customTags) || matches(g.note) || g.tags.some(t => matches(t.name)) ? 1 : 0;
 }

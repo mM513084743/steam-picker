@@ -44,33 +44,13 @@ export function archiveFraming(width: number, height: number, span: number, deta
 }
 
 /**
- * The least distance of the song scene's card centre from the left edge, in CSS pixels:
- * the brand and the return control keep their size, and are smaller in the compact layout.
- */
-const SONG_CARD_MIN_X = { desktop: 400, compact: 300 } as const;
-
-/**
- * The song scene: the lifted case is a card left of centre, anchored to the left edge in
- * units of the picture's height so wide windows keep it beside the chain; the playlist
- * panel takes the right. `span` is the world height the picture shows there.
+ * The desktop host keeps its playlist to the right even in a tall window.
+ * Reserve the same left rail at every size, independent of the original
+ * music player's brand and controls. Fit the 4.45-wide case inside 31%.
  */
 export function songFraming(width: number, height: number, span: number) {
-  width = Math.max(1, width);
-  height = Math.max(1, height);
-  const aspect = width / height;
-  if (isPortraitViewport(width, height))
-    // The card sits above the panel, below the return control, and fills a little over half the width.
-    return { portrait: true, span: Math.max(span, 4.45 / (0.56 * aspect)), x: 0.5, y: 0.27 + 34 / height };
-  // Narrower landscape windows shrink the card instead of pushing it under the panel.
-  const fit = Math.max(1, 1.6 / aspect);
-  // Short windows keep the card and its line clear of the brand and the return control,
-  // which do not shrink with the window.
-  // Eased over the last 133 px below the compact width: a step there would move the card up
-  // to 96 px at once and flip the panel's arrangement back and forth while a window is resized.
-  const least = Math.min(SONG_CARD_MIN_X.desktop,
-    Math.max(SONG_CARD_MIN_X.compact, SONG_CARD_MIN_X.desktop - (COMPACT_WIDTH - width) * 0.75));
-  const left = Math.max(0.505 * height, least);
-  return { portrait: false, span: span * fit, x: Math.min(left / width, 0.36), y: 0.508 };
+  const aspect = Math.max(1, width) / Math.max(1, height);
+  return { portrait: false, span: Math.max(span, 4.45 / (0.31 * aspect)), x: 0.264, y: 0.505 };
 }
 
 /** The lifted case's rectangle in the song scene, in CSS pixels (centre and size). */

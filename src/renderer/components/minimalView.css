@@ -558,6 +558,17 @@ html[data-mode='minimal'] body[data-theme='endfield']::before {
   }
 
   .minimal-choice .minimal-sketch svg { forced-color-adjust: none; }
+  /* Keep the user's Highlight / HighlightText pair. Chromium otherwise
+     paints a Canvas-colored backplate under the button's text only. */
+  .minimal-view .minimal-pick:enabled {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .minimal-view .minimal-pick:enabled:hover {
+    background: Highlight;
+    text-decoration: underline;
+  }
   .minimal-choice button,
   .minimal-view .minimal-open,
   .minimal-view .minimal-pick { border: 1px solid ButtonText; }

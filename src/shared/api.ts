@@ -47,6 +47,9 @@ import type {
 } from './types';
 
 export interface SteamPickerApi {
+  activityReport(profileId:number, day:string, unit:import('../core/reportPeriod').ReportUnit):
+    ReturnType<typeof import('../main/activityReport').readActivityReport>;
+  gameAlmanac(day:string):Promise<ReturnType<typeof import('../core/gameAlmanac').gameAlmanac>>;
   batchCommand(profileId:number, command:import('../core/batch').Command):Promise<import('../core/batch').PickState|null>;
   getBootstrap(): Promise<BootstrapData>;
   checkUpdate(): Promise<string | null>;
@@ -55,7 +58,7 @@ export interface SteamPickerApi {
   getLibrary(): Promise<LibraryResponse | null>;
   scanInstall(): Promise<ScanInstallResult>;
   updateSettings(patch: SettingsPatch): Promise<BootstrapData>;
-  launchGame(appid: number, mode: 'run' | 'install'): Promise<LaunchGameResult>;
+  launchGame(appid: number, mode: 'run' | 'install', profileId?: number): Promise<LaunchGameResult>;
   backupDatabase(): Promise<BackupResult>;
   getFallbackScripts(): Promise<FallbackScripts>;
   images(action: import('./images').ImageAction, value?: boolean): Promise<import('./images').ImageStatus>;
@@ -78,9 +81,9 @@ export interface SteamPickerApi {
   getGameDetail(appid: number): Promise<GameDetail | null>;
   setAlias(appid: number, nameZh: string): Promise<AliasMutationResult>;
   deleteAlias(aliasId: number): Promise<AliasMutationResult>;
-  previewAliasImport(format: 'csv' | 'json', text: string): Promise<AliasImportPreview>;
-  importAliases(format: 'csv' | 'json', text: string): Promise<AliasImportResult>;
-  exportAliases(format: 'csv' | 'json'): Promise<AliasExportResult>;
+  previewAliasImport(profileId: number, format: 'csv' | 'json', text: string): Promise<AliasImportPreview>;
+  importAliases(profileId: number, format: 'csv' | 'json', text: string, token: string): Promise<AliasImportResult>;
+  exportAliases(profileId: number, format: 'csv' | 'json'): Promise<AliasExportResult>;
 
   syncTags(force: boolean, steamid?: string): Promise<TagSyncSummary>;
   browserLibrary(steamid: string, ids: number[], confirm?: BrowserPreview): Promise<BrowserPreview>;
@@ -97,7 +100,8 @@ export interface SteamPickerApi {
   steamApplyPending(): Promise<SteamSyncResult>;
   steamDiscardPending(): Promise<SteamStatus>;
   listLocalAccounts(): Promise<LocalSteamAccount[]>;
-  localQuickSync(steamid: string, syncHidden?: boolean): Promise<LocalQuickSyncResult>;
+  resolveLocalAccount(token: string): Promise<string>;
+  localQuickSync(token: string, syncHidden?: boolean): Promise<LocalQuickSyncResult>;
   syncHiddenGames(): Promise<HiddenSyncResult>;
 
   getNameQueue(): Promise<NameQueueResponse>;

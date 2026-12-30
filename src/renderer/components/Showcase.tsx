@@ -1,8 +1,9 @@
 import { mergeMetadata } from '../../shared/ratings';
-import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { GameView, Insight, InsightKind, BadgeMode } from '../../shared/types';
 import { getApi } from '../api';
 import { formatPlaytime, formatDate } from '../lib/format';
+import { openDialog } from './dialogFocus';
 import { PosterArt } from '../pages/PickerPanels';
 import './showcase.css';
 
@@ -17,6 +18,7 @@ export type DetailContext = {
   id: number;
   items?: { id: number; reasons: string[] }[];
   compare?: boolean;
+  history?: boolean;
   pick?: (id: number) => void;
 };
 export const RatingContext = createContext<(id: number, data: Insight) => void>(() => {});
@@ -179,11 +181,8 @@ export function Showcase({
     recent = useInsight(id, 'recent'),
     total = useInsight(id, 'total', !!game?.metadata?.insightUpdatedMs || !game?.metadata?.description || game.metadata.positive == null);
   const m = mergeMetadata(game?.metadata, total) ?? {};
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
+  useLayoutEffect(() => {
+    if (dialog.current) return openDialog(dialog.current);
   }, []);
   useEffect(() => {
     setSlide(undefined);
@@ -276,7 +275,11 @@ export function Showcase({
                 就玩这款
               </button>
             )}
-            <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            {context.history ? (
+              <p>正在回看历史。恢复这一批后可以选择游戏。</p>
+            ) : (
+              <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            )}
           </aside>
           <main>
             <small>

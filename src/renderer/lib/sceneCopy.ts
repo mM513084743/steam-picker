@@ -286,3 +286,27 @@ export function createQuoteRotator(random = Math.random) {
     next: (key: string, date?: Date | string) => read(key, true, date),
   };
 }
+
+// The caller owns one session for the active profile. Reopening a saved batch
+// must not advance the shuffle bag or change what the player read on that draw.
+export function createSceneQuoteSession(random = Math.random) {
+  const rotator = createQuoteRotator(random);
+  const captions = new Map<string, string>();
+  let lastScene: SceneCopy | null = null;
+  return {
+    read(copy: SceneCopy | null, batchKey?: string, date?: string) {
+      const changed = lastScene !== copy;
+      lastScene = copy;
+      if (!copy) return null;
+      if (copy.id === 'daily_fortune') return rotator.current(copy.id, date);
+      if (batchKey) {
+        const existing = captions.get(batchKey);
+        if (existing !== undefined) return existing;
+        const quote = rotator.next(copy.id);
+        if (quote) captions.set(batchKey, quote);
+        return quote;
+      }
+      return changed ? rotator.next(copy.id) : rotator.current(copy.id);
+    },
+  };
+}

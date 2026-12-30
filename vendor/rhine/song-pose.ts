@@ -22,8 +22,8 @@ export const SONG_VIEW = {
   /** Camera direction in degrees; the album detail uses 8 and 20. */
   yaw: 8,
   elevation: 9,
-  /** World units across the picture's height: the 4.45-wide case is about 37 % of it. */
-  span: 12,
+  /** World units across the picture's height: the 4.45-wide case is about 45 % of it. */
+  span: 10,
   /** The camera's distance from the large card's plane: the album detail's, which the song view keeps. */
   distance: 72,
 } as const;

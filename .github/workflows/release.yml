@@ -6,8 +6,12 @@ on:
         description: Version matching package.json (vX.Y.Z)
         required: true
         type: string
+      attest_preview:
+        description: Record public build provenance for a rehearsal (no tag or release needed)
+        default: false
+        type: boolean
       create_draft:
-        description: Create an unpublished draft for an existing tag on main
+        description: Attest and create an unpublished draft for an existing tag on main
         default: false
         type: boolean
 
@@ -20,9 +24,14 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main'
+    # CI branches can rehearse only by explicit dispatch. Drafts always require main.
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (inputs.attest_preview && !inputs.create_draft && startsWith(github.ref, 'refs/heads/ci/'))
     runs-on: windows-2025
     timeout-minutes: 40
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     env:
       PICKER_RELEASE_TAG: ${{ inputs.tag }}
     steps:
@@ -36,7 +45,8 @@ jobs:
       - run: npm ci
       - id: build
         run: npm run release:prepare
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-packages
           path: |
@@ -45,32 +55,109 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  draft:
+  provenance:
     needs: package
+    if: inputs.attest_preview || inputs.create_draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      manifest_sha: ${{ steps.check.outputs.manifest_sha }}
+      proof_url: ${{ steps.attest.outputs.attestation-url }}
+    steps:
+      - &download
+        name: Fetch the immutable artifact from this Windows job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Validate the release payload before signing
+        id: check
+        env:
+          TAG: ${{ inputs.tag }}
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact_id }}
+          DRAFT: ${{ inputs.create_draft }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$DRAFT" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
+          fi
+          [[ -d deliver && ! -L deliver && -s notes.md && ! -L notes.md ]]
+          cd deliver
+          shopt -s nullglob dotglob
+          files=(*)
+          [[ ${#files[@]} == 3 ]]
+          setup="Steam-Picker-${TAG#v}-win-x64-Setup.exe"
+          portable="Steam-Picker-${TAG#v}-win-x64-Portable.exe"
+          for file in "$setup" "$portable" SHA256SUMS.txt; do
+            [[ -f "$file" && ! -L "$file" && -s "$file" ]]
+          done
+          # Compare the complete two-line manifest, including order and names.
+          sha256sum -- "$setup" "$portable" | cmp - SHA256SUMS.txt
+          echo "manifest_sha=$(sha256sum SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Attest the two Windows executables and their checksum manifest
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'deliver/*'
+          create-storage-record: false
+      - name: Require valid GitHub-hosted build provenance for each file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          PROOF_URL: ${{ steps.attest.outputs.attestation-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -s "$BUNDLE" && -n "$PROOF_URL" ]]
+          for file in deliver/*; do
+            gh attestation verify "$file" --bundle "$BUNDLE" \
+              --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              --predicate-type https://slsa.dev/provenance/v1
+          done
+          echo "Verified all three files for $GITHUB_REF at $GITHUB_SHA. [Provenance]($PROOF_URL)" >> "$GITHUB_STEP_SUMMARY"
+
+  draft:
+    needs: [package, provenance]
     if: inputs.create_draft && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: verified-packages
-      - name: Check tag and hashes, create draft only
+      - *download
+      - name: Check the tag and attested bytes again, create draft only
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
+          MANIFEST_SHA: ${{ needs.provenance.outputs.manifest_sha }}
+          PROOF_URL: ${{ needs.provenance.outputs.proof_url }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$MANIFEST_SHA" =~ ^[a-f0-9]{64}$ && -n "$PROOF_URL" ]]
+          cd deliver
+          printf '%s  SHA256SUMS.txt\n' "$MANIFEST_SHA" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS.txt
           [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$existing"; then
             echo "Release already exists, stopping."
             exit 1
           fi
-          cd deliver
-          sha256sum --check --strict SHA256SUMS.txt
+          printf '\n[GitHub 构建来源证明](%s) · [验证方法](https://github.com/%s/blob/%s/docs/RELEASE.md#verify-provenance)\n' \
+            "$PROOF_URL" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ../notes.md \
             "Steam-Picker-${TAG#v}-win-x64-Setup.exe" "Steam-Picker-${TAG#v}-win-x64-Portable.exe" SHA256SUMS.txt

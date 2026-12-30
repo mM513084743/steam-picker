@@ -1,5 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
+import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ function snapshot(steamid) {
     export_kind: 'steam-picker-family-v1',
     family_groupid: '900001',
     members: [{ steamid, role: 1 }],
-    apps: Array.from({ length: process.env.PICKER_FX_MEMORY ? 420 : process.env.PICKER_FX_STRESS ? 128 : 18 }, (_, i) => ({
+    apps: Array.from({ length: process.env.PICKER_FX_MEMORY ? 420 : process.env.PICKER_FX_STRESS ? 128 : process.env.PICKER_SHELF_ONLY ? 1200 : 18 }, (_, i) => ({
       appid: ids[i] || 2800000 + i,
       name: names[i] || '游戏 ' + (i + 1),
       owner_steamids: [steamid],
@@ -39,13 +40,27 @@ function snapshot(steamid) {
 }
 let app, w;
 const errors = [];
+const desktopTimeout = env.PICKER_HEADLESS === '1' || env.PICKER_SWIFTSHADER === '1' ? 15000 : 4000;
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
 const setSizeMode = async (name, size) => {
   const compact = w.getByLabel('抽卡数量', {exact:true});
   if (await compact.isVisible()) await compact.selectOption(String(size));
   else await btn(name).click();
 };
-const shot = async (name) => w.screenshot({ scale: 'css', path: path.join(output, name + '.png') });
+async function shot(name) {
+  const file = path.join(output, name + '.png');
+  if (env.PICKER_HEADLESS !== '1' && env.PICKER_SWIFTSHADER !== '1')
+    return w.screenshot({ scale: 'css', path: file });
+  // DevTools can stall when a window is hidden or WebGL is software-rendered.
+  await w.evaluate(async () => { await document.fonts.ready; });
+  const png = await app.evaluate(async ({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    const image = await win.webContents.capturePage(undefined, { stayHidden: true });
+    if (image.isEmpty()) throw Error('Empty hidden window capture');
+    return image.toPNG().toString('base64');
+  });
+  fs.writeFileSync(file, Buffer.from(png,'base64'));
+}
 const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
 const immersiveExit = () => w.getByRole('button', { name: /退出沉浸/ });
 async function openImmersiveCards(batch) {
@@ -66,6 +81,23 @@ async function openImmersiveCards(batch) {
     nodes.map(node => Number(node.dataset.cardId.replace('steam-', ''))).reverse());
   assert.deepEqual(rendered, batch.items.map(item => item.id));
 }
+async function inspectCard(card) {
+  // Common cards can reveal themselves. The in-frame clock accepts a second
+  // click only after 240 ms of animation, capped at 50 ms per rendered frame.
+  await card.evaluate(el => { if (!el.classList.contains('revealed')) el.click(); });
+  await card.and(immersiveFrame().locator('.revealed.front-visible')).waitFor();
+  await card.evaluate(() => new Promise(resolve => {
+    let previous, elapsed = 0;
+    const tick = now => {
+      if (previous !== undefined) elapsed += Math.min(50, now - previous);
+      previous = now;
+      if (elapsed >= 260) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  await card.dispatchEvent('click');
+}
 const cards = () => w.locator('.pk-info strong').allTextContents();
 
 // The previous batch can still match :not(.revealing) until the async draw resolves.
@@ -83,14 +115,24 @@ const load = () =>
 async function boot() {
   app = await _electron.launch({
     executablePath,
-    args: process.argv[2] ? [] : [root],
+    // Opt in only for offline fixtures on software-rendered Linux displays.
+    args: process.argv[2] ? [] : [
+      // Chromium chooses its shared-memory budget before the app's main JS runs.
+      ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
+      ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
+      ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
+      root,
+    ],
     env,
     cwd: root,
     timeout: 25000,
   });
   w = await app.firstWindow();
-  w.setDefaultTimeout(4000);
+  w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
+  if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
+    if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
+  });
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
   assert.equal(await app.evaluate(({ app }) => app.getVersion()), createRequire(import.meta.url)('../package.json').version);
   await app.evaluate(({ shell, BrowserWindow }) => {
@@ -98,7 +140,8 @@ async function boot() {
     const win = BrowserWindow.getAllWindows()[0];
     win.setTitle('Steam Picker — 自动化测试');
     win.setFocusable(false);
-    win.setPosition(-5000, 0);
+    if (process.env.PICKER_HEADLESS === '1') win.webContents.setBackgroundThrottling(false);
+    else if (process.env.PICKER_SWIFTSHADER !== '1') win.setPosition(-5000, 0);
     globalThis.testUrls = [];
     shell.openExternal = async (url) => {
       globalThis.testUrls.push(url);
@@ -113,8 +156,11 @@ async function boot() {
   });
 }
 try {
+  if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
+  await w.getByTestId('mode-full').click({ timeout: 25000 });
   await checkUpdates();
+  if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
   await shot('browser-onboarding');
@@ -132,6 +178,33 @@ try {
     for (const id of ids.slice(1)) fs.copyFileSync(
       path.join(process.env.PICKER_POSTERS,id+'.jpg'),path.join(covers,'library_600x900-'+id+'.jpg'));
   }
+  if (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS) {
+    // Distinct offline prints make stale artwork and stretching visible.
+    const prints = await w.evaluate(names => names.map((name,i) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 900;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createLinearGradient(0,0,0,900);
+      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i]);
+      gradient.addColorStop(1,'#141c32');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0,0,600,900);
+      ctx.fillStyle = '#fff5d9';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 66px sans-serif';
+      ctx.fillText(name,300,180);
+      ctx.font = 'bold 128px monospace';
+      ctx.beginPath();
+      ctx.arc(300,510,168,0,Math.PI*2);
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillText('0'+(i+1),300,556);
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    }),names);
+    ids.forEach((id,i) => fs.writeFileSync(path.join(covers,'library_600x900-'+id+'.jpg'),Buffer.from(prints[i],'base64')));
+  }
   // Synthetic accounts, no access to a user's actual snapshots.
   await w.getByTestId('snapshot-file-input').setInputFiles({
     name: 'sample.json',
@@ -143,14 +216,25 @@ try {
   await shot('image-welcome');
   await w.getByTestId('images-later').click();
   await w.getByTestId('picker-page').waitFor();
+  const logoSize = await w.locator('.brand-logo img').evaluate(async image => {
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight, image.clientWidth, image.clientHeight];
+  });
+  assert.deepEqual(logoSize, [256, 256, 32, 32], 'PickDeck sidebar icon');
   await w.evaluate(() => {
     Math.random = () => 0;
   });
-  if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
+  if (env.PICKER_AUDIT) {
+    await checkPickerAudit({ w, app, dir, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_ONLY) {
     await checkImmersivePerformance();
+    assert.deepEqual(errors, []);
+  } else if (process.env.PICKER_SHELF_ONLY) {
+    await checkShelf();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_OVERVIEW_ONLY) {
     await checkOverview();
@@ -177,7 +261,27 @@ try {
   const grades = () => w.getByTestId('pick-card').evaluateAll(nodes => nodes.map(n => n.dataset.rarity));
   const firstGrades = await grades();
   assert.deepEqual(firstGrades, (await load()).history[0].items.map(i => i.rarity));
-  console.log('initial', initial);
+  const reportCheck = await w.evaluate(async () => {
+    const api = window.steamPicker;
+    const id = (await api.getBootstrap()).activeProfile.id;
+    const at = (await api.batchCommand(id,{op:'load'})).history[0].at;
+    const date = new Date(at * 1000);
+    const day = [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2,'0')).join('-');
+    const report = await api.activityReport(id,day,'month');
+    const almanac = await api.gameAlmanac('2026-12-22');
+    return {
+      newCards: report.totals.newCards,
+      unknown: report.grades.unknown,
+      sceneCards: report.scenes.reduce((sum, row) => sum + row.cards, 0),
+      unattributed: report.unattributedSceneCards,
+      baseline: report.observations.baseline,
+      term: almanac.solarTerm,
+    };
+  });
+  assert.deepEqual(reportCheck, {
+    newCards: 3, unknown: 0, sceneCards: 3, unattributed: 0, baseline: 'missing', term: '冬至',
+  });
+  console.log('initial', initial, reportCheck);
   assert.equal(initial.length, 3);
   if (process.env.PICKER_IMAGES)
     await w.waitForFunction(() => document.querySelector('.pk-fade').style.opacity === '1');
@@ -333,7 +437,7 @@ try {
   // The two locked cards may still be visible while the IPC write completes.
   await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 0);
   assert.equal((await load()).history[0].locks.length, 0);
-  if (process.env.PICKER_LAYOUT) {
+  if (process.env.PICKER_LAYOUT || process.env.PICKER_DECK) {
     const original = await cards();
     const layout = async name => {
       await w.waitForTimeout(450);
@@ -378,6 +482,23 @@ try {
       await w.waitForTimeout(950);
       if(await w.locator('.pk-appearance:popover-open').count()) await w.keyboard.press('Escape');
       await layout('theme-'+theme);
+      if (process.env.PICKER_DECK) {
+        // Measure actual content pixels, independent of title bar and window frame.
+        for (const height of [800, 720]) {
+          const contentSize = (width, height) => app.evaluate(({ BrowserWindow }, size) =>
+            BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
+          await contentSize(1280, height);
+          // Windows offscreen windows can round the native frame by one DIP.
+          // Correct the request, never the dimensions checked by the test.
+          await w.waitForFunction(h => Math.abs(innerWidth - 1280) <= 1 && Math.abs(innerHeight - h) <= 1, height);
+          const [dx,dy] = await w.evaluate(h => [1280 - innerWidth, h - innerHeight], height);
+          if (dx || dy) await contentSize(1280 + dx, height + dy);
+          await w.waitForFunction(h => innerWidth === 1280 && innerHeight === h, height);
+          await layout('deck-' + theme + '-' + height);
+          assert.deepEqual(await cards(), original);
+        }
+        await resize(1280,760);
+      }
       if (theme === 'endfield') {
         assert.equal(await w.locator('.pk-num').first().isVisible(), true);
         const ink = await w.getByTestId('draw-btn').evaluate(el=>getComputedStyle(el).color);
@@ -398,10 +519,7 @@ try {
     const stage = immersiveFrame();
     const currentCard = stage.locator(`[data-card-id="steam-${firstPack.items[0].id}"]`);
     await stage.locator('#againBtn').waitFor({ timeout:12000 });
-    await currentCard.dispatchEvent('click');
-    await currentCard.and(stage.locator('.revealed')).waitFor();
-    await w.waitForTimeout(350);
-    await currentCard.dispatchEvent('click');
+    await inspectCard(currentCard);
     const actions = w.getByRole('region', { name: '当前检视游戏操作' });
     await actions.waitFor();
     assert.ok((await actions.innerText()).includes(firstPack.items[0].name));
@@ -419,11 +537,8 @@ try {
     await w.keyboard.press('Escape');
     await actions.waitFor({state:'detached'});
     await stage.locator('#againBtn').click({ timeout: 12000 });
-    await w.waitForFunction(async previousKey => {
-      const api = window.steamPicker;
-      const state = await api.batchCommand((await api.getBootstrap()).activeProfile.id, { op: 'load' });
-      return state.history[0].key !== previousKey;
-    }, firstPack.key);
+    // The iframe replaces the old spread only after the next draw is accepted.
+    await currentCard.waitFor({state: 'detached', timeout: 12000});
     const secondPack = (await load()).history[0];
     assert.notEqual(secondPack.key, firstPack.key);
     assert.equal(secondPack.items[0].id, firstPack.items[0].id);
@@ -431,14 +546,16 @@ try {
     await openImmersiveCards(secondPack);
     await stage.locator('#againBtn').waitFor({timeout:12000});
     const detailsCard = stage.locator(`[data-card-id="steam-${secondPack.items[0].id}"]`);
-    await detailsCard.dispatchEvent('click');
-    await detailsCard.and(stage.locator('.revealed')).waitFor();
-    await w.waitForTimeout(350);
-    await detailsCard.dispatchEvent('click');
+    await inspectCard(detailsCard);
     await actions.getByRole('button',{name:'详情',exact:true}).click();
     await w.locator('.showcase h1').filter({hasText:secondPack.items[0].name}).waitFor();
     await w.keyboard.press('Escape');
     await w.locator('.showcase').waitFor({state:'detached'});
+    // Returning from details preserves the pack. Exit it explicitly before history navigation.
+    await actions.waitFor();
+    await immersiveExit().click();
+    await w.locator('.pk-immersive-frame').waitFor({state:'detached'});
+    assert.equal((await load()).history[0].key, secondPack.key);
     assert.deepEqual(await cards(), secondPack.items.map(item => item.name));
     await btn('上一批').click();
     assert.deepEqual(await cards(), firstPack.items.map(item => item.name));
@@ -534,7 +651,13 @@ try {
   await w.locator('.pk-foot button:last-child').first().click();
   await w.getByText('永久排除（加入黑名单）').click();
   await btn('撤销').click();
-  await w.waitForFunction(async () => !(await window.steamPicker.getLibrary()).games.some((g) => g.blacklisted));
+  const blacklistCleared = () => w.evaluate(async () =>
+    !(await window.steamPicker.getLibrary()).games.some(g => g.blacklisted));
+  const deadline = Date.now() + 10000;
+  while (!(await blacklistCleared())) {
+    assert.ok(Date.now() < deadline, 'Waiting for the blacklist update to commit');
+    await w.waitForTimeout(60);
+  }
   await w.locator('.pk-cards:not(.revealing)').waitFor();
   const first = await load();
   assert.equal(first.prefs.size, 5);
@@ -693,7 +816,7 @@ try {
     await w.locator('.pk-lock').first().click();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
-    await btn('此情景不再抽').click();
+    await btn('此情景不再抽卡').click();
     await btn('恢复本情景全部排除项').waitFor();
     assert.deepEqual(await cards(),[]);
     assert.deepEqual((await load()).prefs.scope,savedScope);
@@ -768,9 +891,10 @@ try {
 } catch (e) {
   if (w && !w.isClosed()) {
     console.log((await w.locator('body').innerText()).slice(-430));
-    await shot('error');
+    await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
   }
   console.log(errors);
+  console.error(e.message);
   throw e;
 } finally {
   await app?.close();
@@ -861,11 +985,14 @@ async function checkOverview() {
       await waitForBatch(1);
     }
     const target = old.items.find(g=>g.id!==overlapId);
-    const cross = w.locator('.pk-rule').filter({hasText:target.name}).first().getByRole('button',{name:'退出筛选并恢复本批'});
+    // A newer one-card batch can contain the same game. Restore the exact older batch.
+    const row = w.locator(`.pk-rule[data-batch-key="${old.key}"]`);
+    const cross = row.getByRole('button',{name:'退出筛选并恢复本批'});
     await btn('抽卡历史').click();
-    const row = w.locator('.pk-rule').filter({hasText:target.name}).first();
+    assert.equal(await row.locator('.pk-tags button').count(), old.items.length);
     await row.locator('.pk-tags button').filter({hasText:target.name}).first().click();
     await w.locator('.showcase h1').filter({hasText:target.name}).waitFor();
+    assert.equal(await w.locator('.showcase .sc-primary').count(), 0);
     await w.keyboard.press('Escape');
     await w.locator('.showcase').waitFor({state:'detached'});
     await btn('抽卡历史').click();
@@ -916,13 +1043,25 @@ async function checkOverview() {
 }
 
 async function checkShelf() {
+  // On a CPU-only display it can take seconds to produce each of the two
+  // stable frames Playwright requires for a real click on the WebGL shelf.
+  if (env.PICKER_SWIFTSHADER === '1') w.setDefaultTimeout(60000);
+  try {
+    await exerciseShelf();
+  } finally {
+    w.setDefaultTimeout(desktopTimeout);
+  }
+}
+
+async function exerciseShelf() {
   const nav = id => w.getByTestId('nav-'+id).click();
   await nav('groups');
   await w.getByText('创建你的第一个分组').waitFor();
   assert.equal(await w.locator('.shelf-frame').count(),0);
   await w.evaluate(async()=>{
     const api = window.steamPicker, profile = (await api.getBootstrap()).activeProfile.id;
-    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]]]) {
+    const all = (await api.getLibrary()).games.map(game => game.appid);
+    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]],['所有收藏',all]]) {
       await api.groups(profile,{op:'save',group:{id:0,mode:'manual',name,members}});
     }
   });
@@ -934,16 +1073,25 @@ async function checkShelf() {
   const ready = () => w.locator('.shelf-frame[data-ready="true"]').waitFor({timeout:20000});
   await ready();
   const info = w.locator('.shelf-info h2');
+  const playlist = w.getByTestId('shelf-playlist');
+  const track = id => w.getByTestId('shelf-track-'+id);
+  const currentTrack = playlist.locator('[data-testid^="shelf-track-"]:is([data-current="true"],[aria-selected="true"])');
+  const selected = async () => Number((await currentTrack.getAttribute('data-testid')).slice('shelf-track-'.length));
+  const query = w.getByLabel('搜索组内游戏',{exact:true});
+  const detail = w.locator('.showcase');
+  const presented = (mode, id) => w.frameLocator('.shelf-frame')
+    .locator('canvas[data-presented="'+mode+'"]'+(id ? '[data-selection$="/'+id+'"]' : ''))
+    .waitFor({timeout:30000});
   const name = await info.textContent();
-  await w.waitForTimeout(1800);
+  await presented('archive');
   await shot('shelf');
   await w.keyboard.press('ArrowDown');
   const next = await info.textContent();
   if (process.env.PICKER_AUDIO) await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.notEqual(next,name);
-  await w.keyboard.press('Enter');
+  await btn('游戏特写').click();
   await w.getByRole('button',{name:/^(安装|启动)游戏$/}).waitFor();
-  await w.waitForTimeout(1300);
+  await presented('inspect');
   await shot('shelf-detail');
   await btn('查看详情').click();
   await w.locator('.showcase').waitFor();
@@ -951,13 +1099,75 @@ async function checkShelf() {
   await w.locator('.showcase').waitFor({state:'hidden'});
   await btn('返回收藏架').click();
   await w.keyboard.press('s');
-  await w.getByTestId('game-row-413150').waitFor();
+  await track(413150).waitFor();
+  await presented('members',await selected());
   await shot('shelf-list');
+  await track(413150).click();
+  assert.equal(await selected(),413150);
+  assert.equal(await detail.count(),0);
+  await w.keyboard.press('ArrowDown');
+  assert.equal(await selected(),1868140);
+  await presented('members',1868140);
+  // Even a short group with no scrollbar should respond to a wheel step.
+  await track(1868140).hover();
+  await w.mouse.wheel(0,-110);
+  await track(413150).and(currentTrack).waitFor();
+  await w.keyboard.press('ArrowDown');
+  await w.keyboard.press('Enter');
+  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
   await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),1868140);
+  await track(413150).dblclick();
+  await detail.getByRole('heading',{name:'星露谷物语',exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),413150);
+  await playlist.getByRole('button',{name:'查看「潜水员戴夫」详情'}).click();
+  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await selected(),1868140);
+  await track(1868140).click({button:'right'});
+  await w.getByText('管理所属分组',{exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await w.getByText('管理所属分组',{exact:true}).waitFor({state:'hidden'});
+  await playlist.waitFor();
+  await w.keyboard.press('/');
+  await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='搜索组内游戏');
+  await query.fill('戴夫');
+  await query.press('ArrowDown');
+  assert.equal(await selected(),1868140);
+  await query.press('Enter');
+  await detail.waitFor();
+  await w.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert.equal(await query.inputValue(),'戴夫');
+  assert.equal(await selected(),1868140);
+  await query.fill('这里没有匹配游戏');
+  await query.press('Enter');
+  assert.equal(await currentTrack.count(),0);
+  assert.equal(await detail.count(),0);
+  await shot('shelf-no-matches');
+  await query.fill('戴夫');
+  await w.getByTitle('从「试试这些」抽卡').click();
+  await btn('返回分组').waitFor();
+  // Search in the playlist has no effect on the full-group draw scope.
+  assert.equal(await w.locator('.candidate-num').first().textContent(),'2');
+  await btn('返回分组').click();
+  await ready();
+  await presented('members',1868140);
+  assert.equal(await selected(),1868140);
+  assert.equal(await query.inputValue(),'戴夫');
+  await w.keyboard.press('Escape');
+  assert.equal(await info.textContent(),'潜水员戴夫');
   await w.keyboard.press('/');
   await w.getByLabel('搜索分组',{exact:true}).fill('一起玩');
   await w.locator('.group-tile').click();
   await w.getByTitle('从「一起玩」抽卡').waitFor();
+  await playlist.waitFor();
+  assert.equal(await selected(),413150);
+  await w.keyboard.press('Escape');
   await w.keyboard.press('ArrowRight');
   assert.ok(await w.getByTitle('从「待整理」抽卡').isDisabled());
   await w.keyboard.press('ArrowLeft');
@@ -980,13 +1190,120 @@ async function checkShelf() {
   await w.evaluate(()=>document.documentElement.dataset.perf='normal');
   await btn('3D 收藏架').click();
   await ready();
-  for (const theme of ['prism','rhine','balatro','endfield','apple','forest']) {
+  await playlist.waitFor();
+  await btn('返回收藏架').click();
+  await info.waitFor();
+  // Confirm the live WebGL frame receives each style and lighting change.
+  // A screenshot alone can show the previous frame on a busy compositor.
+  const frame = await (await w.locator('.shelf-frame').elementHandle()).contentFrame();
+  await frame.evaluate(() => {
+    const skin = window.testShelfSkin = {};
+    window.addEventListener('message', ({ source, data }) => {
+      if (source !== parent) return;
+      if (data?.type === 'rhine-set-theme') skin.lighting = data.theme;
+      if (data?.type === 'rhine-set-style') skin.style = data.style;
+    });
+  });
+  const themes = ['prism','rhine','balatro','endfield','apple','forest'];
+  if (await w.evaluate(() => document.documentElement.dataset.theme) === themes[0]) themes.reverse();
+  for (const theme of themes) {
     await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
+    const lighting = ['rhine','endfield'].includes(theme) ? 'day' : 'night';
+    const style = theme === 'rhine' ? 'default' : theme;
+    await frame.waitForFunction(({ lighting, style }) =>
+      window.testShelfSkin?.lighting === lighting && window.testShelfSkin.style === style, { lighting, style });
     await w.waitForTimeout(400);
     await shot('shelf-'+theme);
   }
+  await btn('浏览组内游戏').click();
+  await presented('members',await selected());
+  const sizes = [[1080,680],[1280,720],[1280,760],[1920,1080]];
+  for (const [i,theme] of themes.entries()) {
+    await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
+    await frame.waitForFunction(style => window.testShelfSkin.style === style,theme === 'rhine' ? 'default' : theme);
+    const sample = sizes[i%sizes.length];
+    for (const size of env.PICKER_SHELF_ONLY ? sizes : [sample]) {
+      await app.evaluate(({BrowserWindow},size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),size);
+      // Electron rounds the client area by 1–2 CSS pixels at Windows display scale.
+      await w.waitForFunction(([width,height])=>Math.abs(innerWidth-width)<=2 && Math.abs(innerHeight-height)<=2, size);
+      if (size === sample) {
+        await w.waitForTimeout(430);
+        await shot('shelf-playlist-'+theme);
+      }
+      const layout = await playlist.evaluate(node=>{
+        const rect = node.getBoundingClientRect();
+        const host = node.closest('.groups-page').getBoundingClientRect();
+        // The two rotated backing sheets intentionally extend past the page.
+        // They must fit the host, and the actual sheet and list must not overflow.
+        const overflow = Math.max(...['.playlist-sheet','.playlist-viewport'].map(selector => {
+          const content = node.querySelector(selector);
+          return content.scrollWidth-content.clientWidth;
+        }));
+        return {left:(rect.left-host.left)/host.width, right:host.right-rect.left-node.scrollWidth,
+          bottom:host.bottom-rect.bottom, overflow};
+      });
+      assert.ok(layout.left > .4 && layout.right >= -1 && layout.bottom > 0 && layout.overflow <= 2,
+        theme+' '+size.join('x')+' '+JSON.stringify(layout));
+    }
+  }
+  await w.keyboard.press('Escape');
+  await info.waitFor();
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1280,760));
+  await w.locator('.shelf-groups button').filter({hasText:'所有收藏'}).click();
+  await playlist.waitFor();
+  await w.keyboard.press('End');
+  const last = await selected();
+  await presented('members',last);
+  await w.keyboard.press('Home');
+  const first = await selected();
+  assert.notEqual(first,last);
+  await presented('members',first);
+  if (env.PICKER_SHELF_ONLY) {
+    const tracks = playlist.locator('[data-testid^="shelf-track-"]');
+    assert.ok(await tracks.count() < 60, '1,200 games must not render as 1,200 rows');
+    await currentTrack.hover();
+    await w.mouse.wheel(0,260);
+    await w.waitForFunction(first => {
+      const row = document.querySelector('[data-testid^="shelf-track-"]:is([aria-selected="true"],[data-current="true"])');
+      return row && row.dataset.testid !== 'shelf-track-'+first;
+    }, first);
+    for (let i=0; i<12; i++) await w.mouse.wheel(0, 210 + 10*i);
+    await w.waitForTimeout(340);
+    const afterWheel = await selected();
+    await presented('members',afterWheel);
+    const offset = () => playlist.locator('.playlist-viewport').evaluate(el => el.scrollTop);
+    const beforeDetail = await offset();
+    assert.ok(beforeDetail > 300);
+    await w.keyboard.press('Enter');
+    await detail.waitFor();
+    await w.keyboard.press('Escape');
+    await detail.waitFor({state:'hidden'});
+    assert.equal(await selected(),afterWheel);
+    assert.equal(await offset(),beforeDetail,'closing details must not jump the list');
+    await shot('shelf-long');
+    await w.getByTitle('从「所有收藏」抽卡').click();
+    await btn('返回分组').click();
+    await ready();
+    await presented('members',afterWheel);
+    assert.equal(await selected(),afterWheel);
+    assert.equal(await offset(),beforeDetail,'group draw should preserve the viewport');
+    await query.fill('2800999');
+    await presented('members',2800999);
+    assert.equal(await selected(),2800999);
+    await query.fill('');
+    assert.equal(await selected(),2800999);
+    await w.keyboard.press('Escape');
+    await info.waitFor();
+    await w.keyboard.press('Enter');
+    await playlist.waitFor();
+    assert.equal(await selected(),2800999);
+  }
+  await query.fill('星露谷');
+  await presented('members',413150);
   await w.frameLocator('.shelf-frame').locator('canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
   await w.locator('.groups-notice').waitFor();
+  await w.getByTestId('game-row-413150').waitFor();
+  assert.equal(await query.inputValue(),'星露谷');
   await shot('shelf-fallback');
   assert.equal(await w.locator('.shelf-frame').count(),0);
 }
@@ -1003,7 +1320,18 @@ async function checkUpdates() {
   });
   await version.click();
   const failed = w.getByRole('dialog', { name: '检查更新失败' });
-  await failed.getByRole('button', { name: '关闭' }).click();
+  if (env.PICKER_AUDIT === '1' || env.PICKER_AUDIT?.split(',').includes('visual')) {
+    await failed.waitFor();
+    for (const key of ['', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      if (key) await w.keyboard.press(key);
+      assert.ok(await failed.evaluate(el => el.matches(':modal') && el.contains(document.activeElement)),
+        'Focus escaped the update dialog on ' + (key || 'open'));
+    }
+    await w.keyboard.press('Escape');
+    await failed.waitFor({state:'detached'});
+    assert.ok(await version.evaluate(el => el === document.activeElement));
+    console.log('PASS V3 initial focus, Tab, Shift+Tab, Escape and trigger restoration');
+  } else await failed.getByRole('button', { name: '关闭' }).click();
   await app.evaluate(() => {
     const original = globalThis.fetch;
     globalThis.fetch = async url => {
@@ -1025,6 +1353,15 @@ async function checkUpdates() {
 async function checkSound() {
   await w.context().addInitScript(() => {
     window.sfxPeak = 0;
+    window.sfxFiles = new Set();
+    window.sfxCues = new Set();
+    window.__smktSfxHook = cue => window.sfxCues.add(cue);
+    const fetchFile = window.fetch.bind(window);
+    window.fetch = (resource, ...args) => {
+      const url = new URL(resource.url ?? resource, location.href);
+      if (/\/(sfx-cc0|theme-sfx)\//.test(url.pathname)) window.sfxFiles.add(url.href);
+      return fetchFile(resource, ...args);
+    };
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function(dest, ...args) {
       if (dest instanceof AudioDestinationNode) {
@@ -1071,24 +1408,38 @@ async function checkSound() {
 
   await configure(true);
   const live = await pack();
-  await live.evaluate(async () => {
-    const ctx = new OfflineAudioContext(1, 44100, 44100);
-    for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
-      for (const cue of ['click','flip','open','reveal','rarity_high']) {
-        const url = '../theme-sfx/' + theme + '-' + cue + '.wav';
-        const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-        if (!audio.getChannelData(0).some(v => Math.abs(v) > 0.01)) throw new Error(url);
-      }
-    }
-  });
-  console.log('PASS 30 theme samples');
   await live.waitForFunction(() => window.sfxPeak > 0.001);
+  const switcher = w.getByRole('group', { name: '切换沉浸开包风格' });
+  for (const [label, theme] of [['暮色','forest'],['极光','prism'],['终末','endfield'],['莱茵','rhine'],['流体','apple'],['像素','balatro']]) {
+    await switcher.getByRole('button', { name: label, exact: true }).click();
+    await live.waitForFunction(key => document.documentElement.dataset.packTheme === key, theme);
+  }
+  await live.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout:14000 });
+  // Decode the recordings actually requested by the built app, including the
+  // three original host-side switcher clicks, rather than unused bundled files.
+  const counts = await w.evaluate(async () => {
+    const ctx = new OfflineAudioContext(1, 44100, 44100);
+    let original = 0, recent = 0;
+    for (const url of window.sfxFiles) {
+      const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+      if (!audio.getChannelData(0).some(v => Math.abs(v) > 0.001)) throw new Error(url);
+      if (url.includes('/sfx-cc0/')) original++;
+      else recent++;
+    }
+    return { original, recent };
+  });
+  assert.deepEqual(counts, { original:19, recent:12 });
+  console.log('PASS active recordings', counts);
   await w.waitForTimeout(1750);
   await live.evaluate(() => { window.sfxPeak = 0; });
   await live.locator('#vesselCanvas').press('Enter');
   await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
   await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
-  console.log('PASS sound');
+  await live.locator('#againBtn').waitFor({timeout:12000});
+  await live.locator('#flipAllBtn').evaluate(button => button.click());
+  await live.waitForFunction(() => ['click','burst','cardFlip'].every(cue => window.sfxCues.has(cue)));
+  assert.deepEqual(await live.evaluate(() => [...window.sfxFiles]), [], 'immersive effects should be synthesized');
+  console.log('PASS sound, mute, six theme switches and synthesized pack effects');
 }
 
 async function checkBrowserLibrary() {
@@ -1309,7 +1660,31 @@ async function stressImmersive() {
   }
   if (process.env.PICKER_FX_MEMORY) {
     // Dedicated fixture, no theme switch or flips. Compare warm samples in one renderer.
-    let warm;
+    const diagnose = process.env.PICKER_FX_MEMORY === 'diagnose';
+    let warm, firstOverBudget;
+    const measureRenderer = async (label) => {
+      const dom = await cdp.send('Memory.getDOMCounters');
+      const tab = await app.evaluate(({ app, BrowserWindow }) => {
+        const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
+        return app.getAppMetrics().find(m => m.pid === pid && m.type === 'Tab');
+      });
+      const rss = tab?.memory.workingSetSize;
+      assert.ok(rss);
+      const heap = await cdp.send('Runtime.getHeapUsage');
+      const sample = { heapMiB: +(heap.usedSize / 1048576).toFixed(1) };
+      if (process.platform === 'linux') {
+        // Shared renderer caches are reclaimable and do not show up in JS heap snapshots.
+        try {
+          const rollup = fs.readFileSync('/proc/' + tab.pid + '/smaps_rollup','utf8');
+          for (const [,key,kib] of rollup.matchAll(/^(Pss_Anon|Pss_Shmem):\s+(\d+) kB$/gm))
+            sample[key + '_MiB'] = Math.round(Number(kib) / 1024);
+        } catch { /* /proc can be restricted in containers. */ }
+      }
+      console.log('reopens', label, Math.round(rss / 1024), 'MiB', dom, sample);
+      warm ??= { pid: tab.pid, rss, ...dom };
+      assert.equal(tab.pid, warm.pid, 'renderer restarted during memory check');
+      return { dom, rss };
+    };
     for (let i = 1; i <= 84; i++) {
       const f = await open();
       await immersiveExit().click();
@@ -1318,16 +1693,24 @@ async function stressImmersive() {
       if (i % 12) continue;
       await w.waitForTimeout(550);
       await cdp.send('HeapProfiler.collectGarbage');
-      const dom = await cdp.send('Memory.getDOMCounters');
-      const rss = await app.evaluate(({app}) =>
-        app.getAppMetrics().find(m => m.type === 'Tab')?.memory.workingSetSize);
-      assert.ok(rss);
-      console.log('reopens', i, Math.round(rss / 1024), 'MiB', dom);
-      warm ??= { rss, ...dom };
+      const { dom, rss } = await measureRenderer(i);
       assert.ok(dom.nodes <= warm.nodes + 350, 'retained DOM nodes');
       assert.ok(dom.documents <= warm.documents + 12, 'unbounded pack SVG documents');
       assert.ok(dom.jsEventListeners <= warm.jsEventListeners + 10, 'retained frame listeners');
-      assert.ok(rss - warm.rss < 192 * 1024, 'renderer grew by 192 MiB since warmup');
+      if (rss - warm.rss >= 192 * 1024) {
+        firstOverBudget ??= i;
+        if (!diagnose) assert.fail('renderer grew by 192 MiB since warmup');
+      }
+    }
+    if (diagnose) {
+      // Simulate pressure in this isolated test process only. Reclaiming
+      // memory later never turns a previous budget violation into a pass.
+      await w.waitForTimeout(5000);
+      await measureRenderer('idle');
+      await cdp.send('Memory.simulatePressureNotification', { level: 'critical' });
+      await w.waitForTimeout(2000);
+      await measureRenderer('critical');
+      assert.equal(firstOverBudget, undefined, 'renderer grew by 192 MiB since warmup');
     }
     await cdp.detach();
     return;

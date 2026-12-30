@@ -66,7 +66,7 @@ export function ModeChoice({ onChoose }: { onChoose: (mode: 'minimal' | 'full') 
           <button type="button" data-testid="mode-minimal" onClick={() => onChoose('minimal')}>
             <ModeSketch full={false} />
             <strong>极简模式<ArrowRight size={19} aria-hidden="true" /></strong>
-            <small>搜到就能启动，没主意就等概率挑一款</small>
+            <small>搜游戏，或让我帮你选一款</small>
           </button>
           <button type="button" data-testid="mode-full" onClick={() => onChoose('full')}>
             <ModeSketch full />
@@ -74,7 +74,7 @@ export function ModeChoice({ onChoose }: { onChoose: (mode: 'minimal' | 'full') 
             <small>多款抽卡、情景主题、开包动画与游戏分组</small>
           </button>
         </div>
-        <p>同个游戏库与记录完全互通，随时可在顶部切换</p>
+        <p>两种模式共用游戏库，随时可以切换</p>
       </div>
     </section>
   );
@@ -82,7 +82,8 @@ export function ModeChoice({ onChoose }: { onChoose: (mode: 'minimal' | 'full') 
 
 export interface MinimalViewProps {
   games: GameView[];
-  eligibleCount: number;
+  eligibleCount: number | null;
+  paused: ReadonlySet<number>;
   pickedId: number | null;
   query: string;
   installed: boolean;
@@ -99,7 +100,7 @@ export interface MinimalViewProps {
 }
 
 export function MinimalView(props: MinimalViewProps) {
-  const { games, eligibleCount, pickedId, query, installed, unplayed, onQuery, onInstalled, onUnplayed,
+  const { games, eligibleCount, paused, pickedId, query, installed, unplayed, onQuery, onInstalled, onUnplayed,
     onReset, onPick, onOpen, onDetails, busy, actions } = props;
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -165,10 +166,10 @@ export function MinimalView(props: MinimalViewProps) {
   }
 
   const filtered = !!query.trim() || installed || unplayed;
-  const count = eligibleCount < games.length
+  const count = eligibleCount !== null && eligibleCount < games.length
     ? `找到 ${games.length} 款，${eligibleCount} 款可抽`
     : `${filtered ? '找到' : '共'} ${games.length} 款`;
-  const pickDisabled = busy || eligibleCount <= 0 || (eligibleCount === 1 && pickedId !== null);
+  const pickDisabled = busy || !eligibleCount || (eligibleCount === 1 && pickedId !== null);
 
   return (
     <section className="minimal-view" aria-label="极简模式">
@@ -193,13 +194,13 @@ export function MinimalView(props: MinimalViewProps) {
           </div>
           <button type="button" className="minimal-pick" data-testid="minimal-pick"
             disabled={pickDisabled} onClick={onPick}>
-            <Dice3 size={18} aria-hidden="true" />{pickedId !== null ? '换一个' : '帮我选'}
+            <Dice3 size={18} aria-hidden="true" />{pickedId === null ? '帮我选' : eligibleCount === 1 ? '仅此一款' : '换一个'}
           </button>
         </div>
         <div className="minimal-meta">
           <div className="minimal-count" role="status" aria-atomic="true">
             <span>{count}</span>
-            {games.length > 0 && eligibleCount === 0 && <span>全部已排除或暂不可抽，仍可手动启动</span>}
+            {games.length > 0 && eligibleCount === 0 && <span>当前结果中没有可抽的游戏</span>}
             {games[0]?.appid === pickedId && <span className="minimal-announcement">为你选出「{games[0].name}」</span>}
           </div>
           <div className="minimal-filters">
@@ -225,7 +226,7 @@ export function MinimalView(props: MinimalViewProps) {
                 const game = games[item.index];
                 const picked = game.appid === pickedId;
                 const original = game.nameOriginal && game.nameOriginal !== game.name;
-                const excluded = game.blacklisted || ('excluded' in game && game.excluded === true);
+                const excluded = game.blacklisted ? '已排除' : game.completed ? '已通关' : paused.has(game.appid) ? '暂停推荐' : '';
                 const verb = game.installed ? '启动' : '安装';
                 return (
                   <div key={game.appid} className="minimal-row" role="listitem"
@@ -233,7 +234,7 @@ export function MinimalView(props: MinimalViewProps) {
                     data-testid="minimal-row" data-appid={game.appid} data-picked={picked || undefined}
                     style={{ height: item.size, transform: `translateY(${item.start}px)` }}>
                     <div aria-hidden="true">
-                      <GameCover appid={game.appid} name={game.name} className="minimal-cover" />
+                      <GameCover appid={game.appid} name={game.name} className="minimal-cover" localOnly />
                     </div>
                     <div className="minimal-game">
                       <div className="minimal-name">
@@ -247,9 +248,9 @@ export function MinimalView(props: MinimalViewProps) {
                             <span className="minimal-original" title={game.nameOriginal}>{game.nameOriginal}</span>
                             <span> · </span>
                           </>}
-                          <span>{formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</span>
+                          <span>{game.playtimeMinutes === 0 && game.playtimeSource !== 'unknown' ? '没玩过' : formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</span>
                         </span>
-                        {excluded && <span className="minimal-flag">已排除</span>}
+                        {excluded && <span className="minimal-flag">{excluded}</span>}
                         {!game.playable && <span className="minimal-flag">暂不支持共享</span>}
                       </div>
                     </div>

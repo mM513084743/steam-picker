@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BookOpen, Dices, FileCode2, HardDrive, Layers, ShieldCheck } from 'lucide-react';
 import type { BootstrapData } from '../../shared/types';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
@@ -10,14 +11,18 @@ export function Onboarding({
   boot,
   onChanged,
   onOpenScripts,
+  onMinimal,
 }: {
   boot: BootstrapData;
   onChanged: () => Promise<void> | void;
   onOpenScripts: () => void;
+  onMinimal: () => void;
 }) {
+  const [browserOpen, setBrowserOpen] = useState(false);
   return (
     <div className="page-scroll onboarding" data-testid="onboarding">
       <div className="onboarding-hero">
+        <button type="button" className="btn btn-secondary mode-onboarding" data-testid="enter-minimal" onClick={onMinimal}>极简模式</button>
         <div className="eyebrow">
           <ShieldCheck size={14} /> 本地优先 · Windows · 不需要注册任何云端账号
         </div>
@@ -64,9 +69,9 @@ export function Onboarding({
         </div>
       </div>
 
-      <details className="card" style={{ marginBottom: 16 }}>
+      <details className="card" style={{ marginBottom: 16 }} onToggle={e => setBrowserOpen(e.currentTarget.open)}>
         <summary style={{ cursor: 'pointer', fontWeight: 600 }}>用自己的浏览器导入个人游戏库 · 免内嵌登录、免密钥、免脚本</summary>
-        <div style={{marginTop: 14}}><BrowserLibrary boot={boot} onChanged={onChanged} /></div>
+        <div style={{marginTop: 14}}><BrowserLibrary boot={boot} onChanged={onChanged} open={browserOpen} /></div>
       </details>
 
       <div className="onboarding-grid">

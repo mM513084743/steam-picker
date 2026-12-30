@@ -10,5 +10,10 @@ export function rollRarity(positive?: number, reviews = 0, random = Math.random)
 }
 
 export function localDay(date: Date) {
-  return [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2,'0')).join('-');
+  // SQLite day keys sort as text. A three- or five-digit year breaks ranges.
+  const year = date.getFullYear();
+  if (!Number.isFinite(year) || year < 0 || year > 9999) throw Error('日期超出范围');
+  return [year, date.getMonth() + 1, date.getDate()]
+    .map((value, i) => String(value).padStart(i === 0 ? 4 : 2, '0'))
+    .join('-');
 }

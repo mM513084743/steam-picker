@@ -253,13 +253,12 @@ textarea {
 .brand-logo {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
   display: grid;
   place-items: center;
-  color: #241a0c;
-  background: linear-gradient(135deg, #ffc767, #f6bb56 60%, #f6bb56);
-  box-shadow: 0 4px 14px rgba(246, 187, 86, 0.35);
   flex: 0 0 38px;
+}
+.brand-logo img {
+  image-rendering: pixelated;
 }
 
 .brand-name {
@@ -2141,8 +2140,7 @@ html[data-perf='low'] .modal-dialog::backdrop {
   padding-top: 10px;
   border-top: 1px dashed var(--line);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
 }
 
 .trust-row .check-row {
@@ -2662,16 +2660,6 @@ html[data-perf='low'] .modal-dialog::backdrop {
   padding: 0;
   border: 0;
   color: #d2d2d3;
-}
-.app-shell .brand-logo {
-  color: #f6f6f7;
-  background: none;
-  border: none;
-  box-shadow: none;
-}
-.app-shell .brand-logo svg {
-  width: 32px;
-  height: 32px;
 }
 .app-shell .nav-item {
   justify-content: center;
