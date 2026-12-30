@@ -15,7 +15,7 @@
 - T3 WSL（Ubuntu 24.04）使用原生 Git、Node 和测试。先看工作区入口规范及主开发树的当前进度、任务板，进入各自工作树核对分支、提交、状态和协作规范。Codex 用 steam-picker 的 develop，Gemini 用 steam-picker-ui 的 ui/integration，steam-picker-gemini 仅供历史原型参考。
 - Minmax M4 在 /home/lin/src/steam-picker-zh 的 copy/zh-review 独立提交。Codex 合并时核对 Gemini 最新界面，复查文字截断、快捷键、无障碍名称和依赖文案的测试。
 - 大肥鱼在 steam-picker-review 独立只读审查，先比对目标提交与 HEAD。指定版本由 Codex 在干净审查树准备。未提交改动按任务指定的来源树只读查看，不能根据审查树是否干净判断来源树。
-- Linux 工作树共享 Git 引用，各自持有索引和依赖。Windows 后端用独立检出 steam-picker-v040 做本机 Steam 读取、Electron 桌面验收及打包。跨端用 Git 交换提交，核对 SHA。旧 Windows 会话可临时用 wsl.exe 调用 Linux 工具，避免重复挂载或并发写同一树。
+- Linux 工作树共享 Git 引用，各自持有索引和依赖。Windows 后端用独立检出做本机 Steam 读取、Electron 桌面验收及打包。`steam-picker-v040` 可能停在旧版，先查实际 HEAD 和未提交内容。跨端用 Git 交换提交，核对 SHA 或证明产品文件树相同。旧 Windows 会话可临时用 wsl.exe 调用 Linux 工具，避免重复挂载或并发写同一树。
 
 ## 一次合作如何推进
 
@@ -26,7 +26,9 @@
 
 ## 多对话协作
 
-长期讨论可留在产品对话，每版实施或专项审查可单开对话。开始时从[项目导航](../PROJECT.md)恢复现场，结束前把可复用结论写回仓库。跨工作树交接要附分支和基线，未提交文件仅在原工作树可见。其他人接手前确认能读取相同版本的资料。
+按[角色开场指令与交接顺序](TEAM_HANDOFF.md)续接。主开发按版本，UI 按模块，中文审校按版本或专题，独立审查按批次。同轮修复复核沿用原审查会话。尚未交付的工作保留原会话和文件，待新会话确认角色、工作树和目标后再切换联系人。
+
+开始时从[项目导航](../PROJECT.md)恢复现场，结束前把可复用结论写回仓库。跨工作树交接要附分支和基线，未提交文件仅在原工作树可见。其他人接手前确认能读取相同版本的资料。
 
 ## 分支和可验证的交接
 

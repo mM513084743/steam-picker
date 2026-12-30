@@ -1,16 +1,24 @@
 # Steam 游戏抽选器 · 后续开发清单
 
-已交付功能查[变更记录](CHANGELOG.md)，开工情况查[任务板](TASKS.md)。下列需求已保留，具体排期、接口许可和实现方式仍待确认。
+已发布功能查[变更记录](CHANGELOG.md)，当前范围看[任务板](TASKS.md)和[交接进度](docs/CURRENT.md)。林确认具体排期后再分配版本号。
 
-## 已有独立样本可试
+## 已合入 develop · 尚未发布
 
-- [C031 离线实验室](docs/LAB_PREVIEW.md)可试抽选回顾、保底、推荐、联机、库存、估值与兼容性、存档、只读助手和主题。对应的正式接入项目保留待办。
-- [极简模式](docs/MINIMAL_MODE.md)先评估首次选择、搜游戏与从当前结果选一款，独立于皮肤，尚未排期。
+- [x] [v0.5.10](docs/versions/v0.5.10.md) 的库存概览、吃灰游戏、从统计结果抽选与返回、ProtonDB 单款外链。
+- [x] [v0.5.11](docs/versions/v0.5.11.md) 的抽卡历史日历、卡面稀有度、组内游戏浏览、两套卡背、音效恢复、[极简模式](docs/MINIMAL_MODE.md)、情景寄语与说明。与 v0.5.10 一同经 [PR #3](https://github.com/mM513084743/steam-picker/pull/3) 合入。公开下载仍是 v0.5.9。
 
-## v0.5.10 · 本地开发版
+## 正在交接 · 版本待定
 
-- [x] [库存概览](docs/versions/v0.5.10.md)、被遗忘的宝藏、从统计结果抽选与返回、ProtonDB 单款外链。
-- [ ] 在积累足够本地观察记录后再设计库存探索报告。
+- [ ] [C034 完整模式卡池](docs/POOL_HANDOFF.md) 已定 1A–5A。Gemini 首版在独立工作树，待确认精修范围。提交后复测浅色主题、键盘误抽、提示遮挡、四档锁卡与历史、低性能和极简隔离。
+- [ ] 真实库存体验与发布分开验收。复测组内浏览、音效、长期运行和桌面退出表现，核实最终代码与新安装包。按[发布手册](docs/RELEASE.md)在获准后推进。
+
+## 已有数据或实验 · 尚待排期
+
+- [C031 离线实验室](docs/LAB_PREVIEW.md)使用合成数据。存档、联机、估值、兼容性和只读助手的真实接入仍见下文。
+- [ ] [活动记录与游戏黄历](docs/contracts/activity.md)已有数据接口。先区分抽到、选定、发起启动和实际游玩，再设计周报、月报、年报与库存探索报告。黄历保留农历节气、宜忌短句和一条忌，暂不改变候选或强制禁抽。
+- [ ] 保底仅供[核心专项](docs/CORE_LAB.md)模拟。真实接入前确认阈值、计数边界及对历史和锁卡的影响。卡池公示沿用当前规则。
+- [ ] SteamOS 实机、游戏模式、手柄和大屏导航分别验收。补测[软件渲染与开包压力](docs/KNOWN_ISSUES.md)，避免以 WSL 结果推断掌机体验。
+- [ ] [官网](docs/WEBSITE.md)与桌面端独立维护。客户端改名、首次使用时的官网入口和数据迁移方案待定。
 
 ## 存档守护 · 优先保证备份可以恢复
 
@@ -26,7 +34,7 @@
 
 - [ ] 价格统计优先评估 [IsThereAnyDeal 官方接口](https://docs.isthereanydeal.com/)，支持玩家配置自己的 Key。实施前核实申请开放状态、使用条款、AppID 映射、地区币种与批量限额。可参考 [Steam_Buff 价格模块](https://github.com/SuCaiJun/Steam_Buff/blob/main/store/api/providers/isthereanydeal.js)。
 - [ ] 统计自有游戏、未玩子集的现价估值和历史低价估值，标明来源、样本量和时间。实际支出需独立的交易数据。SteamDB 先做单款外链，正式数据接口与授权以[官方说明](https://steamdb.info/faq/)为准。
-- [ ] ProtonDB 先用单款外链。评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
+- [ ] ProtonDB 单款外链已接入 develop。下一步评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
 - [ ] Steam 原生 Linux 支持、Deck 验证和 ProtonDB 评级单独展示。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
 
 ## 后续开发 · 好友动态与联机抽选（待排期）

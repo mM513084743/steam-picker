@@ -6,4 +6,6 @@
 2. 原型在任务指定的独立目录制作。正式 UI 只改已分配文件。不要提交本地参考资料、个人信息或无授权素材。
 3. 参考[视觉](DESIGN.md)、[主题](THEMES.md)、[演出](EFFECTS.md)和[竖版封面](POSTERS.md)。按[模板](HANDOFF.md)附预览、对比图、授权、性能与未测项。发布与上传另行安排。
 
+正式 UI 以主开发目录的[团队接手说明](docs/TEAM_HANDOFF.md)为准。当前[完整模式卡池](docs/POOL_HANDOFF.md)有新增文件，需同时核对 `git status --short -uall` 与已提交差异。极简和完整模式分开验收。
+
 [G001](TASK-G001.md) 与 [G002](TASK-G002.md) 是早期原型委托，保留当时约束以供查阅。

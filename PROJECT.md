@@ -4,6 +4,8 @@
 
 ## 新对话从这里接手
 
+换会话时可直接用[四个角色的开场指令](docs/TEAM_HANDOFF.md)。先从主开发工作树读取最新交接，审查和文案分支上的同名文档可能较旧。
+
 1. 先确认工作树。运行 `git worktree list`、`git status -sb` 和 `git log -1 --oneline --decorate`。开发基线用 develop，目录名可能沿用早期版本号。
 2. 读 [协作规范](AGENTS.md)、[当前进度](docs/CURRENT.md)、[长期记忆](docs/PROJECT_MEMORY.md) 和 [任务板](TASKS.md)。按任务再看下表。
 3. 先说清当前基线、要解决的问题、修改范围和验收方式。讨论阶段只整理建议。发现工作树有其他人的改动时保留现场并确认边界。
