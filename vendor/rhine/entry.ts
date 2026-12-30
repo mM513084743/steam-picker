@@ -1,6 +1,7 @@
 import { ArchiveScene } from './scene';
 import { setGroups, records, fileLocation, archiveColumns } from './data';
 import { qualityPresets } from './render-quality';
+import { createShelfFrameQueue } from '../../src/renderer/shelf/frameQueue';
 import { waitForShelfFrame } from '../../src/renderer/shelf/waitForShelfFrame';
 import type { HostMessage, ShelfStage } from '../../src/renderer/shelf/bridge';
 
@@ -10,6 +11,8 @@ const fail = () => send({ type: 'rhine-shelf-error' });
 async function start() {
   const scene = new ArchiveScene(document.querySelector('main')!);
   const canvas = scene.renderer.domElement;
+  const frames = createShelfFrameQueue(scene.renderer.getContext() as WebGL2RenderingContext,
+    seconds => scene.update(seconds));
   let stopped = false;
   let cancelWait: (() => void) | undefined;
   function stop() {
@@ -23,6 +26,7 @@ async function start() {
     cancelWait?.();
     stopped = true;
     canvas.removeEventListener('webglcontextlost', stop);
+    frames.dispose();
     scene.renderer.dispose();
     scene.renderer.forceContextLoss();
   }, {once:true});
@@ -114,8 +118,7 @@ async function start() {
   function frame(ms: number) {
     if (stopped) return;
     try {
-      if (current >= 0 && !document.hidden && ms - lastFrame >= 15) {
-        scene.update(ms / 1000);
+      if (current >= 0 && !document.hidden && ms - lastFrame >= 15 && frames.update(ms)) {
         const presented = settling ? scene.presentedCase : undefined;
         if (presented?.record && presented.stage === stage && presented.record === records[current]) {
           canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + presented.record.title);
