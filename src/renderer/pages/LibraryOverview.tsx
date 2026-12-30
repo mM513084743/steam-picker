@@ -13,6 +13,8 @@ import { formatPlaytime } from '../lib/format';
 import { GameCover } from '../components/GameCover';
 import './libraryOverview.css';
 
+export const treasureLabel = '吃灰游戏';
+
 export type OverviewMetric = {
   key: string;
   label: string;
@@ -230,11 +232,11 @@ export function LibraryOverview({
           ))}
         </section>
 
-        {/* 2. Above-the-Fold Hero: Forgotten Treasures (3 Landscape Cards) */}
-        <section className="lo-hero" aria-label="被遗忘的宝藏">
+        {/* 2. Above-the-Fold Hero (3 Landscape Cards) */}
+        <section className="lo-hero" aria-label={treasureLabel}>
           <div className="lo-section-head">
             <div className="lo-title-group">
-              <h2 className="lo-title">被遗忘的宝藏</h2>
+              <h2 className="lo-title">{treasureLabel}</h2>
               <span className="lo-sub">
                 {total > 0 ? (
                   <>
@@ -254,7 +256,7 @@ export function LibraryOverview({
                     )}
                   </>
                 ) : (
-                  reason || '当前范围暂无满足条件的宝藏候选'
+                  reason || '当前范围内没有符合条件的吃灰游戏'
                 )}
               </span>
             </div>
@@ -283,11 +285,11 @@ export function LibraryOverview({
                 className="lo-btn lo-btn-primary lo-btn-sm"
                 data-testid="overview-treasure-draw"
                 disabled={drawDisabled}
-                title={drawDisabled && reason ? reason : '从全部宝藏里发起抽卡'}
+                title={drawDisabled && reason ? reason : '从全部吃灰游戏里抽卡'}
                 onClick={onDraw}
               >
                 <Dices size={13} aria-hidden="true" />
-                <span>从全部宝藏里抽卡{drawable !== null ? ` (${drawable})` : ''}</span>
+                <span>从全部吃灰游戏里抽卡{drawable !== null ? ` (${drawable})` : ''}</span>
               </button>
             </div>
           </div>
@@ -335,7 +337,7 @@ export function LibraryOverview({
             </div>
           ) : (
             <div className="lo-empty">
-              {reason || '当前范围内没有满足条件的宝藏候选，可尝试切换统计范围或同步商店好评数据。'}
+              {reason || '当前范围内没有符合条件的吃灰游戏。试试切换统计范围或同步商店好评数据。'}
             </div>
           )}
         </section>

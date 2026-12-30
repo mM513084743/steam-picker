@@ -8,11 +8,11 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
-  ShieldAlert,
   UserCheck,
 } from 'lucide-react';
 import type { BootstrapData, SteamSyncResult } from '../../shared/types';
 import { cleanError, getApi } from '../api';
+import { HelpTip } from './HelpTip';
 import { useToast } from './Toast';
 
 const STATE_LABEL: Record<string, string> = {
@@ -131,15 +131,6 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
 
   return (
     <div className="steam-panel">
-      <div className="alert alert-warn small-alert">
-        <ShieldAlert size={16} />
-        <div>
-          <strong>家庭库 + 个人库通用：</strong>
-          在独立窗口登录一次 Steam 后，后续可以直接点
-          <strong>「后台自动刷新」</strong>免弹窗更新。没加入 Steam 家庭的账号会自动同步个人游戏库。
-        </div>
-      </div>
-
       <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
         <span className={`status-dot status-dot-${status.state}`} />
         <div className="steam-status-main">
@@ -150,6 +141,10 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
                 当前登录 {status.steamidMasked}
               </span>
             )}
+            <HelpTip label="内嵌 Steam 登录说明" title="家庭库 + 个人库通用">
+              <p>在独立窗口登录一次 Steam 后，后续可以直接点「后台自动刷新」免弹窗更新。</p>
+              <p>没加入 Steam 家庭的账号会自动同步个人游戏库。</p>
+            </HelpTip>
           </div>
           <div className="muted small">
             {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为「已登录」。' : '尚未打开登录窗口。')}

@@ -5,16 +5,19 @@ import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
+import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
+import { createQuoteRotator, getSceneCopy } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 import { runThemeRipple } from '../fx/themeRipple.js';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Check,
+  CircleHelp,
   Dices,
   Download,
   History,
@@ -218,6 +221,24 @@ function Picker({
     motionTimer = useRef(0);
   // Only batch keys belong to this round. A null entry marks an exhausted replacement.
   const batch = store.history.find(h => h.key === timeline[pos]);
+  const batchKey = batch?.key;
+  const sceneCopy = builtins.includes(scene) ? getSceneCopy(scene.id) : null;
+  const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
+  const rotatorRef = useRef<ReturnType<typeof createQuoteRotator>>(null);
+  const previousQuote = useRef({ scene: p.scene, batchKey });
+  const [quote, setQuote] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    // A repeated mount effect or clearing the current batch must not consume another quote.
+    const previous = previousQuote.current;
+    previousQuote.current = { scene: p.scene, batchKey };
+    if (!sceneCopy) {
+      setQuote(null);
+      return;
+    }
+    const rotator = rotatorRef.current ??= createQuoteRotator();
+    const advance = previous.scene !== p.scene || (batchKey !== undefined && previous.batchKey !== batchKey);
+    setQuote(advance ? rotator.next(sceneCopy.id, quoteDay) : rotator.current(sceneCopy.id, quoteDay));
+  }, [p.scene, batchKey, sceneCopy, quoteDay]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.
@@ -937,6 +958,9 @@ function Picker({
       {text}
     </button>
   );
+  const sceneBanner = !final && sceneCopy && quote && (cards.length > 0 || pool.items.length > 0) ? (
+    <SceneQuoteBanner variant={cards.length ? 'compact' : 'empty'} copy={sceneCopy} quote={quote} />
+  ) : null;
   return (
     <div className="pk-page" data-testid="picker-page">
       {typeof motion === 'string' && (
@@ -1021,6 +1045,14 @@ function Picker({
             </div>
             <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
             <button onClick={() => open('history')}><History />抽卡历史</button>
+            <button
+              type="button"
+              aria-label="快捷键与帮助"
+              title="键盘快捷键"
+              onClick={() => open('help')}
+            >
+              <CircleHelp />
+            </button>
           </div>
         </header>
         {final && selectedVisible ? (
@@ -1136,13 +1168,13 @@ function Picker({
                 {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
                 {pos < timeline.length - 1 && <button onClick={() => visit(pos + 1)}>下一批</button>}
                 <Dices size={48} />
-                <h2>
-                  {!pool.items.length
-                    ? '没有符合条件的游戏'
-                    : !batch
-                      ? '准备好挑一款游戏了吗？'
-                      : '本批已没有可选游戏'}
-                </h2>
+                {sceneBanner ?? (
+                  <h2>
+                    {!pool.items.length
+                      ? '没有符合条件的游戏'
+                      : batch ? '本批已没有可选游戏' : '准备好挑一款游戏了吗？'}
+                  </h2>
+                )}
                 {pool.missingTags > 0 && (
                   <button onClick={onGoSync}>
                     {pool.missingTags} 款缺少标签 ·{' '}
@@ -1152,7 +1184,9 @@ function Picker({
                 {pool.items.length ? (
                   <>
                     <p>
-                      {scene.name} · {p.equal ? '完全随机' : '智能加权'} ·{' '}
+                      {!sceneBanner && scene.name + ' · '}
+                      {sceneBanner && batch && '本批已没有可选游戏 · '}
+                      {p.equal ? '完全随机' : '智能加权'} ·{' '}
                       {remaining.length
                         ? '本次抽卡 ' + Math.min(p.size, remaining.length) + ' 款'
                         : '这一轮已经抽完'}
@@ -1204,6 +1238,7 @@ function Picker({
               </div>
             ) : (
               <>
+                {sceneBanner}
                 <div className="pk-stage">
                 <div
                   className={
