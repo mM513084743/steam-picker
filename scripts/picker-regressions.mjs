@@ -158,6 +158,45 @@ export async function checkPickerAudit(ctx) {
     console.log('PASS pool directory, native dialogs, confirmation text, 10 → 3 locks, blocked downsize, custom draw and redraw');
   }
 
+  if (run('draft')) {
+    // A negative vote is ignored in equal mode, then applies again in smart mode.
+    const initial = (await load()).prefs ?? {};
+    await bootPicker({pack:'forest', scene:'any', equal:true, cooling:'off', votes:{any:{[gameId]:-1}}});
+    const original = await draw();
+    assert.equal(original.items[0].id, gameId);
+    for (const i of [0,1]) await w.locator('.pk-pick').nth(i).click();
+    await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
+    await btn('沉浸').click();
+    await btn('抽卡偏好').click();
+    const count = w.getByLabel('自定义抽卡张数（2–10 款）');
+    await count.selectOption('2');
+    assert.equal(await btn('保存并抽 2 款').isDisabled(), true);
+    await w.getByLabel('抽卡方式').selectOption('smart');
+    await w.getByText('有 1 款锁定的游戏不符合新条件，本次不保留。').waitFor();
+    assert.equal(await btn('保存并抽 2 款').isEnabled(), true);
+    await count.selectOption('3');
+    await btn('保存并抽 3 款').click();
+    const exit = w.locator('.pk-immersive-exit');
+    await exit.waitFor();
+    const state = await load();
+    const latest = state.history[0];
+    assert.equal(state.history[1].key, original.key);
+    assert.deepEqual(state.history[1].locks, original.items.slice(0,2).map(item => item.id));
+    assert.equal(latest.options.equal, false);
+    assert.equal(latest.items.length, 3);
+    assert.deepEqual(latest.locks, [original.items[1].id]);
+    assert.deepEqual(latest.items[1], original.items[1]);
+    assert.ok(!latest.items.some(item => item.id === gameId));
+    await openImmersiveCards(latest);
+    await exit.click();
+    await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
+    await waitForBatch(3);
+    assert.deepEqual(await ids(), latest.items.map(item => item.id));
+    await btn('快速').click();
+    await bootPicker({equal:false, votes:{}, cooling:'reduce', ...initial});
+    console.log('PASS draft rules, eligible locks and identical stored, immersive and quick results');
+  }
+
   if (run('visual')) {
     const { checkPickerVisuals } = await import('./picker-visuals.mjs');
     await checkPickerVisuals({ ...ctx, draw, bootPicker, history });

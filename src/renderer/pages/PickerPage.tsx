@@ -8,7 +8,7 @@ import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
-import { activePool, adjacentPool, leadingGames, nextDrawPool, poolList, sampleWithLocks, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { activePool, adjacentPool, drawRules, leadingGames, nextDrawPool, poolList, rankDrawDraft, sampleWithLocks, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
@@ -90,12 +90,6 @@ function lockCount(profile: number) {
 function savedMode(profile: number): DrawMode {
   try { return localStorage.getItem('picker.drawMode.' + profile) === 'immersive' ? 'immersive' : 'quick'; }
   catch { return 'quick'; }
-}
-
-// Switching the number of cards or their presentation never resets locks or the round.
-function drawRules(cfg: Preferences) {
-  const { lowPerf, sound, motion, pack, revealSpeed, foilMode, backdrop, custom, plans, badge, size, ...other } = cfg;
-  return JSON.stringify([other, currentScene(cfg)]);
 }
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -573,12 +567,12 @@ function Picker({
     // draft here, without waiting for a React render or drawing a second batch.
     const changed = value !== p && drawRules(value) !== drawRules(p);
     const restart = !swap && (changed || !remaining.length);
-    const available = changed
-      ? rankPool(candidates, value, store.personal, store.recent, now, store.groups).items
-      : swap ? remaining : nextPool;
+    const draft = changed ? rankDrawDraft(candidates, p, value, store, now, activeLocks) : null;
+    const retained = draft?.locks ?? activeLocks;
+    const available = draft?.items ?? (swap ? remaining : nextPool);
     const result = swap
       ? sample(available, cards.length, cards, new Set(cards.map(x => x.id).filter(id => id !== swap)))
-      : sampleWithLocks(available, value.size, cards, activeLocks);
+      : sampleWithLocks(available, value.size, cards, retained);
     if (!result) {
       setLockHintUntil(Date.now() + 4000);
       return;
@@ -612,7 +606,7 @@ function Picker({
         const meta = byId.get(item.id)?.metadata;
         return { ...item, rarity: rollRarity(meta?.positive ?? undefined, meta?.reviews ?? 0) };
       }),
-      locks: activeLocks.filter((id) => id !== swap),
+      locks: retained.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
     const previous = restart ? [] : timeline.slice(0, pos + 1);
@@ -638,7 +632,7 @@ function Picker({
     } else if (presentation === 'quick') {
       if (value.sound) soundEngine.playThemeStage(resolveActiveTheme(value.pack), 'reveal');
     } else {
-      reveal(!swap && !remove && !activeLocks.length, next.items.map((x) => x.id));
+      reveal(!swap && !remove && !next.locks.length, next.items.map((x) => x.id));
     }
   }
   function choose(id: number) {
@@ -1475,7 +1469,7 @@ function Picker({
               apply={apply}
               onDraw={value => drawNow(value.size, value)}
               drawBusy={busy || revealing}
-              locks={activeLocks.length}
+              locks={activeLocks}
               onSync={onGoSync}
               onTrust={() => onSetPlaytimeTrusted(!meta.playtimeTrusted)}
             />

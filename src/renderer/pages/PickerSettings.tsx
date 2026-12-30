@@ -6,7 +6,6 @@ import {
   currentScene,
   defaults,
   emptyFilters,
-  rankPool,
   scales,
   timeTags,
   type Factor,
@@ -15,6 +14,7 @@ import {
   type Scenario,
 } from '../../core/batch';
 import type { GameView, PickerFilters, PickerMeta } from '../../shared/types';
+import { rankDrawDraft } from '../lib/poolBanner';
 import { getSceneCopy } from '../lib/sceneCopy';
 
 export function Select<T extends string>({
@@ -68,7 +68,7 @@ export function Settings({
   apply: (p: Preferences) => void;
   onDraw: (p: Preferences) => void;
   drawBusy: boolean;
-  locks: number;
+  locks: number[];
   onTrust: () => void;
   onSync: () => void;
 }) {
@@ -83,8 +83,10 @@ export function Settings({
   const adjust = (k: Factor, n: number) => put({ factors: { ...p.factors, [k]: n } });
   const preview = useMemo(() => {
     const config = editing ? { ...p, scene: 'preview', custom: [{ ...editing, id: 'preview' }] } : p;
-    return rankPool(games, config, store.personal, store.recent, now, store.groups);
-  }, [p, games, store, now, editing]);
+    return rankDrawDraft(games, initial, config, store, now, tab === 'weights' ? locks : []);
+  }, [p, initial, games, store, now, editing, tab, locks]);
+  const retained = preview.locks.length;
+  const dropped = locks.length - retained;
   const chosenTags = new Set([...f.tagIds, ...f.excludeTagIds]);
   const available = meta.tags.filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()));
   const active = currentScene(p);
@@ -378,9 +380,11 @@ export function Settings({
                 {Array.from({ length: 9 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n} 款</option>)}
               </select>
             </Labeled>
-            <button className="pk-primary" disabled={drawBusy || !preview.items.length || locks >= size}
+            <button className="pk-primary" disabled={drawBusy || !preview.canAdd || retained >= size}
               onClick={() => onDraw({ ...p, size })}>保存并抽 {size} 款</button>
-            <small>{locks >= size ? '当前已锁定 ' + locks + ' 张，可先解锁或选更多张数'
+            <small>{retained >= size ? '当前已锁定 ' + retained + ' 张，可先解锁或选更多张数'
+              : !preview.canAdd ? '已没有新的候选游戏'
+              : dropped ? '有 ' + dropped + ' 款锁定的游戏不符合新条件，本次不保留。'
               : '候选不足时只抽剩余游戏。'}</small>
           </div>
           <Labeled label="抽卡方式">
