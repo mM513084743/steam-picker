@@ -54,6 +54,7 @@ import type { GameView, LibraryResponse, PickerMeta } from '../../shared/types';
 import { getApi, cleanError } from '../api';
 import { formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
+import { usePickerShortcuts } from './pickerShortcuts';
 import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
 import { Art, PosterArt, Skyline, Panel, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
@@ -773,60 +774,19 @@ function Picker({
     <DrawControls mode={mode} onMode={changeMode} onDraw={size => drawNow(size)}
       disabled={busy || revealing || (!pool.items.length && !activeLocks.length)} />
   );
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (
-        tab || immersivePack || document.querySelector('dialog[open], .pk-appearance:popover-open') ||
-        busy ||
-        e.repeat ||
-        e.altKey ||
-        e.metaKey ||
-        document.querySelector('.drawer-overlay,.modal-overlay') ||
-        (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')
-      )
-        return;
-      if (e.key === '?' && !e.ctrlKey) { e.preventDefault(); open('help'); return; }
-      if (e.key === 'Escape') {
-        if (motion || revealPhase !== 'idle') {
-          animate(false);
-          settleAllCards();
-        } else if (final) finish(false);
-        else if (selected) select(0);
-        return;
-      }
-      if (e.ctrlKey) {
-        if (e.key.toLowerCase() === 'z' && undo) {
-          e.preventDefault();
-          undo.run();
-        }
-        return;
-      }
-      if (final) return;
-      if (e.code === 'Space') {
-        if ((e.target as HTMLElement)?.closest('button')) return;
-        e.preventDefault();
-        if (motion || revealPhase !== 'idle') {
-          animate(false);
-          settleAllCards();
-        } else if (pool.items.length) drawNow(p.size);
-      }
-      if (poster) {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-          e.preventDefault();
-          switchPool(adjacentPool(pools, current, e.key === 'ArrowLeft' ? -1 : 1).id);
-        }
-        return;
-      }
-      if (e.key === 'ArrowLeft') visit(pos - 1);
-      if (e.key === 'ArrowRight') visit(pos + 1);
-      if (e.key.toLowerCase() === 'r') decide();
-      if (/^[0-9]$/.test(e.key)) {
-        const item = cards[(+e.key || 10) - 1];
-        if (item) choose(item.id);
-      }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+  usePickerShortcuts({
+    blocked: !!tab || !!immersivePack || busy, poster, revealing, final,
+    openHelp: () => open('help'),
+    skip: skipReveal,
+    cancel: () => { if (final) finish(false); else if (selected) select(0); },
+    undo: undo?.run,
+    draw: () => { if (pool.items.length) drawNow(p.size); },
+    move: direction => {
+      if (poster) switchPool(adjacentPool(pools, current, direction).id);
+      else visit(pos + direction);
+    },
+    decide,
+    choose: index => { if (cards[index]) choose(cards[index].id); },
   });
   const relaxations = () => {
     const options: [string, Preferences][] = [
