@@ -237,9 +237,11 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
       stage={panel === 'inspect' ? 'inspect' : playlist ? 'members' : 'archive'}
       choose={fromFrame} shortcut={shortcut}
       failed={() => {
+        const keepGame = playlist || panel === 'inspect';
         setError(true);
-        setInside(playlist);
-        if (!playlist) {setPanel('browse');search('');}
+        setInside(keepGame);
+        setPanel(keepGame ? 'members' : 'browse');
+        if (!playlist) search('');
       }} />}
     <header className="groups-top">
       <h1><Folders size={23}/> 分组 <small>{groups.length}</small></h1>

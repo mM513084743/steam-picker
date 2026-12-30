@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { sameShelf, shelfTheme, validSelection, type Focus, type HostMessage, type ShelfGroup, type ShelfStage } from './bridge';
+import { waitForShelfFrame } from './waitForShelfFrame';
 
 interface Props {
   groups: ShelfGroup[];
@@ -38,8 +39,7 @@ export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, faile
   }, []);
   useEffect(() => {
     if (visible) return;
-    const timer = window.setTimeout(() => fallback(), 18000);
-    return () => window.clearTimeout(timer);
+    return waitForShelfFrame(() => fallback());
   }, [visible]);
   const published = useRef<ShelfGroup[] | null>(null);
   useEffect(() => {

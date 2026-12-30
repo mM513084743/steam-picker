@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitForShelfFrame } from '../src/renderer/shelf/waitForShelfFrame';
 import { emptyGroup } from '../src/core/groups';
 import { songCardRect } from '../vendor/rhine/viewport-layout';
 import { shelfGroups, validSelection, moveFocus, moveInPlaylist, sameShelf, shelfTheme } from '../src/renderer/shelf/bridge';
@@ -86,5 +87,45 @@ describe('收藏架与宿主的接口', () => {
     setGroups([groups[1]]);
     expect(records.map(r=>r.album.appid)).toEqual([36]);
     expect(columnFiles(1)).toEqual([]);
+  });
+});
+
+describe('收藏架画面就绪期限', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('首次加载与特写共用原有的 18 秒期限，完成或换选时取消旧计时', () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden:false });
+    const fail = vi.fn();
+    const cancel = waitForShelfFrame(fail, page);
+    vi.advanceTimersByTime(17_000);
+    cancel();
+    waitForShelfFrame(fail, page);
+    vi.advanceTimersByTime(17_999);
+    expect(fail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fail).toHaveBeenCalledOnce();
+    page.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(30_000);
+    expect(fail).toHaveBeenCalledOnce();
+  });
+
+  it('窗口最小化不报错，回到前台重新等待，卸载后不再触发回退', () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden:false });
+    const fail = vi.fn();
+    const cancel = waitForShelfFrame(fail, page);
+    vi.advanceTimersByTime(16_000);
+    page.hidden = true;
+    page.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(300_000);
+    page.hidden = false;
+    page.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(17_999);
+    expect(fail).not.toHaveBeenCalled();
+    cancel();
+    page.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(30_000);
+    expect(fail).not.toHaveBeenCalled();
   });
 });

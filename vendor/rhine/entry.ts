@@ -1,6 +1,7 @@
 import { ArchiveScene } from './scene';
 import { setGroups, records, fileLocation, archiveColumns } from './data';
 import { qualityPresets } from './render-quality';
+import { waitForShelfFrame } from '../../src/renderer/shelf/waitForShelfFrame';
 import type { HostMessage, ShelfStage } from '../../src/renderer/shelf/bridge';
 
 const send = (data: object) => parent.postMessage(data, '*'); // packaged parent has a file: origin
@@ -10,12 +11,16 @@ async function start() {
   const scene = new ArchiveScene(document.querySelector('main')!);
   const canvas = scene.renderer.domElement;
   let stopped = false;
+  let cancelWait: (() => void) | undefined;
   function stop() {
+    if (stopped) return;
+    cancelWait?.();
     stopped = true;
     fail();
   }
   canvas.addEventListener('webglcontextlost', stop);
   window.addEventListener('pagehide', () => {
+    cancelWait?.();
     stopped = true;
     canvas.removeEventListener('webglcontextlost', stop);
     scene.renderer.dispose();
@@ -23,7 +28,7 @@ async function start() {
   }, {once:true});
   window.addEventListener('resize', () => scene.resize());
   scene.enableSelectionLighting();
-  await scene.load();
+  try { await scene.load(); } catch { return stop(); }
   if (stopped) return;
   scene.setQuality({...qualityPresets.original, pixelRatio: 1.25, shadows: 1024, aoSamples: 0});
   scene.setReduced(matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -33,6 +38,8 @@ async function start() {
   let settling = false;
   function markMoving() {
     settling = true;
+    cancelWait?.();
+    cancelWait = waitForShelfFrame(stop);
     delete canvas.dataset.presented;
   }
   function present(next: ShelfStage) {
@@ -84,6 +91,7 @@ async function start() {
           if (!records.length) return;
           current = Math.max(0, records.findIndex(r => r.groupId === msg.focus.groupId && r.album.appid === msg.focus.appid));
           await scene.refreshLibrary(current);
+          if (stopped) return;
           scene.showMusicArchiveImmediately(performance.now()/1000);
           present(msg.stage);
           send({type: 'rhine-rendered'});
@@ -109,10 +117,12 @@ async function start() {
       if (current >= 0 && !document.hidden && ms - lastFrame >= 15) {
         scene.update(ms / 1000);
         const presented = settling ? scene.presentedCase : undefined;
-        if (presented?.record) {
+        if (presented?.record && presented.stage === stage && presented.record === records[current]) {
           canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + presented.record.title);
           canvas.dataset.presented = presented.stage;
           canvas.dataset.selection = presented.record.id;
+          cancelWait?.();
+          cancelWait = undefined;
           settling = false;
         }
         lastFrame = ms;
