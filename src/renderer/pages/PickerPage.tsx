@@ -1,6 +1,6 @@
 import './picker.css';
 import { manualMembership } from '../../core/groups';
-import { HistoryCalendar } from './HistoryCalendar';
+import { initialHistoryView, PickerHistory } from './PickerHistory';
 import { localDay, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
@@ -9,7 +9,7 @@ import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
 import { activePool, adjacentPool, leadingGames, poolList, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
-import { advanceRound, applyBatch, drawRules, planDraw, roundPool, visibleBatch } from '../../core/pickerRound';
+import { advanceRound, applyBatch, drawRules, planDraw, restorePreferences, roundPool, visibleBatch } from '../../core/pickerRound';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
@@ -38,7 +38,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  builtins,
   currentScene,
   emptyFilters,
   normal,
@@ -53,7 +52,7 @@ import {
 } from '../../core/batch';
 import type { GameView, LibraryResponse, PickerMeta } from '../../shared/types';
 import { getApi, cleanError } from '../api';
-import { formatDateTime, formatPlaytime } from '../lib/format';
+import { formatPlaytime } from '../lib/format';
 import { useToast } from '../components/Toast';
 import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
@@ -201,22 +200,7 @@ function Picker({
   }
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
-  const [calendar, showCalendar] = useState(false);
-  const [month, setMonth] = useState(() => localDay(new Date()).slice(0, 7));
-  const [date, setDate] = useState('');
-  const [offset, setOffset] = useState(0);
-  const [archive, setArchive] = useState<PickState | null>(null);
-  const [archiveError, setArchiveError] = useState('');
-  useEffect(() => {
-    if (tab !== 'history' || !calendar) return;
-    let live = true;
-    setArchive(null);
-    setArchiveError('');
-    api.batchCommand(profile, {op:'load', month, date, offset})
-      .then(result => { if (live) setArchive(result); })
-      .catch(error => { if (live) setArchiveError(cleanError(error)); });
-    return () => { live = false; };
-  }, [profile, tab, calendar, month, date, offset]);
+  const [historyView, setHistoryView] = useState(initialHistoryView);
   const lockQueue = useRef<number[] | null>(null);
   const [lockUses, setLockUses] = useState(() => lockCount(profile));
   const [roundSeen, markSeen] = useState<number[]>([]);
@@ -743,33 +727,7 @@ function Picker({
     const index = timeline.indexOf(h.key);
     if (index >= 0) return visit(index);
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
-    const config = {
-      ...p,
-      minScore: undefined,
-      scoreBonus: undefined,
-      scope: undefined,
-      goal: 'any' as const,
-      strength: undefined,
-      diverse: undefined,
-      ...h.options,
-      pack: p.pack, sound: p.sound, badge: p.badge, lowPerf: p.lowPerf,
-      foilMode: p.foilMode, revealSpeed: p.revealSpeed, backdrop: p.backdrop, motion: p.motion,
-      scene: h.scene.id,
-    };
-    if (!builtins.some((s) => s.id === h.scene.id)) {
-      // Keep any current edit to the scenario, restore a separate copy if needed.
-      const original = p.custom.find((s) => s.id === h.scene.id);
-      if (!original || JSON.stringify(h.scene) !== JSON.stringify(original)) {
-        const copy = {
-          ...h.scene,
-          id: crypto.randomUUID(),
-          name: h.scene.name + '（历史）',
-          favorite: false,
-        };
-        config.custom = [...p.custom, copy];
-        config.scene = copy.id;
-      }
-    }
+    const config = restorePreferences(p, h);
     void run(async () => {
       await write({ op: 'prefs', value: persistent(config) });
       if (outsideRange(h)) setRestoredOutside(true);
@@ -1559,61 +1517,12 @@ function Picker({
             />
           )}
           {tab === 'history' && (
-            <>
-              <div className="pk-tags">
-                <button aria-pressed={!calendar} onClick={() => showCalendar(false)}>最近记录</button>
-                <button aria-pressed={calendar} onClick={() => showCalendar(true)}>日历</button>
-              </div>
-              {calendar ? <>
-                <HistoryCalendar month={month} selected={date} days={archive?.days ?? {}}
-                  onMonth={m => { setMonth(m); setDate(''); setOffset(0); }}
-                  onSelect={d => { setDate(d === date ? '' : d); setOffset(0); }} />
-                <p>按抽卡日期统计批次，记录按时间从新到旧排列。</p>
-                {archiveError || (!archive ? '读取中……' : !archive.history.length ? '这段时间没有抽卡记录。' : null)}
-                {(offset > 0 || archive?.more) && <div className="pk-tags">
-                  <button disabled={!offset} onClick={() => setOffset(offset-50)}>上一页</button>
-                  <span>第 {1 + offset/50} 页</span>
-                  <button disabled={!archive?.more} onClick={() => setOffset(offset+50)}>下一页</button>
-                </div>}
-              </> : <p>最近 200 批 · 恢复其他批次会载入当时的抽卡条件。</p>}
-              {!calendar && !store.history.length && !meta.history.length && <p>还没有抽卡记录。</p>}
-              {(calendar ? archive?.history ?? [] : store.history.slice(0, recentBatchLimit)).map((h) => (
-                <div className="pk-rule" data-batch-key={h.key} key={h.key}>
-                  <small>
-                    {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
-                  </small>
-                  <div className="pk-tags">
-                    {h.items.map((x) => (
-                      <button
-                        title={'权重 ' + x.weight.toFixed(2)}
-                        className={h.chosen === x.id ? 'marked' : ''}
-                        key={x.id}
-                        onClick={() => historyDetail(x.id, h)}
-                      >
-                        {x.name}
-                        {x.rarity && ' · ' + x.rarity}{h.launched === x.id ? ' · 已发起启动' : h.chosen === x.id ? ' · 已选' : ''}
-                      </button>
-                    ))}
-                  </div>
-                  <button className="pk-outline" onClick={() => restore(h)}>
-                    {h.key === batch?.key ? "当前批次" : timeline.includes(h.key) ? "跳至本批" :
-                      outsideRange(h) ? "退出筛选并恢复本批" : "恢复本批"}
-                  </button>
-                </div>
-              ))}
-              {!calendar && !!meta.history.length && <h3>旧版单款抽卡</h3>}
-              {!calendar && meta.history.map((x) => (
-                <button
-                  key={x.id}
-                  className="pk-link"
-                  disabled={!byId.has(x.appid)}
-                  onClick={() => historyDetail(x.appid)}
-                >
-                  {x.name}
-                  <small>{formatDateTime(x.drawnAt)}</small>
-                </button>
-              ))}
-            </>
+            <PickerHistory
+              profile={profile} view={historyView} onView={setHistoryView}
+              recent={store.history} legacy={meta.history} byId={byId}
+              current={batchKey} timeline={timeline} outsideRange={outsideRange}
+              onDetail={historyDetail} onRestore={restore}
+            />
           )}
           {tab === 'help' &&
             [

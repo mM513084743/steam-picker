@@ -1,6 +1,6 @@
 import type { GameView } from '../shared/types';
 import {
-  currentScene, rankPool, recentBatchLimit, retainBatches, sample,
+  builtins, currentScene, rankPool, recentBatchLimit, retainBatches, sample,
   type Batch, type Item, type PickState, type Preferences,
 } from './batch';
 import { rollRarity } from './cardRarity';
@@ -159,4 +159,37 @@ export function applyBatch(state: PickState, plan: BatchPlan, timeline: (string 
   for (const id of shown) recent[id] = { ...recent[id], view: batch.at };
   const history = retainBatches([batch, ...state.history], state.history.filter(h => active.has(h.key)));
   return { ...state, prefs: plan.prefs ?? state.prefs, recent, history };
+}
+
+// History restores the original draw filters and scene, but presentation settings
+// belong to the current session. Never overwrite a subsequently edited scene.
+export function restorePreferences(p: Preferences, h: Batch): Preferences {
+  const config = {
+    ...p,
+    minScore: undefined,
+    scoreBonus: undefined,
+    scope: undefined,
+    goal: 'any' as const,
+    strength: undefined,
+    diverse: undefined,
+    ...h.options,
+    pack: p.pack, sound: p.sound, badge: p.badge, lowPerf: p.lowPerf,
+    foilMode: p.foilMode, revealSpeed: p.revealSpeed, backdrop: p.backdrop, motion: p.motion,
+    scene: h.scene.id,
+  };
+  if (!builtins.some((s) => s.id === h.scene.id)) {
+    // Keep any current edit to the scenario, restore a separate copy if needed.
+    const original = p.custom.find((s) => s.id === h.scene.id);
+    if (!original || JSON.stringify(h.scene) !== JSON.stringify(original)) {
+      const copy = {
+        ...h.scene,
+        id: crypto.randomUUID(),
+        name: h.scene.name + '（历史）',
+        favorite: false,
+      };
+      config.custom = [...p.custom, copy];
+      config.scene = copy.id;
+    }
+  }
+  return config;
 }

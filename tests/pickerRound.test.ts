@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defaults, rankPool, type Item, type PickState } from '../src/core/batch';
+import { builtins, defaults, rankPool, type Batch, type Item, type PickState } from '../src/core/batch';
 import {
-  advanceRound, applyBatch, planDraw, rankDrawDraft, roundPool, sampleWithLocks, visibleBatch,
+  advanceRound, applyBatch, planDraw, rankDrawDraft, restorePreferences, roundPool, sampleWithLocks, visibleBatch,
 } from '../src/core/pickerRound';
 import { makeGame } from './helpers';
 
@@ -155,5 +155,40 @@ describe('一批抽卡的计算与提交', () => {
     if (fresh.kind !== 'batch') throw Error(fresh.kind);
     expect(fresh.restart).toBe(true);
     expect(fresh.shown).toEqual([2, 3]);
+  });
+});
+
+describe('从历史恢复抽卡条件', () => {
+  const old = { ...defaults(), pack:'endfield' as const, size:5, sound:true, scene:'relax' };
+  const { custom, plans, votes, ...options } = old;
+  const scene = builtins.find(scene => scene.id === 'relax')!;
+  const batch: Batch = { key:'old', at:1, count:3, items:[item(2)], locks:[2], scene, options };
+
+  it('恢复当时条件，沿用当前主题、声音、反馈和性能设置，不带入新筛选', () => {
+    const current = {
+      ...defaults(), pack:'forest' as const, minScore:85, scoreBonus:true, lowPerf:true,
+      scope:{ include:[7], exclude:[], all:false }, votes:{ any:{ 1:-1 } },
+    };
+    const restored = restorePreferences(current, batch);
+    expect(restored).toMatchObject({ scene:'relax', size:5, pack:'forest', sound:false, lowPerf:true });
+    expect(restored.scope).toBeUndefined();
+    expect(restored.minScore).toBeUndefined();
+    expect(restored.scoreBonus).toBeUndefined();
+    expect(restored.votes).toBe(current.votes);
+    expect(current.minScore).toBe(85);
+  });
+
+  it('旧自定义情景只在被编辑或删除后创建独立副本，不覆盖同名现行规则', () => {
+    const original = { ...scene, id:'custom-a', name:'周末', favorite:true };
+    const prior = { ...batch, scene:original };
+    const unchanged = { ...defaults(), custom:[original] };
+    expect(restorePreferences(unchanged, prior).custom).toBe(unchanged.custom);
+    for (const custom of [[], [{ ...original, name:'新周末' }]]) {
+      const next = restorePreferences({ ...defaults(), custom }, prior);
+      expect(next.scene).not.toBe(original.id);
+      expect(next.custom.slice(0, -1)).toEqual(custom);
+      expect(next.custom.at(-1)).toMatchObject({ id:next.scene, name:'周末（历史）', favorite:false });
+      expect(original.favorite).toBe(true);
+    }
   });
 });
