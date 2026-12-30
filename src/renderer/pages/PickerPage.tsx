@@ -583,16 +583,11 @@ function Picker({
       notify('已没有新的候选游戏');
       return;
     }
-    if (!remove) setUndo(null);
     if (!items.length) {
       setTimeline((t) => [...t.slice(0, pos + 1), null]);
       go(pos + 1);
       resetSelection();
       return;
-    }
-    if (value !== p) {
-      await write({ op: 'prefs', value: persistent(value) });
-      setStore(s => ({ ...s, prefs: value }));
     }
     const { custom, plans, votes, badge, lowPerf, ...options } = value;
     const fresh = new Set(shown);
@@ -609,7 +604,8 @@ function Picker({
       }),
       locks: retained.filter((id) => id !== swap),
     };
-    await write({ op: 'batch', batch: next, shown });
+    await write({ op: 'batch', batch: next, shown, prefs: value !== p ? persistent(value) : undefined });
+    if (!remove) setUndo(null);
     const previous = restart ? [] : timeline.slice(0, pos + 1);
     const updated = [...previous, next.key].slice(-recentBatchLimit);
     const activeKeys = new Set(updated);
@@ -617,7 +613,7 @@ function Picker({
       const recent = { ...s.recent };
       for (const id of shown) recent[id] = { ...recent[id], view: next.at };
       const history = retainBatches([next, ...s.history], s.history.filter(h => activeKeys.has(h.key)));
-      return { ...s, recent, history };
+      return { ...s, prefs: value !== p ? value : s.prefs, recent, history };
     });
     if (restart) skipIds([]);
     const viewed = [...(restart ? next.locks : seen), ...shown];

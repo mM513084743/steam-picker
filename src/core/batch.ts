@@ -255,7 +255,8 @@ export type Command =
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }
   | { op: 'locks'; key: string; ids: number[] }
-  | { op: 'batch'; batch: Batch; shown: number[] }
+  // When a draw also changes preferences, persist the two in a single transaction.
+  | { op: 'batch'; batch: Batch; shown: number[]; prefs?: Preferences }
   | { op: 'choose' | 'launch'; key: string; id: number };
 export const normal: Personal = { mult: 1, until: 0 };
 export function clamp(v: number, min: number, max: number) {

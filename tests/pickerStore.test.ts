@@ -42,6 +42,41 @@ describe('抽选数据', () => {
       .run(id, JSON.stringify({ ...prefs, focus: true, focusMode: true }));
     expect(pickerCommand(db, id, { op: 'load' })?.prefs).toEqual(prefs);
   });
+  it('保存并抽在最后一张写入失败时回滚偏好、历史和展示事件，重试只记录一批', () => {
+    db = new AppDatabase(':memory:');
+    const profile = seed(db);
+    const sql = db.raw();
+    const initial = { ...defaults(), equal: true };
+    const prefs = { ...defaults(), size: 2 };
+    pickerCommand(db, profile, { op: 'prefs', value: initial });
+    const load = () => pickerCommand(db!, profile, { op: 'load' })!;
+    const original = load();
+    const items = rankPool([makeGame({ appid: 10 }), makeGame({ appid: 20 })], prefs, {}, {}, 10).items;
+    const batch: Batch = { key: 'draft', at: 10, scene: builtins[0], options: prefs, items, locks: [], count: 2 };
+    const save = (config = prefs) => pickerCommand(db!, profile, {
+      op: 'batch', batch, shown: [10, 20], prefs: config,
+    });
+    const counts = () => ['draw_batches', 'picker_activity', 'picker_events', 'picker_new_cards'].map(table =>
+      sql.prepare('SELECT COUNT(*) FROM ' + table).pluck().get());
+
+    expect(() => save({ ...prefs, size: 0 })).toThrow('抽卡配置无效');
+    expect(load()).toEqual(original);
+    sql.exec(`CREATE TEMP TRIGGER fail_last_card BEFORE INSERT ON picker_new_cards
+      WHEN NEW.appid = 20 BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END`);
+    expect(() => save()).toThrow('simulated write failure');
+    expect(load()).toEqual(original);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+
+    sql.exec('DROP TRIGGER fail_last_card');
+    save();
+    expect(load().prefs).toEqual(prefs);
+    expect(load().history.map(h => h.key)).toEqual(['draft']);
+    expect(counts()).toEqual([1, 2, 2, 2]);
+    expect(() => save(initial)).toThrow();
+    expect(load().prefs).toEqual(prefs);
+    expect(counts()).toEqual([1, 2, 2, 2]);
+  });
+
   it('历史与冷却区分展示、选择和发起启动', () => {
     db = new AppDatabase(':memory:');
     const a = seed(db),

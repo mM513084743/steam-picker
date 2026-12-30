@@ -52,6 +52,19 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
     const { focus, focusMode, ...rest } = value as T & { focus?: boolean; focusMode?: boolean };
     return rest as T;
   }
+  function savePreferences(value: Preferences) {
+    const cfg = withoutFocus(value);
+    if (
+      !Number.isInteger(cfg.size) ||
+      cfg.size < 1 ||
+      cfg.size > 10 ||
+      !Array.isArray(cfg.custom) ||
+      !Array.isArray(cfg.filters.tagIds) ||
+      !cfg.factors
+    )
+      throw Error('抽卡配置无效，请重置偏好后重试');
+    db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
+  }
   const parseBatch = (row: { value: string }) => {
     const batch = JSON.parse(row.value) as Batch;
     batch.options = withoutFocus(batch.options);
@@ -124,17 +137,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         };
       }
       case 'prefs': {
-        const cfg = withoutFocus(cmd.value);
-        if (
-          !Number.isInteger(cfg.size) ||
-          cfg.size < 1 ||
-          cfg.size > 10 ||
-          !Array.isArray(cfg.custom) ||
-          !Array.isArray(cfg.filters.tagIds) ||
-          !cfg.factors
-        )
-          throw Error('抽卡配置无效，请重置偏好后重试');
-        db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
+        savePreferences(cmd.value);
         break;
       }
       case 'personal': {
@@ -164,6 +167,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
             !Array.isArray(cmd.shown) || new Set(cmd.shown).size !== cmd.shown.length ||
             !cmd.shown.every(id => Number.isSafeInteger(id) && id > 0 && cards.has(id)))
           throw Error('这一批已经失效，请重新抽卡');
+        if (cmd.prefs !== undefined) savePreferences(cmd.prefs);
         db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, now, encode(b));
         const fact = db.prepare('INSERT INTO picker_new_cards VALUES(?,?,?,?,?,?)');
         for (const id of cmd.shown) {
