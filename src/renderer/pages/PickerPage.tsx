@@ -1,3 +1,4 @@
+import './picker.css';
 import { manualMembership } from '../../core/groups';
 import { HistoryCalendar } from './HistoryCalendar';
 import { localDay, rollRarity, type Rarity } from '../../core/cardRarity';
@@ -6,13 +7,16 @@ import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
-import { getSceneCopy, type createSceneQuoteSession } from '../lib/sceneCopy';
+import { PoolBanner, DrawControls } from '../components/PoolBanner';
+import { activePool, adjacentPool, leadingGames, nextDrawPool, poolList, sampleWithLocks, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
 import { THEME_BUNDLES, resolveActiveTheme, type ThemeBundle } from '../fx/themeBundles';
 import { soundEngine } from '../fx/soundEngine.js';
 import { runThemeRipple } from '../fx/themeRipple.js';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +24,7 @@ import {
   CircleHelp,
   Dices,
   Download,
-  History,
+  Search,
   Lock,
   LockOpen,
   Monitor,
@@ -28,9 +32,7 @@ import {
   Play,
   RefreshCw,
   Settings2,
-  Shuffle,
   SlidersHorizontal,
-  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
@@ -45,7 +47,6 @@ import {
   sample,
   type Batch,
   type Command,
-  type Item,
   type Personal,
   type PickState,
   type Preferences,
@@ -57,7 +58,6 @@ import { useToast } from '../components/Toast';
 import { initialPreferences } from './pickerLegacy';
 import { Settings } from './PickerSettings';
 import { Art, PosterArt, Skyline, Panel, FeedbackMenu, Manage, type Feedback } from './PickerPanels';
-import './picker.css';
 
 const titles = {
   filters: '筛选游戏',
@@ -66,7 +66,7 @@ const titles = {
   scenes: '情景管理',
   feedback: '更多操作',
   manage: '排除与推荐管理',
-  size: '自定义抽卡数量',
+  empty: '为什么没有符合条件的游戏？',
   help: '键盘快捷键',
 };
 type Tab = keyof typeof titles;
@@ -87,6 +87,17 @@ function lockCount(profile: number) {
   try { return Math.min(3, Math.max(0, Number(localStorage.getItem('picker.locks.' + profile)) || 0)); }
   catch { return 0; }
 }
+function savedMode(profile: number): DrawMode {
+  try { return localStorage.getItem('picker.drawMode.' + profile) === 'immersive' ? 'immersive' : 'quick'; }
+  catch { return 'quick'; }
+}
+
+// Switching the number of cards or their presentation never resets locks or the round.
+function drawRules(cfg: Preferences) {
+  const { lowPerf, sound, motion, pack, revealSpeed, foilMode, backdrop, custom, plans, badge, size, ...other } = cfg;
+  return JSON.stringify([other, currentScene(cfg)]);
+}
+
 const seconds = () => Math.floor(Date.now() / 1000);
 const noIds: number[] = [];
 export function PickerPage(props: Props) {
@@ -178,6 +189,22 @@ function Picker({
   };
   const p = store.prefs!,
     scene = currentScene(p);
+  const [mode, setMode] = useState(() => savedMode(profile));
+  const [browsing, browse] = useState(false);
+  const [posterQuotes] = useState(() => createQuoteRotator());
+  const [entering, setEntering] = useState(!!(fromLibrary || origin));
+  function changeMode(next: DrawMode) {
+    setMode(next);
+    try { localStorage.setItem('picker.drawMode.' + profile, next); } catch { /* session only */ }
+  }
+  const pools = useMemo(() => poolList(store.groups), [store.groups]);
+  const current = activePool(p, store.groups);
+  function switchPool(id: PoolId, group?: number) {
+    const value = selectPool(p, id, store.groups, group);
+    // Keep the incoming group when layering a scene over a group-page draw.
+    const keepOrigin = origin && current?.id === 'custom_collection' && id !== 'custom_collection' && id !== 'any';
+    apply(keepOrigin ? { ...value, scope: p.scope } : value);
+  }
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
   const [calendar, showCalendar] = useState(false);
@@ -209,11 +236,11 @@ function Picker({
     [busy, wait] = useState(false),
     pending = useRef(false);
   const [undo, setUndo] = useState<{ msg: string; run: () => void } | null>(null);
+  const [lockHintUntil, setLockHintUntil] = useState(0);
   const [motion, animate] = useState<boolean | ThemeBundle>(false),
     [revealPhase, setRevealPhase] = useState<'idle' | 'emerging' | 'fanning'>('idle'),
     [flippedIds, setFlippedIds] = useState<number[]>([]),
-    [immersivePack, setImmersivePack] = useState<{ key: string; grades: Rarity[]; games: GameView[] }>(),
-    [custom, setCustom] = useState(4);
+    [immersivePack, setImmersivePack] = useState<{ key: string; grades: Rarity[]; games: GameView[] }>();
   const immersiveClosed = useRef(false);
   const flipTimers = useRef<number[]>([]);
   const activeTheme = resolveActiveTheme(p.pack);
@@ -224,11 +251,11 @@ function Picker({
   // Only batch keys belong to this round. A null entry marks an exhausted replacement.
   const batch = store.history.find(h => h.key === timeline[pos]);
   const batchKey = batch?.key;
-  const sceneCopy = builtins.includes(scene) ? getSceneCopy(scene.id) : null;
+  const sceneCopy = current?.copy ?? null;
   const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
   const [quote, setQuote] = useState<string | null>(null);
   useLayoutEffect(() => {
-    setQuote(sceneQuotes.read(sceneCopy, batchKey, quoteDay));
+    setQuote(batchKey ? sceneQuotes.read(sceneCopy, batchKey, quoteDay) : null);
   }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
   const locks = batch?.locks ?? noIds;
   const seen = pos >= 0 ? roundSeen : noIds;
@@ -255,6 +282,8 @@ function Picker({
   const picked = byId.get(selected),
     selectedVisible = !!picked && cards.some((x) => x.id === selected);
   const activeLocks = locks.filter((id) => cards.some((x) => x.id === id));
+  const lockHint = lockHintUntil && activeLocks.length
+    ? '当前已锁定 ' + activeLocks.length + ' 张，可先解锁或选更多张数' : '';
   const pool = useMemo(
     () => rankPool(candidates, p, store.personal, store.recent, now, store.groups),
     [candidates, p, store.personal, store.recent, now, store.groups],
@@ -264,8 +293,21 @@ function Picker({
     return pool.items.filter((x) => !ids.has(x.id));
   }, [pool, seen]);
   const total = new Set([...pool.items.map((x) => x.id), ...seen]).size;
-  const allLocked = cards.length > 0 && activeLocks.length === cards.length && cards.length === p.size;
-  const count = Math.min(p.size - activeLocks.length, remaining.length);
+  const poster = browsing || !cards.length;
+  const newRound = pos >= 0 && !remaining.length && !!pool.items.length;
+  const nextPool = nextDrawPool(pool.items, remaining, activeLocks);
+  const featured = useMemo(() => poster && !entering
+    ? leadingGames(nextPool).map(item => byId.get(item.id)!)
+    : [], [poster, entering, nextPool, byId]);
+  const main = useRef<HTMLElement>(null);
+  const view = immersivePack || entering ? 'pending' : final && selectedVisible ? 'final' : poster ? 'poster' : 'results';
+  const previousView = useRef(view);
+  useLayoutEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (view === 'pending') return;
+    main.current?.querySelector<HTMLElement>('.pool-banner, .pk-stage, .pk-final')?.focus({ preventScroll: true });
+  }, [view]);
   const menuGame = byId.get(menu);
   const bg =
     final && selectedVisible
@@ -287,7 +329,6 @@ function Picker({
     });
     images.length = ids.length;
   }, [warm]);
-  const tabs = [...p.custom.filter((x) => x.favorite), ...builtins].slice(0, 6 - (p.plans?.length ?? 0));
   const range = [...(p.scope?.include ?? []), ...(p.scope?.exclude ?? [])];
   const filterCount =
     p.filters.tagIds.length +
@@ -302,7 +343,6 @@ function Picker({
       p.filters.includeCompleted,
       range.length,
     ].filter(Boolean).length;
-  const included = tabs.some((s) => s.id === scene.id);
   const reduced = !!p.lowPerf || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
@@ -318,37 +358,6 @@ function Picker({
     soundEngine.setEnabled(p.sound);
     soundEngine.setTheme(activeTheme);
   }, [activeTheme, foilMode, p.sound, p.lowPerf, profile]);
-  useEffect(() => {
-    if (p.lowPerf || activeTheme !== 'apple' || typeof window.LiquidGlass !== 'function') return;
-    const mounted: Array<{ destroy?: () => void }> = [];
-    ['.pk-modes'].forEach((sel) => {
-      const el = document.querySelector<HTMLElement>(sel);
-      if (!el || el.classList.contains('liquid-glass')) return;
-      try {
-        mounted.push(
-          new window.LiquidGlass!(el, {
-            radius: 'auto',
-            refraction: 20,
-            edgeWidth: 16,
-            blur: 6,
-            saturate: 1.5,
-            brightness: 1.05,
-            chromatic: 0.016,
-            draggable: false,
-          }),
-        );
-      } catch {
-        /* Liquid glass is progressive enhancement */
-      }
-    });
-    return () => {
-      mounted.forEach((inst) => {
-        try {
-          inst.destroy?.();
-        } catch {}
-      });
-    };
-  }, [activeTheme, p.lowPerf]);
   const clearFlipTimers = useCallback(() => {
     flipTimers.current.forEach((id) => window.clearTimeout(id));
     flipTimers.current = [];
@@ -427,6 +436,11 @@ function Picker({
     };
   }, [clearFlipTimers]);
   useEffect(() => {
+    if (!lockHintUntil) return;
+    const id = window.setTimeout(() => setLockHintUntil(0), lockHintUntil - Date.now());
+    return () => clearTimeout(id);
+  }, [lockHintUntil]);
+  useEffect(() => {
     if (!undo) return;
     const id = window.setTimeout(() => setUndo(null), 8000);
     return () => clearTimeout(id);
@@ -453,7 +467,9 @@ function Picker({
   }
   function resetSelection() {
     clearTimeout(motionTimer.current);
+    setLockHintUntil(0);
     finish(false);
+    browse(false);
     select(0);
     light(0);
     animate(false);
@@ -474,11 +490,7 @@ function Picker({
       open(null);
       return;
     }
-    const rules = (cfg: Preferences) => {
-      const { lowPerf, sound, motion, pack, revealSpeed: _rs, foilMode: _fm, backdrop, custom, plans, badge, ...other } = cfg;
-      return JSON.stringify([other, currentScene(cfg)]);
-    };
-    const restart = rules(value) !== rules(p);
+    const restart = drawRules(value) !== drawRules(p);
     void run(async () => {
       await write({ op: 'prefs', value: persistent(value) });
       if (!p.sound && value.sound) {
@@ -491,10 +503,6 @@ function Picker({
       tick(seconds());
     });
   }
-  function switchMode(size: number) {
-    if (size === p.size) open(null);
-    else apply({ ...p, size });
-  }
   function visit(index: number) {
     if (pending.current) return;
     if (index < 0 || index >= timeline.length) return;
@@ -504,6 +512,7 @@ function Picker({
   }
   function toggle(id: number) {
     if (!batch || motion || revealPhase !== 'idle') return;
+    setLockHintUntil(0);
     if (lockQueue.current) {
       lockQueue.current.push(id);
       return;
@@ -557,33 +566,45 @@ function Picker({
     animate(true);
     motionTimer.current = window.setTimeout(() => animate(false), Math.round(p.motion / revealSpeed));
   }
-  async function draw(swap = 0, restart = false, remove = false, presentation: 'normal' | 'immersive' = 'normal') {
-    if (!remove) setUndo(null);
-    const keep = new Set(
-      restart ? [] : swap ? cards.map((x) => x.id).filter((id) => id !== swap) : activeLocks,
-    );
-    const { items, shown, count } = sample(
-      restart ? pool.items : remaining,
-      swap ? cards.length : p.size,
-      cards,
-      keep,
-    );
+  async function draw({
+    swap = 0, remove = false, presentation = 'normal', value = p,
+  }: { swap?: number; remove?: boolean; presentation?: DrawMode | 'normal'; value?: Preferences } = {}) {
+    // The preferences drawer can save a draft and draw in one step. Rank that exact
+    // draft here, without waiting for a React render or drawing a second batch.
+    const changed = value !== p && drawRules(value) !== drawRules(p);
+    const restart = !swap && (changed || !remaining.length);
+    const available = changed
+      ? rankPool(candidates, value, store.personal, store.recent, now, store.groups).items
+      : swap ? remaining : nextPool;
+    const result = swap
+      ? sample(available, cards.length, cards, new Set(cards.map(x => x.id).filter(id => id !== swap)))
+      : sampleWithLocks(available, value.size, cards, activeLocks);
+    if (!result) {
+      setLockHintUntil(Date.now() + 4000);
+      return;
+    }
+    const { items, shown, count } = result;
     if (!shown.length && !remove) {
       notify('已没有新的候选游戏');
       return;
     }
+    if (!remove) setUndo(null);
     if (!items.length) {
       setTimeline((t) => [...t.slice(0, pos + 1), null]);
       go(pos + 1);
       resetSelection();
       return;
     }
-    const { custom, plans, votes, badge, lowPerf, ...options } = p;
+    if (value !== p) {
+      await write({ op: 'prefs', value: persistent(value) });
+      setStore(s => ({ ...s, prefs: value }));
+    }
+    const { custom, plans, votes, badge, lowPerf, ...options } = value;
     const fresh = new Set(shown);
     const next: Batch = {
       key: crypto.randomUUID(),
       at: seconds(),
-      scene,
+      scene: currentScene(value),
       options,
       count,
       items: items.map(item => {
@@ -591,7 +612,7 @@ function Picker({
         const meta = byId.get(item.id)?.metadata;
         return { ...item, rarity: rollRarity(meta?.positive ?? undefined, meta?.reviews ?? 0) };
       }),
-      locks: restart ? [] : activeLocks.filter((id) => id !== swap),
+      locks: activeLocks.filter((id) => id !== swap),
     };
     await write({ op: 'batch', batch: next, shown });
     const previous = restart ? [] : timeline.slice(0, pos + 1);
@@ -604,7 +625,7 @@ function Picker({
       return { ...s, recent, history };
     });
     if (restart) skipIds([]);
-    const viewed = [...(restart ? [] : seen), ...shown];
+    const viewed = [...(restart ? next.locks : seen), ...shown];
     markSeen(viewed);
     setTimeline(updated);
     go(updated.length - 1);
@@ -614,8 +635,10 @@ function Picker({
       if (!immersiveClosed.current) {
         setImmersivePack({ key: next.key, grades: next.items.map(x => x.rarity ?? 'N'), games: next.items.map(({ id }) => byId.get(id)!) });
       }
+    } else if (presentation === 'quick') {
+      if (value.sound) soundEngine.playThemeStage(resolveActiveTheme(value.pack), 'reveal');
     } else {
-      reveal(!swap && !remove && !keep.size, next.items.map((x) => x.id));
+      reveal(!swap && !remove && !activeLocks.length, next.items.map((x) => x.id));
     }
   }
   function choose(id: number) {
@@ -709,7 +732,7 @@ function Picker({
       setStore((state) => ({ ...state, prefs }));
       open(null);
       if (value === -1) {
-        await draw(menu, false, true);
+        await draw({ swap: menu, remove: true });
         notify('已从「' + scene.name + '」排除，可在「筛选游戏 → 本情景的个人反馈」中恢复');
       } else notify('已更新「' + scene.name + '」偏好，下次抽卡生效');
     });
@@ -744,7 +767,7 @@ function Picker({
       if (skip) skipIds((old) => [...old, id]);
       open(null);
       setUndo({
-        msg: game.name + (remove ? ' · 已移出本批' : ' · 已更新偏好'),
+        msg: skip ? '本轮跳过 · ' + game.name : game.name + (remove ? ' · 已移出本批' : ' · 已更新偏好'),
         run: () =>
           void run(async () => {
             await change(previous, revert);
@@ -763,7 +786,7 @@ function Picker({
             }
           }),
       });
-      if (remove && cards.some((c) => c.id === id)) await draw(id, false, true);
+      if (remove && cards.some((c) => c.id === id)) await draw({ swap: id, remove: true });
     });
   };
   function outsideRange(h: Batch) {
@@ -816,38 +839,36 @@ function Picker({
   // Both entry points consume a single real batch. Preference reloads must not draw again.
   const entered = useRef(false);
   useEffect(() => {
-    if (!fromLibrary || entered.current) return;
+    if ((!fromLibrary && !origin) || entered.current) return;
     entered.current = true;
-    if (pool.items.length) void run(() => draw(0,false,false,fromLibrary.immersive ? 'immersive' : 'normal'));
-  }, [fromLibrary]);
-  const canDrawImmersive = !busy && !allLocked && !motion && revealPhase === 'idle' && !!pool.items.length;
-  function drawImmersive() {
-    if (!canDrawImmersive || pending.current) return;
-    immersiveClosed.current = false;
-    soundEngine.playUiClick(activeTheme);
-    void run(() => draw(0, !remaining.length, false, 'immersive'));
-  }
-  const immersiveButton = (
-    <button type="button" className="pk-immersive-btn" disabled={!canDrawImmersive} onClick={drawImmersive}>
-      <Sparkles />
-      沉浸开包
-    </button>
-  );
-  const button = () => {
-    if (motion || revealPhase !== 'idle') {
-      animate(false);
-      settleAllCards();
-      return;
-    }
-    if (final && selectedVisible) return launch();
-    if (selectedVisible) return confirm();
-    if (allLocked) return cards.length === 1 ? confirm(cards[0].id) : decide();
     if (!pool.items.length) {
-      open('filters');
+      setEntering(false);
       return;
     }
-    void run(() => draw(0, !remaining.length));
-  };
+    const presentation = fromLibrary ? (fromLibrary.immersive ? 'immersive' : 'normal') : mode;
+    void run(() => draw({ presentation })).finally(() => setEntering(false));
+  }, [fromLibrary, origin]);
+
+  const revealing = !!motion || revealPhase !== 'idle';
+  const canDrawImmersive = !busy && !revealing && !!pool.items.length && activeLocks.length < p.size;
+  function drawNow(size: number, prefs = p, presentation = mode) {
+    if (pending.current || revealing) return;
+    if (presentation === 'immersive') {
+      immersiveClosed.current = false;
+      soundEngine.playUiClick(activeTheme);
+    }
+    const value = size === prefs.size ? prefs : { ...prefs, size };
+    void run(() => draw({ value, presentation }));
+  }
+  function skipReveal() {
+    clearTimeout(motionTimer.current);
+    animate(false);
+    settleAllCards();
+  }
+  const directDraw = (
+    <DrawControls mode={mode} onMode={changeMode} onDraw={size => drawNow(size)}
+      disabled={busy || revealing || (!pool.items.length && !activeLocks.length)} />
+  );
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -878,12 +899,19 @@ function Picker({
       }
       if (final) return;
       if (e.code === 'Space') {
-        if ((e.target as HTMLElement)?.matches('button:focus-visible')) return;
+        if ((e.target as HTMLElement)?.closest('button')) return;
         e.preventDefault();
         if (motion || revealPhase !== 'idle') {
           animate(false);
           settleAllCards();
-        } else if (!allLocked && pool.items.length) void run(() => draw(0, !remaining.length));
+        } else if (pool.items.length) drawNow(p.size);
+      }
+      if (poster) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          switchPool(adjacentPool(pools, current, e.key === 'ArrowLeft' ? -1 : 1).id);
+        }
+        return;
       }
       if (e.key === 'ArrowLeft') visit(pos - 1);
       if (e.key === 'ArrowRight') visit(pos + 1);
@@ -924,34 +952,16 @@ function Picker({
       ) : null;
     });
   };
-  const label = motion
-    ? '跳过动画'
-    : revealPhase !== 'idle'
-      ? '跳过动画'
-      : selectedVisible
-      ? '就玩这款'
-      : allLocked
-        ? cards.length === 1 ? '就玩这款' : '帮我决定'
-        : !pool.items.length
-          ? '调整筛选'
-          : !remaining.length
-            ? '新一轮抽卡'
-            : activeLocks.length
-              ? '换掉其余 ' + count + ' 款'
-              : p.size === 1
-                ? '再抽卡一次'
-                : count < p.size
-                  ? '抽完剩余 ' + count + ' 款'
-                  : '换一批';
-  const primary = (text: string, icon: ReactNode) => (
-    <button className="pk-primary" data-testid="draw-btn" disabled={busy} onClick={button}>
-      {icon}
-      {text}
-    </button>
+  const sceneBanner = sceneCopy && quote && (
+    <SceneQuoteBanner variant="compact" copy={sceneCopy} quote={quote} />
   );
-  const sceneBanner = !final && sceneCopy && quote && (cards.length > 0 || pool.items.length > 0) ? (
-    <SceneQuoteBanner variant={cards.length ? 'compact' : 'empty'} copy={sceneCopy} quote={quote} />
-  ) : null;
+  const undoBar = undo && (
+    <div className="pk-undo" role="status">
+      <span title={undo.msg}>{undo.msg}</span>
+      <button onClick={undo.run}><Undo2 />撤销</button>
+      <button aria-label="关闭" onClick={() => setUndo(null)}><X /></button>
+    </div>
+  );
   return (
     <div className="pk-page" data-testid="picker-page">
       {typeof motion === 'string' && (
@@ -973,20 +983,52 @@ function Picker({
           lowPerf={!!p.lowPerf}
           sound={p.sound}
           canDrawAgain={canDrawImmersive}
-          onDrawAgain={drawImmersive}
+          onDrawAgain={() => drawNow(p.size, p, 'immersive')}
           onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
           onOpenDetail={(id) => detail(id)}
           onClose={closeImmersive}
         />
       )}
-      <Skyline id={bg} mode={p.backdrop} />
-      <main className="pk-main">
-        <header>
-          <h1>{final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}</h1>
+      <Skyline id={poster ? undefined : bg} mode={p.backdrop} />
+      <main className="pk-main" ref={main}>
+        <header className="pk-top">
+          {!poster && !final && (
+            <button className="pk-back-pool" disabled={busy} onClick={() => {
+              skipReveal();
+              light(0);
+              browse(true);
+            }}><ArrowLeft />换卡池</button>
+          )}
+          {(poster || final || rangeIds) && (
+            <h1 className="pk-title" title={rangeIds ? fromLibrary!.label : undefined}>
+              {final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}
+            </h1>
+          )}
           <div className="pk-toolbar">
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
-              <ChevronLeft /> 返回游戏库
+              <ChevronLeft />返回游戏库
             </button>}
+            {back && !fromLibrary && <button onClick={back}><ChevronLeft />返回分组</button>}
+            {!final && (
+              <>
+                {poster && !!cards.length && <button onClick={() => browse(false)}>返回本批</button>}
+                {!!range.length && (
+                  <button className="pk-scope" title="移除范围" disabled={busy} onClick={() => apply({ ...p, scope: undefined })}>
+                    <span>{range.length === 1
+                      ? (p.scope?.exclude.length ? '排除 ' : '') +
+                        (store.groups?.find((g) => g.id === range[0])?.name ?? '分组已删除')
+                      : range.length + ' 个分组'}</span> ×
+                  </button>
+                )}
+                {!poster && cards.length > 1 && (
+                  <button onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>对比候选</button>
+                )}
+                <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
+                  <SlidersHorizontal />筛选 · <span data-testid="candidate-count" title="本轮剩余"><span className="candidate-num">{remaining.length}</span> 款</span>
+                  {filterCount > 0 && <span className="pk-filter-mark" title="已筛选" aria-hidden="true" />}
+                </button>
+              </>
+            )}
             <button type="button" className="mode-shortcut" data-testid="enter-minimal"
               disabled={busy || !!motion || revealPhase !== 'idle' || !!immersivePack}
               title="切换到极简模式" onClick={onMinimal}>极简</button>
@@ -1035,7 +1077,7 @@ function Picker({
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
             </div>
             <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
-            <button onClick={() => open('history')}><History />抽卡历史</button>
+            <button onClick={() => open('history')}><Search />抽卡历史</button>
             <button
               type="button"
               aria-label="快捷键与帮助"
@@ -1047,7 +1089,7 @@ function Picker({
           </div>
         </header>
         {final && selectedVisible ? (
-          <div className="pk-final">
+          <div className="pk-final" tabIndex={-1} role="region" aria-label="本次选择">
             <div className="pk-feature">
               <Art key={selected} game={picked} />
               <div>
@@ -1062,176 +1104,45 @@ function Picker({
               </div>
             </div>
             <div className="pk-actions">
-              {primary(
-                picked.installed ? '启动游戏' : '安装游戏',
-                picked.installed ? <Play /> : <Download />,
-              )}
+              <button className="pk-primary" disabled={busy} onClick={launch}>
+                {picked.installed ? <><Play />启动游戏</> : <><Download />安装游戏</>}
+              </button>
               <button className="pk-outline" onClick={() => detail(selected)}>
                 查看详情
               </button>
               <button onClick={() => finish(false)}>返回本批</button>
             </div>
+            {undoBar}
           </div>
+        ) : poster && entering ? (
+          <p role="status">正在抽卡……</p>
+        ) : poster ? (
+          <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={store.groups}
+            games={featured} count={nextPool.length} newRound={newRound} date={quoteDay} busy={busy}
+            onPool={switchPool} onApply={apply} onOpen={open}
+            context={
+              lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，切换卡池将开始新一轮</span>
+                : !cards.length && pos >= 0 ? <>
+                    <span>本批已没有可选游戏</span>
+                    {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
+                    {pos < timeline.length - 1 && <button onClick={() => visit(pos + 1)}>下一批</button>}
+                  </>
+                : pool.missingTags ? (
+                    <button onClick={onGoSync}>
+                      {pool.missingTags} 款缺少标签 · {p.strength === 'exact' ? '精准模式已排除' : '已纳入探索候选'} · 去同步
+                    </button>
+                  )
+                : !p.equal && scene.rules.length > 0 && !meta.tags.length ?
+                  <button onClick={onGoSync}>尚无标签，去同步以启用情景偏好 <ChevronRight /></button> : null)
+            }>
+            {directDraw}
+          </PoolBanner>
         ) : (
           <>
-              <div className="pk-controls">
-                <div className="pk-tabs">
-                  {p.plans?.map(({ name, ...plan }) => (
-                    <button
-                      key={'plan' + name}
-                      onClick={() => apply({ ...p, scope: undefined, minScore: undefined, goal: 'any', ...plan })}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                  {tabs.map((s) => (
-                    <button
-                      aria-pressed={s.id === p.scene}
-                      title={s.description}
-                      key={s.id}
-                      onClick={() => {
-                        if (s.id !== p.scene) apply({ ...p, scene: s.id, size: s.size || p.size });
-                      }}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                  <button aria-pressed={!included} onClick={() => open('scenes')}>
-                    {included ? '更多情景' : scene.name}
-                    <ChevronDown />
-                  </button>
-                </div>
-                <div className="pk-tools">
-                  <select className="pk-compact-size" aria-label="抽卡数量" value={p.size}
-                    onChange={e => Number(e.target.value) ? switchMode(Number(e.target.value)) : open('size')}>
-                    <option value="1">单款</option>
-                    <option value="3">三选一</option>
-                    <option value="5">五选一</option>
-                    {![1,3,5].includes(p.size) && <option value={p.size}>{p.size} 款</option>}
-                    <option value="0">自定义</option>
-                  </select>
-                  <div className="pk-modes">
-                    {[1, 3, 5, 0].map((n, i) => (
-                      <button
-                        key={n}
-                        aria-pressed={n ? p.size === n : ![1, 3, 5].includes(p.size)}
-                        onClick={() => (n ? switchMode(n) : open('size'))}
-                      >
-                        {
-                          [
-                            '单款',
-                            '三选一',
-                            '五选一',
-                            [1, 3, 5].includes(p.size) ? '自定义' : p.size + ' 款',
-                          ][i]
-                        }
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pk-toolbar">
-                    {back && !fromLibrary && <button onClick={back}>返回分组</button>}
-                    {!!range.length && (
-                      <button
-                        className="pk-scope"
-                        title="移除范围"
-                        onClick={() => apply({ ...p, scope: undefined })}
-                      >
-                        {range.length === 1
-                          ? (p.scope?.exclude.length ? '排除 ' : '') +
-                            (store.groups?.find((g) => g.id === range[0])?.name ?? '分组已删除')
-                          : range.length + ' 个分组'}{' '}
-                        ×
-                      </button>
-                    )}
-                    {cards.length > 1 && (
-                      <button onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>
-                        对比候选
-                      </button>
-                    )}
-                    <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
-                      <SlidersHorizontal /> 筛选 · <span data-testid="candidate-count"><span className="candidate-num">{remaining.length}</span> 款</span>{filterCount > 0 ? '（已筛选）' : ''}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            {!cards.length ? (
-              <div className="pk-empty">
-                {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
-                {pos < timeline.length - 1 && <button onClick={() => visit(pos + 1)}>下一批</button>}
-                <Dices size={48} />
-                {sceneBanner ?? (
-                  <h2>
-                    {!pool.items.length
-                      ? '没有符合条件的游戏'
-                      : batch ? '本批已没有可选游戏' : '准备好挑一款游戏了吗？'}
-                  </h2>
-                )}
-                {pool.missingTags > 0 && (
-                  <button onClick={onGoSync}>
-                    {pool.missingTags} 款缺少标签 ·{' '}
-                    {p.strength === 'exact' ? '精准模式已排除' : '已纳入探索候选'} · 去同步
-                  </button>
-                )}
-                {pool.items.length ? (
-                  <>
-                    <p>
-                      {!sceneBanner && scene.name + ' · '}
-                      {sceneBanner && batch && '本批已没有可选游戏 · '}
-                      {p.equal ? '完全随机' : '智能加权'} ·{' '}
-                      {remaining.length
-                        ? '本次抽卡 ' + Math.min(p.size, remaining.length) + ' 款'
-                        : '这一轮已经抽完'}
-                    </p>
-                    {!p.equal && scene.rules.length > 0 && !meta.tags.length && (
-                      <button onClick={onGoSync}>
-                        尚无标签，去同步以启用情景偏好 <ChevronRight />
-                      </button>
-                    )}
-                    <div className="pk-actions">
-                      {primary(remaining.length ? '开始抽卡' : '新一轮抽卡', <Shuffle />)}
-                      {immersiveButton}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 符合条件 {pool.base} 款 · 已暂停推荐 {pool.snoozed} 款 ·
-                      冷却中 {pool.blocked} 款
-                    </p>
-                    <p>
-                      {pool.unknown ? '其中 ' + pool.unknown + ' 款游玩时长未知。' : ''}
-                      {scene.description}
-                    </p>
-
-                    {pool.rejected > 0 && (
-                      <>
-                        <p>当前情景的个人反馈排除了 {pool.rejected} 款游戏。</p>
-                        <button
-                          onClick={() => {
-                            const ratings = { ...p.votes?.[scene.id] };
-                            for (const id of Object.keys(ratings))
-                              if (ratings[Number(id)] === -1) delete ratings[Number(id)];
-                            apply({ ...p, votes: { ...p.votes, [scene.id]: ratings } });
-                          }}
-                        >
-                          恢复本情景全部排除项
-                        </button>
-                      </>
-                    )}
-                    {primary('调整筛选', <SlidersHorizontal />)}
-                    <div>{relaxations()}</div>
-                    <div>
-                      <button onClick={() => open('weights')}>冷却设置</button>
-                      <button onClick={() => open('manage')}>排除与推荐管理</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <>
-                {sceneBanner}
-                <div className="pk-stage">
+            {sceneBanner}
+            <div className="pk-stage" tabIndex={-1} role="region" aria-label="抽卡结果">
                 <div
+                  data-batch-key={batchKey}
                   className={
                     'pk-cards ' + (cards.length > 5 ? 'two-rows ' : '') +
                     (cards.length === 1 ? 'one' : cards.length > 3 ? 'many' : '') +
@@ -1471,7 +1382,7 @@ function Picker({
                             aria-label={"换一个 " + g.name}
                             title={locked ? '请先解锁' : remaining.length ? '更换此游戏' : '这一轮已经抽完'}
                             disabled={locked || !remaining.length || busy}
-                            onClick={() => void run(() => draw(id))}
+                            onClick={() => void run(() => draw({ swap: id }))}
                           >
                             <RefreshCw />
                             换一个
@@ -1498,62 +1409,48 @@ function Picker({
                     );
                   })}
                 </div>
-                </div>
-                <div className="pk-decision">
-                  <div className="pk-actions">
-                    <button disabled={pos < 1} onClick={() => visit(pos - 1)}><ChevronLeft />上一批</button>
-                    {primary(label, selectedVisible ? <Check /> : allLocked ? <Dices /> : <Shuffle />)}
-                    {immersiveButton}
-                    <button disabled={pos >= timeline.length - 1} onClick={() => visit(pos + 1)}><ChevronRight />下一批</button>
-                    {selectedVisible ? (
-                      <button className="pk-outline" onClick={() => choose(selected)}>
-                        取消选择
-                      </button>
+            </div>
+            <div className="pk-decision">
+              <div className="pk-actions">
+                <button disabled={busy || pos < 1} onClick={() => visit(pos - 1)}><ChevronLeft />上一批</button>
+                <button disabled={busy || pos >= timeline.length - 1} onClick={() => visit(pos + 1)}>下一批<ChevronRight /></button>
+                {revealing && <button className="pk-outline" onClick={skipReveal}>跳过动画</button>}
+                {selectedVisible ? (
+                  <>
+                    <button className="pk-primary" disabled={busy} onClick={() => confirm()}><Check />就玩这款</button>
+                    <button onClick={() => choose(selected)}>取消选择</button>
+                  </>
+                ) : (
+                  <>
+                    {cards.length > 1 ? (
+                      <button className="pk-outline" disabled={busy} onClick={decide}><Dices />帮我决定</button>
                     ) : (
-                      <>
-                        {!allLocked && cards.length > 1 && (
-                          <button className="pk-outline" onClick={decide}>
-                            <Dices />
-                            帮我决定
-                          </button>
-                        )}
-                        {activeLocks.length > 0 && <button onClick={() => toggle(0)}>全部解锁</button>}
-                      </>
+                      <button className="pk-primary" disabled={busy || revealing} onClick={() => confirm(cards[0].id)}>
+                        <Check />就玩这款
+                      </button>
                     )}
-                  </div>
-                  <p aria-live="polite">
-                    {selectedVisible
-                      ? '已选中「' + picked.name + '」'
-                      : !remaining.length
-                        ? '这一轮已经抽完，重开会清除锁定'
-                        : activeLocks.length
-                          ? '已锁定 ' + activeLocks.length + ' 款，换批时保留'
-                          : lockUses < 3 ? '点击卡片锁定，换一批时保留' : ''}
-                  </p>
-                </div>
-              </>
-            )}
-              <footer>
-
-                <span title="候选数指本轮尚未展示、下一次可抽卡的游戏数">
-                  本轮看过 {seen.length} / {total} 款 · 剩余 {remaining.length} 款
-                </span>
-              </footer>
+                    {!!activeLocks.length && <button disabled={busy || revealing} onClick={() => toggle(0)}>全部解锁</button>}
+                  </>
+                )}
+              </div>
+              <p aria-live="polite">
+                {lockHint || (selectedVisible ? '已选中「' + picked.name + '」'
+                  : activeLocks.length ? '已锁定 ' + activeLocks.length + ' 款，换批时保留'
+                  : !remaining.length ? '这一轮已经抽完，再抽将开始新一轮'
+                  : lockUses < 3 ? '点击卡片锁定，换一批时保留' : '')}
+              </p>
+              {undoBar}
+              {directDraw}
+            </div>
+            <footer>
+              <span title="本轮剩余不含已经看过的游戏，新一轮可抽数不含锁定的游戏">
+                本轮看过 {seen.length} / {total} 款 · 本轮剩余 {remaining.length} 款
+                {newRound && <> · 新一轮可抽 {nextPool.length} 款</>}
+              </span>
+            </footer>
           </>
         )}
       </main>
-      {undo && (
-        <div className="pk-undo" role="status">
-          {undo.msg}
-          <button onClick={undo.run}>
-            <Undo2 />
-            撤销
-          </button>
-          <button aria-label="关闭" onClick={() => setUndo(null)}>
-            <X />
-          </button>
-        </div>
-      )}
       {tab && (
         <Panel
           key={tab === 'manage' ? 'weights' : tab}
@@ -1576,25 +1473,36 @@ function Picker({
               meta={meta}
               now={now}
               apply={apply}
+              onDraw={value => drawNow(value.size, value)}
+              drawBusy={busy || revealing}
+              locks={activeLocks.length}
               onSync={onGoSync}
               onTrust={() => onSetPlaytimeTrusted(!meta.playtimeTrusted)}
             />
             </div>
           )}
           {tab === 'weights' && <button className="pk-link" onClick={() => open('help')}>键盘快捷键（?）</button>}
-          {tab === 'size' && (
+          {tab === 'empty' && (
             <>
-              <p>每批抽卡 2–10 款。候选不足时只展示剩余游戏。</p>
-              <div className="pk-tags">
-                {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                  <button key={n} className={n === custom ? 'marked' : ''} onClick={() => setCustom(n)}>
-                    {n} 款
-                  </button>
-                ))}
-              </div>
-              <button className="pk-primary" onClick={() => switchMode(custom)}>
-                每批抽卡 {custom} 款
-              </button>
+              <p>
+                {rangeIds ? '本次范围' : '游戏库'} {candidates.length} 款 · 符合条件 {pool.base} 款 ·
+                已暂停推荐 {pool.snoozed} 款 · 冷却中 {pool.blocked} 款
+              </p>
+              <p>{pool.unknown ? '其中 ' + pool.unknown + ' 款游玩时长未知。' : ''}{scene.description}</p>
+              {pool.rejected > 0 && (
+                <>
+                  <p>当前情景的个人反馈排除了 {pool.rejected} 款游戏。</p>
+                  <button onClick={() => {
+                    const ratings = { ...p.votes?.[scene.id] };
+                    for (const id of Object.keys(ratings))
+                      if (ratings[Number(id)] === -1) delete ratings[Number(id)];
+                    apply({ ...p, votes: { ...p.votes, [scene.id]: ratings } });
+                  }}>恢复本情景全部排除项</button>
+                </>
+              )}
+              <div className="pk-tags">{relaxations()}</div>
+              <button onClick={() => open('weights')}>冷却设置</button>
+              <button onClick={() => open('manage')}>排除与推荐管理</button>
             </>
           )}
           {tab === 'feedback' && menuGame && (
@@ -1621,7 +1529,7 @@ function Picker({
                   disabled={activeLocks.includes(menu) || !remaining.length}
                   onClick={() => {
                     open(null);
-                    void run(() => draw(menu));
+                    void run(() => draw({ swap: menu }));
                   }}
                 >
                   换一个
@@ -1763,10 +1671,10 @@ function Picker({
           )}
           {tab === 'help' &&
             [
-              '空格 · 开始或换批，动画中可跳过',
+              '空格 · 按上次张数抽卡，动画中可跳过',
               '1–9、0 · 选择卡片，0 代表第十款',
               'R · 帮我决定',
-              '← / → · 上一批 / 下一批',
+              '← / → · 切换卡池，出卡后查看上一批 / 下一批',
               'Esc · 关闭面板或返回',
               'Ctrl + Z · 8 秒内撤销反馈',
             ].map((t) => <p key={t}>{t}</p>)}

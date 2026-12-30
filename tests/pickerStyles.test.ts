@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { THEME_BUNDLES } from '../src/renderer/fx/themeBundles';
 
-const css = ['pages/picker.css', 'styles.css', 'fx/themes.css']
+const css = ['pages/picker.css', 'styles.css', 'fx/themes.css', 'components/poolBanner.css']
   .map((file) => readFileSync(new URL('../src/renderer/' + file, import.meta.url), 'utf8'))
   .join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -54,16 +54,32 @@ describe('抽卡样式与普通文字对比度', () => {
     expect(rule(theme + '.pk-info').display).not.toBe('none');
   });
 
-  it.each(THEME_BUNDLES)('$key 数量选择与普通、锁定、选中提示达到 4.5∶1', ({ key, isLight }) => {
+  it.each(THEME_BUNDLES)('$key 直抽四档全渐变、模式与普通、锁定、选中提示达到 4.5∶1', ({ key, isLight }) => {
     const theme = `body[data-theme='${key}']`;
     const tokens = { ...rule(':root'), ...rule(theme) };
     const text = rgb(tokens['--text']);
     const bg = rgb(tokens['--bg']);
-    const input = rule(theme + ' .pk-compact-size')['--t-input'] ?? tokens['--t-input'] ?? tokens['--bg-2'];
-    expect(contrast(text, rgb(input))).toBeGreaterThanOrEqual(4.5);
-    const scheme = isLight ? "body:is([data-theme='endfield'], [data-theme='rhine'])" : '.pk-controls';
-    for (const suffix of [' .pk-compact-size', ' .pk-compact-size option']) {
-      expect(rule(scheme + suffix)['color-scheme']).toBe(isLight ? 'light' : 'dark');
+    const paper = { ...rule('.pk-page'), ...rule(theme + ' .pk-page'),
+      ...(isLight && rule("body:is([data-theme='endfield'], [data-theme='rhine']) .pk-page")) };
+    const mode = rule(".pool-mode button[aria-pressed='true']");
+    expect(mode.background).toBe('var(--text)');
+    expect(mode.color).toBe('var(--bg)');
+    const glass = rgb(paper['--pool-glass'].slice(0, 7));
+    expect(contrast(rgb(tokens['--text-2']), glass)).toBeGreaterThanOrEqual(4.5);
+    for (const [size, name] of [[1, 'one'], [3, 'three'], [5, 'five'], [10, 'ten']] as const) {
+      const button = { ...rule('.pool-tiers button'), ...rule(`.pool-tiers button[data-count='${size}']`) };
+      const gradient = size === 1 ? button.background : paper['--pool-' + name];
+      if (size !== 1) expect(button.background).toBe('var(--pool-' + name + ')');
+      const fg = rgb(size === 10 ? paper['--pool-ten-ink'] : button.color);
+      const [from, to] = gradient.match(/#[\da-f]{6}/gi)!.map(rgb);
+      const ratios = Array.from({ length: 101 }, (_, i) =>
+        contrast(fg, from.map((channel, j) => channel + (to[j] - channel) * i / 100)));
+      expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 10 ? 6.8 : 4.5);
+      if (size === 10) {
+        expect(gradient).toBe('linear-gradient(135deg, #d8be84 0%, #bd9a5c 100%)');
+        expect(paper['--pool-ten-ink']).toBe('#1a1306');
+        expect(button['box-shadow']).toBe('none');
+      }
     }
     const lock = rule(theme + ' .pk-decision')['--lock-note'] ?? tokens['--v56-border-locked'];
     expect(contrast(rgb(tokens['--text-2']), bg)).toBeGreaterThanOrEqual(4.5);
@@ -72,15 +88,45 @@ describe('抽卡样式与普通文字对比度', () => {
     expect(Number(rule('.pk-decision > p').opacity ?? 1)).toBe(1);
   });
 
-  it('721px 按钮组的小丑牌选中项与短屏切换不会退回低对比底色', () => {
-    const theme = "body[data-theme='balatro']";
-    const tokens = { ...rule(theme), ...rule(theme + ' .pk-modes') };
-    expect(contrast(rgb(tokens['--t-accent-ink']), rgb(tokens['--t-btn-primary']))).toBeGreaterThanOrEqual(4.5);
-    const compact = rule('.pk-controls .pk-compact-size');
-    expect(compact.background).toContain('--t-input');
-    expect(compact.color).toBe('var(--text)');
-    expect(rule('.pk-controls .pk-compact-size option').background).toBe(compact.background);
-    expect(rule('.pk-controls .pk-compact-size:is(:focus-visible, :open)').outline).toContain('solid');
+  it('低性能移除海报阴影、页码过渡与缺海报时的模糊图，苹果公示使用实底', () => {
+    const low = "html[data-perf='low'] ";
+    expect(rule(low + '.pk-page .pool-banner')['box-shadow']).toBe('none');
+    expect(rule(low + '.pool-print')['box-shadow']).toBe('none');
+    expect(rule(low + '.pool-markers button::before').transition).toBe('none');
+    expect(rule(low + '.pk-art .pk-blur').display).toMatch(/^none/);
+    expect(rule(low + "body[data-theme='apple'] .modal-panel:has(.pool-dialog)").background).toBe('#171f33');
+    expect(rule('.modal-panel:has(.pool-dialog)').overflow).toBe('clip');
+  });
+
+  it('浅色导航等待时保持全不透明，页码短线在纸面上达到 9∶1', () => {
+    const light = "body:is([data-theme='endfield'], [data-theme='rhine']) ";
+    const busy = rule(light + ":is(.pk-back-pool, .pool-prev, .pool-next):is(:disabled, [aria-disabled='true'])");
+    expect(busy).toMatchObject({ opacity: '1', color: 'var(--text-2)', 'border-style': 'dashed' });
+    expect(rule(light + '.pk-panel .pk-custom-draw button.pk-primary:disabled')).toMatchObject({
+      opacity: '.8', filter: 'grayscale(1)', 'box-shadow': 'none', cursor: 'not-allowed',
+    });
+    expect(rule(light + '.pool-markers button:not([aria-current]):not(:hover)::before').background).toBe('var(--text-2)');
+    for (const theme of ["body[data-theme='endfield']", "body[data-theme='rhine']"]) {
+      expect(contrast(rgb(rule(theme)['--text-2']), rgb(rule(theme + ' .pk-page')['--pool-paper']))).toBeGreaterThanOrEqual(9);
+    }
+  });
+
+  it('寄语直接换句，行首装饰留在文字左边', () => {
+    expect(css).not.toMatch(/\.pool-quote[^{}]*\{[^}]*animation:/);
+    for (const material of ['brief', 'air']) {
+      const quote = `[data-material='${material}'] .pool-quote`;
+      expect(rule(quote + '::before').left).toBe('0');
+      expect(parseFloat(rule(quote)['padding-left'])).toBeGreaterThan(1);
+    }
+  });
+
+  it('短屏保持独立直抽按钮，移除旧数量栏且保留选择分组的键盘焦点', () => {
+    expect(css).not.toMatch(/\.pk-(compact-size|modes)\b/);
+    expect(rule('.pool-tiers').display).toBe('grid');
+    expect(rule('.pool-tiers button small').color).toBe('inherit');
+    expect(rule('.pool-banner :focus-visible').outline).toContain('solid');
+    expect(rule('.pool-summary select').color).toBe('var(--text)');
+    expect(rule('.pool-summary select').background).toBe('var(--pool-paper)');
   });
 
   it('苹果流体白字在整段蓝色渐变及悬停提亮后均达到 4.5∶1', () => {
