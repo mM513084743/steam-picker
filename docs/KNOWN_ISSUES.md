@@ -23,11 +23,12 @@
 |---|---|---|
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=backs,flip npm run test:desktop` | 六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
+| 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=pool,draft,visual npm run test:desktop` | 十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
 | 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
 | 文案、寄语与极简 | `npm test -- tests/sceneCopy.test.ts tests/minimal.test.ts`，`PICKER_AUDIT=scene npm run test:desktop` 和 `npm run test:minimal` | 对照可见文字及无障碍名称，不能只检查 CSS 选择器能点。极简搜索应只从命中的可推荐游戏中抽，切回保留完整模式现场。 |
 
-待合入的卡池另查 [C034](POOL_HANDOFF.md)。只测 develop 无法验证另一工作树的交互。若版本未包含对应专项入口，记录替代操作和实际未测范围。
+[C034](POOL_HANDOFF.md) 已在本地集成。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
 
 ## 后续改动要保留的场景
 

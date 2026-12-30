@@ -4,7 +4,7 @@
 
 ## Gemini 接入说明
 
-正式应用使用 [PosterArt](src/renderer/pages/PickerPanels.tsx) 组件。卡片以 AppID 为 key，父级 article 负责固定 2:3 尺寸，正反面共用一个外框。切换游戏时重新挂载，避免沿用上一张的加载状态。
+正式应用使用 [PosterArt](src/renderer/pages/PickerPanels.tsx) 组件。卡片以 AppID 为 key，普通卡片由父级 article 固定 2:3 尺寸，终末主题使用 [1:2 通行证](docs/DECISIONS.md#d19--2026-12-31--终末地通行证沿用原画布)，正反面共用一个外框。切换游戏时重新挂载，避免沿用上一张的加载状态。
 
 - 竖版海报使用 `steamcover://poster/{appid}`，填满卡面。普通浏览器原型请映射到本地样例图，此协议由 Electron 主进程提供。
 - 竖图 180 ms 内未到达或加载失败时显示 `steamcover://capsule/{appid}`，必要时继续回退 `steamcover://cover/{appid}`。横图上方完整展示，下层模糊延伸。全部缺图时保留首字和游戏信息。

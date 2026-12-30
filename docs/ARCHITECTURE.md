@@ -14,6 +14,7 @@ Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有
 |---|---|
 | 桌面模式切换 | [App](../src/renderer/App.tsx) 按需加载[完整工作区](../src/renderer/FullWorkspace.tsx)或[极简工作区](../src/renderer/MinimalWorkspace.tsx)。按档案切换，首次只挂载已选模式 |
 | [极简模式](MINIMAL_MODE.md) | [视图](../src/renderer/components/MinimalView.tsx) · [过滤与抽选](../src/core/minimal.ts) · [本地拼音](../src/renderer/lib/minimalPinyin.ts) · [桌面验收](../scripts/minimal-smoke.mjs) |
+| 完整模式卡池与四档直抽 | [海报与操作](../src/renderer/components/PoolBanner.tsx) · [目录与公示](../src/renderer/components/PoolModals.tsx) · [切池、候选与锁卡](../src/renderer/lib/poolBanner.ts) → [PickerPage](../src/renderer/pages/PickerPage.tsx) |
 | 普通与沉浸抽选 | [PickerPage](../src/renderer/pages/PickerPage.tsx) → [pickerStore](../src/main/pickerStore.ts) · [batch](../src/core/batch.ts) · [picker](../src/core/picker.ts) |
 | 偏好与演出 | [PickerSettings](../src/renderer/pages/PickerSettings.tsx) · [PackReveal](../src/renderer/pages/PackReveal.tsx) · [ImmersivePackModal](../src/renderer/pages/ImmersivePackModal.tsx) · [主题表](../src/renderer/fx/themeBundles.ts) |
 | 主题、声音及模型回退 | [界面与素材对应](../THEMES.md) · [普通与沉浸入口](../EFFECTS.md) · [音效路由](../src/renderer/fx/soundEngine.js) · [卡面规则](../src/core/cardRarity.ts) |
