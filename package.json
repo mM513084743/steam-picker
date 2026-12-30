@@ -60,6 +60,7 @@
     "test:minimal": "node scripts/minimal-smoke.mjs",
     "verify": "npm run docs:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build && npm run test:desktop && npm run test:minimal",
     "release:prepare": "npm run verify && node scripts/release.mjs",
+    "acceptance": "node scripts/acceptance.mjs",
     "handoff": "node scripts/handoff.mjs",
     "lab": "node scripts/lab.mjs"
   },
