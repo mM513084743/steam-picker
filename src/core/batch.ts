@@ -250,6 +250,7 @@ export type PickState = {
 };
 export type Command =
   | { op: 'started'; id: number }
+  | { op: 'pauses' }
   | { op: 'load' | 'preview'; month?: string; date?: string; offset?: number }
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }

@@ -58,7 +58,7 @@ export interface SteamPickerApi {
   getLibrary(): Promise<LibraryResponse | null>;
   scanInstall(): Promise<ScanInstallResult>;
   updateSettings(patch: SettingsPatch): Promise<BootstrapData>;
-  launchGame(appid: number, mode: 'run' | 'install'): Promise<LaunchGameResult>;
+  launchGame(appid: number, mode: 'run' | 'install', profileId?: number): Promise<LaunchGameResult>;
   backupDatabase(): Promise<BackupResult>;
   getFallbackScripts(): Promise<FallbackScripts>;
   images(action: import('./images').ImageAction, value?: boolean): Promise<import('./images').ImageStatus>;

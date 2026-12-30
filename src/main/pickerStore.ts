@@ -59,6 +59,14 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
   };
   return db.transaction(() => {
     switch (cmd.op) {
+      case 'pauses': {
+        // Minimal mode only needs active opt-outs, never history, groups, or weights.
+        const personal: Record<number, Personal> = {};
+        const rows = db.prepare('SELECT appid, until_sec FROM game_preferences WHERE profile=? AND until_sec>?')
+          .all(profile, now) as { appid: number; until_sec: number }[];
+        for (const row of rows) personal[row.appid] = { mult: 1, until: row.until_sec };
+        return { prefs: null, personal, recent: {}, history: [] };
+      }
       case 'preview':
       case 'load': {
         if (cmd.op === 'load' && cmd.month) {

@@ -594,6 +594,7 @@ export interface OneClickSyncResult {
 
 export interface LaunchGameResult {
   ok: boolean;
+  stale?: boolean;
   error?: string;
 }
 

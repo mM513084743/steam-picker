@@ -282,10 +282,13 @@ export function registerIpc(ctx: AppContext): void {
     }
     return buildBootstrap(ctx);
   });
-  handle(IPC.launchGame, async (rawAppid, rawMode): Promise<LaunchGameResult> => {
+  handle(IPC.launchGame, async (rawAppid, rawMode, profileId): Promise<LaunchGameResult> => {
     const appid = asInt(rawAppid, 0);
     const mode = rawMode === 'install' ? 'install' : 'run';
     if (appid <= 0) return { ok: false, error: 'AppID 无效' };
+    if (profileId !== undefined && !ctx.db.canLaunchFromLibrary(asInt(profileId, 0), appid, mode)) {
+      return { ok: false, stale: true, error: '账号或游戏状态已变化，请刷新后重新选择' };
+    }
     if (mode === 'run' && !ctx.db.getActiveProfile()) return { ok: false, error: '请先导入游戏库文件' };
     try {
       await shell.openExternal(buildSteamLaunchUrl(appid, mode));

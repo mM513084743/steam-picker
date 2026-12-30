@@ -880,6 +880,21 @@ export class AppDatabase {
     })();
   }
 
+  // Revalidate a visible action without rebuilding a large library. Manual launch is
+  // independent of recommendation preferences (completed, paused, or blacklisted).
+  canLaunchFromLibrary(profileId: number, appid: number, mode: 'run' | 'install'): boolean {
+    if (profileId !== this.getActiveProfile()?.id || appid === 480) return false;
+    return !!this.db.prepare(`
+      SELECT 1 FROM games g LEFT JOIN install_state i ON i.appid = g.appid
+      WHERE g.profile_id = ? AND g.appid = ?
+        AND COALESCE(g.store_type, '') IN ('', 'game')
+        AND (COALESCE(g.exclude_reason, 0) = 0 OR EXISTS (
+          SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid AND o.is_me = 1
+        ))
+        AND COALESCE(i.fully_installed, 0) = ?
+    `).get(profileId, appid, mode === 'run' ? 1 : 0);
+  }
+
   getLibrary(profileId: number): LibraryResponse {
     const profile = this.getProfile(profileId);
     if (!profile) throw new Error('账号档案不存在');
