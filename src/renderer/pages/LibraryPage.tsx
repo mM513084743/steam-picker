@@ -1,4 +1,4 @@
-import { LibraryOverview, LibraryTabs, LibraryDrawBar } from './LibraryOverview';
+import { LibraryOverview, LibraryTabs, LibraryDrawBar, treasureLabel } from './LibraryOverview';
 import { drawSummary, diskBytes, formatDisk, overviewOf, type LibraryDraw } from '../../core/libraryOverview';
 import { matchesRule, ruleNames, type LibraryRule } from '../../core/groups';
 import type { PickState } from '../../core/batch';
@@ -163,7 +163,7 @@ export function LibraryPage({
   useEffect(() => {
     if (metric !== selectedMetric) setMetric('');
   }, [metric, selectedMetric]);
-  const metricName = metric === 'treasures' ? '被遗忘的宝藏' :
+  const metricName = metric === 'treasures' ? treasureLabel :
     [...info.metrics,...info.panels.flatMap(p=>[...p.items,...(p.volumes ?? [])])].find(m=>m.key===metric)?.label;
 
   const filtered = useMemo(() => {
@@ -248,7 +248,7 @@ export function LibraryPage({
     focus.current = document.activeElement as HTMLElement;
     setPick(null);
     onDraw({profile, ids:drawGames.map(g=>g.appid), immersive,
-      label: overview ? '被遗忘的宝藏' : metricName || groups.active?.name || '游戏库筛选'});
+      label: overview ? treasureLabel : metricName || groups.active?.name || '游戏库筛选'});
   };
 
   const GAP = 14;

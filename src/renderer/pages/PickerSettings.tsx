@@ -15,6 +15,7 @@ import {
   type Scenario,
 } from '../../core/batch';
 import type { GameView, PickerFilters, PickerMeta } from '../../shared/types';
+import { getSceneCopy } from '../lib/sceneCopy';
 
 export function Select<T extends string>({
   value,
@@ -564,12 +565,14 @@ export function Settings({
           <p>点名称立即应用。编辑、排序或删除后点底部保存。</p>
           {[...p.custom, ...builtins].map((s) => {
             const own = p.custom.includes(s);
+            const copy = own ? null : getSceneCopy(s.id);
             return (
               <div className="pk-split pk-rule" key={s.id}>
                 <button className="pk-stack" onClick={() => choose(s)}>
                   <b>
                     {s.icon} {s.name}
                     {s.id === p.scene ? ' ✓' : ''}
+                    {copy && <span className="pk-scene-badge">{copy.name}</span>}
                   </b>
                   <small>{s.description || s.rules.length + ' 条偏好'}</small>
                 </button>
