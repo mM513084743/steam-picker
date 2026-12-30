@@ -13,6 +13,8 @@
 
 - 2026-12-30 在 WSL 的 Xvfb + SwiftShader 软件渲染环境，收藏架从浏览切到特写时超过 30 秒仍未就绪。Windows 独立检出同流程通过。可先在「抽卡 → 外观」开启低性能模式，原有列表已用 1,200 款模拟游戏验证。见 [C031 桌面验证](LAB_PREVIEW.md#桌面验证与限制)，不能据此推断 SteamOS 实机表现。
 
+- 2026-12-30 在 WSL 隐藏窗口中运行 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop`，WebGL 上下文创建失败时，完整模式的莱茵卡盒会回退为二维撕包。此时动画掉帧，等待发牌或「再来一包」会超时。Windows 和启用 `PICKER_SWIFTSHADER=1` 的 WSL 六主题专项通过。尚未验证无 GPU 真机。直接启动[极简模式](MINIMAL_MODE.md)不加载卡包动画。
+
 ## 后续改动要保留的场景
 
 | 涉及模块 | 检查点 |
