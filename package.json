@@ -14,6 +14,9 @@
     "files": [
       "dist/**/*",
       "resources/**/*",
+      "!resources/family-bookmarklet.txt",
+      "!resources/family-console.js",
+      "!resources/family-userscript.user.js",
       "package.json"
     ],
     "asarUnpack": [

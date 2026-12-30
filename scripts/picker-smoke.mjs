@@ -111,6 +111,19 @@ const load = () =>
     const a = window.steamPicker;
     return a.batchCommand((await a.getBootstrap()).activeProfile.id, { op: 'load' });
   });
+async function checkFallbackScripts() {
+  const fallback = await w.evaluate(() => window.steamPicker.getFallbackScripts());
+  assert.ok(fallback.bookmarklet.startsWith('javascript:'));
+  assert.match(fallback.userscript, /^\/\/ ==UserScript==/);
+  assert.match(fallback.consoleScript, /Steam 游戏抽选器/);
+  if (!process.argv[2]) {
+    const scripts = { bookmarklet:'family-bookmarklet.txt', userscript:'family-userscript.user.js', consoleScript:'family-console.js' };
+    for (const [key, file] of Object.entries(scripts)) {
+      const built = fs.readFileSync(path.join(root, 'dist', 'page', file), 'utf8').trim();
+      assert.ok(built && fallback[key] === built, 'Desktop must load this build of ' + file);
+    }
+  }
+}
 async function boot() {
   app = await _electron.launch({
     executablePath,
@@ -163,6 +176,7 @@ try {
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
+  await checkFallbackScripts();
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();

@@ -118,7 +118,7 @@ function createMainWindow(): BrowserWindow {
 }
 
 function readFallbackScripts(): FallbackScripts {
-  const dir = path.join(app.getAppPath(), 'resources');
+  const dir = path.join(__dirname, '..', 'page');
   const read = (name: string): string => {
     try {
       return fs.readFileSync(path.join(dir, name), 'utf8').trim();
