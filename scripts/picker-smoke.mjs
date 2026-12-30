@@ -13,10 +13,14 @@ const covers = path.join(dir, 'covers');
 fs.mkdirSync(covers);
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
+const critical = process.argv[2] === '--critical';
+const packaged = critical ? undefined : process.argv[2];
+if (critical) process.env.PICKER_AUDIT = 'pool,draft,history';
+const entry = critical ? (await import('./picker-critical.mjs')).criticalEntry(root, dir) : root;
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
 delete env.ELECTRON_RUN_AS_NODE;
-const executablePath = process.argv[2]
-  ? path.resolve(process.argv[2])
+const executablePath = packaged
+  ? path.resolve(packaged)
   : createRequire(import.meta.url)('electron');
 const output = path.resolve(process.env.PICKER_OUTPUT || dir);
 fs.mkdirSync(output, { recursive: true });
@@ -116,7 +120,7 @@ async function checkFallbackScripts() {
   assert.ok(fallback.bookmarklet.startsWith('javascript:'));
   assert.match(fallback.userscript, /^\/\/ ==UserScript==/);
   assert.match(fallback.consoleScript, /Steam 游戏抽选器/);
-  if (!process.argv[2]) {
+  if (!packaged) {
     const scripts = { bookmarklet:'family-bookmarklet.txt', userscript:'family-userscript.user.js', consoleScript:'family-console.js' };
     for (const [key, file] of Object.entries(scripts)) {
       const built = fs.readFileSync(path.join(root, 'dist', 'page', file), 'utf8').trim();
@@ -128,7 +132,7 @@ async function boot() {
   app = await _electron.launch({
     executablePath,
     // Opt in only for offline fixtures on software-rendered Linux displays.
-    args: process.argv[2] ? [] : [
+    args: packaged ? [] : [
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
@@ -138,7 +142,7 @@ async function boot() {
       ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
       ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
       ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
-      root,
+      entry,
     ],
     env,
     cwd: root,
@@ -243,7 +247,7 @@ try {
     Math.random = () => 0;
   });
   if (env.PICKER_AUDIT) {
-    await checkPickerAudit({ w, app, dir, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();

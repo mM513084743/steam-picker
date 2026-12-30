@@ -346,6 +346,11 @@ export async function checkPickerAudit(ctx) {
     console.log('PASS I3 shared locked card, recent and calendar, explicit restoration');
   }
 
+  if (ctx.critical) {
+    const { checkPendingCommands } = await import('./picker-critical.mjs');
+    await checkPendingCommands({ ...ctx, bootPicker, direct, ids });
+  }
+
   if (run('flip')) {
     for (const action of ['r', 'button', 'Escape', 'auto']) {
       await bootPicker({motion:600, revealSpeed:0.25});
