@@ -12,7 +12,7 @@ export function criticalEntry(root, dir) {
   return fixture;
 }
 
-export async function checkPendingCommands({ w, app, btn, bootPicker, direct, ids, load, waitForBatch }) {
+export async function checkPendingCommands({ w, app, btn, bootPicker, direct, ids, load, waitForBatch, installSample }) {
   const arm = op => app.evaluate((_, op) => {
     const fixture = globalThis.pickerFixture;
     fixture.writes = [];
@@ -203,4 +203,47 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await w.locator('.pk-panel').waitFor({state:'detached'});
   assert.equal((await load()).prefs.votes?.stock?.[excluded], undefined);
   console.log('PASS a rejected scene replacement keeps the vote and explains how to restore it');
+
+  await installSample();
+  await bootPicker({ scene:'any', pack:'forest', equal:true, votes:{}, cooling:'off' });
+  await direct(3);
+  await waitForBatch(3);
+  const savedState = await load();
+  await w.locator('.pk-pick').first().click({button:'right'});
+  const pause = w.getByRole('button', {name:/7 天内不推荐/});
+  await expectFailure('personal');
+  await pause.click();
+  await w.getByText(/游戏状态未保存，请重试。.*模拟状态写入失败/).first().waitFor();
+  assert.deepEqual((await load()).personal, savedState.personal);
+  await pause.click();
+  await undo.waitFor();
+  const paused = await load();
+  await expectFailure('personal');
+  await btn('撤销').click();
+  await w.getByText(/未能撤销，刚才的操作仍然有效。.*模拟状态写入失败/).first().waitFor();
+  assert.deepEqual((await load()).personal, paused.personal);
+  await btn('抽卡偏好').click();
+  await btn('排除与推荐管理').click();
+  await w.getByText('批量恢复筛选出的 1 款', {exact:true}).click();
+  await expectFailure('personal');
+  await btn('确认恢复').click();
+  await w.getByText(/未能批量恢复，请重试。.*模拟状态写入失败/).first().waitFor();
+  assert.deepEqual((await load()).personal, paused.personal);
+  await btn('确认恢复').click();
+  await w.getByText('这里还没有匹配的游戏。', {exact:true}).waitFor();
+  await w.keyboard.press('Escape');
+  await w.locator('.pk-panel').waitFor({state:'detached'});
+
+  // shell.openExternal is intercepted in the isolated Electron test harness.
+  // The request has already been delivered when saving its history fails.
+  await w.keyboard.press('1');
+  await btn('就玩这款').click();
+  await w.locator('.pk-final').waitFor();
+  const confirmed = (await load()).history[0];
+  await expectFailure('launch');
+  await btn('启动游戏').click();
+  await w.getByText(/已向 Steam 发送启动请求，但启动记录未保存。.*模拟启动记录写入失败/).first().waitFor();
+  assert.deepEqual((await load()).history[0], confirmed);
+  assert.deepEqual(await app.evaluate(() => globalThis.testUrls.splice(0)), ['steam://rungameid/' + confirmed.chosen]);
+  console.log('PASS failed feedback, undo, bulk restore and launch history, one intercepted launch request');
 }

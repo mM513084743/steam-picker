@@ -420,11 +420,10 @@ function Picker({
       finish(false);
     }
   }, [selectedVisible, selected]);
-  async function write(cmd: Command, failure?: string) {
+  async function write(cmd: Command, failure: string) {
     try {
       await api.batchCommand(profile, cmd);
     } catch (error) {
-      if (!failure) throw error;
       throw new Error(failure + cleanError(error));
     }
   }
@@ -640,7 +639,7 @@ function Picker({
       const result = await api.launchGame(id, game.installed ? 'run' : 'install');
       if (!result.ok) throw Error(result.error || '无法调用 Steam');
       if (game.installed && targetBatchKey) {
-        await write({ op: 'launch', id, key: targetBatchKey });
+        await write({ op: 'launch', id, key: targetBatchKey }, '已向 Steam 发送启动请求，但启动记录未保存。');
         record('launch', id);
       }
       notify(game.installed ? '已向 Steam 发送启动请求' : '已向 Steam 发送安装请求', 'success');
@@ -703,21 +702,21 @@ function Picker({
         }
       : undefined;
     const remove = skip || !!patch?.blacklisted || !!patch?.completed || (value.until ?? 0) > now;
-    const change = async (v: Partial<Personal>, mark = patch) => {
+    const change = async (v: Partial<Personal>, mark: typeof patch, failure: string) => {
       if (skip) return;
-      await write({ op: 'personal', ids: [id], value: v, patch: mark });
+      await write({ op: 'personal', ids: [id], value: v, patch: mark }, failure);
       setStore((s) => ({ ...s, personal: { ...s.personal, [id]: { ...previous, ...v } } }));
       if (mark) await onChanged();
     };
     void run(async () => {
-      await change(value);
+      await change(value, patch, '游戏状态未保存，请重试。');
       if (skip) skipIds((old) => [...old, id]);
       open(null);
       const action = {
         msg: skip ? '本轮跳过 · ' + game.name : game.name + (remove ? ' · 已移出本批' : ' · 已更新偏好'),
         run: () =>
           void run(async () => {
-            await change(previous, revert);
+            await change(previous, revert, '未能撤销，刚才的操作仍然有效。');
             if (skip) skipIds(skips);
             setUndo(null);
             open(null);
@@ -1496,7 +1495,7 @@ function Picker({
               save={feedback}
               reset={(ids, value) =>
                 void run(async () => {
-                  await write({ op: 'personal', ids, value });
+                  await write({ op: 'personal', ids, value }, '未能批量恢复，请重试。');
                   setStore((s) => {
                     const personal = { ...s.personal };
                     for (const id of ids) personal[id] = { ...personal[id], ...value };

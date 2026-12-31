@@ -22,7 +22,7 @@ ipcMain.handle = (channel, handler) => {
     }
     if (fixture.rejectNext && op === fixture.rejectNext) {
       fixture.rejectNext = null;
-      const label = { choose:'确认', prefs:'恢复', locks:'锁卡', batch:'抽卡' }[op];
+      const label = { choose:'确认', prefs:'恢复', locks:'锁卡', batch:'抽卡', personal:'状态', launch:'启动记录' }[op];
       throw Error('模拟' + label + '写入失败');
     }
     return handler(event, id, command);

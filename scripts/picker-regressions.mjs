@@ -202,8 +202,20 @@ export async function checkPickerAudit(ctx) {
     await checkPickerVisuals({ ...ctx, draw, bootPicker, history });
   }
 
-  if (run('immersive')) {
+  const installSample = async () => {
     const steamRoot = path.join(dir, 'test-steam');
+    fs.mkdirSync(path.join(steamRoot,'steamapps'), {recursive:true});
+    for (const {appid} of JSON.parse(snapshot(account)).apps) {
+      fs.writeFileSync(path.join(steamRoot,'steamapps','appmanifest_' + appid + '.acf'),
+        '"AppState" {"appid" "' + appid + '" "StateFlags" "4" "SizeOnDisk" "1048576"}');
+    }
+    assert.ok(await w.evaluate(async root => {
+      await window.steamPicker.updateSettings({steamRootOverride:root});
+      return (await window.steamPicker.scanInstall()).install.ok;
+    }, steamRoot));
+  };
+
+  if (run('immersive')) {
     const start = async () => {
       await bootPicker({pack:'forest'});
       await direct(3, '沉浸');
@@ -223,17 +235,7 @@ export async function checkPickerAudit(ctx) {
       return {source, inspect, actions};
     };
     for (const installed of [false,true]) {
-      if (installed) {
-        fs.mkdirSync(path.join(steamRoot,'steamapps'), {recursive:true});
-        for (const {appid} of JSON.parse(snapshot(account)).apps) {
-          fs.writeFileSync(path.join(steamRoot,'steamapps','appmanifest_' + appid + '.acf'),
-            '"AppState" {"appid" "' + appid + '" "StateFlags" "4" "SizeOnDisk" "1048576"}');
-        }
-        assert.ok(await w.evaluate(async root => {
-          await window.steamPicker.updateSettings({steamRootOverride:root});
-          return (await window.steamPicker.scanInstall()).install.ok;
-        }, steamRoot));
-      }
+      if (installed) await installSample();
       const {source, inspect, actions} = await start();
       const target = source.items[installed ? 1 : 0];
       if (installed) {
@@ -348,7 +350,7 @@ export async function checkPickerAudit(ctx) {
 
   if (ctx.critical) {
     const { checkPendingCommands } = await import('./picker-critical.mjs');
-    await checkPendingCommands({ ...ctx, bootPicker, direct, ids });
+    await checkPendingCommands({ ...ctx, bootPicker, direct, ids, installSample });
   }
 
   if (run('flip')) {
