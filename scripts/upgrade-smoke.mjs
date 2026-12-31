@@ -87,11 +87,22 @@ function seed(old, db, account, count, label) {
   const candidates = db.getLibrary(id).games.filter(g => [10000, 10001, 10006].includes(g.appid));
   const { items } = old.rankPool(candidates, prefs, {}, {}, now);
   assert.equal(items.length, 3);
-  const batch = { key: 'legacy', at: now, scene: old.builtins[0], options: prefs, items, locks: [], count: 3 };
-  command({ op: 'batch', batch, shown: items.map(i => i.id) });
-  command({ op: 'locks', key: batch.key, ids: [10000] });
-  command({ op: 'choose', key: batch.key, id: 10001 });
-  command({ op: 'launch', key: batch.key, id: 10001 });
+  // v0.5.9 stores its own wall clock in the SQL row as well as the time
+  // supplied by the renderer in the payload. Seed both in the previous month.
+  const lastDay = new Date(now * 1000);
+  lastDay.setDate(0);
+  lastDay.setHours(12, 0, 0, 0);
+  const batch = { key: 'legacy', at: lastDay.getTime() / 1000, scene: old.builtins[0], options: prefs, items, locks: [], count: 3 };
+  const clock = Date.now;
+  try {
+    Date.now = () => lastDay.getTime();
+    command({ op: 'batch', batch, shown: items.map(i => i.id) });
+    command({ op: 'locks', key: batch.key, ids: [10000] });
+    command({ op: 'choose', key: batch.key, id: 10001 });
+    command({ op: 'launch', key: batch.key, id: 10001 });
+  } finally {
+    Date.now = clock;
+  }
   return { id, label, data, original: state(old, db, id) };
 }
 

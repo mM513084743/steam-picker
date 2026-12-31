@@ -14,7 +14,9 @@ async function rendererSample(app) {
   return app.evaluate(({ BrowserWindow, app }) => {
     const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
     const tab = app.getAppMetrics().find(m => m.pid === pid);
-    return { pid, rss: Math.round(tab.memory.workingSetSize / 1024) };
+    const { workingSetSize, privateBytes } = tab.memory;
+    return { pid, rss: Math.round(workingSetSize / 1024),
+      privateMiB: privateBytes == null ? undefined : Math.round(privateBytes / 1024) };
   });
 }
 
@@ -23,14 +25,17 @@ async function diagnose(app, session, label) {
   const counters = await session.send('Memory.getDOMCounters');
   const heap = await session.send('Runtime.getHeapUsage');
   const renderer = await rendererSample(app);
+  const mib = bytes => bytes == null ? undefined : +(bytes / 1048576).toFixed(1);
   console.log('diagnostic', label, JSON.stringify({
-    ...renderer, heapMiB: +(heap.usedSize / 1048576).toFixed(1), ...counters,
+    ...renderer, heapMiB: mib(heap.usedSize), heapCapacityMiB: mib(heap.totalSize),
+    embedderMiB: mib(heap.embedderHeapUsedSize), backingMiB: mib(heap.backingStorageSize), ...counters,
   }));
 }
 
 export async function checkDesktopUpgrade(root, dir) {
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
-  assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 1000);
+  // Two thousand draws expose 9,500 cards, still within one 10k round.
+  assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 2000);
   const pause = Number(process.env.PICKER_UPGRADE_PAUSE_MS || 0);
   assert.ok(Number.isInteger(pause) && pause >= 0 && pause <= 30000);
   const profile = path.join(dir, 'desktop');
@@ -104,9 +109,11 @@ export async function checkDesktopUpgrade(root, dir) {
     await page.getByRole('button', { name: '快速', exact: true }).first().click();
 
     const observed = new Map([['legacy', original.history[0].items.map(item => item.id)]]);
+    const drawn = new Set();
     const latencies = [];
     const renderer = await rendererSample(app);
     const session = env.PICKER_UPGRADE_DIAGNOSE === '1' ? await page.context().newCDPSession(page) : null;
+    const startedAt = Date.now() / 1000;
     const runStarted = performance.now();
     let previous = 'legacy';
     for (let n = 0; n < rounds; n++) {
@@ -124,7 +131,10 @@ export async function checkDesktopUpgrade(root, dir) {
         key: row.dataset.batchKey, cards: [...row.querySelectorAll('[data-testid="pick-card"]')].map(el => Number(el.dataset.appid)),
       }));
       assert.ok(key && !observed.has(key));
-      assert.equal(new Set(cards).size, count);
+      for (const card of cards) {
+        assert.ok(!drawn.has(card), 'repeated game in a single round at draw ' + (n + 1));
+        drawn.add(card);
+      }
       assert.ok(!cards.some(i => i === 10003 || i === 10004 || i === 10005));
       observed.set(key, cards);
       previous = key;
@@ -138,6 +148,7 @@ export async function checkDesktopUpgrade(root, dir) {
         }
       }
     }
+    console.log('PASS no repeated games in the round', drawn.size);
     console.log('Draw loop seconds', +((performance.now() - runStarted) / 1000).toFixed(1));
     latencies.sort((a, b) => a - b);
     console.log('PASS full-mode tiers, click to result incl. animation (ms)', {
@@ -177,18 +188,33 @@ export async function checkDesktopUpgrade(root, dir) {
       const date = new Date(seconds * 1000);
       return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
     };
-    for (const m of new Set([month(original.history[0].at), month(Date.now() / 1000)])) {
+    const legacy = original.history[0];
+    const legacyMonth = month(legacy.at);
+    const legacyDate = legacyMonth + '-' + String(new Date(legacy.at * 1000).getDate()).padStart(2, '0');
+    assert.notEqual(legacyMonth, month(startedAt));
+    const months = new Set([legacyMonth, month(startedAt), month(Date.now() / 1000)]);
+    for (const m of [...months].sort().reverse()) {
+      const first = all.length;
+      let draws;
       for (let offset = 0; ; offset += 50) {
         const result = await load(id, { month: m, offset });
+        if (!offset) {
+          draws = Object.values(result.days).reduce((sum, d) => sum + d.draws, 0);
+          if (m === legacyMonth) {
+            assert.deepEqual(result.days, { [legacyDate]: { day: legacyDate, draws: 1, chosen: 1, launched: 1 } });
+            assert.deepEqual(result.history, [legacy]);
+          }
+        }
         all.push(...result.history);
         assert.ok(all.length <= observed.size);
         if (!result.more) break;
         assert.equal(result.history.length, 50);
       }
+      assert.equal(all.length - first, draws, 'daily totals and page results differ in ' + m);
     }
     assert.equal(all.length, observed.size);
-    assert.deepEqual(new Map(all.map(batch => [batch.key, batch.items.map(item => item.id)])), observed);
-    assert.deepEqual(all.find(batch => batch.key === 'legacy'), original.history[0]);
+    assert.deepEqual(all.map(batch => [batch.key, batch.items.map(item => item.id)]), [...observed].reverse());
+    console.log('PASS previous month, chosen and launched totals, daily counts and order across calendar pages');
     assert.deepEqual(errors, []);
     console.log('PASS upgraded desktop, mode switch, restart, full calendar, no duplicate batches', all.length);
   } catch (error) {
