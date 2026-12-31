@@ -13,7 +13,9 @@
 
 - WSL 的 Xvfb 和 SwiftShader 软件渲染在收藏架切到特写时可能停滞。[C037](ENGINEERING.md#验收证据) 对可见窗口设置 18 秒等待期限。即使计时器如期触发，浏览器移除 3D 子页时可能还要等显卡处理完已提交的绘制。实测缩短了这段等待，仍不能保证 18 秒内完成回退。可在列表里继续浏览、重试 3D，或到「抽卡 → 外观」开启低性能模式。早期现场见 [C031](LAB_PREVIEW.md#桌面验证与限制)。Windows 正常路径与故障恢复分开验收，不据此推断 SteamOS 实机表现。
 
-- 2026-12-30 在 WSL 隐藏窗口中运行 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop`，WebGL 上下文创建失败时，完整模式的莱茵卡盒会回退为二维撕包。此时动画掉帧，等待发牌或「再来一包」会超时。Windows 和启用 `PICKER_SWIFTSHADER=1` 的 WSL 六主题专项通过。尚未验证无 GPU 真机。直接启动[极简模式](MINIMAL_MODE.md)不加载卡包动画。
+- 3D 卡盒无法加载时会回退为二维撕包。2026-12-30 在 WSL 隐藏窗口中，莱茵主题回退后曾卡在发牌阶段。[C039](versions/v0.6.0.md) 去掉莱茵和流体降级包装的实时背景模糊，保留渐变。原命令 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop` 已通过，另测 SwiftShader 和强制关闭 WebGL 的六主题。低端实体机体验仍待确认。[极简模式](MINIMAL_MODE.md)不加载卡包动画。
+
+- Windows 的 3D 卡盒[专用显存检查](versions/v0.6.0.md#c039-验收记录)出现过两次超限。设置 `PICKER_FX_MEMORY=3d` 后运行 `npm run test:desktop`，每关闭 4 次等待 3 秒，比较同一 GPU 进程的专用显存与第 4 次读数。增量达到 192 MiB 即告警，不能用进程工作集代替。C040 需在实体机重复测试，保留首次失败和闲置后的读数。已确认关闭时释放 WebGL 上下文，持续占用的原因仍待核实。
 
 ## 按改动选回归
 
@@ -22,7 +24,7 @@
 | 改动 | 已有验证入口 | 还要直接核对 |
 |---|---|---|
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
-| 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=backs,flip npm run test:desktop` | 六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
+| 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=print,backs,flip npm run test:desktop` | 核对单抽、十连和不足十款的末包。六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
 | 归属与同步 | `npm test -- tests/ownership.test.ts tests/localAndApiSync.test.ts tests/syncBoundaries.test.ts tests/databaseBackup.test.ts`，`PICKER_AUDIT=ownership npm run test:desktop` | 三种来源计数和实际抽取一致。仅同步时长不新增游戏。同账号可迁移精确分钟，普通文件和跨账号数据不赋予 API 时长。空分组不占入口，恢复后仍可主动退出。 |
 | 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=pool,draft,visual npm run test:desktop` | 十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，连续锁卡按顺序生效。跳过补卡失败可撤销，情景排除从筛选恢复。启动请求发出后记账失败不能提示再次启动。 |
