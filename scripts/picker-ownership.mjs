@@ -23,12 +23,25 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   const saveGroup = (name, members) => w.evaluate(async ({name, members}) => {
     const api = window.steamPicker;
     const profile = (await api.getBootstrap()).activeProfile.id;
-    await api.groups(profile, {op:'save', group:{id:0, mode:'manual', name, members}});
+    const groups = await api.groups(profile, {op:'save', group:{id:0, mode:'manual', name, members}});
+    return groups.find(g => g.name === name).id;
   }, {name, members});
-  await saveGroup('空组', []);
-  await bootPicker({pack:'forest', scene:'any', size:5});
+  const empty = await saveGroup('空组', []);
+  const emptyScope = {include:[empty], exclude:[], all:false};
+  await bootPicker({pack:'forest', scene:'any', size:5, scope:emptyScope});
   const markers = w.locator('.pool-markers button');
+  const summary = w.locator('.pool-summary');
+  const groups = w.getByLabel('切换自定义分组');
   assert.equal(await markers.count(), 13);
+  assert.equal(await w.locator('.pool-title h2').innerText(), '私藏别录');
+  assert.match(await summary.innerText(), /当前范围内没有本组游戏/);
+  assert.equal(await groups.count(), 0);
+  assert.equal(await w.locator('.pool-tiers button:disabled').count(), 4);
+  await shot('empty-group');
+  await markers.first().click();
+  await w.locator('.pool-banner[data-pool="any"]').waitFor();
+  assert.equal((await load()).prefs.scope, undefined);
+  assert.equal((await load()).history.length, 0);
   const source = async (value, count) => {
     await btn('筛选').click();
     const select = w.getByLabel('游戏来源');
@@ -59,10 +72,13 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   await source('all', 18);
 
   await saveGroup('待核实', unknown);
-  await bootPicker({pack:'forest'});
+  await bootPicker({pack:'forest', scope:emptyScope});
   assert.equal(await markers.count(), 14);
+  assert.equal(await groups.inputValue(), '', 'Do not silently adopt another group');
+  assert.equal(await summary.locator('option:disabled').innerText(), '请选择分组');
+  await btn('移除分组范围').click();
+  await w.locator('.pool-banner[data-pool="any"]').waitFor();
   await w.locator('.pool-markers').getByRole('button', {name:'私藏别录'}).click();
-  const groups = w.getByLabel('切换自定义分组');
   await groups.waitFor();
   assert.deepEqual(await groups.locator('option').allTextContents(), ['待核实']);
   await draw(5);

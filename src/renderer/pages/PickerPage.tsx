@@ -197,11 +197,12 @@ function Picker({
   const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
     [library.games, rangeIds]);
   const { pools, collections } = useMemo(() => poolDirectory(candidates, store.groups), [candidates, store.groups]);
-  const current = activePool(p, collections);
+  const current = activePool(p);
   function switchPool(id: PoolId, group?: number) {
     const value = selectPool(p, id, collections, group);
     // Keep the incoming group when layering a scene over a group-page draw.
-    const keepOrigin = origin && current?.id === 'custom_collection' && id !== 'custom_collection' && id !== 'any';
+    const keepOrigin = origin && current?.id === 'custom_collection' && id !== 'custom_collection' && id !== 'any' &&
+      collections.some(g => g.id === p.scope?.include[0]);
     apply(keepOrigin ? { ...value, scope: p.scope } : value);
   }
   const [tab, open] = useState<Tab | null>(null),

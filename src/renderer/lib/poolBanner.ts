@@ -64,13 +64,12 @@ export function poolDirectory(games: GameView[], groups: Group[] = []) {
   return { collections, pools: collections.length ? [...standardPools, collection] : standardPools };
 }
 
-// A collection is a real single-group scope, never a synthetic backend scenario.
-// This also reconstructs the right artwork when restoring a batch from history.
-export function activePool(p: Preferences, groups?: Group[]) {
+// A saved single-group scope still restricts the draw after its last member
+// leaves. The directory controls what can be selected, not what was restored.
+export function activePool(p: Preferences) {
   const scene = currentScene(p);
   const { scope } = p;
-  if (scene.id === 'any' && scope?.include.length === 1 && !scope.exclude.length &&
-    groups?.some(group => group.id === scope.include[0])) return collection;
+  if (scene.id === 'any' && scope?.include.length === 1 && !scope.exclude.length) return collection;
   return standardPools.find(pool => pool.id === scene.id);
 }
 
@@ -91,7 +90,7 @@ export function selectPool(p: Preferences, id: PoolId, groups?: Group[], groupId
   const next = { ...p, scene: id };
   // The first marker always selects the whole-library scene, including after
   // layering a themed scene over a group selected from the group page.
-  if (activePool(p, groups) === collection || activePool(next, groups) === collection) next.scope = undefined;
+  if (activePool(p) === collection || activePool(next) === collection) next.scope = undefined;
   return next;
 }
 

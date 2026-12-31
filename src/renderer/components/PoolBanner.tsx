@@ -134,10 +134,11 @@ export function PoolBanner({
   const id = current?.id ?? 'any';
   const { light, ink, glow, material, seal } = poolArt[id];
   const index = pools.findIndex(pool => pool.id === current?.id);
+  const missingGroup = id === 'custom_collection' && !groups?.some(g => g.id === prefs.scope?.include[0]);
   const jump = (target: PoolId) => {
     if (busy) return;
     close();
-    if (current?.id !== target) onPool(target);
+    if (current?.id !== target || missingGroup) onPool(target);
   };
   const step = (by: -1 | 1) => jump(adjacentPool(pools, current, by).id);
   return (
@@ -153,7 +154,7 @@ export function PoolBanner({
             <button type="button" className="pool-index" aria-haspopup="dialog" onClick={() => show('directory')}>
               <Grid2X2 aria-hidden="true" />卡池目录
             </button>
-            <span className="pool-number">{index < 0 ? '自定义' : String(index + 1).padStart(2, '0') + ' / ' + pools.length}</span>
+            <span className="pool-number">{index < 0 ? (missingGroup ? '范围已空' : '自定义') : String(index + 1).padStart(2, '0') + ' / ' + pools.length}</span>
             <div className="pool-markers">
               {pools.map(({ id: key, copy }) => (
                 <button type="button" key={key} aria-current={current?.id === key ? 'page' : undefined}
@@ -180,14 +181,20 @@ export function PoolBanner({
           {current ? <PoolQuote copy={current.copy} date={date} rotator={quotes} lowPerf={!!prefs.lowPerf} paused={!!dialog} /> :
             <p className="pool-quote">{scene.description || scene.rules.length + ' 条偏好'}</p>}
           <div className="pool-summary">
-            {current?.id === 'custom_collection' &&
-              <select aria-label="切换自定义分组" aria-disabled={busy} value={prefs.scope?.include[0]}
+            {current?.id === 'custom_collection' && !!groups?.length &&
+              <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
                 onMouseDown={e => { if (busy) e.preventDefault(); }}
                 onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
                 onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
-                {groups?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                {missingGroup && <option value="" disabled>请选择分组</option>}
+                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>}
-            {count || countLabel === '新一轮可抽' ? (
+            {missingGroup ? (
+              <>
+                <strong>当前范围内没有本组游戏</strong>
+                <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
+              </>
+            ) : count || countLabel === '新一轮可抽' ? (
               <span>{prefs.equal ? '完全随机' : '智能加权'} <span aria-hidden="true">·</span> {countLabel} <b>{count}</b> 款</span>
             ) : (
               <>

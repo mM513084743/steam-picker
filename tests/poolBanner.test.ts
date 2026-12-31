@@ -50,7 +50,7 @@ describe('海报与卡池目录', () => {
     expect(poolDirectory(games, []).pools.map(pool => pool.id).sort()).toEqual([...builtinIds].sort());
     for (const pool of poolDirectory(games).pools) {
       expect(pool.copy).toBe(getSceneCopy(pool.id));
-      expect(activePool(selectPool(defaults(), pool.id), groups)).toBe(pool);
+      expect(activePool(selectPool(defaults(), pool.id))).toBe(pool);
     }
     for (const list of [groups.slice(0, 1), groups]) {
       expect(poolDirectory(games, list).pools).toHaveLength(14);
@@ -94,22 +94,37 @@ describe('海报与卡池目录', () => {
     expect(result(collect)).toEqual([1, 2]);
     expect(result(second)).toEqual([3]);
     expect(second.scope).toEqual({ include: [8], exclude: [], all: false });
-    expect(activePool(structuredClone(second), groups)?.id).toBe('custom_collection');
-    expect(activePool(second, [])?.id).toBe('any');
+    expect(activePool(structuredClone(second))?.id).toBe('custom_collection');
     expect(result(selectPool(second, 'any', groups))).toEqual([1, 2, 3]);
     const scopedScene = { ...second, scene: 'stock' };
-    expect(activePool(selectPool(scopedScene, 'any', groups), groups)?.id).toBe('any');
+    expect(activePool(selectPool(scopedScene, 'any', groups))?.id).toBe('any');
     expect(selectPool(p, 'custom_collection', [])).toBe(p);
     expect(p.scope).toBeUndefined();
+  });
+
+  it('已存范围在分组清空、删除或超出来源范围后仍可明确退出，不能静默改抽其他组', () => {
+    const p = selectPool(defaults(), 'custom_collection', groups, 8);
+    for (const list of [[], [groups[0]], [groups[0], { ...groups[1], members: [] }], groups]) {
+      const range = games.slice(0, 2);
+      const { collections } = poolDirectory(range, list);
+      expect(activePool(p)?.id).toBe('custom_collection');
+      expect(rankPool(range, p, {}, {}, 100, list).items).toEqual([]);
+      expect(selectPool(p, 'custom_collection', collections, 8)).toBe(p);
+      for (const id of ['any', 'stock'] as const) {
+        const next = selectPool(p, id, collections);
+        expect(next.scope).toBeUndefined();
+        expect(activePool(next)?.id).toBe(id);
+      }
+    }
   });
 
   it('普通组合筛选和自建情景不会被当成私藏', () => {
     const p = { ...defaults(), scope: { include: [4, 8], exclude: [], all: true } };
     expect(selectPool(p, 'relax', groups).scope).toEqual(p.scope);
-    expect(activePool(p, groups)?.id).toBe('any');
-    expect(activePool({ ...p, scope: { include: [4], exclude: [8], all: false } }, groups)?.id).toBe('any');
+    expect(activePool(p)?.id).toBe('any');
+    expect(activePool({ ...p, scope: { include: [4], exclude: [8], all: false } })?.id).toBe('any');
     const custom = { ...builtins[0], id: 'my-plan', name: '自定' };
-    expect(activePool({ ...p, scene: custom.id, custom: [custom] }, groups)).toBeUndefined();
+    expect(activePool({ ...p, scene: custom.id, custom: [custom] })).toBeUndefined();
   });
 
   it('按基础权重稳定选出前九，公示使用同一顺序的前四，不改抽样数组', () => {
