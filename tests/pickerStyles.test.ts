@@ -76,6 +76,15 @@ describe('抽卡样式与普通文字对比度', () => {
       const ratios = Array.from({ length: 101 }, (_, i) =>
         contrast(fg, from.map((channel, j) => channel + (to[j] - channel) * i / 100)));
       expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 10 ? 6.8 : 6.5);
+      // The raised white letters border a second, lighter layer. Its coverage varies by font.
+      if (size === 3 || size === 5) {
+        const highlight = button['--relief-hi'].match(/[\d.]+/g)!.map(Number);
+        expect(highlight).toHaveLength(4);
+        for (const stop of [from, to]) {
+          const edge = stop.map((c, i) => Math.ceil(c + (highlight[i] - c) * highlight[3]));
+          expect(contrast(fg, edge), key + ' ×' + size + ' relief').toBeGreaterThanOrEqual(4.5);
+        }
+      }
       if (size === 10) {
         expect(gradient).toBe('linear-gradient(135deg, #d8be84 0%, #bd9a5c 100%)');
         expect(paper['--pool-ten-ink']).toBe('#1a1306');

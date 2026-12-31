@@ -755,7 +755,7 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 }
 .pool-tiers button[data-count='3'] {
   background: var(--pool-three);
-  --relief-hi: rgba(255, 255, 255, .28);
+  --relief-hi: rgba(255, 255, 255, .16);
   --relief-lo: rgba(6, 16, 36, .76);
   --relief-depth: rgba(0, 0, 0, .26);
   --relief-sub: rgba(6, 16, 36, .58);
@@ -763,7 +763,7 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 .pool-tiers button[data-count='5'] {
   background: var(--pool-five);
   --key-edge: #321a48;
-  --relief-hi: rgba(255, 255, 255, .28);
+  --relief-hi: rgba(255, 255, 255, .16);
   --relief-lo: rgba(26, 10, 44, .78);
   --relief-depth: rgba(0, 0, 0, .28);
   --relief-sub: rgba(26, 10, 44, .6);
