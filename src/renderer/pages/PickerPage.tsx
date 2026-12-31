@@ -543,11 +543,11 @@ function Picker({
     motionTimer.current = window.setTimeout(() => animate(false), Math.round(p.motion / revealSpeed));
   }
   async function draw({
-    swap = 0, remove = false, presentation = 'normal', value = p,
-  }: { swap?: number; remove?: boolean; presentation?: DrawMode | 'normal'; value?: Preferences } = {}) {
+    swap = 0, remove, presentation = 'normal', value = p,
+  }: { swap?: number; remove?: 'feedback' | 'scene'; presentation?: DrawMode | 'normal'; value?: Preferences } = {}) {
     const plan = planDraw({
       candidates, byId, store, now, prefs: p, cards, locks: activeLocks, remaining, nextPool,
-    }, { swap, remove, value });
+    }, { swap, remove: !!remove, value });
     if (plan.kind === 'locked') {
       setLockHintUntil(Date.now() + 4000);
       return;
@@ -563,7 +563,8 @@ function Picker({
       return;
     }
     const { batch: next, shown, prefs } = plan;
-    const note = remove ? '补卡未保存，仍可撤销刚才的操作。'
+    const note = remove === 'scene' ? '已从本情景排除，补卡未保存。可在「筛选 → 本情景的个人反馈」中恢复。'
+      : remove === 'feedback' ? '补卡未保存，仍可撤销刚才的操作。'
       : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
     await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) }, note);
     if (!remove) setUndo(null);
@@ -678,8 +679,8 @@ function Picker({
       setStore((state) => ({ ...state, prefs }));
       open(null);
       if (value === -1) {
-        await draw({ swap: menu, remove: true });
-        notify('已从「' + scene.name + '」排除，可在「筛选游戏 → 本情景的个人反馈」中恢复');
+        await draw({ swap: menu, remove: 'scene' });
+        notify('已从「' + scene.name + '」排除，可在「筛选 → 本情景的个人反馈」中恢复');
       } else notify('已更新「' + scene.name + '」偏好，下次抽卡生效');
     });
   }
@@ -735,7 +736,7 @@ function Picker({
       // Feedback already took effect. Start the full undo window after the
       // replacement finishes, even if that separate write fails.
       try {
-        if (remove && cards.some((c) => c.id === id)) await draw({ swap: id, remove: true });
+        if (remove && cards.some((c) => c.id === id)) await draw({ swap: id, remove: 'feedback' });
       } finally {
         setUndo(action);
       }

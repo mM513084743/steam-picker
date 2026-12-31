@@ -215,6 +215,21 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     assert.ok(ratio >= minimum, label + ' contrast ' + ratio);
     measured.push([label, Number(ratio.toFixed(2))]);
   };
+  const checkDisabled = async (button, theme, state) => {
+    await w.mouse.move(5,5);
+    await waitMotion();
+    const appearance = () => button.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.color, s.background, s.opacity, s.outlineStyle, s.cursor, s.boxShadow, s.filter];
+    });
+    const idle = await appearance();
+    assert.deepEqual(idle.slice(2), ['1', 'dashed', 'not-allowed', 'none', 'none'], theme + ' ' + state);
+    assertContrast(theme + ' ' + state, await textContrast(app,w,button));
+    await shot('audit-' + theme + '-' + state);
+    await button.hover();
+    await waitMotion();
+    assert.deepEqual(await appearance(), idle, theme + ' ' + state + ' hover');
+  };
   const tabs = async (first,second) => {
     const a = btn(first), b = btn(second);
     for (const [selected,other] of [[a,b],[b,a]]) {
@@ -281,23 +296,32 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     await count.selectOption('2');
     const save = btn('保存并抽 2 款');
     assert.ok(await save.isDisabled());
-    await w.mouse.move(5,5);
-    await waitMotion();
-    const appearance = () => save.evaluate(el => {
-      const s = getComputedStyle(el);
-      return [s.color, s.background, s.opacity, s.outlineStyle, s.cursor, s.boxShadow, s.filter];
-    });
-    const idle = await appearance();
-    assert.deepEqual(idle.slice(2), ['1', 'dashed', 'not-allowed', 'none', 'none'], theme);
-    assertContrast(theme + ' disabled', await textContrast(app,w,save));
-    await shot('audit-' + theme + '-disabled');
-    await save.hover();
-    await waitMotion();
-    assert.deepEqual(await appearance(), idle, theme + ' disabled hover');
+    await checkDisabled(save, theme, 'disabled');
     await count.selectOption('3');
     assert.ok(await btn('保存并抽 3 款').isEnabled());
     await tabs('抽卡权重偏好','排除与推荐管理');
     await shot('audit-' + theme);
+    await w.keyboard.press('1');
+    await w.locator('.pk-decision .pk-primary').click();
+    const launch = w.locator('.pk-final .pk-actions .pk-primary');
+    await launch.waitFor();
+    // Intercept one request without forwarding a Steam URL or recording it
+    // among the separate immersive suite's launch requests.
+    await app.evaluate(({shell}) => {
+      const capture = shell.openExternal;
+      shell.openExternal = async () => {
+        shell.openExternal = capture;
+        await new Promise(resolve => { globalThis.releaseLaunch = resolve; });
+      };
+    });
+    try {
+      await launch.click();
+      await w.locator('.pk-final .pk-primary:disabled').waitFor();
+      await checkDisabled(launch, theme, 'final-disabled');
+    } finally {
+      await app.evaluate(() => { globalThis.releaseLaunch?.(); delete globalThis.releaseLaunch; });
+    }
+    await w.locator('.pk-final .pk-primary:enabled').waitFor();
     console.log('PASS V2 V4 V5',theme,measured.filter(([name]) => name.startsWith(theme)));
   }
   await resize(1280,760);

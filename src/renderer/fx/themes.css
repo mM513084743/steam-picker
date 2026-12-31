@@ -2495,9 +2495,9 @@ body[data-theme='apple'] .pk-page .pk-primary {
   color: var(--v56-accent-ink) !important;
 }
 
-/* Panel actions stay legible over either paper or dark skins. Override the
+/* Settings and final actions stay legible over either paper or dark skins. Override the
    skin's primary fill and border without dimming the text or changing size. */
-body[data-theme] .pk-page .pk-panel button.pk-primary:disabled {
+body[data-theme] .pk-page :is(.pk-panel, .pk-final) button.pk-primary:disabled {
   --disabled-fill: #343b46;
   --disabled-ink: #d6dee9;
   background: var(--disabled-fill) !important;
@@ -2509,7 +2509,7 @@ body[data-theme] .pk-page .pk-panel button.pk-primary:disabled {
   box-shadow: none;
   cursor: not-allowed;
 }
-body:is([data-theme='endfield'], [data-theme='rhine']) .pk-page .pk-panel button.pk-primary:disabled {
+body:is([data-theme='endfield'], [data-theme='rhine']) .pk-page :is(.pk-panel, .pk-final) button.pk-primary:disabled {
   --disabled-fill: #e2e1db;
   --disabled-ink: #4b4a45;
 }

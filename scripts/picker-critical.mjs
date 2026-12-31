@@ -179,4 +179,28 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await w.locator('.pk-final').waitFor();
   assert.equal((await load()).history.find(h => h.key === current.key).chosen, originalIds[0]);
   console.log('PASS rapid locks queue in order, pending choice cannot be replaced or cancelled');
+
+  // A negative vote persists separately from the replacement. Unlike skip,
+  // it has a recovery path through the scene settings, not the undo bar.
+  await bootPicker({ scene:'stock', pack:'forest', equal:false, votes:{}, cooling:'off' });
+  await direct(3);
+  await waitForBatch(3);
+  const hand = (await load()).history;
+  const excluded = hand[0].items[0].id;
+  await expectFailure('batch');
+  await w.locator('.pk-pick').first().click({button:'right'});
+  await btn('此情景不再抽卡').click();
+  await w.getByText(/已从本情景排除，补卡未保存。可在「筛选 → 本情景的个人反馈」中恢复。.*模拟抽卡写入失败/).first().waitFor();
+  const voted = await load();
+  assert.equal(voted.prefs.votes.stock[excluded], -1);
+  assert.deepEqual(voted.history, hand);
+  assert.equal(await undo.count(), 0);
+  assert.ok(!(await ids()).includes(excluded));
+  await btn('筛选').click();
+  await w.getByText('本情景的个人反馈', {exact:true}).click();
+  await btn('恢复默认').click();
+  await btn('应用筛选').click();
+  await w.locator('.pk-panel').waitFor({state:'detached'});
+  assert.equal((await load()).prefs.votes?.stock?.[excluded], undefined);
+  console.log('PASS a rejected scene replacement keeps the vote and explains how to restore it');
 }

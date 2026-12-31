@@ -98,8 +98,8 @@ describe('抽卡样式与普通文字对比度', () => {
     expect(rule('.modal-panel:has(.pool-dialog)').overflow).toBe('clip');
   });
 
-  it.each(THEME_BUNDLES)('$key 禁用主操作保留实底和虚线，悬停不高亮', ({ isLight }) => {
-    const selector = ' .pk-page .pk-panel button.pk-primary:disabled';
+  it.each(THEME_BUNDLES)('$key 设置和确认页的禁用主操作保留实底和虚线，悬停不高亮', ({ isLight }) => {
+    const selector = ' .pk-page :is(.pk-panel, .pk-final) button.pk-primary:disabled';
     const disabled = { ...rule('body[data-theme]' + selector),
       ...(isLight ? rule("body:is([data-theme='endfield'], [data-theme='rhine'])" + selector) : {}) };
     expect(disabled).toMatchObject({
