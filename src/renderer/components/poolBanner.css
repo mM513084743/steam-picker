@@ -13,8 +13,8 @@
   --pool-kai: 'Kaiti SC', 'KaiTi', 'STKaiti', 'FangSong', var(--pool-song);
   --pool-sans: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
   --pool-button-radius: 11px;
-  --pool-ten: linear-gradient(135deg, #d8be84 0%, #bd9a5c 100%);
-  --pool-ten-ink: #1a1306;
+  --pool-ten: linear-gradient(135deg, #dfc790 0%, #c3a163 100%);
+  --pool-ten-ink: #231705;
   --pool-three: linear-gradient(135deg, #235884, #173757);
   --pool-five: linear-gradient(135deg, #704598, #412762);
 }
@@ -724,7 +724,7 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
   border-radius: var(--pool-button-radius);
   color: #ffffff;
   line-height: 1.35;
-  border: 1px solid #ffffff4d;
+  border: 1px solid #ffffff52;
   box-shadow: 0 3px 0 var(--key-edge), inset 0 1px #ffffff26;
 }
 .pool-tiers button strong {
@@ -746,7 +746,7 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 .pool-tiers button[data-count='1'] {
   background: linear-gradient(135deg, #fffdf1, #e6decb);
   color: #242521;
-  border-color: #938a7247;
+  border-color: #ffffff52;
   --key-edge: #9b937f;
   --relief-hi: rgba(68, 60, 44, .28);
   --relief-lo: rgba(255, 255, 252, .88);
@@ -771,13 +771,13 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 .pool-tiers button[data-count='10'] {
   background: var(--pool-ten);
   color: var(--pool-ten-ink);
-  border-color: rgba(116, 86, 36, .55);
-  --key-edge: #755525;
-  /* The indented edge stays within the gold gradient's contrast range. */
-  --relief-hi: rgba(189, 154, 92, .9);
-  --relief-lo: rgba(255, 246, 210, .68);
+  border-color: #ffffff52;
+  --key-edge: #785826;
+  /* Keep ten-pull typography crisp with zero dark top ghosting and soft warm bottom rim. */
+  --relief-hi: rgba(195, 161, 99, 0);
+  --relief-lo: rgba(255, 248, 220, .42);
   --relief-depth: transparent;
-  --relief-sub: rgba(255, 246, 210, .55);
+  --relief-sub: rgba(255, 248, 220, .32);
 }
 .pool-tiers button:active:enabled strong {
   text-shadow:
