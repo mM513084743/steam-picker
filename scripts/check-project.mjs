@@ -16,6 +16,10 @@ for (const key of ['dependencies', 'devDependencies']) {
 }
 const notes = read('CHANGELOG.md').split(/^## /m)[1] ?? '';
 assert.ok(notes.split(/\s/)[0] === tag, 'First changelog entry must match ' + tag);
+if (process.env.PICKER_RELEASE_TAG) {
+  assert.equal(process.env.PICKER_RELEASE_TAG, tag, 'Tag mismatch');
+  assert.ok(!notes.split('\n')[0].includes('开发中'), 'Release notes still marked as development');
+}
 const guide = read('README.md');
 // On a development branch keep the public download table pinned to the last published release.
 const downloadVersion = !process.env.PICKER_RELEASE_TAG && notes.split('\n')[0].includes('开发中')
@@ -25,7 +29,6 @@ for (const name of ['Setup.exe', 'Portable.exe', 'SHA256SUMS.txt']) {
   const file = name.endsWith('.exe') ? 'Steam-Picker-' + downloadVersion + '-win-x64-' + name : name;
   assert.ok(guide.includes('/releases/download/v' + downloadVersion + '/' + file), 'README download mismatch: ' + file);
 }
-if (process.env.PICKER_RELEASE_TAG) assert.equal(process.env.PICKER_RELEASE_TAG, tag, 'Tag mismatch');
 const docs = [
   ...fs.readdirSync('.').filter(f => f.endsWith('.md')),
   ...fs.readdirSync('docs', {recursive:true}).filter(f => f.endsWith('.md')).map(f => path.join('docs', f)),

@@ -1,7 +1,7 @@
 {
   "name": "steam-picker",
   "productName": "Steam 游戏抽选器",
-  "version": "0.5.11",
+  "version": "0.6.0",
   "private": true,
   "description": "本地优先的 Steam 游戏库浏览与标签抽选工具",
   "main": "dist/main/main.js",
@@ -67,8 +67,7 @@
     "lab": "node scripts/lab.mjs"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
-    "three": "0.180.0"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@tanstack/react-virtual": "3.15.2",
@@ -91,6 +90,7 @@
     "playwright-core": "1.66.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "0.180.0",
     "three-shelf": "npm:three@0.183.2",
     "typescript": "7.0.2",
     "vite": "8.4.4",

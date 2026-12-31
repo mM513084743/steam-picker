@@ -151,8 +151,8 @@ async function checkFallbackScripts() {
 async function boot() {
   app = await _electron.launch({
     executablePath,
-    // Opt in only for offline fixtures on software-rendered Linux displays.
-    args: packaged ? [] : [
+    // Apply the same graphics settings to the candidate and the development app.
+    args: [
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
@@ -161,7 +161,7 @@ async function boot() {
       // Chromium chooses its shared-memory budget before the app's main JS runs.
       ...graphicsArgs(env),
       ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
-      entry,
+      ...(packaged ? [] : [entry]),
     ],
     env,
     cwd: root,
@@ -1407,9 +1407,11 @@ async function stressImmersive() {
     console.log(label, await cdp.send('Memory.getDOMCounters'));
     await memory(label+' MiB');
   };
-  if (process.env.PICKER_FX_MEMORY === '3d') {
+  const diagnose3D = process.env.PICKER_FX_MEMORY === '3d-diagnose';
+  if (process.env.PICKER_FX_MEMORY === '3d' || diagnose3D) {
+    const overBudget = [];
     let baseline;
-    for (let i = 1; i <= 20; i++) {
+    for (let i = 1; i <= (diagnose3D ? 60 : 20); i++) {
       const f = await open();
       await switchTo(i % 2 ? 'apple' : 'rhine');
       await ready(f);
@@ -1446,9 +1448,27 @@ async function stressImmersive() {
       assert.equal(gpu.pid, baseline.gpu.pid);
       assert.ok(dom.nodes <= baseline.dom.nodes + 350);
       assert.ok(gpu.rss < baseline.gpu.rss + 192);
-      if (baseline.gpu.dedicated != null) assert.ok(gpu.dedicated < baseline.gpu.dedicated + 192);
+      if (process.platform === 'win32' && (diagnose3D || baseline.gpu.dedicated != null)) {
+        assert.ok(Number.isFinite(gpu.dedicated), 'Windows dedicated GPU memory counter unavailable');
+      }
+      if (baseline.gpu.dedicated != null && gpu.dedicated >= baseline.gpu.dedicated + 192) {
+        const message = `dedicated GPU memory grew by ${gpu.dedicated - baseline.gpu.dedicated} MiB at close ${i}`;
+        if (!diagnose3D) assert.fail(message);
+        console.warn(message);
+        overBudget.push(i);
+      }
+    }
+    if (diagnose3D) {
+      // Keep the original sampling and limit. Probe cache reclamation in this
+      // disposable instance only, without turning any earlier failure into a pass.
+      await w.waitForTimeout(16000);
+      assert.equal((await memory('3D idle'))?.pid, baseline.gpu.pid);
+      await cdp.send('Memory.simulatePressureNotification', { level:'critical' });
+      await w.waitForTimeout(3000);
+      assert.equal((await memory('3D critical'))?.pid, baseline.gpu.pid);
     }
     await cdp.detach();
+    assert.deepEqual(overBudget, [], '3D dedicated GPU memory grew by at least 192 MiB at these samples');
     return;
   }
   if (process.env.PICKER_FX_MEMORY) {

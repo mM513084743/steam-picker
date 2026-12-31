@@ -33,6 +33,10 @@ async function diagnose(app, session, label) {
 }
 
 export async function checkDesktopUpgrade(root, dir) {
+  const packaged = process.env.PICKER_UPGRADE_EXE;
+  const require = createRequire(import.meta.url);
+  const executablePath = packaged ? path.resolve(packaged) : require('electron');
+  fs.accessSync(executablePath, fs.constants.X_OK);
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
   // Two thousand draws expose 9,500 cards, still within one 10k round.
   assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 2000);
@@ -59,11 +63,14 @@ export async function checkDesktopUpgrade(root, dir) {
   async function start() {
     const start = performance.now();
     app = await _electron.launch({
-      executablePath: createRequire(import.meta.url)('electron'), cwd: root, env,
+      executablePath, cwd: root, env,
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-        ...graphicsArgs(env), root],
+        ...graphicsArgs(env), ...(packaged ? [] : [root])],
     });
     page = await app.firstWindow();
+    const identity = await app.evaluate(({ app }) => [app.isPackaged, app.getVersion()]);
+    assert.deepEqual(identity, [!!packaged, require('../package.json').version], 'unexpected desktop executable');
+    console.log('PASS desktop target', packaged ? 'packaged' : 'development', identity[1]);
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(25000);
     assert.equal(await app.evaluate(({ app, shell }) => {
