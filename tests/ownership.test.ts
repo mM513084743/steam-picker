@@ -60,6 +60,20 @@ describe('归属、共享许可和游戏来源', () => {
     expect(evaluateCandidates([game()], makeFilters({ source: 'family' }), 100).candidates).toEqual([]);
   });
 
+  it('中文名补全不引用旧档中没有拥有者的家庭时长，保留个人 API 分钟', () => {
+    const { profileId } = db.importSnapshot(sample, { source: 'import', playtimeTrusted: true });
+    // A v0.5.9 profile could store raw family minutes even without an owner.
+    db.raw().prepare("UPDATE games SET playtime_source='family',playtime_minutes=121 WHERE appid IN (2,3,4)").run();
+    db.importSnapshot(makeSnapshot(OTHER, [makeApp({ appid: 3, owner_steamids: [OTHER] })]), { source: 'import' });
+    const minutes = (id: number) => db.listNameGapGames(profileId).find(g => g.appid === id)?.playtimeMinutes;
+    expect([minutes(2), minutes(3), minutes(4)]).toEqual([121, null, null]);
+    db.applyOwnedApiSync(profileId, {
+      standard: [], extras: [{ appid: 3, playtime_forever: 90 }, { appid: 4, playtime_forever: 0 }],
+      trustDecision: 'inconclusive', syncedAt: 100,
+    });
+    expect([minutes(3), minutes(4)]).toEqual([90, 0]);
+  });
+
   it('明确共享许可可导出再导入，不虚构账号，不影响其他档案，后续快照可以撤销', () => {
     const { profileId } = db.importSnapshot(sample, { source: 'import' });
     const first = db.exportSnapshot(profileId)!;

@@ -1409,7 +1409,14 @@ export class AppDatabase {
   listNameGapGames(profileId: number): NameGapGame[] {
     const rows = this.db
       .prepare(
-        `SELECT g.appid, g.name_original, g.name_schinese, g.name_family, g.playtime_minutes,
+        `SELECT g.appid, g.name_original, g.name_schinese, g.name_family,
+                -- v0.5.9 could store family minutes without an owner. Match getLibrary
+                -- even when another profile owns the same game.
+                CASE WHEN g.playtime_source = 'api' OR (
+                  g.playtime_source = 'family' AND EXISTS (
+                    SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid
+                  )
+                ) THEN g.playtime_minutes END AS playtime_minutes,
                 a.name_zh AS alias_name,
                 i.fully_installed AS fully_installed,
                 c.cnt AS candidate_count,
