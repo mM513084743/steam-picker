@@ -76,6 +76,8 @@ describe('跨端验收基线', () => {
     try {
       const original = JSON.parse(run(['--json']).out);
       write('tests/guard.ts', 'guardTwo()');
+      write('scripts/upgrade-smoke.mjs', 'checkLegacy()');
+      write('scripts/upgrade-desktop.mjs', 'checkDesktop()');
       commit();
       const tests = run(['--ref', first]);
       expect(tests.status).toBe(1);

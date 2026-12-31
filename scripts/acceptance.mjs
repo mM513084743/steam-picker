@@ -21,7 +21,7 @@ function git(...argv) {
 // directory is a product file too. Never use checkout line endings as identity.
 function kind(path) {
   if (/^(?:docs\/.*|[^/]+)\.md$/.test(path)) return 'docs';
-  if (/^(?:tests\/|\.github\/|scripts\/(?:check-|picker-|minimal-smoke|smoke\.|doctor\.|handoff\.|acceptance\.))/.test(path)) return 'checks';
+  if (/^(?:tests\/|\.github\/|scripts\/(?:check-|picker-|minimal-smoke|upgrade-(?:smoke|desktop)\.mjs$|smoke\.|doctor\.|handoff\.|acceptance\.))/.test(path)) return 'checks';
   return 'product';
 }
 

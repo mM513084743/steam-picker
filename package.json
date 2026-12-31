@@ -57,6 +57,7 @@
     "doctor": "node scripts/doctor.mjs",
     "docs:check": "node scripts/check-project.mjs",
     "test:desktop": "node scripts/picker-smoke.mjs",
+    "test:upgrade": "node scripts/upgrade-smoke.mjs",
     "test:picker": "node scripts/picker-smoke.mjs --critical",
     "test:minimal": "node scripts/minimal-smoke.mjs",
     "verify": "npm run docs:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build && npm run test:desktop && npm run test:minimal && npm run test:picker",
