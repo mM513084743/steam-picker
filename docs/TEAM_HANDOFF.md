@@ -8,7 +8,7 @@
 
 | 角色 | 工作树与快照 | 交接时间与第一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop`，C034 首版 `5e8088d`，[定稿](POOL_HANDOFF.md#卡池定稿) `00a2d80`，修正至 `207ebdc`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
+| Codex | `steam-picker` · `develop`，C034 首版 `5e8088d`，[定稿](POOL_HANDOFF.md#卡池定稿) `00a2d80`，修正至 `207ebdc`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1`，[升级恢复](versions/v0.6.0.md#c040-2-升级失败自动恢复)另在 `595473a` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
 | Gemini | `steam-picker-ui` · `ui/integration`，C034 首版 `df35b52`，定稿 `e7d44d0` | 已交付。保留两个未跟踪的旧原型，下个模块动工前对照本地 develop 的后续修复。 |
 | 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `fc8658d`，干净 | 每轮独立审查另起会话，修复后的同轮回归沿用原审查记录。先收到可达的目标提交或完整差异。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review`，`2b528a2`，干净 | C038 已只读复核至 `fc8658d`。后续仍按版本或文案专题核对主线差异，避免带回旧命名。 |
