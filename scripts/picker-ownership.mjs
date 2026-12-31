@@ -82,6 +82,11 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   await w.locator('.pool-markers').getByRole('button', {name:'私藏别录'}).click();
   await groups.waitFor();
   assert.deepEqual(await groups.locator('option').allTextContents(), ['待核实']);
+  // Every candidate here has unknown ownership. The dock cannot claim a purchase or a family licence.
+  const notice = await w.locator('.pool-draw .dock-meme').innerText();
+  assert.match(notice, /当前游戏库/);
+  assert.doesNotMatch(notice, /已购|自有|共享/);
+  await shot('unknown-pool');
   await draw(5);
   assert.ok((await ids()).every(id => unknown.includes(id)));
   const labels = await w.locator('.pk-info small').allInnerTexts();

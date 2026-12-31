@@ -142,6 +142,14 @@ export async function checkPickerAudit(ctx) {
     const before = (await load()).history.length;
     assert.equal(await btn('正常').getAttribute('aria-pressed'), 'true');
     assert.equal(await w.evaluate(key => localStorage.getItem(key), key), 'normal');
+    // Three.js needs WebGL 2. Some desktops lack it even without an explicit no-GPU flag.
+    const webgl2 = await w.evaluate(() => {
+      const probe = document.createElement('canvas').getContext('webgl2');
+      probe?.getExtension('WEBGL_lose_context')?.loseContext();
+      return !!probe;
+    });
+    if (process.env.PICKER_NO_GPU === '1') assert.equal(webgl2, false);
+    else if (process.env.PICKER_SWIFTSHADER === '1') assert.equal(webgl2, true);
     // The fallback can mount and release the pack within one frame without WebGL.
     await w.evaluate(() => {
       const phases = window.drawPhases = new Set();
@@ -161,15 +169,17 @@ export async function checkPickerAudit(ctx) {
       return phases;
     });
     assert.ok(phases.includes('.pk-pack'));
-    if (process.env.PICKER_NO_GPU !== '1') assert.ok(phases.includes('.pk-pack[data-ready=true]'));
+    assert.equal(phases.includes('.pk-pack[data-ready=true]'), webgl2, 'normal pack readiness must match WebGL 2 support');
     assert.ok(phases.includes('.is-fanning-stage') && phases.includes('.is-just-flipped'));
     assert.ok(!phases.includes('.pk-immersive-overlay'));
-    const first = (await load()).history[0];
+    const normal = (await load()).history;
+    assert.equal(normal.length, before + 1);
     await direct(3);
     await w.waitForFunction(key => {
       const current = document.querySelector('.pk-cards')?.dataset.batchKey;
       return current && current !== key;
-    }, first.key);
+    }, normal[0].key);
+    assert.equal((await load()).history.length, before + 2);
     assert.deepEqual(await w.evaluate(() => {
       window.drawObserver.disconnect();
       return [...window.drawPhases];
@@ -182,7 +192,9 @@ export async function checkPickerAudit(ctx) {
     assert.equal(await btn('快速').getAttribute('aria-pressed'), 'true');
     assert.equal(await w.evaluate(key => localStorage.getItem(key), key), 'quick');
     await bootPicker(initial);
-    console.log('PASS normal pack and flip, instant draw, one-off immersive keyboard action, saved mode migration');
+    assert.equal(await btn('快速').getAttribute('aria-pressed'), 'true');
+    console.log('PASS normal pack and flip, instant draw, one-off immersive keyboard action, saved mode migration',
+      webgl2 ? '(WebGL 2)' : '(fallback)');
   }
 
   if (run('pool')) {
@@ -207,6 +219,7 @@ export async function checkPickerAudit(ctx) {
     await w.keyboard.press('Escape');
     await w.locator('dialog').waitFor({state:'detached'});
     assert.ok(await btn('卡池详情与概率公示').evaluate(el => el === document.activeElement));
+    assert.equal(await w.locator('#confession-hint').innerText(), '跳过游戏的趣味规则');
     await btn('赛博忏悔录').click();
     await w.locator('dialog:modal .pool-confession-intro button').click();
     await w.getByRole('dialog',{name:'抽卡历史'}).waitFor();

@@ -13,7 +13,7 @@ const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
 const critical = process.argv[2] === '--critical';
 const packaged = critical ? undefined : process.argv[2];
-if (critical) process.env.PICKER_AUDIT = 'pool,draft,history';
+if (critical) process.env.PICKER_AUDIT = 'modes,pool,draft,history';
 const executablePath = packaged
   ? path.resolve(packaged)
   : createRequire(import.meta.url)('electron');

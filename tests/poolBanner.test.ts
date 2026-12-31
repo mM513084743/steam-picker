@@ -196,7 +196,8 @@ describe('直接抽卡与锁卡', () => {
       expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
       expect(html).toContain('aria-pressed="true">' + (mode === 'quick' ? '快速' : '正常'));
       expect(html).not.toContain('沉浸');
-      expect(html).toContain('零余额消耗');
+      expect(html).toContain('只从当前游戏库抽取 · 零余额消耗');
+      expect(html).not.toContain('已购');
       for (const { label, detail, size } of drawTiers) {
         expect(html).toContain(label);
         expect(html).toContain('×' + size);

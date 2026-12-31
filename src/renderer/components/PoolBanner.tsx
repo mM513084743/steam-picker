@@ -19,7 +19,7 @@ export function DrawControls({ mode, onMode, onDraw, disabled }: {
   return (
     <div className="pool-draw">
       <div className="dock-header">
-        <span className="dock-meme">每抽 100% 为已购/共享游戏 · 零余额消耗</span>
+        <span className="dock-meme">只从当前游戏库抽取 · 零余额消耗</span>
         <div className="pool-mode" role="group" aria-label="抽卡模式">
           <button type="button" aria-pressed={mode === 'normal'} onClick={() => onMode('normal')}>正常</button>
           <button type="button" aria-pressed={mode === 'quick'} onClick={() => onMode('quick')}>快速</button>
@@ -172,7 +172,7 @@ export function PoolBanner({
           </nav>
           <button type="button" className="pool-log top-right-badge" data-testid="pool-confessions"
             aria-label="赛博忏悔录" aria-describedby="confession-hint" aria-haspopup="dialog" onClick={() => show('confessions')}>
-            <span className="trb-sub" id="confession-hint"><Info aria-hidden="true" />抽中不想玩的游戏将产出</span>
+            <span className="trb-sub" id="confession-hint"><Info aria-hidden="true" />跳过游戏的趣味规则</span>
             <span className="trb-pill">赛博忏悔录</span>
           </button>
         </div>
