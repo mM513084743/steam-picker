@@ -10,7 +10,7 @@ import { DrawControls } from '../src/renderer/components/PoolBanner';
 import { PoolMotif } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolList, rarityRates, selectPool, type PoolId,
+  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, selectPool, type PoolId,
 } from '../src/renderer/lib/poolBanner';
 import { getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
@@ -39,27 +39,45 @@ describe('海报与卡池目录', () => {
     }
     expect(motifs.size).toBe(15);
     expect(poolArt.daily_fortune.seal).toEqual('大吉');
-    expect(poolList(groups).some(pool => pool.id === 'daily_fortune')).toBe(false);
+    expect(poolDirectory(games, groups).pools.some(pool => pool.id === 'daily_fortune')).toBe(false);
     const p = defaults();
     expect(selectPool(p, 'daily_fortune', groups)).toBe(p);
   });
 
-  it('原有的 13 个内置情景可直达，有一个或多个分组时只增加一个私藏池', () => {
+  it('原有的 13 个内置情景可直达，有非空分组时只增加一个私藏池', () => {
     const builtinIds = builtins.map(s => s.id);
-    expect(poolList()).toHaveLength(13);
-    expect(poolList([]).map(pool => pool.id).sort()).toEqual([...builtinIds].sort());
-    for (const pool of poolList()) {
+    expect(poolDirectory(games).pools).toHaveLength(13);
+    expect(poolDirectory(games, []).pools.map(pool => pool.id).sort()).toEqual([...builtinIds].sort());
+    for (const pool of poolDirectory(games).pools) {
       expect(pool.copy).toBe(getSceneCopy(pool.id));
       expect(activePool(selectPool(defaults(), pool.id), groups)).toBe(pool);
     }
     for (const list of [groups.slice(0, 1), groups]) {
-      expect(poolList(list)).toHaveLength(14);
-      expect(poolList(list).at(-1)?.copy).toBe(getSceneCopy('custom_collection'));
+      expect(poolDirectory(games, list).pools).toHaveLength(14);
+      expect(poolDirectory(games, list).pools.at(-1)?.copy).toBe(getSceneCopy('custom_collection'));
     }
   });
 
+  it('空组、范围外和已移除的成员不占入口，动态规则仍可产生私藏池', () => {
+    const empty = { ...emptyGroup(), id: 6 };
+    const followed = { ...empty, id: 7, members: [1],
+      steam: { key: 'x', kind: 'plain' as const, tags: [], match: 'any' as const, removed: [1], updated: 0 } };
+    const auto = { ...empty, id: 9, mode: 'auto' as const, libraryRules: ['installed' as const] };
+    const range = games.slice(0, 2);
+    const skipped = [empty, groups[1], followed];
+    expect(poolDirectory(range, skipped).pools).toHaveLength(13);
+    expect(poolDirectory([], [...groups, auto]).collections).toEqual([]);
+    const { pools, collections } = poolDirectory(range, [...skipped, auto, groups[0]]);
+    expect(pools).toHaveLength(14);
+    expect(collections.map(g => g.id)).toEqual([9, 4]);
+    const p = defaults();
+    expect(selectPool(p, 'custom_collection', collections).scope?.include).toEqual([9]);
+    expect(selectPool(p, 'custom_collection', collections, 6)).toBe(p);
+    expect(selectPool(p, 'custom_collection', collections, 4).scope?.include).toEqual([4]);
+  });
+
   it('双向切换可循环，也能从用户自建情景返回首尾两个池', () => {
-    for (const list of [poolList(), poolList(groups)]) {
+    for (const list of [poolDirectory(games).pools, poolDirectory(games, groups).pools]) {
       expect(adjacentPool(list, list[0], -1)).toBe(list.at(-1));
       expect(adjacentPool(list, list.at(-1), 1)).toBe(list[0]);
       expect(adjacentPool(list, undefined, 1)).toBe(list[0]);
@@ -197,7 +215,7 @@ describe('卡池文案与基础概率', () => {
     const text = [
       JSON.stringify([poolArt, sceneCopies, drawTiers]),
       renderToStaticMarkup(createElement(PoolDirectory, {
-        pools: poolList(groups), prefs: defaults(), onPool: vi.fn(), onApply: vi.fn(), onManage: vi.fn(), onClose,
+        pools: poolDirectory(games, groups).pools, prefs: defaults(), onPool: vi.fn(), onApply: vi.fn(), onManage: vi.fn(), onClose,
       })),
       renderToStaticMarkup(createElement(PoolOdds, { games, onClose })),
       renderToStaticMarkup(createElement(PoolConfessions, { onHistory: vi.fn(), onClose })),

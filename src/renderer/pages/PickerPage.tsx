@@ -8,7 +8,7 @@ import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
-import { activePool, adjacentPool, leadingGames, poolList, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { activePool, adjacentPool, leadingGames, poolDirectory, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
 import { advanceRound, applyBatch, drawRules, planDraw, restorePreferences, roundPool, visibleBatch } from '../../core/pickerRound';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
@@ -191,10 +191,15 @@ function Picker({
     setMode(next);
     try { localStorage.setItem('picker.drawMode.' + profile, next); } catch { /* session only */ }
   }
-  const pools = useMemo(() => poolList(store.groups), [store.groups]);
-  const current = activePool(p, store.groups);
+  const [restoredOutside, setRestoredOutside] = useState(false);
+  const rangeIds = useMemo(() => fromLibrary && !restoredOutside ? new Set(fromLibrary.ids) : null,
+    [fromLibrary, restoredOutside]);
+  const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
+    [library.games, rangeIds]);
+  const { pools, collections } = useMemo(() => poolDirectory(candidates, store.groups), [candidates, store.groups]);
+  const current = activePool(p, collections);
   function switchPool(id: PoolId, group?: number) {
-    const value = selectPool(p, id, store.groups, group);
+    const value = selectPool(p, id, collections, group);
     // Keep the incoming group when layering a scene over a group-page draw.
     const keepOrigin = origin && current?.id === 'custom_collection' && id !== 'custom_collection' && id !== 'any';
     apply(keepOrigin ? { ...value, scope: p.scope } : value);
@@ -240,11 +245,6 @@ function Picker({
   }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.
-  const [restoredOutside, setRestoredOutside] = useState(false);
-  const rangeIds = useMemo(() => fromLibrary && !restoredOutside ? new Set(fromLibrary.ids) : null,
-    [fromLibrary, restoredOutside]);
-  const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
-    [library.games, rangeIds]);
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
   const { cards, locks: activeLocks } = useMemo(
     () => visibleBatch(batch, byId, p, store.personal, skips, now),
@@ -992,7 +992,7 @@ function Picker({
         ) : poster && entering ? (
           <p role="status">正在抽卡……</p>
         ) : poster ? (
-          <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={store.groups}
+          <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={collections}
             games={featured} count={nextPool.length} newRound={newRound} date={quoteDay} busy={busy}
             onPool={switchPool} onApply={apply} onOpen={open}
             context={

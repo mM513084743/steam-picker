@@ -1,6 +1,7 @@
 import { builtins, currentScene, type Item, type Preferences } from '../../core/batch';
 import type { Rarity } from '../../core/cardRarity';
-import type { Group } from '../../core/groups';
+import { groupFilter, type Group } from '../../core/groups';
+import type { GameView } from '../../shared/types';
 import { sceneCopies, type SceneCopy } from './sceneCopy';
 
 type Artwork = {
@@ -51,8 +52,16 @@ const standardPools = sceneCopies.flatMap((copy): Pool[] => {
 });
 const collection: Pool = { id: 'custom_collection', copy: sceneCopies.find(c => c.id === 'custom_collection')! };
 
-export function poolList(groups?: Group[]): readonly Pool[] {
-  return groups?.length ? [...standardPools, collection] : standardPools;
+// Resolve membership in the incoming library range, before applying the current
+// scene or temporary filters. Automatic groups may have no stored member IDs.
+export function poolDirectory(games: GameView[], groups: Group[] = []) {
+  const ids = new Set(games.map(g => g.appid));
+  const collections = groups.filter(group =>
+    group.mode === 'manual' && !group.steam
+      ? group.members.some(id => ids.has(id))
+      : games.some(groupFilter(group)),
+  );
+  return { collections, pools: collections.length ? [...standardPools, collection] : standardPools };
 }
 
 // A collection is a real single-group scope, never a synthetic backend scenario.
@@ -73,7 +82,8 @@ export function adjacentPool(pools: readonly Pool[], current: Pool | undefined, 
 
 export function selectPool(p: Preferences, id: PoolId, groups?: Group[], groupId?: number): Preferences {
   if (id === 'custom_collection') {
-    const group = groups?.find(g => g.id === (groupId ?? p.scope?.include[0])) ?? groups?.[0];
+    const group = groups?.find(g => g.id === (groupId ?? p.scope?.include[0])) ??
+      (groupId === undefined ? groups?.[0] : undefined);
     if (!group) return p;
     return { ...p, scene: 'any', scope: { include: [group.id], exclude: [], all: false } };
   }

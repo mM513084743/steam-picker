@@ -98,13 +98,23 @@ describe('抽卡样式与普通文字对比度', () => {
     expect(rule('.modal-panel:has(.pool-dialog)').overflow).toBe('clip');
   });
 
+  it.each(THEME_BUNDLES)('$key 禁用主操作保留实底和虚线，悬停不高亮', ({ isLight }) => {
+    const selector = ' .pk-page .pk-panel button.pk-primary:disabled';
+    const disabled = { ...rule('body[data-theme]' + selector),
+      ...(isLight ? rule("body:is([data-theme='endfield'], [data-theme='rhine'])" + selector) : {}) };
+    expect(disabled).toMatchObject({
+      opacity: '1', outline: '1px dashed currentColor', 'box-shadow': 'none', cursor: 'not-allowed',
+      background: 'var(--disabled-fill) !important', color: 'var(--disabled-ink) !important',
+    });
+    expect(contrast(rgb(disabled['--disabled-ink']), rgb(disabled['--disabled-fill']))).toBeGreaterThanOrEqual(4.5);
+    expect(rule('.pk-page .pk-primary:hover')).toEqual({});
+    expect(rule('.pk-page .pk-primary:hover:enabled').background).toBeDefined();
+  });
+
   it('浅色导航等待时保持全不透明，页码短线在纸面上达到 9∶1', () => {
     const light = "body:is([data-theme='endfield'], [data-theme='rhine']) ";
     const busy = rule(light + ":is(.pk-back-pool, .pool-prev, .pool-next):is(:disabled, [aria-disabled='true'])");
     expect(busy).toMatchObject({ opacity: '1', color: 'var(--text-2)', 'border-style': 'dashed' });
-    expect(rule(light + '.pk-panel .pk-custom-draw button.pk-primary:disabled')).toMatchObject({
-      opacity: '.8', filter: 'grayscale(1)', 'box-shadow': 'none', cursor: 'not-allowed',
-    });
     expect(rule(light + '.pool-markers button:not([aria-current]):not(:hover)::before').background).toBe('var(--text-2)');
     for (const theme of ["body[data-theme='endfield']", "body[data-theme='rhine']"]) {
       expect(contrast(rgb(rule(theme)['--text-2']), rgb(rule(theme + ' .pk-page')['--pool-paper']))).toBeGreaterThanOrEqual(9);

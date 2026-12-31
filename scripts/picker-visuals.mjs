@@ -274,7 +274,28 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     await w.keyboard.press('Escape');
     await history(false);
     await tabs('最近记录','日历');
+    await w.locator('.pk-pick').nth(1).click();
+    await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
     await btn('抽卡偏好').click();
+    const count = w.getByLabel('自定义抽卡张数（2–10 款）');
+    await count.selectOption('2');
+    const save = btn('保存并抽 2 款');
+    assert.ok(await save.isDisabled());
+    await w.mouse.move(5,5);
+    await waitMotion();
+    const appearance = () => save.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.color, s.background, s.opacity, s.outlineStyle, s.cursor, s.boxShadow, s.filter];
+    });
+    const idle = await appearance();
+    assert.deepEqual(idle.slice(2), ['1', 'dashed', 'not-allowed', 'none', 'none'], theme);
+    assertContrast(theme + ' disabled', await textContrast(app,w,save));
+    await shot('audit-' + theme + '-disabled');
+    await save.hover();
+    await waitMotion();
+    assert.deepEqual(await appearance(), idle, theme + ' disabled hover');
+    await count.selectOption('3');
+    assert.ok(await btn('保存并抽 3 款').isEnabled());
     await tabs('抽卡权重偏好','排除与推荐管理');
     await shot('audit-' + theme);
     console.log('PASS V2 V4 V5',theme,measured.filter(([name]) => name.startsWith(theme)));

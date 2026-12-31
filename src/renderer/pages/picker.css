@@ -380,7 +380,7 @@
   padding: 12px 24px;
   gap: 12px;
 }
-.pk-page .pk-primary:hover {
+.pk-page .pk-primary:hover:enabled {
   background: #ffca70;
 }
 .pk-primary svg {
