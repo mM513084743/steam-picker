@@ -8,8 +8,8 @@
 
 | 角色 | 工作树与快照 | 交接时间与第一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop`，C034 合入点 `5e8088d`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
-| Gemini | `steam-picker-ui` · `ui/integration`，C034 交付至 `df35b52` | 已交付。保留两个未跟踪的旧原型，下个模块动工前对照本地 develop 的后续修复。 |
+| Codex | `steam-picker` · `develop`，C034 首版 `5e8088d`，[定稿](POOL_HANDOFF.md#卡池定稿) `00a2d80`，修正至 `207ebdc`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
+| Gemini | `steam-picker-ui` · `ui/integration`，C034 首版 `df35b52`，定稿 `e7d44d0` | 已交付。保留两个未跟踪的旧原型，下个模块动工前对照本地 develop 的后续修复。 |
 | 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `fc8658d`，干净 | 每轮独立审查另起会话，修复后的同轮回归沿用原审查记录。先收到可达的目标提交或完整差异。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review`，`2b528a2`，干净 | C038 已只读复核至 `fc8658d`。后续仍按版本或文案专题核对主线差异，避免带回旧命名。 |
 
@@ -17,7 +17,7 @@
 
 ### 交接中容易漏掉的差异
 
-- `c5cbe69`、`b346b76`、`0089612` 的 Git 文件树相同。C034 在此后交付，UI 三笔实际差异为 `git diff 0089612..df35b52`，集成后的测试另见 [C034](POOL_HANDOFF.md)。用 `git status --short -uall` 核对各树未跟踪文件。
+- `c5cbe69`、`b346b76`、`0089612` 的 Git 文件树相同。C034 首版 UI 见 `git diff 0089612..df35b52`，定稿三笔见 `git diff 9c6b773..e7d44d0`，集成后的测试另见 [C034](POOL_HANDOFF.md)。用 `git status --short -uall` 核对各树未跟踪文件。
 - 大肥鱼的 C025 七项复核止于 `c79436e`，C026 十八项复核止于 `36c00f3`，后者比 PR #3 的 `c5cbe69` 少 47 个提交。本次独立审查和文案审校覆盖 C034、C037 与后续指定修复。初审 `596f0e9`，两次回查分别为 `491abff` 和 `fc8658d`。末次失败提示 `c5de9d6` 由主开发单独验证。逐项结果见 [C038](ENGINEERING.md#c038-复核修复)。
 - `git rev-list --left-right --count c5cbe69...copy/zh-review` 为 `113 6`。以 `f4f8c77` 为共同祖先。逐条核对差异，不能从提交数推断文案缺失量。
 - `3d5772d`、`ac76d87`、`6b5c124` 包含用语规范、省略号、量词与玩家习惯。审校树的 `docs/COPY.md` 可供对照，主线没有这份文件。`6a4e12c` 的「明珠蒙尘」已被后续「吃灰游戏」取代。`80b8c8e`、`2b528a2` 涉及标题、寄语和排版。已按标题和顺序逐项对照审校树 `docs/SCENES.md` 与主线 `src/renderer/lib/sceneCopy.ts`，15 组标题、副标题与 105 句全部一致。规则说明和其他界面文字仍需分别判断，避免整分支合入。
@@ -41,7 +41,7 @@
 ### Gemini · 正式 UI 与交互
 
 ```text
-接手 Steam 游戏抽选器的正式 UI。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md、GEMINI.md 和 docs/POOL_HANDOFF.md。再到 /home/lin/src/steam-picker-ui 核对 ui/integration、HEAD、git status --short -uall 和已有差异。C034 已交付至 df35b52，保留原画布高清显示与「就玩这款」。对照本地 develop 的后续改动。请先回报已交付与未交付的范围、最新审查意见和待确认项。保留旧原型及生成物现场。未明确开工前不要修改。交付时分开列 UI 与测试，提供六主题、键盘、矮屏与低性能证据。抽选规则、数据库、IPC 和极简范围如需变更先与 Codex 对齐。
+接手 Steam 游戏抽选器的正式 UI。先读 Ubuntu-24.04 的 /home/lin/src/steam-picker 下 PROJECT.md、AGENTS.md、docs/CURRENT.md、docs/PROJECT_MEMORY.md、docs/DECISIONS.md、TASKS.md、GEMINI.md 和 docs/POOL_HANDOFF.md。再到 /home/lin/src/steam-picker-ui 核对 ui/integration、HEAD、git status --short -uall 和已有差异。C034 定稿已交付至 e7d44d0，按 D21 保留正常、快速和单次沉浸，保留原画布高清显示与「就玩这款」。对照本地 develop 的后续改动。请先回报已交付与未交付的范围、最新审查意见和待确认项。保留旧原型及生成物现场。未明确开工前不要修改。交付时分开列 UI 与测试，提供六主题、键盘、矮屏与低性能证据。抽选规则、数据库、IPC 和极简范围如需变更先与 Codex 对齐。
 ```
 
 ### 大肥鱼 · 独立只读审查

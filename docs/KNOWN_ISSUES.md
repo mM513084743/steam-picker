@@ -12,7 +12,7 @@
 - 清单解析中 `SizeOnDisk` 可能回落为 0。库存洞察接入前应检查如何区分缺失与有效零值。特性列表缺少「云存档」也需先判断数据完整性。
 - Linux 虚拟显示环境没有 GPU 合成时，连续进入卡包会使 Chromium 可回收的共享缓存增长，默认配置触发工作集告警。低内存启动与 84 次回归见[核心专项](CORE_LAB.md)。真机 SteamOS 和游戏模式尚未验收。
 
-- WSL 的 Xvfb 和 SwiftShader 软件渲染在收藏架切到特写时可能停滞。[C037](ENGINEERING.md#验收证据) 对可见窗口设置 18 秒等待期限。即使计时器如期触发，浏览器移除 3D 子页时可能还要等显卡处理完已提交的绘制。实测缩短了这段等待，仍不能保证 18 秒内完成回退。可在列表里继续浏览、重试 3D，或到「抽卡 → 外观」开启低性能模式。早期现场见 [C031](LAB_PREVIEW.md#桌面验证与限制)。Windows 正常路径与故障恢复分开验收，不据此推断 SteamOS 实机表现。
+- WSL 使用 SwiftShader 软件渲染时，收藏架切到特写可能停滞。在 Xvfb 和 WSLg 隐藏窗口均有记录。`207ebdc` 的 1,200 款合成库在 Windows 正常通过，WSL 两次切回列表，详见[卡池定稿验证](POOL_HANDOFF.md#定稿验证)。[C037](ENGINEERING.md#验收证据) 对可见窗口设置 18 秒等待期限。即使计时器如期触发，浏览器移除 3D 子页时可能还要等显卡处理完已提交的绘制。实测缩短了这段等待，仍不能保证 18 秒内完成回退。可在列表里继续浏览、重试 3D，或到「抽卡 → 外观」开启低性能模式。早期现场见 [C031](LAB_PREVIEW.md#桌面验证与限制)。Windows 正常路径与故障恢复分开验收，不据此推断 SteamOS 实机表现。
 
 - 3D 卡盒无法加载时会回退为二维撕包。2026-12-30 在 WSL 隐藏窗口中，莱茵主题回退后曾卡在发牌阶段。[C039](versions/v0.6.0.md) 去掉莱茵和流体降级包装的实时背景模糊，保留渐变。原命令 `PICKER_HEADLESS=1 PICKER_AUDIT=backs npm run test:desktop` 已通过，另测 SwiftShader 和强制关闭 WebGL 的六主题。低端实体机体验仍待确认。[极简模式](MINIMAL_MODE.md)不加载卡包动画。
 
@@ -28,7 +28,7 @@
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=print,backs,flip npm run test:desktop` | 核对单抽、十连和不足十款的末包。六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
 | 归属与同步 | `npm test -- tests/ownership.test.ts tests/localAndApiSync.test.ts tests/syncBoundaries.test.ts tests/databaseBackup.test.ts`，`PICKER_AUDIT=ownership npm run test:desktop` | 三种来源计数和实际抽取一致。仅同步时长不新增游戏。同账号可迁移精确分钟，普通文件和跨账号数据不赋予 API 时长。空分组不占入口，恢复后仍可主动退出。 |
-| 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=pool,draft,visual npm run test:desktop` | 十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
+| 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=modes,pool,draft,visual npm run test:desktop` | 核对正常开包、快速直出、沉浸单次和旧偏好迁移。十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，连续锁卡按顺序生效。跳过补卡失败可撤销，情景排除从筛选恢复。启动请求发出后记账失败不能提示再次启动。 |
 | 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
 | 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
@@ -59,4 +59,4 @@
 - 负责人为 Codex。v0.6.0 RC1，Windows x64，当前用户，隔离合成档案。用同一份安装包全新安装，或先装正式版 v0.5.9，再在同一目录升级。验收包括[安装目录逐文件比对和卸载](RELEASE.md#本地候选版)。
 - 预期 138 个文件与目录版一致，另有可用的卸载器。初版曾报告成功却缺少 `d3dcompiler_47.dll` 和 `vulkan-1.dll`，同一安装包后来也完整安装过。短时占用后能重试成功，与持续丢文件分开记录。
 - `dcb77d3` 增加完整比对。`9c422a1` 保留同路径升级的快捷方式选择，缺关键文件时重试并在仍缺失时返回 2。同包在 Windows 11 上最初四次均失败，间隔后一次全新安装和两次升级通过。未找到具体写入失败原因。覆盖升级时旧版可能已被移除，错误码不能保证自动恢复。两份文件均在安装包中，现场结果与[恢复边界](versions/v0.6.0.md#c040-候选验收)见版本记录。
-- 下次在另一台 Windows 设备或独立账号，用相同摘要的安装包核对正常向导、静默安装、覆盖升级和失败后的恢复。记录安装时段、目标目录写入结果和系统具体提示，不要关闭防护。分别记录首次安装与后续重试。需确认新环境首次安装和升级的可靠性，再评估发布。
+- 已准备禁用网络的 Windows 沙盒和独立校验清单，离线预检通过。主机待手动重启，尚无沙盒安装结果。下次用相同摘要的安装包，在独立环境核对正常向导、静默安装、覆盖升级和失败后的恢复。记录安装时段、目标目录写入结果和系统具体提示，不要关闭防护。分别记录首次安装与后续重试。需确认新环境首次安装和升级的可靠性，再评估发布。
