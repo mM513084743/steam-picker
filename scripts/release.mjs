@@ -59,7 +59,9 @@ for (const file of checks) assert.ok(fs.statSync(path.join(app,file)).size > 0, 
 const sums = [];
 for (const name of names) {
   const exe = path.join(out,name);
-  const dir = exe + '.check';
+  // A complete check unpacks over 500 MB per package, even on a failed comparison.
+  using scratch = fs.mkdtempDisposableSync(path.join(fs.realpathSync(out), 'payload-check-'));
+  const dir = scratch.path;
   run(zip, ['e',exe,'-o'+dir,'-r','app-64.7z','-y'], 'pipe');
   const unpacked = path.join(dir, 'payload');
   run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+unpacked,'-y'], 'pipe');
