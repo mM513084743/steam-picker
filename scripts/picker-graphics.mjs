@@ -23,6 +23,25 @@ export async function checkGraphics(env, app, page) {
   console.log('PASS hardware acceleration disabled, neither WebGL version available');
 }
 
+// Each moving side keeps its shape without a separate compositor mask.
+export async function checkPouchEdges(frame) {
+  const edges = await frame.locator('#pack > .gusset-slice').evaluateAll(slices =>
+    slices.map(el => {
+      const slice = getComputedStyle(el);
+      const paint = getComputedStyle(el, '::before');
+      return {
+        movingMask: slice.clipPath !== 'none',
+        depth: slice.transform !== 'none',
+        polygon: paint.clipPath.startsWith('polygon('),
+        painted: paint.content !== 'none' && paint.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+          parseFloat(paint.width) > 0 && parseFloat(paint.height) > 0,
+      };
+    }));
+  assert.equal(edges.length, 18, 'nine slices on each side of the pouch');
+  assert.ok(edges.every(e => !e.movingMask), 'unexpected clip on a transformed pouch slice');
+  assert.ok(edges.every(e => e.depth && e.polygon && e.painted), 'missing curved pouch edge');
+}
+
 // A stalled compositor may never return a screenshot. Log the original
 // failure first and bound the time spent gathering further evidence.
 export async function captureFailure(page, takeScreenshot, timeout = 10000) {

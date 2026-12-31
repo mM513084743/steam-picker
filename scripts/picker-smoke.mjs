@@ -1,6 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, checkPouchEdges, captureFailure } from './picker-graphics.mjs';
 import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -88,6 +88,7 @@ async function openImmersiveCards(batch) {
     assert.notEqual(env.PICKER_NO_GPU, '1', 'no-GPU pack must fall back to tearing');
     await frame.locator('#vesselCanvas').press('Enter');
   } else {
+    await checkPouchEdges(frame);
     // The moving pack accepts keyboard input once its entrance finishes.
     await w.waitForTimeout(1050);
     if (env.PICKER_NO_GPU === '1') {
@@ -1418,68 +1419,78 @@ async function stressImmersive() {
     console.log(label, await cdp.send('Memory.getDOMCounters'));
     await memory(label+' MiB');
   };
-  const diagnose3D = process.env.PICKER_FX_MEMORY === '3d-diagnose';
-  if (process.env.PICKER_FX_MEMORY === '3d' || diagnose3D) {
+  const mode = process.env.PICKER_FX_MEMORY;
+  if (['2d', '2d-diagnose', '3d', '3d-diagnose'].includes(mode)) {
+    const pouch = mode.startsWith('2d');
+    const label = pouch ? '2D' : '3D';
+    const diagnose = mode.endsWith('-diagnose');
     const overBudget = [];
     let baseline;
-    for (let i = 1; i <= (diagnose3D ? 60 : 20); i++) {
+    for (let i = 1; i <= (diagnose ? 60 : 20); i++) {
       const f = await open();
-      await switchTo(i % 2 ? 'apple' : 'rhine');
-      await ready(f);
-      await f.evaluate(() => {
-        const controller = window.__vessel3d;
-        const gl = document.querySelector('#vesselCanvas').getContext('webgl2');
-        if (!gl || gl.isContextLost()) throw new Error('missing live WebGL2 context');
-        const dispose = controller.dispose.bind(controller);
-        controller.dispose = () => {
-          dispose();
-          parent.postMessage({ type: 'test-disposed', lost: gl.isContextLost() }, '*');
-        };
-      });
-      await w.evaluate(() => {
-        window.disposed = false;
-        window.addEventListener('message', function done(e) {
-          if (e.data?.type !== 'test-disposed') return;
-          window.disposed = e.data.lost;
-          window.removeEventListener('message', done);
+      if (pouch) {
+        await f.waitForFunction(() => document.documentElement.dataset.packTheme === 'forest' &&
+          !document.querySelector('#gestureHint').classList.contains('hidden'));
+        assert.equal(await f.evaluate(() => !!window.__vessel3d), false);
+        if (i === 1) await checkPouchEdges(f);
+      } else {
+        await switchTo(i % 2 ? 'apple' : 'rhine');
+        await ready(f);
+        await f.evaluate(() => {
+          const controller = window.__vessel3d;
+          const gl = document.querySelector('#vesselCanvas').getContext('webgl2');
+          if (!gl || gl.isContextLost()) throw new Error('missing live WebGL2 context');
+          const dispose = controller.dispose.bind(controller);
+          controller.dispose = () => {
+            dispose();
+            parent.postMessage({ type: 'test-disposed', lost: gl.isContextLost() }, '*');
+          };
         });
-      });
+        await w.evaluate(() => {
+          window.disposed = false;
+          window.addEventListener('message', function done(e) {
+            if (e.data?.type !== 'test-disposed') return;
+            window.disposed = e.data.lost;
+            window.removeEventListener('message', done);
+          });
+        });
+      }
       await immersiveExit().click();
-      await w.waitForFunction(() => window.disposed && !document.querySelector('.pk-immersive-frame'));
+      await w.waitForFunction(isPouch => (isPouch || window.disposed) && !document.querySelector('.pk-immersive-frame'), pouch);
       assert.ok(f.isDetached());
       if (i % 4) continue;
       // Allow driver cleanup before each dedicated-memory sample.
       await w.waitForTimeout(3000);
       await cdp.send('HeapProfiler.collectGarbage');
       const dom = await cdp.send('Memory.getDOMCounters');
-      const gpu = await memory('3D closed ' + i);
+      const gpu = await memory(label + ' closed ' + i);
       assert.ok(gpu);
       console.log(dom);
       baseline ??= { gpu, dom };
       assert.equal(gpu.pid, baseline.gpu.pid);
       assert.ok(dom.nodes <= baseline.dom.nodes + 350);
       assert.ok(gpu.rss < baseline.gpu.rss + 192);
-      if (process.platform === 'win32' && (diagnose3D || baseline.gpu.dedicated != null)) {
+      if (process.platform === 'win32') {
         assert.ok(Number.isFinite(gpu.dedicated), 'Windows dedicated GPU memory counter unavailable');
       }
       if (baseline.gpu.dedicated != null && gpu.dedicated >= baseline.gpu.dedicated + 192) {
         const message = `dedicated GPU memory grew by ${gpu.dedicated - baseline.gpu.dedicated} MiB at close ${i}`;
-        if (!diagnose3D) assert.fail(message);
+        if (!diagnose) assert.fail(message);
         console.warn(message);
         overBudget.push(i);
       }
     }
-    if (diagnose3D) {
+    if (diagnose) {
       // Keep the original sampling and limit. Probe cache reclamation in this
       // disposable instance only, without turning any earlier failure into a pass.
       await w.waitForTimeout(16000);
-      assert.equal((await memory('3D idle'))?.pid, baseline.gpu.pid);
+      assert.equal((await memory(label + ' idle'))?.pid, baseline.gpu.pid);
       await cdp.send('Memory.simulatePressureNotification', { level:'critical' });
       await w.waitForTimeout(3000);
-      assert.equal((await memory('3D critical'))?.pid, baseline.gpu.pid);
+      assert.equal((await memory(label + ' critical'))?.pid, baseline.gpu.pid);
     }
     await cdp.detach();
-    assert.deepEqual(overBudget, [], '3D dedicated GPU memory grew by at least 192 MiB at these samples');
+    assert.deepEqual(overBudget, [], label + ' dedicated GPU memory grew by at least 192 MiB at these samples');
     return;
   }
   if (process.env.PICKER_FX_MEMORY) {

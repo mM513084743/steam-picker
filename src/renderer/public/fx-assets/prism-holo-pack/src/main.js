@@ -523,8 +523,8 @@ for (const sideSign of [-1, 1]) {
       `width:${(baseW + bulgeW).toFixed(2)}px;` +
       `top:${topInset.toFixed(2)}%;bottom:${topInset.toFixed(2)}%;` +
       `transform:translateZ(calc(var(--pack-depth)*${(Math.sin(rad) / 2).toFixed(3)}));` +
-      `clip-path:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
-      `background:color-mix(in srgb, var(--pack-color), ${mixTone});`;
+      `--gusset-clip:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
+      `--gusset-fill:color-mix(in srgb, var(--pack-color), ${mixTone});`;
 
     pack.insertBefore(el, tearFlap);
     gussetSlices.push({ el, sideSign, defaultTop: topInset });

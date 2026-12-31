@@ -626,6 +626,15 @@ html[data-studio-light="day"] .stage-backdrop-light {
   position: absolute;
 }
 
+/* 在侧片内部裁切。直接裁切随卡包旋转的侧片，会让 Chromium 为每片保留独立的遮罩图层。 */
+.gusset-slice::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--gusset-clip);
+  background: var(--gusset-fill);
+}
+
 /* ---------- 袋口彩虹喷流 ---------- */
 .jet-anchor {
   position: absolute;
