@@ -32,14 +32,23 @@ export async function checkPouchEdges(frame) {
       return {
         movingMask: slice.clipPath !== 'none',
         depth: slice.transform !== 'none',
-        polygon: paint.clipPath.startsWith('polygon('),
+        points: paint.clipPath.startsWith('polygon(')
+          ? Array.from(paint.clipPath.matchAll(/(-?[\d.]+)%/g), m => Number(m[1])) : [],
         painted: paint.content !== 'none' && paint.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-          parseFloat(paint.width) > 0 && parseFloat(paint.height) > 0,
+          parseFloat(paint.width) > 0 && parseFloat(paint.height) > 0 &&
+          paint.width === slice.width && paint.height === slice.height,
       };
     }));
   assert.equal(edges.length, 18, 'nine slices on each side of the pouch');
   assert.ok(edges.every(e => !e.movingMask), 'unexpected clip on a transformed pouch slice');
-  assert.ok(edges.every(e => e.depth && e.polygon && e.painted), 'missing curved pouch edge');
+  assert.ok(edges.every(e => e.depth && e.points.length === 30 && e.painted), 'missing curved pouch edge');
+  // The two runs of nine slices share the same depths and use mirrored X coordinates.
+  for (let i = 0; i < 9; i++) {
+    const opposite = edges[i + 9].points;
+    assert.ok(edges[i].points.every((v, j) => j % 2
+      ? v === opposite[j]
+      : Math.abs(v + opposite[j] - 100) < 0.02), 'pouch edges should be mirror images');
+  }
 }
 
 // A stalled compositor may never return a screenshot. Log the original
