@@ -251,6 +251,7 @@ function checkRollback(old, current, dir, source, seed) {
 // Keep bundled modules under the checkout for native dependency resolution.
 const workspace = fs.mkdtempSync(path.join(root, '.tmp-upgrade-'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-upgrade-'));
+const failures = [];
 try {
   const prior = JSON.parse(oldSource('package.json'));
   assert.equal(prior.version, '0.5.9');
@@ -264,7 +265,18 @@ try {
     const { checkDesktopUpgrade } = await import('./upgrade-desktop.mjs');
     await checkDesktopUpgrade(root, dir);
   }
+} catch (error) {
+  failures.push(error);
 } finally {
-  fs.rmSync(workspace, { recursive: true, force: true });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // On Windows, Electron files may stay locked briefly after the last window.
+  // Preserve the original error and always attempt both independent cleanups.
+  for (const temp of [workspace, dir]) {
+    try {
+      await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    } catch (error) {
+      failures.push(error);
+    }
+  }
 }
+if (failures.length === 1) throw failures[0];
+if (failures.length) throw new AggregateError(failures, 'Upgrade test and temporary file cleanup errors');

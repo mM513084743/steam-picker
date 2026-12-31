@@ -1,6 +1,6 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -218,10 +218,8 @@ export async function checkDesktopUpgrade(root, dir) {
     assert.deepEqual(errors, []);
     console.log('PASS upgraded desktop, mode switch, restart, full calendar, no duplicate batches', all.length);
   } catch (error) {
-    if (page && !page.isClosed()) {
-      console.error((await page.locator('body').innerText().catch(() => '')).slice(-500), errors);
-      await shot('failure').catch(() => {});
-    }
+    console.error('Upgrade desktop check failed', error, errors);
+    await captureFailure(page, () => shot('failure'));
     throw error;
   } finally {
     if (app) await app.close();

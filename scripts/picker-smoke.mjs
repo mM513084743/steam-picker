@@ -1,6 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
 import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -946,20 +946,7 @@ try {
   console.log('PASS', output);
 } catch (e) {
   console.error(e.message, 'Screenshots:', output, errors);
-  if (w && !w.isClosed()) {
-    // A stalled software compositor may never return a failure screenshot.
-    let timer;
-    try {
-      console.log((await w.locator('body').innerText()).slice(-430));
-      await Promise.race([shot('error'), new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Error('capture timed out')), desktopTimeout);
-      })]);
-    } catch (err) {
-      console.warn('Failure screenshot unavailable:', err.message);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  await captureFailure(w, () => shot('error'), desktopTimeout);
   throw e;
 } finally {
   await app?.close();

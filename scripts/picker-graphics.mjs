@@ -22,3 +22,20 @@ export async function checkGraphics(env, app, page) {
   assert.deepEqual(contexts, [false, false]);
   console.log('PASS hardware acceleration disabled, neither WebGL version available');
 }
+
+// A stalled compositor may never return a screenshot. Log the original
+// failure first and bound the time spent gathering further evidence.
+export async function captureFailure(page, takeScreenshot, timeout = 10000) {
+  if (!page || page.isClosed()) return;
+  let timer;
+  try {
+    console.error((await page.locator('body').innerText({ timeout: 3000 }).catch(() => '')).slice(-500));
+    await Promise.race([takeScreenshot(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('capture timed out')), timeout);
+    })]);
+  } catch (error) {
+    console.warn('Failure screenshot unavailable:', error.message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
