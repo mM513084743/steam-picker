@@ -109,6 +109,7 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
         sort_as: '',
         owner_steamids: [...owners],
         owner_unknown: owners.size === 0,
+        family_shared: !owners.size && (g.family_shared || prev?.family_shared === true),
         owned_by_me: isOwn || Boolean(prev?.owned_by_me),
         exclude_reason: prev?.exclude_reason ?? 0,
         rt_time_acquired: prev?.rt_time_acquired ?? 0,
@@ -171,11 +172,11 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
 
   let message: string;
   if (deps.allowDirectBuild) {
-    message = `${createdProfile ? '已通过 Steam Web API 新建账号档案' : '已通过 Steam Web API 同步自己的游戏库'}：共 ${totalImported ?? standard.games.length} 款游戏（自己拥有 ${standard.games.length} 款${extras.length ? `，玩过的家庭共享 ${extras.length} 款` : ''}），时长已精确同步。`;
+    message = `${createdProfile ? '已通过 Steam Web API 新建账号档案' : '已通过 Steam Web API 同步自己的游戏库'}：共 ${totalImported ?? standard.games.length} 款游戏（自己拥有 ${standard.games.length} 款${extras.length ? `，额外返回 ${extras.length} 款` : ''}），时长已精确同步。`;
   } else if (trustDecision === 'verify') {
     message = `交叉验证通过：额外返回的 ${checked} 款共享游戏全部与家庭共享时长吻合，已开启「把家庭共享时长算作我的」。`;
   } else if (trustDecision === 'reject') {
-    message = `交叉验证未通过：${checked} 款共享游戏中只有 ${matched} 款与家庭共享时长吻合，已关闭「把家庭共享时长算作我的」（保留为未知；自己购买的游戏仍使用 API 时长）。`;
+    message = `交叉验证未通过：${checked} 款共享游戏中只有 ${matched} 款与家庭共享时长吻合，已关闭「把家庭共享时长算作我的」（保留为未知；自己拥有的游戏仍使用 API 时长）。`;
   } else {
     message = '缺少可供交叉验证的家庭库记录，已更新 API 返回的时长，其他游戏的时长设置保持不变。';
   }

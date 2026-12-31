@@ -234,6 +234,9 @@ export function SnapshotImporter({ onImported, onCommitting }: {
             </div>
           </div>
 
+          {!!preview.ownerUnknown && (
+            <p>另有 {preview.ownerUnknown} 款归属未知，已计入总数。</p>
+          )}
           {preview.sameAsActive ? (
             <div className="alert alert-info">
               该文件属于当前账号档案（{preview.steamidMasked}）：导入会用新文件更新该档案，不会与其他账号合并。

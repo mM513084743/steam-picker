@@ -185,6 +185,7 @@ function buildPreview(ctx: AppContext, snapshot: import('../shared/types').Famil
     appCount: counts.total,
     ownedByMe: counts.owned,
     familyOnly: counts.familyOnly,
+    ownerUnknown: counts.ownerUnknown,
     familyPlayable: counts.familyPlayable,
     sharingExcluded: counts.sharingExcluded,
     generatedAt: snapshot.generated_at,

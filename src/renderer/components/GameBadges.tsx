@@ -1,10 +1,15 @@
 import type { GameView } from '../../shared/types';
+import { ownershipLabel } from '../lib/format';
+
+export function OwnershipBadge({ game }: { game: GameView }) {
+  const style = game.ownedByMe ? 'badge-owned' : game.familyOnly ? 'badge-family' : 'badge-warn';
+  return <span className={'badge ' + style}>{ownershipLabel(game)}</span>;
+}
 
 export function OwnerBadges({ game }: { game: GameView }) {
   return (
     <>
-      {game.ownedByMe && <span className="badge badge-owned">自己拥有</span>}
-      {game.familyOnly && <span className="badge badge-family">家庭共享</span>}
+      <OwnershipBadge game={game} />
       {game.both && (
         <span className="badge badge-both" title={`${game.ownerCount} 位家庭成员拥有`}>
           多人共有

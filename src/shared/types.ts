@@ -11,7 +11,9 @@ export interface ProbeApp {
   name: string;
   sort_as: string;
   owner_steamids: string[];
+  /** No owner IDs were supplied. The API may still identify the license. */
   owner_unknown?: boolean;
+  family_shared?: boolean;
   playtime_unknown?: boolean;
   owned_by_me: boolean;
   exclude_reason: number;
@@ -105,7 +107,7 @@ export interface GameView {
   displayAlias: { id: number; nameZh: string; source: string } | null;
   ownedByMe: boolean;
   ownerCount: number;
-  /** 没有任何自己是所有者的记录 */
+  /** 仅他人拥有或 API 明确标注共享。归属未知时与 ownedByMe 均为 false。 */
   familyOnly: boolean;
   /** 自己拥有且也有家庭成员拥有 */
   both: boolean;
@@ -146,6 +148,7 @@ export interface LibraryStats {
   total: number;
   owned: number;
   familyOnly: number;
+  ownerUnknown: number;
   both: number;
   playable: number;
   familyPlayable: number;
@@ -214,6 +217,7 @@ export interface SnapshotPreview {
   appCount?: number;
   ownedByMe?: number;
   familyOnly?: number;
+  ownerUnknown?: number;
   familyPlayable?: number;
   sharingExcluded?: number;
   generatedAt?: string;

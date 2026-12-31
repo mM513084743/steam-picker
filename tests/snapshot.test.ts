@@ -150,6 +150,7 @@ describe('previewCounts', () => {
       total: 4,
       owned: 2,
       familyOnly: 2,
+      ownerUnknown: 0,
       familyPlayable: 1,
       sharingExcluded: 1,
     });

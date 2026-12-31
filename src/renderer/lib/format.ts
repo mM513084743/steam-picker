@@ -1,4 +1,8 @@
-import type { PlaytimeSource } from '../../shared/types';
+import type { GameView, PlaytimeSource } from '../../shared/types';
+
+export function ownershipLabel(game: Pick<GameView, 'ownedByMe' | 'familyOnly'>): string {
+  return game.ownedByMe ? '自己拥有' : game.familyOnly ? '家庭共享' : '归属未知';
+}
 
 export function formatPlaytime(minutes: number | null, source: PlaytimeSource = 'family'): string {
   if (source === 'unknown' || minutes === null || minutes === undefined) return '时长未知';

@@ -21,7 +21,7 @@ import {
 import type { GameView, LibraryResponse } from '../../shared/types';
 import { formatPlaytime, isNonGame, storeTypeLabel } from '../lib/format';
 import { GameCover } from '../components/GameCover';
-import { InstalledBadge, OwnerBadges, UserBadges } from '../components/GameBadges';
+import { InstalledBadge, OwnerBadges, OwnershipBadge, UserBadges } from '../components/GameBadges';
 
 type SourceFilter = 'all' | 'owned' | 'family';
 type StatusFilter =
@@ -47,7 +47,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'completed', label: '已通关' },
   { value: 'blacklisted', label: '永久排除' },
   { value: 'excluded', label: '暂不支持家庭共享' },
-  { value: 'unplayable', label: '不可玩（家庭共享受限）' },
+  { value: 'unplayable', label: '暂不可玩' },
   { value: 'missingZh', label: '缺少中文名' },
   { value: 'tagsMissing', label: '标签/中文名待同步' },
   { value: 'nonGame', label: '非游戏（原声音乐 / DLC / 工具等）' },
@@ -79,7 +79,7 @@ function useElementWidth<T extends HTMLElement>(enabled: boolean) {
 
 function cardFlag(game: GameView): string | null {
   if (isNonGame(game.storeType)) return `非游戏 · ${storeTypeLabel(game.storeType)}`;
-  if (!game.playable) return '不可玩 · 家庭共享受限';
+  if (!game.playable) return game.familyOnly ? '不可玩 · 家庭共享受限' : '暂不可玩';
   if (game.ownedByMe && game.sharingExcluded) return '自己拥有 · 不参与共享';
   return null;
 }
@@ -481,9 +481,7 @@ function GameCard({ game, onOpen }: { game: GameView; onOpen: (appid: number) =>
       <div className="game-card-cover">
         <GameCover appid={game.appid} name={game.name} />
         <div className="card-badges-tl">
-          <span className={`badge ${game.ownedByMe ? 'badge-owned' : 'badge-family'}`}>
-            {game.ownedByMe ? '自己拥有' : '家庭共享'}
-          </span>
+          <OwnershipBadge game={game} />
           {game.both && <span className="badge badge-both">共有</span>}
         </div>
         <div className="card-badges-tr">

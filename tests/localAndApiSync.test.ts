@@ -194,12 +194,36 @@ describe('Steam Web API 直连单人建库', () => {
     expect(active?.steamid).toBe(fakeSteamId);
     const lib = db.getLibrary(active!.id);
     expect(lib.games).toHaveLength(2);
-    expect(lib.games.find(g => g.appid === 1145360)?.familyOnly).toBe(true);
+    expect(lib.games.find(g => g.appid === 1145360)).toMatchObject({
+      familyOnly: true, ownerCount: 0, playtimeMinutes: 90, playtimeSource: 'api',
+    });
     const backup = validateAndNormalizeSnapshot(db.exportSnapshot(active!.id));
-    expect(backup.ok && backup.snapshot.apps.find(g => g.appid === 1145360)?.owned_by_me).toBe(false);
+    expect(backup.ok && backup.snapshot.apps.find(g => g.appid === 1145360)).toMatchObject({
+      family_shared: true, owned_by_me: false, owner_steamids: [],
+    });
     expect(lib.games.find((g) => g.appid === 367520)?.playtimeMinutes).toBe(320);
     db.close();
   });
+});
+
+it('API 额外返回游戏且没有共享标记时只更新时长，不推断共享', async () => {
+  const db = new AppDatabase(':memory:');
+  try {
+    const games = [
+      { appid: 1, playtime_forever: 10 }, { appid: 2, playtime_forever: 15 },
+      { appid: 3, playtime_forever: 25, family_shared: 'false' },
+    ];
+    const fetchImpl = async (url: string) => Response.json({ response: {
+      games: url.includes('include_family_licenses=1') ? games : games.slice(0, 1),
+    } });
+    const result = await syncOwnedGames({ db, profileId: null, apiKey: 'a'.repeat(32),
+      steamid: '76561197960265729', allowDirectBuild: true, fetchImpl });
+    expect(result.ok).toBe(true);
+    db.setPlaytimeTrusted(result.profileId!, true);
+    const lib = db.getLibrary(result.profileId!);
+    expect(lib.stats).toMatchObject({ owned: 1, familyOnly: 0, ownerUnknown: 2 });
+    expect(lib.games.map(g => g.playtimeMinutes)).toEqual([10, 15, 25]);
+  } finally { db.close(); }
 });
 
 it.each(['local','api'])('%s 增量同步保留已知的家庭成员归属', async source => {

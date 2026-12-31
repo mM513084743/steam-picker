@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { GameView } from '../../shared/types';
-import { formatPlaytime } from '../lib/format';
+import { formatPlaytime, ownershipLabel } from '../lib/format';
 import { GameCover } from '../components/GameCover';
 import './libraryOverview.css';
 
@@ -308,7 +308,7 @@ export function LibraryOverview({
                   <div className="lo-treasure-cover">
                     <GameCover appid={game.appid} name={game.name} className="lo-cover-img" />
                     <div className="lo-cover-badges">
-                      <span className="lo-chip">{game.ownedByMe ? '自己拥有' : '家庭共享'}</span>
+                      <span className="lo-chip">{ownershipLabel(game)}</span>
                       {game.installed && <span className="lo-chip is-installed">已安装</span>}
                     </div>
                     {game.metadata?.positive != null && (

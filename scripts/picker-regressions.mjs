@@ -616,4 +616,9 @@ export async function checkPickerAudit(ctx) {
     assert.equal(await test('alias-preview').count(), 0);
     console.log('PASS S3 account change discarded alias preview');
   }
+
+  if (ctx.critical || run('ownership')) {
+    const { checkOwnership } = await import('./picker-ownership.mjs');
+    await checkOwnership({ ...ctx, bootPicker, draw, ids });
+  }
 }

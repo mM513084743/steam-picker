@@ -1276,7 +1276,7 @@ function ApiKeyPanel({
           disabled={!boot.activeProfile}
           onChange={(e) => setCreateProfile(e.target.checked)}
         />
-        <span>同时把 API 返回的新增游戏（以及玩过的家庭共享游戏）直接写入档案（单人账号无需先导入游戏库文件）</span>
+        <span>同时把 API 返回的新增游戏写入档案（单人账号无需先导入游戏库文件）</span>
       </label>
       <label className="check-row">
         <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
@@ -1307,7 +1307,7 @@ function ApiKeyPanel({
                 <strong>{summary.familyReturned} 个</strong>
               </div>
               <div>
-                <span className="muted small">额外返回的共享游戏</span>
+                <span className="muted small">额外返回的游戏</span>
                 <strong>{summary.extraCount} 个</strong>
               </div>
               <div>
@@ -1321,13 +1321,13 @@ function ApiKeyPanel({
                 <strong>{summary.updatedOwn}</strong>
               </div>
               <div>
-                <span className="muted small">更新共享游戏时长</span>
+                <span className="muted small">更新额外返回的游戏时长</span>
                 <strong>{summary.updatedShared}</strong>
               </div>
               <div>
                 <span className="muted small">交叉验证</span>
                 <strong className={summary.trustVerified ? 'text-green' : ''}>
-                  {summary.trustVerified ? '通过' : summary.extraCount > 0 ? '未通过' : '无法判定（无额外游戏）'}
+                  {summary.trustVerified ? '通过' : summary.extraPlaytimeMatched < summary.extraPlaytimeChecked ? '未通过' : '无法判定（样本不足）'}
                 </strong>
               </div>
               <div>

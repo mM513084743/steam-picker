@@ -140,6 +140,7 @@ export function parseSharedApps(bytes: Uint8Array, mySteamId: string): ProbeApp[
       name: firstString(app, 6),
       sort_as: firstString(app, 7),
       owner_steamids: ownerSteamIds,
+      ...(ownerSteamIds.length ? {} : { owner_unknown: true }),
       owned_by_me: ownerSteamIds.includes(mySteamId),
       exclude_reason: Number(firstVarint(app, 10, 0n)),
       rt_time_acquired: Number(firstVarint(app, 11, 0n)),
@@ -367,13 +368,14 @@ async function runOnce(deps: Required<Pick<FamilyExportDeps, 'fetchImpl' | 'stea
 
   const apps = best.apps;
   const own = apps.filter((a) => a.owned_by_me);
-  const familyOnly = apps.filter((a) => !a.owned_by_me);
+  const familyOnly = apps.filter((a) => !a.owned_by_me && a.owner_steamids.length > 0);
   const playableFamilyOnly = familyOnly.filter((a) => a.exclude_reason === 0);
   const excluded = apps.filter((a) => a.exclude_reason !== 0);
   const summary = {
     total_apps: apps.length,
     owned_by_me: own.length,
     family_only: familyOnly.length,
+    owner_unknown: apps.length - own.length - familyOnly.length,
     playable_family_only: playableFamilyOnly.length,
     excluded_or_unavailable: excluded.length,
     member_count: group.members.length,

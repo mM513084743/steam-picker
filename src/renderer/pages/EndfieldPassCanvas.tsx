@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { GameView } from '../../shared/types';
+import { ownershipLabel } from '../lib/format';
 
 export function EndfieldPassCanvas({ game, index }: { game: GameView; index: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -30,7 +31,7 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
 
     const statusLine = [
       game.installed ? '已安装' : '未安装',
-      game.ownedByMe ? '自己拥有' : '家庭共享',
+      ownershipLabel(game),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -137,7 +138,7 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
       canvas.removeEventListener('contextrestored', draw);
       showPoster();
     };
-  }, [game.appid, game.name, game.nameOriginal, game.installed, game.ownedByMe, firstTag, division, index]);
+  }, [game.appid, game.name, game.nameOriginal, game.installed, game.ownedByMe, game.familyOnly, firstTag, division, index]);
 
   return (
     <canvas

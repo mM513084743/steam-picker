@@ -341,7 +341,7 @@ export async function fetchOwnedGames(
         name: typeof rec.name === 'string' ? rec.name : '',
         playtime_forever: Math.max(0, Math.trunc(Number(rec.playtime_forever) || 0)),
         rtime_last_played: Math.max(0, Math.trunc(Number(rec.rtime_last_played) || 0)),
-        family_shared: Boolean(rec.family_shared),
+        family_shared: rec.family_shared === true || rec.family_shared === 1 || rec.family_shared === '1',
       });
     }
   }

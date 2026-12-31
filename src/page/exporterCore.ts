@@ -1,6 +1,6 @@
 /** 书签脚本 / 控制台脚本 / 油猴脚本共用的导出逻辑（运行在 Steam 商店页面）。 */
 import { describeGatewayError, runFamilyExport } from '../core/familyGateway';
-import { hasCjk } from '../core/snapshot';
+import { hasCjk, previewCounts } from '../core/snapshot';
 import type { FamilySnapshot } from '../shared/types';
 import { detectSteamIdOnPage, refreshSteamSession } from './browserHelpers';
 
@@ -125,16 +125,14 @@ export async function runExporter(): Promise<FamilySnapshot | null> {
       };
     }
     downloadReport(report);
-    const total = report.apps.length;
-    const owned = report.apps.filter((a) => a.owner_steamids.includes(steamId)).length;
-    const familyOnly = total - owned;
-    const familyPlayable = report.apps.filter((a) => !a.owner_steamids.includes(steamId) && a.exclude_reason === 0).length;
+    const { total, owned, familyOnly, familyPlayable, ownerUnknown } = previewCounts(report.apps, steamId);
     const zh = report.apps.filter((a) => hasCjk(a.name)).length;
-    console.log('[Steam抽选器] 导出完成：', { total, owned, familyOnly, familyPlayable, zh });
+    console.log('[Steam抽选器] 导出完成：', { total, owned, familyOnly, familyPlayable, ownerUnknown, zh });
     showPanel(
       '导出完成',
       [
         `共 ${total} 款游戏：自己拥有 ${owned} 款，家庭共享 ${familyOnly} 款（其中可玩 ${familyPlayable} 款）。`,
+        ...(ownerUnknown ? [`另有 ${ownerUnknown} 款归属未知，已计入总数。`] : []),
         '已下载 steam_family_probe_report.json。',
         '请回到 Steam 游戏抽选器，在「同步与设置 → 游戏库文件导入」中导入该文件。',
         '文件包含家庭成员 SteamID，请勿公开上传。',

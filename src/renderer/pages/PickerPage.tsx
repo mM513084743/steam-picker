@@ -52,7 +52,7 @@ import {
 } from '../../core/batch';
 import type { GameView, LibraryResponse, PickerMeta } from '../../shared/types';
 import { getApi, cleanError } from '../api';
-import { formatPlaytime } from '../lib/format';
+import { formatPlaytime, ownershipLabel } from '../lib/format';
 import { useToast } from '../components/Toast';
 import { usePickerShortcuts } from './pickerShortcuts';
 import { initialPreferences } from './pickerLegacy';
@@ -1132,7 +1132,7 @@ function Picker({
                               {item.rarity && <b title="卡面稀有度，不影响游戏抽中概率">{item.rarity} · </b>}
                               <Monitor />
                               {g.installed ? '已安装' : '未安装'}
-                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {g.ownedByMe ? '自己拥有' : '家庭共享'}
+                              {g.tags[0] ? ' · ' + g.tags[0].name : ''} · {ownershipLabel(g)}
                             </small>
                             <span
                               title={

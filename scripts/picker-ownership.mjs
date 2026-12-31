@@ -1,0 +1,66 @@
+/** Synthetic profile only. Run last so earlier cases keep their original accounts. */
+import assert from 'node:assert/strict';
+
+export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, load, shot}) {
+  const sample = JSON.parse(snapshot('76561197960265731'));
+  const other = '76561197960265732';
+  sample.members.push({ steamid: other, role: 2 });
+  const shared = [], unknown = [];
+  for (const [i, app] of sample.apps.entries()) {
+    if (i % 3 === 0) continue;
+    app.owned_by_me = false;
+    app.owner_unknown = i % 3 === 2;
+    app.owner_steamids = app.owner_unknown ? [] : [other];
+    (app.owner_unknown ? unknown : shared).push(app.appid);
+  }
+  const preview = await w.evaluate(text => window.steamPicker.previewSnapshot(text), JSON.stringify(sample));
+  assert.deepEqual([preview.appCount, preview.ownedByMe, preview.familyOnly, preview.ownerUnknown], [18, 6, 6, 6]);
+  const imported = await w.evaluate(text => window.steamPicker.importSnapshot(text), JSON.stringify(sample));
+  assert.ok(imported.ok);
+  // The first visit seeds this new profile's full, validated preferences.
+  await w.reload();
+  await w.getByTestId('picker-page').waitFor();
+  const saveGroup = (name, members) => w.evaluate(async ({name, members}) => {
+    const api = window.steamPicker;
+    const profile = (await api.getBootstrap()).activeProfile.id;
+    await api.groups(profile, {op:'save', group:{id:0, mode:'manual', name, members}});
+  }, {name, members});
+  await saveGroup('空组', []);
+  await bootPicker({pack:'forest', scene:'any', size:5});
+  const markers = w.locator('.pool-markers button');
+  assert.equal(await markers.count(), 13);
+  const source = async (value, count) => {
+    await btn('筛选').click();
+    const select = w.getByLabel('游戏来源');
+    await select.selectOption(value);
+    await w.getByText('当前范围 18 款 · 符合条件 ' + count + ' 款', {exact:true}).waitFor();
+    if (value === 'family') await shot('only-family-preview');
+    await btn('应用筛选').click();
+    await select.waitFor({ state:'hidden' });
+    assert.equal((await load()).prefs.filters.source, value);
+    assert.equal(await w.getByTestId('candidate-count').locator('.candidate-num').innerText(), String(count));
+  };
+  await source('owned', 6);
+  await source('family', 6);
+  await draw(5);
+  const picks = await ids();
+  assert.equal(picks.length, 5);
+  assert.ok(picks.every(id => shared.includes(id)));
+  assert.ok((await w.locator('.pk-info small').allInnerTexts()).every(text => text.includes('家庭共享')));
+  await source('all', 18);
+
+  await saveGroup('待核实', unknown);
+  await bootPicker({pack:'forest'});
+  assert.equal(await markers.count(), 14);
+  await w.locator('.pool-markers').getByRole('button', {name:'私藏别录'}).click();
+  const groups = w.getByLabel('切换自定义分组');
+  await groups.waitFor();
+  assert.deepEqual(await groups.locator('option').allTextContents(), ['待核实']);
+  await draw(5);
+  assert.ok((await ids()).every(id => unknown.includes(id)));
+  const labels = await w.locator('.pk-info small').allInnerTexts();
+  assert.equal(labels.length, 5);
+  assert.ok(labels.every(text => text.includes('归属未知') && !text.includes('家庭共享')));
+  await shot('unknown-source');
+  console.log('PASS ownership preview 6/6/6, source filtering, empty groups and unknown-only collection');
+}

@@ -422,7 +422,7 @@ export function rankPool(
       if (elapsed !== null && elapsed >= 0 && elapsed < 7) apply('recent', '近期玩过');
       if (g.installed) apply('installed', '已安装');
       if (g.ownedByMe) apply('owned', '自己拥有');
-      else apply('family', '家庭共享');
+      else if (g.familyOnly) apply('family', '家庭共享');
       add('个人偏好', clamp(pref.mult, 0.25, 5));
       if (cold && p.cooling === 'reduce') apply('cool', '近期冷却');
     }

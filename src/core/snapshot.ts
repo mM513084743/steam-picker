@@ -102,7 +102,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
   }
   if (!steamid) return { ok: false, errors };
 
-  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; unknownTime: boolean; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
+  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; shared: boolean; unknownTime: boolean; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
 
   for (let i = 0; i < rawApps.length; i++) {
     const item = rawApps[i];
@@ -138,6 +138,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
     const existing = merged.get(appidNum);
     if (existing) {
       for (const o of owners) existing.owners.add(o);
+      existing.shared ||= rec.family_shared === true;
       if (!existing.name && name) existing.name = name;
       continue;
     }
@@ -145,6 +146,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       name: name || `App ${appidNum}`,
       sortAs: typeof rec.sort_as === 'string' ? rec.sort_as.slice(0, 300) : '',
       owners,
+      shared: rec.family_shared === true,
       unknownTime: rec.playtime_unknown === true,
       exclude: toSafeInt(rec.exclude_reason),
       acquired: toSafeInt(rec.rt_time_acquired),
@@ -167,6 +169,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       sort_as: g.sortAs,
       owner_steamids: [...g.owners],
       ...(g.owners.size ? {} : { owner_unknown: true }),
+      ...(!g.owners.size && g.shared ? { family_shared: true } : {}),
       ...(g.unknownTime ? { playtime_unknown: true } : {}),
       owned_by_me: g.owners.has(steamid),
       exclude_reason: g.exclude,
@@ -202,16 +205,18 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
 export function previewCounts(apps: ProbeApp[], steamid: string) {
   let owned = 0;
   let familyOnly = 0;
+  let ownerUnknown = 0;
   let familyPlayable = 0;
   let sharingExcluded = 0;
   for (const app of apps) {
     const isMine = app.owner_steamids.includes(steamid);
     if (isMine) owned++;
+    else if (!app.owner_steamids.length && app.family_shared !== true) ownerUnknown++;
     else {
       familyOnly++;
       if (app.exclude_reason === 0) familyPlayable++;
       else sharingExcluded++;
     }
   }
-  return { total: apps.length, owned, familyOnly, familyPlayable, sharingExcluded };
+  return { total: apps.length, owned, familyOnly, ownerUnknown, familyPlayable, sharingExcluded };
 }
