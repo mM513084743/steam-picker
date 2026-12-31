@@ -104,9 +104,7 @@ $('#brandLogo').textContent = PACK_BRAND.logo;
 $('#backLogo').textContent = PACK_BRAND.logo;
 $('#tearLabel').textContent = PACK_BRAND.tearHint;
 $('#footLeft').textContent = PACK_BRAND.footerLeft;
-$('#footRight').textContent = PACK_BRAND.footerRight;
 $('#microSpec').textContent = PACK_BRAND.microSpec;
-$('#backBlurb').innerHTML = PACK_BRAND.backHeadline.replace(/\n/g, '<br>');
 $('#backSpec').textContent = PACK_BRAND.backSpec;
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -195,7 +193,6 @@ window.addEventListener('message', (e) => {
     delete document.documentElement.dataset.packPending;
     // The first pack must be initialized only after the parent has supplied its results.
     switchPackTheme(requestedThemeKey);
-    grabZone.setAttribute('aria-label', `卡包内有 ${liveSteamCards.length} 款游戏，点击或拖动拆包`);
     if (openedByKeyboard) grabZone.focus();
   } else if (data.type === 'prism-set-theme' && typeof data.theme === 'string') {
     requestedThemeKey = data.theme;
@@ -1918,6 +1915,13 @@ function enterFreshPack(fallback = false) {
   }
 
   currentPackRoll = generatePackRoll({ forceGod: luckArmed });
+  // The final pack can contain fewer games than the requested draw size.
+  const count = currentPackRoll.entries.length;
+  $('#footRight').textContent = PACK_BRAND.footerRight(count);
+  $('#backBlurb').replaceChildren(PACK_BRAND.backHeadline(count), document.createElement('br'), PACK_BRAND.backTagline);
+  const description = `卡包内有 ${count} 款游戏`;
+  grabZone.setAttribute('aria-label', `${description}，点击或拖动拆包`);
+  vesselCanvas?.setAttribute('aria-label', `3D ${description}，按回车或空格开盒`);
 
   pack.style.setProperty('--pack-color', currentTheme.color);
   pack.style.setProperty('--pack-highlight', currentTheme.highlight);

@@ -1,5 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
+import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
 import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -70,15 +71,32 @@ const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
 const immersiveExit = () => w.getByRole('button', { name: /退出沉浸/ });
 async function openImmersiveCards(batch) {
   const frame = immersiveFrame();
-  const pack = frame.locator(`#grabZone[aria-label^="卡包内有 ${batch.items.length} 款游戏"]`);
+  const count = batch.items.length;
+  const pack = frame.locator(`#grabZone[aria-label^="卡包内有 ${count} 款游戏"]`);
   await pack.waitFor({ state:'attached', timeout: 12000 });
   const embedded = w.frames().find(child => child.url().includes('/prism-holo-pack/index.html'));
+  // The initial 3D flag records intent. Failed models or contexts can still
+  // replace the box with a tearable wrapper for the same batch.
+  await embedded.waitForFunction(() => document.documentElement.dataset.vessel3d === '0' ||
+    (document.documentElement.dataset.vessel3d === '1' && window.__vessel3d?.isReady()), null, { timeout: 12000 });
+  assert.equal(await frame.locator('#footRight').textContent(), count + (count === 1 ? ' PICK CARD' : ' PICK CARDS'));
+  assert.equal(await frame.locator('#backBlurb').evaluate(el => el.firstChild?.textContent),
+    count + (count === 1 ? ' Curated Steam Game' : ' Curated Steam Games'));
+  assert.equal(await frame.locator('#vesselCanvas').getAttribute('aria-label'),
+    `3D 卡包内有 ${count} 款游戏，按回车或空格开盒`);
   if (await frame.locator('html[data-vessel3d="1"]').count()) {
-    await embedded.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout: 12000 });
+    assert.notEqual(env.PICKER_NO_GPU, '1', 'no-GPU pack must fall back to tearing');
     await frame.locator('#vesselCanvas').press('Enter');
   } else {
     // The moving pack accepts keyboard input once its entrance finishes.
     await w.waitForTimeout(1050);
+    if (env.PICKER_NO_GPU === '1') {
+      const theme = await frame.locator('html').getAttribute('data-pack-theme');
+      if (['balatro', 'rhine', 'apple'].includes(theme)) {
+        assert.equal(await frame.locator('#pack > .pouch-face').first().evaluate(el => getComputedStyle(el).backdropFilter), 'none');
+        await shot('fallback-' + theme + '-print');
+      }
+    }
     await pack.press('Enter');
   }
   await frame.locator('.card[data-card-id]').first().waitFor({ timeout: 12000 });
@@ -141,8 +159,7 @@ async function boot() {
         (env.PICKER_DECK || env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
-      ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
-      ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
+      ...graphicsArgs(env),
       ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
       entry,
     ],
@@ -153,6 +170,7 @@ async function boot() {
   w = await app.firstWindow();
   w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
+  await checkGraphics(env, app, w);
   if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
     if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
   });
@@ -927,12 +945,21 @@ try {
   }
   console.log('PASS', output);
 } catch (e) {
+  console.error(e.message, 'Screenshots:', output, errors);
   if (w && !w.isClosed()) {
-    console.log((await w.locator('body').innerText()).slice(-430));
-    await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
+    // A stalled software compositor may never return a failure screenshot.
+    let timer;
+    try {
+      console.log((await w.locator('body').innerText()).slice(-430));
+      await Promise.race([shot('error'), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('capture timed out')), desktopTimeout);
+      })]);
+    } catch (err) {
+      console.warn('Failure screenshot unavailable:', err.message);
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  console.log(errors);
-  console.error(e.message, 'Screenshots:', output);
   throw e;
 } finally {
   await app?.close();

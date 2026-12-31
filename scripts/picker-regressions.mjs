@@ -98,6 +98,31 @@ export async function checkPickerAudit(ctx) {
     if (await mode.getAttribute('aria-pressed') !== 'true') await mode.click();
   };
 
+  if (run('print')) {
+    // Draw through the 18-title fixture. The last wrapper must advertise the
+    // remaining games, while "again" continues to describe the requested limit.
+    const initial = (await load()).prefs ?? {};
+    await bootPicker({pack:'forest', scene:'any', equal:true, cooling:'off', revealSpeed:0.25});
+    const seen = new Set();
+    for (const [requested, actual] of [[1,1], [10,10], [10,7]]) {
+      await direct(requested, '沉浸');
+      await w.locator('.pk-immersive-overlay').waitFor();
+      const batch = (await load()).history[0];
+      assert.equal(batch.options.size, requested);
+      assert.equal(batch.items.length, actual);
+      for (const item of batch.items) seen.add(item.id);
+      await openImmersiveCards(batch);
+      assert.equal(await immersiveFrame().locator('#againBtn').textContent(), '再来一包（最多 ' + requested + ' 款）');
+      await w.locator('.pk-immersive-exit').click();
+      await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
+      await waitForBatch(actual);
+      assert.deepEqual(await ids(), batch.items.map(item => item.id));
+    }
+    assert.equal(seen.size, 18);
+    await bootPicker({equal:false, cooling:'reduce', ...initial});
+    console.log('PASS C039 wrapper front, back, accessible count, next limit and revealed cards (1, 10, last 7)');
+  }
+
   if (run('pool')) {
     await bootPicker({pack:'forest', scene:'any'});
     const banner = w.locator('.pool-banner');

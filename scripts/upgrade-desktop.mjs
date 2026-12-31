@@ -1,5 +1,6 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
+import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -55,10 +56,7 @@ export async function checkDesktopUpgrade(root, dir) {
     app = await _electron.launch({
       executablePath: createRequire(import.meta.url)('electron'), cwd: root, env,
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-        ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
-        // Windows can still create WebGL via the Microsoft Basic Render Driver.
-        ...(env.PICKER_UPGRADE_NO_GPU === '1' ? ['--disable-gpu', '--disable-webgl', '--disable-software-rasterizer'] :
-          env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []), root],
+        ...graphicsArgs(env), root],
     });
     page = await app.firstWindow();
     page.on('pageerror', error => errors.push(error.message));
@@ -70,14 +68,7 @@ export async function checkDesktopUpgrade(root, dir) {
     }), profile);
     await test('picker-page').waitFor();
     assert.equal(await test('mode-full').count(), 0);
-    if (env.PICKER_UPGRADE_NO_GPU === '1') {
-      assert.equal(await app.evaluate(({ app }) => app.isHardwareAccelerationEnabled()), false);
-      const contexts = await page.evaluate(() => ['webgl', 'webgl2'].map(
-        type => !!document.createElement('canvas').getContext(type),
-      ));
-      assert.deepEqual(contexts, [false, false]);
-      console.log('PASS hardware acceleration disabled, neither WebGL version available');
-    }
+    await checkGraphics(env, app, page);
     const boot = await page.evaluate(() => window.steamPicker.getBootstrap());
     assert.equal(boot.dbPath, database);
     assert.equal(boot.profiles.length, 2);

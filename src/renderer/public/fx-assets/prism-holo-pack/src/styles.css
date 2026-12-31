@@ -2334,6 +2334,9 @@ html[data-pack-theme="endfield"] .action-btn {
   border: 1px solid #161616 !important;
 }
 
+/* The Rhine and Apple pouches appear only when the 3D box is unavailable.
+   Use gradients alone: blurring the background on every moving strip can
+   stall software compositing before the cards finish dealing. */
 /* ---------- 3. RHINE LAB (Alabaster Frosted Optical Sleeve + Amber Seal) ---------- */
 html[data-pack-theme="rhine"] {
   --stage-bg: #eae5e1;
@@ -2347,7 +2350,6 @@ html[data-pack-theme="rhine"] .stage-backdrop {
 html[data-pack-theme="rhine"] .pouch-face {
   background:
     linear-gradient(155deg, rgba(255, 253, 250, 0.72), rgba(232, 224, 216, 0.56)) !important;
-  backdrop-filter: blur(18px) saturate(1.1);
   border: 1px solid rgba(31, 29, 27, 0.24) !important;
   color: #1f1d1b !important;
 }
@@ -2398,7 +2400,6 @@ html[data-pack-theme="apple"] .pouch-face {
   border-radius: 26px !important;
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.24), rgba(125, 211, 252, 0.12) 45%, rgba(192, 132, 252, 0.18) 100%) !important;
-  backdrop-filter: blur(22px) saturate(185%);
   border: 1.5px solid rgba(255, 255, 255, 0.36) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 26px 64px rgba(0, 0, 0, 0.45) !important;
 }
