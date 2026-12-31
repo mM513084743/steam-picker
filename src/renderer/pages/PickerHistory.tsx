@@ -68,7 +68,7 @@ export function PickerHistory({
       {(calendar ? archive?.history ?? [] : recent.slice(0, recentBatchLimit)).map((h) => (
         <div className="pk-rule" data-batch-key={h.key} key={h.key}>
           <small>
-            {formatDateTime(h.at)} · {h.scene.name} · 参与抽卡 {h.count} 款
+            {formatDateTime(h.at)} · {h.scene.name} · 候选 {h.count} 款
           </small>
           <div className="pk-tags">
             {h.items.map((x) => (

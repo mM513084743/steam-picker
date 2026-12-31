@@ -62,7 +62,7 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   });
   const save = btn('保存并抽 4 款');
   await save.click();
-  await w.getByText(/模拟抽卡写入失败/).first().waitFor();
+  await w.getByText(/抽卡未保存，已保留原结果，请重试。.*模拟抽卡写入失败/).first().waitFor();
   const failed = await load();
   assert.deepEqual(failed.prefs, original.prefs);
   assert.deepEqual(failed.history, original.history);

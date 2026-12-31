@@ -115,7 +115,7 @@ type Props = {
   groups?: Group[];
   games: GameView[];
   count: number;
-  newRound: boolean;
+  countLabel: '本轮可抽' | '本轮剩余' | '新一轮可抽';
   busy: boolean;
   date?: string;
   onPool: (id: PoolId, group?: number) => void;
@@ -126,7 +126,7 @@ type Props = {
 };
 
 export function PoolBanner({
-  pools, current, prefs, quotes, groups, games, count, newRound, busy, date, onPool, onApply, onOpen, children, context,
+  pools, current, prefs, quotes, groups, games, count, countLabel, busy, date, onPool, onApply, onOpen, children, context,
 }: Props) {
   const [dialog, show] = useState<'directory' | 'confessions' | 'odds' | null>(null);
   const close = () => show(null);
@@ -187,8 +187,8 @@ export function PoolBanner({
                 onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
                 {groups?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>}
-            {count || newRound ? (
-              <span>{prefs.equal ? '完全随机' : '智能加权'} <span aria-hidden="true">·</span> {newRound ? '新一轮可抽' : '本轮剩余'} <b>{count}</b> 款</span>
+            {count || countLabel === '新一轮可抽' ? (
+              <span>{prefs.equal ? '完全随机' : '智能加权'} <span aria-hidden="true">·</span> {countLabel} <b>{count}</b> 款</span>
             ) : (
               <>
                 <strong>没有符合条件的游戏</strong>

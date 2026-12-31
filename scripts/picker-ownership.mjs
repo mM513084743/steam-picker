@@ -42,11 +42,20 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   };
   await source('owned', 6);
   await source('family', 6);
+  await w.locator('.pool-summary').filter({hasText:'本轮可抽 6 款'}).waitFor();
   await draw(5);
   const picks = await ids();
   assert.equal(picks.length, 5);
   assert.ok(picks.every(id => shared.includes(id)));
   assert.ok((await w.locator('.pk-info small').allInnerTexts()).every(text => text.includes('家庭共享')));
+  await draw(1);
+  assert.deepEqual([...picks, ...await ids()].sort(), [...shared].sort());
+  await btn('换卡池').click();
+  await w.locator('.pool-summary').filter({hasText:'新一轮可抽 6 款'}).waitFor();
+  const count = w.getByTestId('candidate-count');
+  assert.equal(await count.getAttribute('title'), '新一轮可抽');
+  assert.equal(await count.locator('.candidate-num').innerText(), '6');
+  await shot('new-round');
   await source('all', 18);
 
   await saveGroup('待核实', unknown);

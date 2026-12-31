@@ -181,6 +181,7 @@ window.addEventListener('message', (e) => {
   if (data.type === 'prism-set-cards' && typeof data.batchKey === 'string' && Array.isArray(data.cards) && data.cards.length) {
     canDrawAgain = data.canDrawAgain;
     againBtn.disabled = !canDrawAgain;
+    againBtn.textContent = Number.isInteger(data.drawSize) ? `再来一包（最多 ${data.drawSize} 款）` : '再来一包';
     if (liveBatchKey === data.batchKey) return;
     liveBatchKey = data.batchKey;
     liveSteamCards = data.cards;
@@ -1189,7 +1190,10 @@ function shakePackPeek() {
   }
 
   const label = isGodPack ? '欧皇全闪气息' : PEEK_RARITY_NAMES[topRarity];
-  gestureHint.textContent = `验包感应：封口透出【${label}】· 拖动顶部撕开`;
+  const grade = isEmbedMode && currentPackRoll.entries.find(({ def }) => def.rarity === topRarity)?.def.rarityLabel;
+  gestureHint.textContent = grade
+    ? `本批最高卡面等级 ${grade} · ${label}`
+    : `验包感应：封口透出【${label}】· 拖动顶部撕开`;
   gestureHint.classList.remove('hidden');
 }
 
@@ -1332,7 +1336,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<div class="ap-island"><i class="ap-orb"></i><span>SPATIAL · ${cardDef.rarityLabel}</span></div>` +
         `<div class="ap-glass-dock">` +
-        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark}</span></div>` +
+        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark ?? ''}</span></div>` +
         `<p class="ap-trait">${cardDef.trait || en}</p>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +

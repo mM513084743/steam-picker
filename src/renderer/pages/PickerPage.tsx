@@ -263,6 +263,7 @@ function Picker({
   );
   const poster = browsing || !cards.length;
   const newRound = pos >= 0 && !remaining.length && !!pool.items.length;
+  const countLabel = newRound ? '新一轮可抽' : pos < 0 ? '本轮可抽' : '本轮剩余';
   const featured = useMemo(() => poster && !entering
     ? leadingGames(nextPool).map(item => byId.get(item.id)!)
     : [], [poster, entering, nextPool, byId]);
@@ -554,7 +555,13 @@ function Picker({
       return;
     }
     const { batch: next, shown, prefs } = plan;
-    await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) });
+    try {
+      await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) });
+    } catch (error) {
+      const note = remove ? '补卡未保存，仍可撤销刚才的操作。'
+        : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
+      throw new Error(note + cleanError(error));
+    }
     if (!remove) setUndo(null);
     const updated = advanceRound(plan, timeline, pos, seen);
     setStore(s => applyBatch(s, plan, updated.timeline));
@@ -858,6 +865,7 @@ function Picker({
           lowPerf={!!p.lowPerf}
           sound={p.sound}
           canDrawAgain={canDrawImmersive}
+          drawSize={p.size}
           onDrawAgain={() => drawNow(p.size, p, 'immersive')}
           onLaunchGame={(id) => launchGameById(id, immersivePack.key)}
           onOpenDetail={(id) => detail(id)}
@@ -899,7 +907,9 @@ function Picker({
                   <button disabled={busy} onClick={() => detail(selectedVisible ? selected : cards[0].id, true)}>对比候选</button>
                 )}
                 <button className="pk-outline" aria-label="筛选" title="调整抽卡范围" onClick={() => open('filters')}>
-                  <SlidersHorizontal />筛选 · <span data-testid="candidate-count" title="本轮剩余"><span className="candidate-num">{remaining.length}</span> 款</span>
+                  <SlidersHorizontal />筛选 · <span data-testid="candidate-count" title={countLabel}>
+                    {newRound && '新一轮 '}<span className="candidate-num">{nextPool.length}</span> 款
+                  </span>
                   {filterCount > 0 && <span className="pk-filter-mark" title="已筛选" aria-hidden="true" />}
                 </button>
               </>
@@ -993,10 +1003,10 @@ function Picker({
           <p role="status">正在抽卡……</p>
         ) : poster ? (
           <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={collections}
-            games={featured} count={nextPool.length} newRound={newRound} date={quoteDay} busy={busy}
+            games={featured} count={nextPool.length} countLabel={countLabel} date={quoteDay} busy={busy}
             onPool={switchPool} onApply={apply} onOpen={open}
             context={
-              lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，切换卡池将开始新一轮</span>
+              lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，切换卡池或更改抽卡条件将开始新一轮</span>
                 : !cards.length && pos >= 0 ? <>
                     <span>本批已没有可选游戏</span>
                     {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}

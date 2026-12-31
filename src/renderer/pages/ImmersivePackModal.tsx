@@ -15,6 +15,7 @@ interface Props {
   sound: boolean;
   lowPerf: boolean;
   canDrawAgain: boolean;
+  drawSize: number;
   onDrawAgain: () => void;
   onLaunchGame?: (appid: number) => void;
   onOpenDetail?: (appid: number) => void;
@@ -22,7 +23,10 @@ interface Props {
 }
 
 function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
-  const rarity = ({N:'common',R:'rare',SR:'holo',SSR:'ultra',UR:'secret'} as const)[grade];
+  const [rarity, rarityMark] = ({
+    N: ['common', '◆'], R: ['rare', '◆◆'], SR: ['holo', '◆◆◆'],
+    SSR: ['ultra', '★★★'], UR: ['secret', '✦✦✦'],
+  } as const)[grade];
   return {
     id: `steam-${g.appid}`,
     appid: g.appid,
@@ -30,6 +34,7 @@ function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
     serial: String(index + 1).padStart(2, '0'),
     rarity,
     rarityLabel: grade,
+    rarityMark,
     name: g.name,
     tag: g.tags[0]?.name || (g.installed ? '已安装' : 'Steam 游戏'),
     fullArtImage: `steamcover://poster/${g.appid}`,
@@ -45,6 +50,7 @@ export function ImmersivePackModal({
   sound,
   lowPerf,
   canDrawAgain,
+  drawSize,
   onDrawAgain,
   onLaunchGame,
   onOpenDetail,
@@ -67,11 +73,12 @@ export function ImmersivePackModal({
 
   useEffect(() => setZoomedAppid(null), [batchKey]);
 
+  const pack = useMemo(() => ({
+    type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain, drawSize,
+  }), [batchKey, cardPayloads, canDrawAgain, drawSize]);
   useEffect(() => {
-    frameRef.current?.contentWindow?.postMessage(
-      { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
-    );
-  }, [batchKey, cardPayloads, canDrawAgain]);
+    frameRef.current?.contentWindow?.postMessage(pack, '*');
+  }, [pack]);
 
   useEffect(() => {
     soundEngine.stopAllChannels();
@@ -87,9 +94,7 @@ export function ImmersivePackModal({
       if (e.source !== frameRef.current?.contentWindow || !e.data || typeof e.data !== 'object') return;
       if (e.data.type === 'prism-ready') {
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme }, '*');
-        frameRef.current?.contentWindow?.postMessage(
-          { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
-        );
+        frameRef.current?.contentWindow?.postMessage(pack, '*');
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-sound', enabled: sound }, '*');
       } else if (e.data.type === 'prism-close') {
         onClose();
@@ -118,7 +123,7 @@ export function ImmersivePackModal({
       window.removeEventListener('message', onMsg);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, onDrawAgain, batchKey, cardPayloads, canDrawAgain, sound, theme, zoomedAppid]);
+  }, [onClose, onDrawAgain, batchKey, pack, canDrawAgain, sound, theme, zoomedAppid]);
 
   const handleSwitch = (next: ThemeBundle) => {
     if (next === theme) return;
@@ -155,7 +160,7 @@ export function ImmersivePackModal({
             </button>
           ))}
         </div>
-        <button type="button" className="pk-immersive-exit" onClick={onClose}>
+        <button type="button" className="pk-immersive-exit" title="返回选卡后，可锁定游戏或点「就玩这款」" onClick={onClose}>
           退出沉浸 · 返回选卡（Esc）
         </button>
       </div>

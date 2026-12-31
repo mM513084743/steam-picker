@@ -124,6 +124,8 @@ describe('海报与卡池目录', () => {
     }));
     expect([...html.matchAll(/title="游戏 (\d+)"/g)].map(m => Number(m[1]))).toEqual([11, 3, 6, 9]);
     expect(html).toContain('本期权重靠前');
+    expect(html).toContain('不等于抽中概率');
+    expect(html).toContain('1,000 条');
   });
 
   it('公示只展示下一抽的候选，耗尽重开时排除锁卡，完全随机时不暗示权重', () => {
@@ -138,6 +140,7 @@ describe('海报与卡池目录', () => {
       games: fresh.map(x => games[x.id - 1]), equal: true, onClose: vi.fn(),
     }));
     expect(html).toContain('候选展示');
+    expect(html).toContain('按游戏库顺序');
     expect(html).not.toContain('权重靠前');
     expect(html).not.toContain('游戏 1');
     expect(html).toContain('游戏 2');
@@ -150,6 +153,7 @@ describe('直接抽卡与锁卡', () => {
 
   it('四档直接可抽，呈现模式独立，偏好允许 2–10 款', () => {
     expect(drawTiers.map(t => t.size)).toEqual([1, 3, 5, 10]);
+    expect(drawTiers.every(t => t.detail.startsWith('¥0 · '))).toBe(true);
     expect(drawTiers[3].detail).toBe('¥0 · 库内抽取');
     for (const mode of ['quick', 'immersive'] as const) {
       const html = renderToStaticMarkup(createElement(DrawControls, { mode, onMode: vi.fn(), onDraw: vi.fn(), disabled: false }));

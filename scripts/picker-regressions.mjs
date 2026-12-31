@@ -492,6 +492,12 @@ export async function checkPickerAudit(ctx) {
     for (const [theme, name] of Object.entries(themes)) {
       await w.locator('.pk-immersive-switcher').getByRole('button', {name, exact:true}).click();
       await stage.locator('html[data-pack-theme="' + theme + '"]').waitFor();
+      if (theme === 'forest') {
+        await stage.locator('#grabZone[aria-label^="卡包内有 5 款游戏"]').waitFor({state:'attached'});
+        await stage.locator('#shakeBtn').click();
+        await stage.locator('#gestureHint').filter({hasText:'本批最高卡面等级 UR'}).waitFor();
+        await shot('peek-' + theme);
+      }
       await openImmersiveCards(batch);
       const images = await stage.locator('.card[data-card-id]').evaluateAll(nodes =>
         Object.fromEntries(nodes.map(n => [n.dataset.cardId.slice('steam-'.length),
@@ -499,10 +505,28 @@ export async function checkPickerAudit(ctx) {
       check(theme, batch, images);
       await stage.locator('#againBtn').waitFor({timeout:16000});
       await shot('backs-' + theme);
+      assert.equal(await stage.locator('#againBtn').innerText(), '再来一包（最多 5 款）');
+      if (await stage.locator('#flipAllBtn').isVisible()) await stage.locator('#flipAllBtn').click();
+      const faces = stage.locator('.card[data-card-id].front-visible');
+      await faces.nth(4).waitFor();
+      const displayed = await faces.evaluateAll(nodes => nodes.map(el => ({
+        id: Number(el.dataset.cardId.slice('steam-'.length)),
+        label: el.getAttribute('aria-label'), text: el.querySelector('.card-face').innerText,
+        mark: el.querySelector('.ap-badge')?.innerText,
+      })));
+      for (const { id, rarity } of batch.items) {
+        const card = displayed.find(c => c.id === id);
+        assert.ok(card?.label.includes('，' + rarity), theme + ' ' + rarity);
+        assert.doesNotMatch(card.text, /\b(undefined|null|NaN)\b/, theme);
+        if (theme === 'apple') {
+          assert.equal(card.mark, {N:'◆', R:'◆◆', SR:'◆◆◆', SSR:'★★★', UR:'✦✦✦'}[rarity]);
+        }
+      }
+      if (theme === 'apple') await shot('faces-apple');
     }
     await w.locator('.pk-immersive-exit').click();
     assert.deepEqual((await load()).history[0], batch);
-    console.log('PASS C030 ordinary and immersive card backs, 6 themes x 5 grades, unchanged batch');
+    console.log('PASS C030/C038 backs, faces, peek and next pack size, 6 themes x 5 grades, unchanged batch');
   }
 
   if (run('scene')) {

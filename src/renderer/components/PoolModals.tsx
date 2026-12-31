@@ -6,6 +6,7 @@ import { Art } from '../pages/PickerPanels';
 import { Modal } from './Modal';
 
 type Close = { onClose: () => void };
+const applyHint = '抽卡条件有变化时，将开始新一轮';
 
 export function PoolDirectory({ pools, current, prefs, onPool, onApply, onManage, onClose }: Close & {
   pools: readonly Pool[];
@@ -32,7 +33,7 @@ export function PoolDirectory({ pools, current, prefs, onPool, onApply, onManage
           <div className="pool-shortcuts">
             <strong>快捷组合</strong>
             {prefs.plans.map(({ name, ...plan }) => (
-              <button key={name} onClick={() => onApply({ ...prefs, scope: undefined, minScore: undefined, goal: 'any', ...plan })}>
+              <button key={name} title={applyHint} onClick={() => onApply({ ...prefs, scope: undefined, minScore: undefined, goal: 'any', ...plan })}>
                 {name}
               </button>
             ))}
@@ -41,7 +42,7 @@ export function PoolDirectory({ pools, current, prefs, onPool, onApply, onManage
         <div className="pool-shortcuts">
           <button onClick={onManage}><SlidersHorizontal />情景管理<ChevronRight /></button>
           {prefs.custom.filter(s => s.favorite).map(s => (
-            <button key={s.id} onClick={() => onApply({ ...prefs, scene: s.id, size: s.size || prefs.size })}>{s.name}</button>
+            <button key={s.id} title={applyHint} onClick={() => onApply({ ...prefs, scene: s.id, size: s.size || prefs.size })}>{s.name}</button>
           ))}
         </div>
       </div>
@@ -64,6 +65,7 @@ export function PoolConfessions({ onClose, onHistory }: Close & { onHistory: () 
           <p>每次说「下次一定」，库存都记得。</p>
           <button type="button" onClick={onHistory}><Search aria-hidden="true" />抽卡历史</button>
         </div>
+        <p>趣味规则展示，暂不累计或保存。不会扣款，也不影响下一批抽卡。</p>
         <table>
           <thead><tr><th scope="col">卡面</th><th scope="col">初次跳过</th><th scope="col">又跳过了</th><th scope="col">屡次跳过</th></tr></thead>
           <tbody>
@@ -75,7 +77,6 @@ export function PoolConfessions({ onClose, onHistory }: Close & { onHistory: () 
             ))}
           </tbody>
         </table>
-        <p>趣味规则展示，暂不累计或保存。不会扣款，也不影响下一批抽卡。</p>
         <p>想和库存和好？点卡片上的「就玩这款」。</p>
       </div>
     </Modal>
@@ -95,9 +96,12 @@ export function PoolOdds({ games, equal, onClose }: Close & { games: GameView[];
           <tbody><tr>{Object.entries(rarityRates).map(([grade, rate]) =>
             <td key={grade}>{rate.toFixed(1)}%</td>)}</tr></tbody>
         </table>
-        <p>稀有度在选定游戏后独立判定，仅影响卡面镀膜与特效，绝不暗改实际抽中哪款游戏。</p>
-        <p>高好评大作的 SR、SSR、UR 概率会微幅上浮，最高 +10%（相对值，例如 UR 从 1.0% 到 1.1%）。好评率较低时也会小幅下调，差额由 R 调整，N 不变。</p>
+        <p>先抽游戏，再定卡面等级。等级只影响卡面和特效。</p>
+        <p>好评率高于 80% 时，SR、SSR、UR 的概率略有上调，低于 80% 时略有下调。评价越多，调整越明显，达到 1,000 条后不再增加。相对增减最多 10%（如 UR 从 1.0% 升至 1.1%），差额由 R 调整，N 不变。</p>
         <h4>{equal ? '候选展示' : '本期权重靠前'}</h4>
+        {!!games.length && <p>{equal
+          ? '完全随机，按游戏库顺序展示最多 4 款候选。'
+          : '权重会影响入选机会，不等于抽中概率，也不保证抽到。'}</p>}
         {games.length ? (
           <ol className="pool-leaders">
             {games.slice(0, 4).map(game => (
