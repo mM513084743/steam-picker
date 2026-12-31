@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+// A trailing backslash escapes the closing quote of a Windows Electron argument.
+const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const previous = '648c25ee38d6840e0731db2826af8725bbf56083';
 const require = createRequire(import.meta.url);
 const oldSource = file => execFileSync('git', ['show', previous + ':' + file], {

@@ -1,6 +1,7 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
 import { createRequire } from 'node:module';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -120,8 +121,18 @@ export async function checkDesktopUpgrade(root, dir) {
     assert.equal(saved.history.length, Math.min(observed.size, 200));
     assert.equal(saved.history[0].key, previous);
     assert.ok(saved.history[0].items.every(item => item.rarity));
-    await app.close();
+    // Close the last window as a player would, including the normal database
+    // checkpoint. Wait for the process, not just the renderer, before restart.
+    const closing = performance.now();
+    const exited = once(app.process(), 'exit', { signal: AbortSignal.timeout(30000) });
+    await app.evaluate(({ BrowserWindow }) => {
+      const [win] = BrowserWindow.getAllWindows();
+      setImmediate(() => win.close());
+    });
+    const [code, signal] = await exited;
     app = undefined;
+    assert.deepEqual([code, signal], [0, null]);
+    console.log('PASS main window closed, process exit in ms', Math.round(performance.now() - closing));
     assert.equal(await start(), id);
     assert.deepEqual((await load(id)).history, saved.history);
     // The recent window is capped at 200 entries. Also read each calendar
