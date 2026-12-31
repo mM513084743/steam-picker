@@ -26,20 +26,49 @@ async function colors(locator) {
   });
 }
 
-async function sampleWindow(app, rect, xs, ys) {
+// Chromium can return the previous offscreen frame even after requestAnimationFrame.
+// Sample only a frame displaying the current marker, regardless of its contrast.
+let sampleId = 0;
+async function sampleWindow(app, w, rect, xs, ys) {
+  const marker = [24, 240, 8 + 7 * (sampleId++ % 32)];
+  const point = await w.evaluate(rgb => {
+    const dot = document.createElement('div');
+    dot.id = 'sample-marker';
+    dot.style.cssText = 'all:initial; position:fixed; left:16px; top:16px; width:8px; height:8px;' +
+      'pointer-events:none; z-index:2147483647';
+    dot.style.background = 'rgb(' + rgb.join(',') + ')';
+    (document.querySelector('dialog:modal') || document.body).append(dot);
+    // A filtered dialog can be the containing block for fixed elements.
+    const { x, y, width, height } = dot.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  }, marker);
+  try {
+    const until = Date.now() + 4000;
+    do {
+      await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const samples = await sampleFrame(app, { ...rect, marker, point }, xs, ys);
+      if (samples) return samples;
+    } while (Date.now() < until);
+    throw new Error('Missing fresh frame for pixel sampling');
+  } finally {
+    await w.evaluate(() => document.getElementById('sample-marker')?.remove());
+  }
+}
+
+async function sampleFrame(app, rect, xs, ys) {
   return app.evaluate(async ({BrowserWindow,nativeImage}, {box,xs,ys}) => {
     const page = BrowserWindow.getAllWindows()[0].webContents;
     const bitmap = nativeImage.createFromBuffer((await page.capturePage(undefined, {stayHidden:true})).toPNG());
     const {width,height} = bitmap.getSize();
     const pixels = bitmap.toBitmap();
-    const samples = [];
-    for (const u of xs) for (const v of ys) {
-      const x = Math.floor((box.x + box.width*u) * width / box.viewWidth);
-      const y = Math.floor((box.y + box.height*v) * height / box.viewHeight);
-      const i = 4 * (x + y*width);
-      samples.push([pixels[i+2],pixels[i+1],pixels[i]]);
-    }
-    return samples;
+    const pixel = (x, y) => {
+      const col = Math.floor(x * width / box.viewWidth);
+      const row = Math.floor(y * height / box.viewHeight);
+      const i = 4 * (col + row * width);
+      return [pixels[i+2], pixels[i+1], pixels[i]];
+    };
+    if (pixel(...box.point).some((v, i) => Math.abs(v - box.marker[i]) > 2)) return null;
+    return xs.flatMap(u => ys.map(v => pixel(box.x + box.width*u, box.y + box.height*v)));
   }, {box:rect,xs,ys});
 }
 
@@ -54,8 +83,7 @@ async function textContrast(app, w, locator) {
     return {x:r.x,y:r.y,width:r.width,height:r.height,viewWidth:innerWidth,viewHeight:innerHeight};
   });
   try {
-    await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const samples = await sampleWindow(app, rect, [0.35,0.5,0.65,0.8], [0.05,0.5,0.95]);
+    const samples = await sampleWindow(app, w, rect, [0.35,0.5,0.65,0.8], [0.05,0.5,0.95]);
     const alpha = opacity * ink[3] / 255;
     return Math.min(...samples.map(base =>
       contrast(base.map((v,i) => v + (ink[i] - v)*alpha),base)));
@@ -176,7 +204,7 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
     };
   });
   // The synthetic logo has a flat centre. A visible but empty layer must fail.
-  const [painted] = await sampleWindow(app, rect, [0.5], [0.5]);
+  const [painted] = await sampleWindow(app, w, rect, [0.5], [0.5]);
   assert.equal(rgba[3], 255);
   assert.ok(painted.every((v,i) => Math.abs(v-rgba[i]) <= 12),
     'Restored pass missing from window: ' + JSON.stringify({painted, rgba}));
@@ -264,6 +292,9 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
           .map(button => Number(button.dataset.count)));
       assert.deepEqual(sizes, [1,3,5,10]);
     }
+    const rims = await w.locator('.pool-tiers button').evaluateAll(nodes =>
+      nodes.map(node => getComputedStyle(node).borderColor));
+    assert.deepEqual(rims, Array(4).fill('rgba(255, 255, 255, 0.32)'), theme + ' draw button rims');
     for (const count of [1,3,5,10]) {
       const tier = w.locator(`.pool-tiers button[data-count="${count}"]`);
       for (const line of ['strong', 'small']) {

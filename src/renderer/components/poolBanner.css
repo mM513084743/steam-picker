@@ -746,7 +746,6 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 .pool-tiers button[data-count='1'] {
   background: linear-gradient(135deg, #fffdf1, #e6decb);
   color: #242521;
-  border-color: #ffffff52;
   --key-edge: #9b937f;
   --relief-hi: rgba(68, 60, 44, .28);
   --relief-lo: rgba(255, 255, 252, .88);
@@ -771,7 +770,6 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
 .pool-tiers button[data-count='10'] {
   background: var(--pool-ten);
   color: var(--pool-ten-ink);
-  border-color: #ffffff52;
   --key-edge: #785826;
   /* Keep ten-pull typography crisp with zero dark top ghosting and soft warm bottom rim. */
   --relief-hi: rgba(195, 161, 99, 0);
@@ -785,8 +783,8 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
     0 .8px 0 var(--relief-lo, rgba(6, 13, 28, .68));
 }
 .pool-tiers button:disabled :is(strong, small) { text-shadow: none; }
-body[data-theme='balatro'] .pool-tiers button:enabled { --key-edge: #0d1c19; border: 2px solid #0d1c19; }
-body[data-theme='endfield'] .pool-tiers button:enabled { --key-edge: #161616; border: 1px solid #161616; }
+body[data-theme='balatro'] .pool-tiers button:enabled { --key-edge: #0d1c19; border-width: 2px; }
+body[data-theme='endfield'] .pool-tiers button:enabled { --key-edge: #161616; }
 .pool-tiers button:disabled {
   opacity: 1;
   filter: grayscale(.92);
