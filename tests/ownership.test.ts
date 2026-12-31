@@ -80,6 +80,58 @@ describe('归属、共享许可和游戏来源', () => {
     expect(db.getLibrary(other).stats.ownerUnknown).toBe(1);
   });
 
+  it('仅同账号的本地导出快照可带回精确分钟，零分钟有效，不覆盖目标库已有的 API 时长', () => {
+    const { profileId } = db.importSnapshot(sample, { source:'import' });
+    const apply = (target: AppDatabase, id: number, minutes: number) => target.applyOwnedApiSync(id, {
+      standard:[], extras:[{appid:3, playtime_forever:0}, {appid:4, playtime_forever:minutes}],
+      trustDecision:'inconclusive', syncedAt:100,
+    });
+    apply(db, profileId, 90);
+    const copy = validateAndNormalizeSnapshot(JSON.parse(JSON.stringify(db.exportSnapshot(profileId))));
+    if (!copy.ok) throw Error(copy.errors.join());
+    const stored = copy.snapshot;
+    expect(stored.apps.find(g => g.appid === 4)).toMatchObject({ api_playtime_minutes:90, rt_playtime_raw:0 });
+    const fresh = new AppDatabase(':memory:');
+    try {
+      const id = fresh.importSnapshot(stored, {source:'import'}).profileId;
+      const read = (appid: number) => fresh.getLibrary(id).games.find(g => g.appid === appid);
+      expect(fresh.getProfile(id)?.lastSyncSource).toBe('db_export');
+      expect(read(3)).toMatchObject({playtimeSource:'api', playtimeMinutes:0, familyOnly:false});
+      expect(read(4)).toMatchObject({playtimeSource:'api', playtimeMinutes:90, familyOnly:true});
+      apply(fresh, id, 120);
+      fresh.importSnapshot(stored, {source:'import'});
+      expect(read(4)?.playtimeMinutes).toBe(120);
+      const other = fresh.importSnapshot({...stored, steamid:OTHER}, {source:'import'}).profileId;
+      expect(fresh.getLibrary(other).games.find(g => g.appid === 4)?.playtimeMinutes).toBeNull();
+    } finally { fresh.close(); }
+  });
+
+  it('普通文件、无效分钟和已标为未知的记录均不能生成 API 时长', () => {
+    const apps = [
+      { ...unknown(10), api_playtime_minutes: -1 }, { ...unknown(11), api_playtime_minutes: 2.5 },
+      { ...unknown(12), api_playtime_minutes: '90' }, { ...unknown(13), api_playtime_minutes: 90, playtime_unknown: true },
+    ];
+    const raw = { ...sample, apps, summary:{transport_used:'db-export', api_playtime_steamid:ME} };
+    const checked = validateAndNormalizeSnapshot(raw);
+    if (!checked.ok) throw Error(checked.errors.join());
+    expect(checked.snapshot.apps.every(g => g.api_playtime_minutes === undefined)).toBe(true);
+    const id = db.importSnapshot(makeSnapshot(ME, [{ ...licensed, api_playtime_minutes:90 }]), {source:'import'}).profileId;
+    expect(db.getLibrary(id).games[0]).toMatchObject({playtimeMinutes:null, playtimeSource:'unknown'});
+  });
+
+  it('共享证据和同步时长在同一事务内写入，任一失败时都不更新', () => {
+    const { profileId } = db.importSnapshot(makeSnapshot(ME, [unknown(1), unknown(2)]), { source:'import' });
+    db.raw().exec(`CREATE TRIGGER reject_second BEFORE INSERT ON shared_licenses WHEN NEW.appid = 2
+      BEGIN SELECT RAISE(ABORT, 'test license failure'); END;`);
+    expect(() => db.applyOwnedApiSync(profileId, {
+      standard:[], extras:[1, 2].map(appid => ({ appid, playtime_forever:42, family_shared:true })),
+      trustDecision:'inconclusive', syncedAt:100,
+    })).toThrow('test license failure');
+    const { stats, games } = db.getLibrary(profileId);
+    expect(stats.ownerUnknown).toBe(2);
+    expect(games.every(g => g.playtimeMinutes === null)).toBe(true);
+  });
+
   it('重复行合并后以实际拥有者优先，错误的布尔标记不算共享', () => {
     const result = validateAndNormalizeSnapshot({
       ...sample, apps: [unknown(4), licensed, makeApp({ appid: 4 }), { ...unknown(3), family_shared: 'false' }],

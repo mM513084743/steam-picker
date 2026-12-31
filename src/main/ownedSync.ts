@@ -164,8 +164,8 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     : checked > 0 && checked === extras.length ? 'verify' : 'inconclusive';
 
   const applied = db.applyOwnedApiSync(targetProfileId, {
-    standard: standard.games.map((g) => ({ appid: g.appid, playtime_forever: g.playtime_forever })),
-    extras: extras.map((g) => ({ appid: g.appid, playtime_forever: g.playtime_forever })),
+    standard: standard.games,
+    extras,
     trustDecision,
     syncedAt: nowSec(),
   });

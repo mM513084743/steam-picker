@@ -102,7 +102,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
   }
   if (!steamid) return { ok: false, errors };
 
-  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; shared: boolean; unknownTime: boolean; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
+  const merged = new Map<number, { name: string; sortAs: string; owners: Set<string>; shared: boolean; unknownTime: boolean; apiMinutes?: number; exclude: number; acquired: number; lastPlayed: number; playtime: number; appType: number; firstIndex: number }>();
 
   for (let i = 0; i < rawApps.length; i++) {
     const item = rawApps[i];
@@ -148,6 +148,8 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       owners,
       shared: rec.family_shared === true,
       unknownTime: rec.playtime_unknown === true,
+      apiMinutes: typeof rec.api_playtime_minutes === 'number' && Number.isSafeInteger(rec.api_playtime_minutes) &&
+        rec.api_playtime_minutes >= 0 ? rec.api_playtime_minutes : undefined,
       exclude: toSafeInt(rec.exclude_reason),
       acquired: toSafeInt(rec.rt_time_acquired),
       lastPlayed: toSafeInt(rec.rt_last_played),
@@ -171,6 +173,7 @@ export function validateAndNormalizeSnapshot(raw: unknown): SnapshotValidation {
       ...(g.owners.size ? {} : { owner_unknown: true }),
       ...(!g.owners.size && g.shared ? { family_shared: true } : {}),
       ...(g.unknownTime ? { playtime_unknown: true } : {}),
+      ...(!g.unknownTime && g.apiMinutes !== undefined ? { api_playtime_minutes: g.apiMinutes } : {}),
       owned_by_me: g.owners.has(steamid),
       exclude_reason: g.exclude,
       rt_time_acquired: g.acquired,

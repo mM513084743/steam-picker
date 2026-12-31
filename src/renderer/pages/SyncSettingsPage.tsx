@@ -98,6 +98,7 @@ function sourceLabel(source: string | null): string {
   if (source === 'embedded') return '内嵌 Steam 登录同步';
   if (source === 'browser_owned') return '浏览器导入个人游戏库';
   if (source === 'import') return '导入游戏库文件';
+  if (source === 'db_export') return '导入本地档案快照';
   if (source === 'web_api') return 'Steam Web API 直连';
   if (source === 'local_vdf') return '本机 Steam 免登录建库';
   return source ?? '—';

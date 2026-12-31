@@ -15,6 +15,8 @@ export interface ProbeApp {
   owner_unknown?: boolean;
   family_shared?: boolean;
   playtime_unknown?: boolean;
+  /** Database exports only. Never substitute this for the raw family clock. */
+  api_playtime_minutes?: number;
   owned_by_me: boolean;
   exclude_reason: number;
   rt_time_acquired: number;
