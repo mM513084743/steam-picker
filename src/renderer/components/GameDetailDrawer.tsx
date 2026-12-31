@@ -311,12 +311,12 @@ export function GameDetailDrawer({
                       {!game.ownedByMe && !game.familyOnly
                         ? '归属未知，能否游玩请以 Steam 为准'
                         : game.familyOnly
-                        ? game.excludeReason === 0
-                          ? '家庭共享，可正常游玩'
-                          : '只有家庭成员拥有，且该游戏暂不支持家庭共享'
-                        : game.excludeReason === 0
-                          ? '自己拥有，可参与家庭共享'
-                          : '自己拥有（不参与家庭共享，自己可正常玩）'}
+                          ? game.excludeReason === 0
+                            ? '家庭共享，可正常游玩'
+                            : '只有家庭成员拥有，且该游戏暂不支持家庭共享'
+                          : game.excludeReason === 0
+                            ? '自己拥有，可参与家庭共享'
+                            : '自己拥有（不参与家庭共享，自己可正常玩）'}
                     </span>
                   </div>
                   <div className="kv">

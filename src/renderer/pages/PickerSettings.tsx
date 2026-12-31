@@ -232,7 +232,10 @@ export function Settings({
           <Labeled label="游戏来源">
             <Select
               value={f.source}
-              options={{ all: '全部来源', owned: '自己拥有', family: '仅家庭共享' }}
+              options={{
+                all: games.some(g => !g.ownedByMe && !g.familyOnly) ? '全部来源（含归属未知）' : '全部来源',
+                owned: '自己拥有', family: '仅家庭共享',
+              }}
               onChange={(source) => filter({ source })}
             />
           </Labeled>

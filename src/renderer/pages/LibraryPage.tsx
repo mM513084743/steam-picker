@@ -349,7 +349,7 @@ export function LibraryPage({
           onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
           aria-label="按拥有来源筛选"
         >
-          <option value="all">全部来源</option>
+          <option value="all">{info.matches.get('ownerUnknown')?.size ? '全部来源（含归属未知）' : '全部来源'}</option>
           <option value="owned">自己拥有</option>
           <option value="family">家庭共享（他人拥有）</option>
         </select>

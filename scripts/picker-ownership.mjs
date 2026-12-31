@@ -45,6 +45,7 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   const source = async (value, count) => {
     await btn('筛选').click();
     const select = w.getByLabel('游戏来源');
+    assert.equal(await select.locator('option[value="all"]').innerText(), '全部来源（含归属未知）');
     await select.selectOption(value);
     await w.getByText('当前范围 18 款 · 符合条件 ' + count + ' 款', {exact:true}).waitFor();
     if (value === 'family') await shot('only-family-preview');
