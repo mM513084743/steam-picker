@@ -7,10 +7,10 @@ import { nextDrawPool, sampleWithLocks } from '../src/core/pickerRound';
 import { rollRarity } from '../src/core/cardRarity';
 import { emptyGroup } from '../src/core/groups';
 import { DrawControls } from '../src/renderer/components/PoolBanner';
-import { PoolMotif } from '../src/renderer/components/PoolMotif';
+import { PoolMotif, PoolTitle } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, selectPool, type PoolId,
+  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, savedDrawMode, selectPool, type PoolId,
 } from '../src/renderer/lib/poolBanner';
 import { getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
@@ -27,18 +27,32 @@ const item = (id: number, weight = 1): Item => ({
 describe('海报与卡池目录', () => {
   it('所有终稿都对应独立的 SVG、色值与材质，日课保留但尚未上架', () => {
     expect(Object.keys(poolArt)).toHaveLength(15);
+    const decorations: Record<PoolId, string[]> = {
+      any: ['art-ornament', '归藏'], stock: ['逾期未玩', 'BILL #00H · PAID IN FULL · 立即兑现'],
+      relax: ['breeze-svg', '悠然'], story: ['ink-mount', '入戏'], fast: ['slash-svg', '高能'],
+      brain: ['art-frame', 'SEC·06', 'SOLVER'], daily_fortune: ['diamond-bg', '大吉'],
+      custom_collection: ['wax-seal', '亲选'], explore: ['compass-svg'], build: ['hazard-bar'],
+      round: ['inf-badge', '∞'], rediscover: ['film-strip'], coop: ['CO-OP ×4'],
+      ready: ['ready-dot', 'READY'], hard: ['ember-line'],
+    };
     const motifs = new Set<string>();
+    const labels = new Set<string>();
     for (const copy of sceneCopies) {
       const id = (copy.batchId ?? copy.id) as PoolId;
       const art = poolArt[id];
-      for (const token of [art.light, art.ink, art.glow]) expect(token).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(['scroll', 'speed', 'brief', 'ticket', 'air']).toContain(art.material);
+      for (const token of [art.mood, art.accent, art.ink, art.tag]) expect(token).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(['literary', 'kinetic', 'tactical', 'stamp', 'airy']).toContain(art.material);
       const motif = renderToStaticMarkup(createElement(PoolMotif, { id }));
-      expect(motif).toContain('<path');
+      expect(motif).toMatch(/<(path|rect|circle) /);
+      const title = renderToStaticMarkup(createElement(PoolTitle, { id, name: copy.name }));
+      expect(title).toContain('>' + copy.name + '</h2>');
+      for (const mark of decorations[id]) expect(title).toContain(mark);
+      expect(art.label).toMatch(/^[A-Z &]+$/);
+      labels.add(art.label);
       motifs.add(motif);
     }
     expect(motifs.size).toBe(15);
-    expect(poolArt.daily_fortune.seal).toEqual('大吉');
+    expect(labels.size).toBe(15);
     expect(poolDirectory(games, groups).pools.some(pool => pool.id === 'daily_fortune')).toBe(false);
     const p = defaults();
     expect(selectPool(p, 'daily_fortune', groups)).toBe(p);
@@ -167,14 +181,22 @@ describe('直接抽卡与锁卡', () => {
   const cards = Array.from({ length: 10 }, (_, i) => item(i + 1));
   const candidates = Array.from({ length: 20 }, (_, i) => item(i + 11));
 
+  it('默认和旧沉浸偏好都用正常开包，只有明确选过快速才跳过动画', () => {
+    for (const stored of [null, 'immersive', 'normal', 'other']) expect(savedDrawMode(stored)).toBe('normal');
+    expect(savedDrawMode('quick')).toBe('quick');
+  });
+
   it('四档直接可抽，呈现模式独立，偏好允许 2–10 款', () => {
     expect(drawTiers.map(t => t.size)).toEqual([1, 3, 5, 10]);
     expect(drawTiers.every(t => t.detail.startsWith('¥0 · '))).toBe(true);
     expect(drawTiers[3].detail).toBe('¥0 · 库内抽取');
-    for (const mode of ['quick', 'immersive'] as const) {
+    for (const mode of ['normal', 'quick'] as const) {
       const html = renderToStaticMarkup(createElement(DrawControls, { mode, onMode: vi.fn(), onDraw: vi.fn(), disabled: false }));
       expect(html.match(/data-count=/g)).toHaveLength(4);
       expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+      expect(html).toContain('aria-pressed="true">' + (mode === 'quick' ? '快速' : '正常'));
+      expect(html).not.toContain('沉浸');
+      expect(html).toContain('零余额消耗');
       for (const { label, detail, size } of drawTiers) {
         expect(html).toContain(label);
         expect(html).toContain('×' + size);
@@ -239,7 +261,7 @@ describe('卡池文案与基础概率', () => {
       })),
       renderToStaticMarkup(createElement(PoolOdds, { games, onClose })),
       renderToStaticMarkup(createElement(PoolConfessions, { onHistory: vi.fn(), onClose })),
-      ...['PoolBanner.tsx', 'PoolModals.tsx', 'poolBanner.css'].map(file =>
+      ...['PoolBanner.tsx', 'PoolMotif.tsx', 'PoolModals.tsx', 'poolBanner.css'].map(file =>
         readFileSync(new URL('../src/renderer/components/' + file, import.meta.url), 'utf8')),
     ].join('\n');
     expect(text).not.toMatch(/合成玉|原石|纠缠之缘|命座|干员|寻访|歪池|换一句/);

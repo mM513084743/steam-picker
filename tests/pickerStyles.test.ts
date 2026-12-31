@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { poolArt } from '../src/renderer/lib/poolBanner';
 import { THEME_BUNDLES } from '../src/renderer/fx/themeBundles';
 
 const css = ['pages/picker.css', 'styles.css', 'fx/themes.css', 'components/poolBanner.css']
@@ -74,11 +75,11 @@ describe('抽卡样式与普通文字对比度', () => {
       const [from, to] = gradient.match(/#[\da-f]{6}/gi)!.map(rgb);
       const ratios = Array.from({ length: 101 }, (_, i) =>
         contrast(fg, from.map((channel, j) => channel + (to[j] - channel) * i / 100)));
-      expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 10 ? 6.8 : 4.5);
+      expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 10 ? 6.8 : 6.5);
       if (size === 10) {
         expect(gradient).toBe('linear-gradient(135deg, #d8be84 0%, #bd9a5c 100%)');
         expect(paper['--pool-ten-ink']).toBe('#1a1306');
-        expect(button['box-shadow']).toBe('none');
+        expect(button['box-shadow']).toContain('0 3px 0 var(--key-edge)');
       }
     }
     const lock = rule(theme + ' .pk-decision')['--lock-note'] ?? tokens['--v56-border-locked'];
@@ -123,11 +124,50 @@ describe('抽卡样式与普通文字对比度', () => {
 
   it('寄语直接换句，行首装饰留在文字左边', () => {
     expect(css).not.toMatch(/\.pool-quote[^{}]*\{[^}]*animation:/);
-    for (const material of ['brief', 'air']) {
-      const quote = `[data-material='${material}'] .pool-quote`;
-      expect(rule(quote + '::before').left).toBe('0');
-      expect(parseFloat(rule(quote)['padding-left'])).toBeGreaterThan(1);
+    expect(rule('.pool-copy .quote-box').display).toBe('flex');
+    expect(rule('.quote-prefix').flex).toBe('none');
+    expect(rule('.quote-text')['line-height']).toBe('1.52');
+    for (const material of ['literary', 'kinetic', 'tactical', 'airy', 'stamp']) {
+      expect(css).toContain(`.quote-box[data-qstyle='${material}']`);
     }
+  });
+
+  it('胶囊文字、光刃两侧色散与纯色就绪标记保持可读', () => {
+    const white = rgb('#ffffff');
+    for (const art of Object.values(poolArt)) {
+      expect(contrast(white, rgb(art.tag)), art.label).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const light of [false, true]) {
+      const prefix = light ? "body:is([data-theme='endfield'], [data-theme='rhine']) " : '';
+      const ink = rgb(rule(prefix + '.pool-banner')['--sk-text']);
+      const shadows = rule(prefix + '.lockup-fast .art-title')['text-shadow'].match(/#[a-f0-9]{6}/gi)!;
+      expect(shadows).toHaveLength(2);
+      for (const shadow of shadows) expect(contrast(ink, rgb(shadow))).toBeGreaterThanOrEqual(4.5);
+      const led = rule(prefix + '.lockup-ready .ready-led');
+      expect(contrast(rgb(led.color), rgb(led.background))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(THEME_BUNDLES)('$key 沉浸开包整段底色与扫光经过时文字达到 5∶1', ({ key }) => {
+    const ink = { ...rule('.pk-top .pk-immersive-draw'), ...rule(`body[data-theme='${key}'] .pk-immersive-draw`) };
+    const color = rgb(ink['--pack-ink']);
+    const [a,b] = ['--pack-start','--pack-end'].map(k => rgb(ink[k]));
+    for (let i = 0; i <= 100; i++) {
+      const base = a.map((c, j) => c + (b[j] - c) * i / 100);
+      for (const alpha of [0, 0x24 / 255]) {
+        expect(contrast(color, base.map(c => c + (255 - c) * alpha))).toBeGreaterThanOrEqual(5);
+      }
+    }
+    expect(rule('.pk-top .pk-immersive-draw:disabled').opacity).toBe('1');
+  });
+
+  it('海报固定竖幅且四档按键可压下，静默模式保留内阴影', () => {
+    expect(rule('.wall-card')['aspect-ratio']).toBe('2 / 3');
+    expect(rule('.poster-wall').transform).toContain('rotate(17deg)');
+    expect(rule('.wall-card .pk-art img')['object-fit']).toBe('cover');
+    const press = '.pool-tiers button:active:enabled';
+    expect(rule(press)['box-shadow']).toContain('inset 0 2px 5px');
+    expect(rule("html:not([data-perf='low']) " + press).transform).toBe('translateY(2.5px) scale(.985)');
   });
 
   it('短屏保持独立直抽按钮，移除旧数量栏且保留选择分组的键盘焦点', () => {

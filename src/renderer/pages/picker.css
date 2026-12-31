@@ -841,6 +841,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A library range can also have a group chip. Keep the two draw actions together. */
+.pk-top .pk-back-pool,
+.pk-top .pk-back-pool ~ .pk-immersive-draw { order: -1; }
 .pk-top:has(.pk-scope) .pk-back-pool + .pk-title {
   font-size: 16px;
   letter-spacing: 0;
@@ -931,18 +934,131 @@
 .pk-custom-draw .pk-primary { min-width: 0; min-height: 38px; padding: 8px 14px; font-size: 14px; }
 .pk-custom-draw small { grid-column: 1 / -1; color: var(--text-2); }
 @media (max-width: 1250px) {
-  .pk-top .pk-toolbar > button { padding-inline: 7px; font-size: 13px; gap: 4px; }
-  .pk-top .pk-toolbar { gap: 4px; }
-  .pk-top .pk-toolbar .pk-scope { max-width: 102px; }
-  .pk-page .pk-back-pool { font-size: 14px; padding-inline: 10px; }
   .pk-page .pk-decision .pk-actions button { padding-inline: 8px; font-size: 13px; }
 }
 @media (max-height: 720px) {
   .pk-page .pk-top { margin-bottom: 10px; }
   .pk-page .pk-main { padding: 12px 22px; }
 }
+
+.pk-top .pk-toolbar .mode-shortcut { padding-right: 16px; margin-right: 0; }
+.pk-top .mode-shortcut::after { right: 0; }
+
+/* Immersive opening is a single action, independent of the direct-draw preference. */
+.pk-top .pk-immersive-draw {
+  --pack-start: #372815;
+  --pack-end: #181819;
+  --pack-ink: #ffe3a3;
+  --pack-edge: #e5b968;
+  --pack-sheen: linear-gradient(90deg, transparent, #ffffff24, transparent);
+  flex: none;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  gap: 7px;
+  padding: 7px 15px;
+  border-radius: var(--pool-button-radius);
+  border: 1px solid var(--pack-edge);
+  color: var(--pack-ink);
+  background: linear-gradient(110deg, var(--pack-start), var(--pack-end));
+  box-shadow: inset 0 1px #ffffff24, 0 2px 0 var(--pack-end);
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: .05em;
+}
+body[data-theme='prism'] .pk-immersive-draw {
+  --pack-start: #23325a;
+  --pack-end: #371964;
+  --pack-ink: #c8faff;
+  --pack-edge: #8adfed;
+}
+body[data-theme='balatro'] .pk-immersive-draw {
+  --pack-start: #92242a;
+  --pack-end: #67191f;
+  --pack-ink: #fff1bf;
+  --pack-edge: #ffc864;
+  border-width: 2px;
+  border-radius: 4px;
+}
+body[data-theme='endfield'] .pk-immersive-draw {
+  --pack-start: #252729;
+  --pack-end: #101113;
+  --pack-ink: #ffe34b;
+  --pack-edge: #ecb400;
+  --pack-sheen: repeating-linear-gradient(90deg, #ffe34b24 0 4px, transparent 4px 8px);
+  border-left: 5px solid var(--pack-edge);
+}
+body[data-theme='rhine'] .pk-immersive-draw {
+  --pack-start: #fffaf1;
+  --pack-end: #ffdfab;
+  --pack-ink: #752b06;
+  --pack-edge: #ae530e;
+  --pack-sheen: linear-gradient(90deg, transparent, #fff9, transparent);
+}
+body[data-theme='apple'] .pk-immersive-draw {
+  --pack-start: #124baa;
+  --pack-end: #15337c;
+  --pack-ink: #ffffff;
+  --pack-edge: #9dccff;
+}
+.pk-top .pk-immersive-draw:focus-visible { outline-color: var(--scene-accent); }
+.pk-top .pk-immersive-draw:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  border-style: dashed;
+  box-shadow: none;
+  filter: grayscale(.85);
+}
+.pk-top .pk-immersive-draw:enabled:hover {
+  box-shadow: 0 2px 0 var(--pack-end), 0 0 12px color-mix(in srgb, var(--pack-edge) 38%, transparent);
+}
+.pk-top .pk-immersive-draw:enabled:active { box-shadow: inset 0 3px 5px #0004; }
+@keyframes pack-sheen {
+  0%, 62% { transform: translateX(-160%) skewX(-26deg); }
+  91%, 100% { transform: translateX(440%) skewX(-26deg); }
+}
+@keyframes pack-edge { 50% { border-color: color-mix(in srgb, var(--pack-edge) 50%, var(--pack-end)); } }
+@keyframes pack-float { 50% { transform: translateY(-1.5px) rotate(6deg); } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-perf='low']) .pk-main > .pk-stage:has(.pk-cards:not(.revealing)) {
-    animation: pk-fade 180ms ease-out;
+  html:not([data-perf='low']) .pk-immersive-draw:enabled {
+    transition: transform 160ms cubic-bezier(.2, 1.5, .4, 1), box-shadow 180ms ease;
+    animation: pack-edge 3.2s ease-in-out infinite;
+  }
+  html:not([data-perf='low']) .pk-immersive-draw:enabled::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -15% auto -15% 0;
+    width: 30%;
+    background: var(--pack-sheen);
+    animation: pack-sheen 3.2s ease-in-out infinite;
+  }
+  html:not([data-perf='low']) .pk-immersive-draw:enabled svg { animation: pack-float 2.4s ease-in-out infinite; }
+  html:not([data-perf='low']) .pk-immersive-draw:enabled:hover { transform: translateY(-1.5px); }
+  html:not([data-perf='low']) .pk-immersive-draw:enabled:hover::after { animation-duration: 1.55s; }
+  html:not([data-perf='low']) .pk-immersive-draw:enabled:active { transform: translateY(2px) scale(.985); transition-duration: 55ms; }
+}
+@media (max-width: 1520px) {
+  .pk-page .pk-top { gap: 8px; }
+  .pk-top .pk-toolbar { gap: 4px; }
+  .pk-page .pk-back-pool { font-size: 14px; padding-inline: 10px; }
+  .pk-top .pk-immersive-draw { padding-inline: 10px; font-size: 13px; gap: 5px; }
+  .pk-top .pk-toolbar > button { padding-inline: clamp(5px, 3vw - 27px, 9px); font-size: 13px; gap: 4px; }
+  .pk-top .pk-toolbar .pk-scope { max-width: 86px; }
+}
+@media (max-width: 1250px) {
+  .pk-top:has(.pk-scope):has(.pk-title) .pk-toolbar > button > :is(.lucide-settings-2, .lucide-search, .lucide-sliders-horizontal, .lucide-chevron-left) {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .pk-top:has(.pk-scope):has(.pk-back-pool + .pk-title) {
+    gap: 5px;
+    .pk-title { font-size: 14px; }
+    .pk-toolbar { gap: 3px; }
+    .pk-toolbar > button { padding-inline: 4px; }
+    .pk-toolbar .pk-scope { max-width: 76px; }
+    .pk-toolbar .mode-shortcut { padding-right: 10px; }
   }
 }
