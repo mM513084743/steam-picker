@@ -49,8 +49,8 @@ let app, w;
 const errors = [];
 const desktopTimeout = env.PICKER_HEADLESS === '1' || env.PICKER_SWIFTSHADER === '1' ? 15000 : 4000;
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
-const drawCards = async (count, mode = '快速') => {
-  await btn(mode).click();
+const drawCards = async count => {
+  await btn('快速').click();
   await w.locator(`.pool-tiers button[data-count="${count}"]`).click();
 };
 async function shot(name) {
@@ -561,7 +561,7 @@ try {
     await w.locator('.pk-pick').first().click();
     await w.locator('.pk-pick[aria-pressed=true]').waitFor();
     const beforeImmersive = (await load()).history[0];
-    await drawCards(5, '沉浸');
+    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const firstPack = (await load()).history[0];
     assert.notEqual(firstPack.key, beforeImmersive.key);
@@ -650,11 +650,12 @@ try {
   await btn('调整筛选').click();
   await btn('重置筛选和情景').click();
   await btn('应用筛选').click();
-  await btn(process.env.PICKER_LAYOUT ? '沉浸' : '快速').click();
+  await btn('快速').click();
   await btn('抽卡偏好').click();
   await w.getByLabel('自定义抽卡张数（2–10 款）').selectOption('10');
-  await btn('保存并抽 10 款').click();
   if (process.env.PICKER_LAYOUT) {
+    await btn('保存设置').click();
+    await w.getByTitle('3D 沉浸撕包 · 当前 10 连').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const pack = (await load()).history[0];
     assert.equal(pack.items.length, 10);
@@ -673,7 +674,7 @@ try {
     await shot('immersive-ten');
     await immersiveExit().click();
     assert.deepEqual(await cards(), pack.items.map(item => item.name));
-  }
+  } else await btn('保存并抽 10 款').click();
   await waitForBatch(10);
   assert.equal((await cards()).length, 10);
   if (process.env.PICKER_LAYOUT) {
@@ -724,7 +725,7 @@ try {
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
   if (process.env.PICKER_GROUPS) {
-    await btn('沉浸').click();
+    await btn('快速').click();
     await app.evaluate(()=>{
       globalThis.fetch=async (url)=>{
         if(String(url).includes('GetTagList')) return Response.json({response:{tags:[{tagid:1,name:'卡牌'},{tagid:2,name:'肉鸽'}]}});
@@ -824,6 +825,10 @@ try {
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
     await manage();
     await draw('周末玩').click();
+    await waitForBatch(1);
+    assert.equal(await w.locator('.pk-immersive-overlay').count(), 0);
+    assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
+    await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
     await immersiveExit().click();
@@ -1183,12 +1188,12 @@ async function checkSound() {
       const a = window.steamPicker;
       localStorage.setItem('smkt-pack-muted', value.sound ? '1' : '0');
       await a.batchCommand((await a.getBootstrap()).activeProfile.id, { op:'prefs', value });
-    }, { ...prefs, sound, lowPerf, motion:600, pack:'balatro' });
+    }, { ...prefs, sound, lowPerf, motion:600, size:3, pack:'balatro' });
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
   }
   async function pack() {
-    await drawCards(3, '沉浸');
+    await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
     const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
     await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
@@ -1302,7 +1307,7 @@ async function checkImmersivePerformance() {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
     const start = Date.now();
-    await drawCards(5, '沉浸');
+    await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有 5"]').waitFor({state:'attached',timeout:12000});
     const frame = w.frames().find(f => f.url().includes('/prism-holo-pack/'));
     const box = ['rhine','apple','balatro'].includes(pack);
@@ -1395,7 +1400,7 @@ async function stressImmersive() {
     return gpu;
   };
   const open = async (count = 5) => {
-    await drawCards(5, '沉浸');
+    await btn('沉浸开包').click();
     await immersiveFrame().locator(`#grabZone[aria-label^="卡包内有 ${count}"]`).waitFor({state:'attached',timeout:12000});
     return w.frames().find(f => f.url().includes('/prism-holo-pack/'));
   };

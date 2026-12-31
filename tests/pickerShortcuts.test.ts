@@ -28,6 +28,19 @@ describe('完整模式的按键分派', () => {
     expect(space.preventDefault).toHaveBeenCalledOnce();
   });
 
+  it('从海报和结果的沉浸按钮按空格仅触发原生点击，弹窗期间不再抽卡', () => {
+    for (const poster of [true, false]) {
+      const actions = { ...handlers(), poster };
+      const space = event(' ');
+      handlePickerKey(space, actions, true);
+      handlePickerKey(space, { ...actions, revealing: true }, true);
+      handlePickerKey(space, { ...actions, blocked: true });
+      expect(actions.skip).not.toHaveBeenCalled();
+      expect(space.preventDefault).not.toHaveBeenCalled();
+      expect(actions.draw).not.toHaveBeenCalled();
+    }
+  });
+
   it('演出中的空格和 Escape 只结束演出，确认页保留返回、帮助和撤销', () => {
     const actions = handlers();
     for (const key of [' ', 'Escape']) handlePickerKey(event(key), { ...actions, revealing:true });

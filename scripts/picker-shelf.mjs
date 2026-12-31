@@ -12,9 +12,9 @@ export async function checkShelfNavigation(ctx) {
   }
 }
 
-async function exerciseShelf({ w, app, btn, env, load, shot, immersiveExit, waitForBatch }) {
-  // Group draws remember the profile's last mode, including after the audio checks.
-  const immersive = await btn('沉浸').getAttribute('aria-pressed') === 'true';
+async function exerciseShelf({ w, app, btn, env, load, shot, waitForBatch }) {
+  // A one-off immersive opening must not change the mode used for group draws.
+  const mode = await w.locator('.pool-mode [aria-pressed=true]').innerText();
   const nav = id => w.getByTestId('nav-'+id).click();
   await nav('groups');
   await w.getByText('创建你的第一个分组').waitFor();
@@ -176,14 +176,9 @@ async function exerciseShelf({ w, app, btn, env, load, shot, immersiveExit, wait
   await shot('shelf-no-matches');
   await query.fill('戴夫');
   await w.getByTitle('从「试试这些」抽卡').click();
-  if (immersive) {
-    await immersiveExit().waitFor();
-    const key = (await load()).history[0].key;
-    await immersiveExit().click();
-    await btn('快速').click();
-    assert.equal((await load()).history[0].key, key);
-  }
   await btn('返回分组').waitFor();
+  assert.equal(await w.locator('.pk-immersive-overlay').count(), 0);
+  assert.equal(await w.locator('.pool-mode [aria-pressed=true]').innerText(), mode);
   // Search in the playlist has no effect on the full-group draw scope.
   await waitForBatch(2);
   assert.equal((await load()).history[0].count,2);

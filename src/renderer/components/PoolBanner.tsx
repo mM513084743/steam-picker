@@ -1,12 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpenText, ChevronsLeft, ChevronsRight, Grid2X2, Play, Sparkles, Zap } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Grid2X2, Info, Play } from 'lucide-react';
 import { currentScene, type Preferences } from '../../core/batch';
 import type { Group } from '../../core/groups';
 import type { GameView } from '../../shared/types';
 import type { createQuoteRotator, SceneCopy } from '../lib/sceneCopy';
 import { adjacentPool, drawTiers, poolArt, type DrawMode, type Pool, type PoolId } from '../lib/poolBanner';
-import { Art } from '../pages/PickerPanels';
-import { PoolMotif, WaxSeal } from './PoolMotif';
+import { PosterArt } from '../pages/PickerPanels';
+import { PoolMotif, PoolTitle } from './PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from './PoolModals';
 import './poolBanner.css';
 
@@ -18,13 +18,12 @@ export function DrawControls({ mode, onMode, onDraw, disabled }: {
 }) {
   return (
     <div className="pool-draw">
-      <div className="pool-mode" role="group" aria-label="抽卡模式">
-        <button type="button" aria-pressed={mode === 'immersive'} onClick={() => onMode('immersive')}>
-          <Sparkles aria-hidden="true" />沉浸
-        </button>
-        <button type="button" aria-pressed={mode === 'quick'} onClick={() => onMode('quick')}>
-          <Zap aria-hidden="true" />快速
-        </button>
+      <div className="dock-header">
+        <span className="dock-meme">每抽 100% 为已购/共享游戏 · 零余额消耗</span>
+        <div className="pool-mode" role="group" aria-label="抽卡模式">
+          <button type="button" aria-pressed={mode === 'normal'} onClick={() => onMode('normal')}>正常</button>
+          <button type="button" aria-pressed={mode === 'quick'} onClick={() => onMode('quick')}>快速</button>
+        </div>
       </div>
       <div className="pool-tiers" role="group" aria-label="直接抽卡">
         {drawTiers.map(({ size, label, detail }) => (
@@ -81,19 +80,19 @@ function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
     };
   }, [copy, lowPerf, paused, rotator]);
 
-  return <p className="pool-quote">{line}</p>;
+  return <span className="quote-text">{line}</span>;
 }
 
 // The first (highest-weight) cover stays in the clear centre even in tiny libraries.
 const slots = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
 const CoverWall = memo(function CoverWall({ games }: { games: GameView[] }) {
   return (
-    <div className="pool-wall" aria-hidden="true">
-      <div className="pool-print-grid">
+    <div className="pool-wall poster-wall-wrap" aria-hidden="true">
+      <div className="poster-wall">
         {slots.map(([x, y], i) => (
-          <div className="pool-print" key={games[i]?.appid ?? 'blank-' + i}
+          <div className="pool-print wall-card" key={games[i]?.appid ?? 'blank-' + i}
             style={{ '--x': x, '--y': y } as CSSProperties}>
-            {games[i] ? <Art game={games[i]} /> : (
+            {games[i] ? <PosterArt game={games[i]} /> : (
               <svg className="pool-blank" viewBox="0 0 160 92" fill="none" stroke="currentColor">
                 <path d="M4 4H156V88H4ZM12 46H148M80 9V83M80 14L112 46L80 78L48 46Z" />
                 <circle cx="80" cy="46" r="23" /><circle cx="80" cy="46" r="19" strokeDasharray="1 4" />
@@ -132,7 +131,13 @@ export function PoolBanner({
   const close = () => show(null);
   const scene = currentScene(prefs);
   const id = current?.id ?? 'any';
-  const { light, ink, glow, material, seal } = poolArt[id];
+  const { mood, accent, ink, tag, material, prefix, label } = poolArt[id];
+  const previous = adjacentPool(pools, current, -1);
+  const next = adjacentPool(pools, current, 1);
+  const scope = id === 'custom_collection' ? '仅从所选分组中抽取'
+    : prefs.equal && !scene.installed ? '当前筛选范围内等概率抽取'
+    : current?.id === 'any' ? '不限游戏类型 · 未玩过权重 ×' + prefs.factors.fresh
+    : scene.description || scene.rules.length + ' 条偏好';
   const index = pools.findIndex(pool => pool.id === current?.id);
   const missingGroup = id === 'custom_collection' && !groups?.some(g => g.id === prefs.scope?.include[0]);
   const jump = (target: PoolId) => {
@@ -140,15 +145,17 @@ export function PoolBanner({
     close();
     if (current?.id !== target || missingGroup) onPool(target);
   };
-  const step = (by: -1 | 1) => jump(adjacentPool(pools, current, by).id);
   return (
     <>
-      <section className="pool-banner" data-pool={current?.id ?? 'custom'} data-material={material}
-        aria-label="卡池海报" tabIndex={-1} style={{ '--pool-light': light, '--pool-ink': ink, '--pool-glow': glow } as CSSProperties}>
-        <div className="pool-illustration" aria-hidden="true" key={id}>
+      <section className="pool-banner" data-pool={current?.id ?? 'custom'} aria-label="卡池海报" tabIndex={-1}
+        style={{ '--mood': mood, '--mood-2': accent, '--mood-ink': ink, '--mood-tag': tag } as CSSProperties}>
+        <CoverWall games={games} />
+        <div className="pool-illustration" aria-hidden="true">
+          <div className="fog-layer" />
+          <div className="mood-aura" />
+          <div className="beam-layer" />
           <PoolMotif id={id} />
         </div>
-        <CoverWall games={games} />
         <div className="pool-head">
           <nav aria-label="卡池导航">
             <button type="button" className="pool-index" aria-haspopup="dialog" onClick={() => show('directory')}>
@@ -163,25 +170,39 @@ export function PoolBanner({
               ))}
             </div>
           </nav>
-          <button type="button" className="pool-log" aria-haspopup="dialog" onClick={() => show('confessions')}>
-            <BookOpenText aria-hidden="true" />赛博忏悔录
+          <button type="button" className="pool-log top-right-badge" data-testid="pool-confessions"
+            aria-label="赛博忏悔录" aria-describedby="confession-hint" aria-haspopup="dialog" onClick={() => show('confessions')}>
+            <span className="trb-sub" id="confession-hint"><Info aria-hidden="true" />抽中不想玩的游戏将产出</span>
+            <span className="trb-pill">赛博忏悔录</span>
           </button>
         </div>
-        <button type="button" className="pool-prev" aria-disabled={busy} aria-label="上一个卡池" onClick={() => step(-1)}>
-          <ChevronsLeft />
+        <button type="button" className="pool-prev side-nav prev" aria-disabled={busy}
+          aria-label="上一个卡池" aria-description={previous.copy.name} onClick={() => jump(previous.id)}>
+          <ChevronsLeft aria-hidden="true" /><span className="side-nav-hint">{previous.copy.name}</span>
         </button>
-        <div className="pool-copy">
-          <div className="pool-kicker">{current?.copy.subtitle ?? '自定义情景'}</div>
-          <div className="pool-title" key={scene.id + id}>
-            <h2 aria-live="polite" title={current ? undefined : scene.name}>{current?.copy.name ?? scene.name}</h2>
-            {current && seal && <span className="pool-seal" aria-hidden="true">
-              {id === 'custom_collection' && <WaxSeal />}{seal}
-            </span>}
+        <div className="pool-copy left-hero">
+          <div className="pool-sub-row">
+            <span className="pool-eyebrow">{current?.copy.subtitle ?? '自定义情景'}</span>
+            <span className="pool-style-label" lang="en">{current ? label : 'CUSTOM SCENE'}</span>
           </div>
-          {current ? <PoolQuote copy={current.copy} date={date} rotator={quotes} lowPerf={!!prefs.lowPerf} paused={!!dialog} /> :
-            <p className="pool-quote">{scene.description || scene.rules.length + ' 条偏好'}</p>}
-          <div className="pool-summary">
-            {current?.id === 'custom_collection' && !!groups?.length &&
+          <PoolTitle id={current?.id} name={current?.copy.name ?? scene.name} />
+          <p className="pool-quote quote-box" data-qstyle={material}>
+            {prefix && <span className="quote-prefix" aria-hidden="true">{prefix}</span>}
+            {current ? <PoolQuote copy={current.copy} date={date} rotator={quotes} lowPerf={!!prefs.lowPerf} paused={!!dialog} /> :
+              <span className="quote-text">{scene.description || scene.rules.length + ' 条偏好'}</span>}
+          </p>
+        </div>
+        <button type="button" className="pool-next side-nav next" aria-disabled={busy}
+          aria-label="下一个卡池" aria-description={next.copy.name} onClick={() => jump(next.id)}>
+          <ChevronsRight aria-hidden="true" /><span className="side-nav-hint">{next.copy.name}</span>
+        </button>
+        <div className="pool-bottom">
+          <div className="pool-summary bottom-left-card">
+            <div className="bl-head">
+              <span className="bl-tag">卡池范围</span>
+              <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+            </div>
+            {id === 'custom_collection' && !!groups?.length &&
               <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
                 onMouseDown={e => { if (busy) e.preventDefault(); }}
                 onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
@@ -190,29 +211,24 @@ export function PoolBanner({
                 {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>}
             {missingGroup ? (
-              <>
+              <div className="bl-empty">
                 <strong>当前范围内没有本组游戏</strong>
                 <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
-              </>
+              </div>
             ) : count || countLabel === '新一轮可抽' ? (
-              <span>{prefs.equal ? '完全随机' : '智能加权'} <span aria-hidden="true">·</span> {countLabel} <b>{count}</b> 款</span>
+              <span className="bl-scope" title={scope}>{scope}</span>
             ) : (
-              <>
+              <div className="bl-empty">
                 <strong>没有符合条件的游戏</strong>
                 <button onClick={() => onOpen('filters')}>调整筛选</button>
                 <button onClick={() => onOpen('empty')}>查看原因</button>
-              </>
+              </div>
             )}
+            <div className="pool-context" aria-live="polite">{context}</div>
+            <button type="button" className="pool-details bl-odds-btn" aria-haspopup="dialog" onClick={() => show('odds')}>
+              <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
+            </button>
           </div>
-          <div className="pool-context" aria-live="polite">{context}</div>
-        </div>
-        <button type="button" className="pool-next" aria-disabled={busy} aria-label="下一个卡池" onClick={() => step(1)}>
-          <ChevronsRight />
-        </button>
-        <div className="pool-bottom">
-          <button type="button" className="pool-details" aria-haspopup="dialog" onClick={() => show('odds')}>
-            <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
-          </button>
           {children}
         </div>
       </section>

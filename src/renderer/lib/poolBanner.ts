@@ -5,35 +5,87 @@ import type { GameView } from '../../shared/types';
 import { sceneCopies, type SceneCopy } from './sceneCopy';
 
 type Artwork = {
-  light: string;
+  label: string;
+  mood: string;
+  accent: string;
   ink: string;
-  glow: string;
-  seal: string;
-  material: 'scroll' | 'speed' | 'brief' | 'air' | 'ticket';
+  tag: string;
+  material: 'literary' | 'kinetic' | 'tactical' | 'airy' | 'stamp';
+  prefix: string;
 };
 
-// Light lettering, printing ink and atmospheric colour are independent of the shell theme.
+// Keep the original light colours for the atmosphere. Tags carry white text on solid ink.
 export const poolArt = {
-  any:               { light: '#ffdf9f', ink: '#593609', glow: '#da9b41', seal: '归藏', material: 'scroll' },
-  stock:             { light: '#ffceab', ink: '#671f17', glow: '#e25c42', seal: '逾期未玩', material: 'ticket' },
-  relax:             { light: '#b8f7d3', ink: '#10472e', glow: '#58cda1', seal: '悠然', material: 'air' },
-  story:             { light: '#a6e6dc', ink: '#10413e', glow: '#44b2a5', seal: '入戏', material: 'scroll' },
-  fast:              { light: '#e1efff', ink: '#172951', glow: '#3a7dff', seal: '高能', material: 'speed' },
-  brain:             { light: '#a6dcff', ink: '#173b62', glow: '#4c9df0', seal: 'SEC·06', material: 'brief' },
-  daily_fortune:     { light: '#ffb69b', ink: '#741811', glow: '#df4224', seal: '大吉', material: 'scroll' },
-  custom_collection: { light: '#ffe2a6', ink: '#573014', glow: '#b36946', seal: '亲选', material: 'scroll' },
-  explore:           { light: '#9eeaff', ink: '#0c414f', glow: '#3ebfdc', seal: '', material: 'air' },
-  build:             { light: '#c7e4ff', ink: '#14385c', glow: '#438fee', seal: '', material: 'brief' },
-  round:             { light: '#ffbaed', ink: '#621345', glow: '#be409e', seal: '∞', material: 'speed' },
-  rediscover:        { light: '#ffd497', ink: '#5c2e09', glow: '#dc8236', seal: '', material: 'ticket' },
-  coop:              { light: '#ffe69d', ink: '#582313', glow: '#ff7942', seal: 'CO-OP', material: 'speed' },
-  ready:             { light: '#9ef6c3', ink: '#0e442a', glow: '#3ace83', seal: 'READY', material: 'brief' },
-  hard:              { light: '#ffab99', ink: '#690f12', glow: '#ce3625', seal: '', material: 'speed' },
+  any: {
+    label: 'ALL COLLECTED', material: 'literary', prefix: '',
+    mood: '#c98a2c', accent: '#f59e0b', ink: '#92400e', tag: '#925b0e',
+  },
+  stock: {
+    label: 'BACKLOG OVERDUE', material: 'stamp', prefix: '',
+    mood: '#c2410c', accent: '#f97316', ink: '#9a3412', tag: '#c2410c',
+  },
+  relax: {
+    label: 'COZY BREEZE', material: 'airy', prefix: '✦',
+    mood: '#16a34a', accent: '#4ade80', ink: '#166534', tag: '#13753d',
+  },
+  story: {
+    label: 'INK & CHRONICLE', material: 'literary', prefix: '',
+    mood: '#0f766e', accent: '#2dd4bf', ink: '#115e59', tag: '#0f766e',
+  },
+  fast: {
+    label: 'HIGH VOLTAGE', material: 'kinetic', prefix: '',
+    mood: '#dc2626', accent: '#fb7185', ink: '#991b1b', tag: '#dc2626',
+  },
+  brain: {
+    label: 'TACTICAL GRID', material: 'tactical', prefix: '//',
+    mood: '#2563eb', accent: '#60a5fa', ink: '#1e40af', tag: '#2563eb',
+  },
+  daily_fortune: {
+    label: 'DAILY ALMANAC', material: 'literary', prefix: '',
+    mood: '#d92d20', accent: '#f59e0b', ink: '#b42318', tag: '#d92d20',
+  },
+  custom_collection: {
+    label: 'PRIVATE VAULT', material: 'literary', prefix: '',
+    mood: '#9f1239', accent: '#fb7185', ink: '#881337', tag: '#9f1239',
+  },
+  explore: {
+    label: 'UNCHARTED MAP', material: 'airy', prefix: '✦',
+    mood: '#0284c7', accent: '#38bdf8', ink: '#075985', tag: '#036a9d',
+  },
+  build: {
+    label: 'BLUEPRINT SPEC', material: 'tactical', prefix: '//',
+    mood: '#d97706', accent: '#fbbf24', ink: '#92400e', tag: '#a14d04',
+  },
+  round: {
+    label: 'MIDNIGHT LOOP', material: 'kinetic', prefix: '',
+    mood: '#9333ea', accent: '#e879f9', ink: '#6b21a8', tag: '#9333ea',
+  },
+  rediscover: {
+    label: 'ARCHIVE FILM', material: 'literary', prefix: '',
+    mood: '#b45309', accent: '#fcd34d', ink: '#78350f', tag: '#b45309',
+  },
+  coop: {
+    label: 'SQUAD PARTY', material: 'airy', prefix: '●',
+    mood: '#ea580c', accent: '#fdba74', ink: '#9a3412', tag: '#b43d09',
+  },
+  ready: {
+    label: 'LAUNCH READY', material: 'tactical', prefix: '>',
+    mood: '#059669', accent: '#34d399', ink: '#065f46', tag: '#047657',
+  },
+  hard: {
+    label: 'SOUL EMBER', material: 'literary', prefix: '',
+    mood: '#b91c1c', accent: '#f97316', ink: '#7f1d1d', tag: '#b91c1c',
+  },
 } as const satisfies Record<string, Artwork>;
 
 export type PoolId = keyof typeof poolArt;
 export type Pool = { id: PoolId; copy: SceneCopy };
-export type DrawMode = 'immersive' | 'quick';
+export type DrawMode = 'normal' | 'quick';
+export type DrawPresentation = DrawMode | 'immersive';
+
+export function savedDrawMode(value: string | null): DrawMode {
+  return value === 'quick' ? 'quick' : 'normal';
+}
 
 export const drawTiers = [
   { size: 1, label: '单抽', detail: '¥0 · 库内抽取' },

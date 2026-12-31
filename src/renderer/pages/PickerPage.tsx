@@ -8,7 +8,7 @@ import { ImmersivePackModal } from './ImmersivePackModal';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
-import { activePool, adjacentPool, leadingGames, poolDirectory, selectPool, type DrawMode, type PoolId } from '../lib/poolBanner';
+import { activePool, adjacentPool, leadingGames, poolDirectory, savedDrawMode, selectPool, type DrawMode, type DrawPresentation, type PoolId } from '../lib/poolBanner';
 import { advanceRound, applyBatch, drawRules, planDraw, restorePreferences, roundPool, visibleBatch } from '../../core/pickerRound';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
@@ -34,6 +34,7 @@ import {
   RefreshCw,
   Settings2,
   SlidersHorizontal,
+  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
@@ -88,8 +89,8 @@ function lockCount(profile: number) {
   catch { return 0; }
 }
 function savedMode(profile: number): DrawMode {
-  try { return localStorage.getItem('picker.drawMode.' + profile) === 'immersive' ? 'immersive' : 'quick'; }
-  catch { return 'quick'; }
+  try { return savedDrawMode(localStorage.getItem('picker.drawMode.' + profile)); }
+  catch { return 'normal'; }
 }
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -187,10 +188,10 @@ function Picker({
   const [browsing, browse] = useState(false);
   const [posterQuotes] = useState(() => createQuoteRotator());
   const [entering, setEntering] = useState(!!(fromLibrary || origin));
-  function changeMode(next: DrawMode) {
-    setMode(next);
-    try { localStorage.setItem('picker.drawMode.' + profile, next); } catch { /* session only */ }
-  }
+  // Migrate old immersive preferences without persisting a one-off pack opening.
+  useEffect(() => {
+    try { localStorage.setItem('picker.drawMode.' + profile, mode); } catch { /* session only */ }
+  }, [profile, mode]);
   const [restoredOutside, setRestoredOutside] = useState(false);
   const rangeIds = useMemo(() => fromLibrary && !restoredOutside ? new Set(fromLibrary.ids) : null,
     [fromLibrary, restoredOutside]);
@@ -543,7 +544,7 @@ function Picker({
   }
   async function draw({
     swap = 0, remove, presentation = 'normal', value = p,
-  }: { swap?: number; remove?: 'feedback' | 'scene'; presentation?: DrawMode | 'normal'; value?: Preferences } = {}) {
+  }: { swap?: number; remove?: 'feedback' | 'scene'; presentation?: DrawPresentation; value?: Preferences } = {}) {
     const plan = planDraw({
       candidates, byId, store, now, prefs: p, cards, locks: activeLocks, remaining, nextPool,
     }, { swap, remove: !!remove, value });
@@ -778,7 +779,7 @@ function Picker({
 
   const revealing = !!motion || revealPhase !== 'idle';
   const canDrawImmersive = !busy && !revealing && !!pool.items.length && activeLocks.length < p.size;
-  function drawNow(size: number, prefs = p, presentation = mode) {
+  function drawNow(size: number, prefs = p, presentation: DrawPresentation = mode) {
     if (pending.current || revealing) return;
     if (presentation === 'immersive') {
       immersiveClosed.current = false;
@@ -793,7 +794,7 @@ function Picker({
     settleAllCards();
   }
   const directDraw = (
-    <DrawControls mode={mode} onMode={changeMode} onDraw={size => drawNow(size)}
+    <DrawControls mode={mode} onMode={setMode} onDraw={size => drawNow(size)}
       disabled={busy || revealing || (!pool.items.length && !activeLocks.length)} />
   );
   usePickerShortcuts({
@@ -890,6 +891,13 @@ function Picker({
             <h1 className="pk-title" title={rangeIds ? fromLibrary!.label : undefined}>
               {final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}
             </h1>
+          )}
+          {!final && (
+            <button type="button" className="pk-immersive-draw" data-testid="draw-immersive"
+              title={`3D 沉浸撕包 · 当前 ${p.size} 连`} disabled={!canDrawImmersive}
+              onClick={() => drawNow(p.size, p, 'immersive')}>
+              <Sparkles aria-hidden="true" /><span>沉浸开包</span>
+            </button>
           )}
           <div className="pk-toolbar">
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
