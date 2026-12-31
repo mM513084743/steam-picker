@@ -6,6 +6,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
+// A working set includes shared caches and unused pages. In the optional
+// diagnostic run, inspect live data after GC and apply pressure only to this
+// disposable Chromium instance once all interactions have finished.
+async function rendererSample(app) {
+  return app.evaluate(({ BrowserWindow, app }) => {
+    const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
+    const tab = app.getAppMetrics().find(m => m.pid === pid);
+    return { pid, rss: Math.round(tab.memory.workingSetSize / 1024) };
+  });
+}
+
+async function diagnose(app, session, label) {
+  await session.send('HeapProfiler.collectGarbage');
+  const counters = await session.send('Memory.getDOMCounters');
+  const heap = await session.send('Runtime.getHeapUsage');
+  const renderer = await rendererSample(app);
+  console.log('diagnostic', label, JSON.stringify({
+    ...renderer, heapMiB: +(heap.usedSize / 1048576).toFixed(1), ...counters,
+  }));
+}
+
 export async function checkDesktopUpgrade(root, dir) {
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
   assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 1000);
@@ -33,7 +54,8 @@ export async function checkDesktopUpgrade(root, dir) {
       executablePath: createRequire(import.meta.url)('electron'), cwd: root, env,
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
         ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
-        ...(env.PICKER_UPGRADE_NO_GPU === '1' ? ['--disable-gpu', '--disable-webgl'] :
+        // Windows can still create WebGL via the Microsoft Basic Render Driver.
+        ...(env.PICKER_UPGRADE_NO_GPU === '1' ? ['--disable-gpu', '--disable-webgl', '--disable-software-rasterizer'] :
           env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []), root],
     });
     page = await app.firstWindow();
@@ -47,7 +69,12 @@ export async function checkDesktopUpgrade(root, dir) {
     await test('picker-page').waitFor();
     assert.equal(await test('mode-full').count(), 0);
     if (env.PICKER_UPGRADE_NO_GPU === '1') {
-      assert.equal(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), false);
+      assert.equal(await app.evaluate(({ app }) => app.isHardwareAccelerationEnabled()), false);
+      const contexts = await page.evaluate(() => ['webgl', 'webgl2'].map(
+        type => !!document.createElement('canvas').getContext(type),
+      ));
+      assert.deepEqual(contexts, [false, false]);
+      console.log('PASS hardware acceleration disabled, neither WebGL version available');
     }
     const boot = await page.evaluate(() => window.steamPicker.getBootstrap());
     assert.equal(boot.dbPath, database);
@@ -85,6 +112,8 @@ export async function checkDesktopUpgrade(root, dir) {
 
     const observed = new Map([['legacy', original.history[0].items.map(item => item.id)]]);
     const latencies = [];
+    const renderer = await rendererSample(app);
+    const session = env.PICKER_UPGRADE_DIAGNOSE === '1' ? await page.context().newCDPSession(page) : null;
     let previous = 'legacy';
     for (let n = 0; n < rounds; n++) {
       const count = [1, 3, 5, 10][n % 4];
@@ -104,18 +133,27 @@ export async function checkDesktopUpgrade(root, dir) {
       observed.set(key, cards);
       previous = key;
       if ((n + 1) % 20 === 0 || n + 1 === rounds) {
-        const memory = await app.evaluate(({ BrowserWindow, app }) => {
-          const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
-          return app.getAppMetrics().find(m => m.pid === pid)?.memory.workingSetSize;
-        });
-        assert.ok(memory);
-        console.log('draws', n + 1, 'renderer MiB', Math.round(memory / 1024));
+        const sample = await rendererSample(app);
+        assert.equal(sample.pid, renderer.pid, 'renderer restarted');
+        assert.ok(sample.rss > 0);
+        console.log('draws', n + 1, 'renderer MiB', sample.rss);
+        if (session && (n === 19 || (n + 1) % 200 === 0 || n + 1 === rounds)) {
+          await diagnose(app, session, n + 1);
+        }
       }
     }
     latencies.sort((a, b) => a - b);
     console.log('PASS full-mode tiers, click to result incl. animation (ms)', {
       rounds, median: Math.round(latencies[Math.ceil(rounds / 2) - 1]), p95: Math.round(latencies[Math.ceil(rounds * 0.95) - 1]),
     });
+    if (session) {
+      await page.waitForTimeout(5000);
+      await diagnose(app, session, 'idle');
+      await session.send('Memory.simulatePressureNotification', { level: 'critical' });
+      await page.waitForTimeout(2000);
+      await diagnose(app, session, 'pressure');
+      await session.detach();
+    }
     await shot('full');
     const saved = await load(id);
     assert.equal(saved.history.length, Math.min(observed.size, 200));
