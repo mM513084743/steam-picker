@@ -86,8 +86,8 @@ describe('抽卡样式与普通文字对比度', () => {
         expect(contrast(fg, edge), key + ' ×' + size + ' relief').toBeGreaterThanOrEqual(size === 10 ? 6.8 : 4.5);
       }
       if (size === 10) {
-        expect(gradient).toBe('linear-gradient(135deg, #d8be84 0%, #bd9a5c 100%)');
-        expect(paper['--pool-ten-ink']).toBe('#1a1306');
+        expect(gradient).toBe('linear-gradient(135deg, #dfc790 0%, #c3a163 100%)');
+        expect(paper['--pool-ten-ink']).toBe('#231705');
         expect(button['box-shadow']).toContain('0 3px 0 var(--key-edge)');
       }
     }
