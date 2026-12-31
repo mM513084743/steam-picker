@@ -50,8 +50,13 @@ export async function checkPickerAudit(ctx) {
     await test('picker-page').waitFor();
     await w.evaluate(() => { Math.random = () => 0; });
   };
-  const direct = async (n, mode = '快速') => {
-    await btn(mode).click();
+  const immersive = async n => {
+    const trigger = btn('沉浸开包');
+    assert.equal(await trigger.getAttribute('title'), '3D 沉浸撕包 · 当前 ' + n + ' 连');
+    await trigger.click();
+  };
+  const direct = async n => {
+    await btn('快速').click();
     if ([1,3,5,10].includes(n)) {
       await w.locator(`.pool-tiers button[data-count="${n}"]`).click();
     } else {
@@ -102,10 +107,16 @@ export async function checkPickerAudit(ctx) {
     // Draw through the 18-title fixture. The last wrapper must advertise the
     // remaining games, while "again" continues to describe the requested limit.
     const initial = (await load()).prefs ?? {};
-    await bootPicker({pack:'forest', scene:'any', equal:true, cooling:'off', revealSpeed:0.25});
+    await bootPicker({pack:'forest', scene:'any', equal:true, cooling:'off', size:1, revealSpeed:0.25});
     const seen = new Set();
     for (const [requested, actual] of [[1,1], [10,10], [10,7]]) {
-      await direct(requested, '沉浸');
+      if ((await load()).prefs.size !== requested) {
+        await btn('抽卡偏好').click();
+        await w.getByLabel('自定义抽卡张数（2–10 款）').selectOption(String(requested));
+        await btn('保存设置').click();
+        await w.locator('dialog').waitFor({state:'detached'});
+      }
+      await immersive(requested);
       await w.locator('.pk-immersive-overlay').waitFor();
       const batch = (await load()).history[0];
       assert.equal(batch.options.size, requested);
@@ -121,6 +132,57 @@ export async function checkPickerAudit(ctx) {
     assert.equal(seen.size, 18);
     await bootPicker({equal:false, cooling:'reduce', ...initial});
     console.log('PASS C039 wrapper front, back, accessible count, next limit and revealed cards (1, 10, last 7)');
+  }
+
+  if (run('modes')) {
+    const initial = (await load()).prefs ?? {};
+    const key = await w.evaluate(async () => 'picker.drawMode.' + (await window.steamPicker.getBootstrap()).activeProfile.id);
+    await w.evaluate(key => localStorage.setItem(key, 'immersive'), key);
+    await bootPicker({ pack:'balatro', scene:'any', motion:600 });
+    const before = (await load()).history.length;
+    assert.equal(await btn('正常').getAttribute('aria-pressed'), 'true');
+    assert.equal(await w.evaluate(key => localStorage.getItem(key), key), 'normal');
+    // The fallback can mount and release the pack within one frame without WebGL.
+    await w.evaluate(() => {
+      const phases = window.drawPhases = new Set();
+      window.drawObserver = new MutationObserver(() => {
+        for (const selector of ['.pk-pack', '.pk-pack[data-ready=true]', '.pk-cards.revealing', '.is-fanning-stage', '.is-just-flipped', '.pk-immersive-overlay']) {
+          if (document.querySelector(selector)) phases.add(selector);
+        }
+      });
+      window.drawObserver.observe(document.querySelector('.pk-page'), { subtree:true, childList:true, attributes:true });
+    });
+    await test('draw-btn').click();
+    await waitForBatch(3);
+    await settle();
+    const phases = await w.evaluate(() => {
+      const phases = [...window.drawPhases];
+      window.drawPhases.clear();
+      return phases;
+    });
+    assert.ok(phases.includes('.pk-pack'));
+    if (process.env.PICKER_NO_GPU !== '1') assert.ok(phases.includes('.pk-pack[data-ready=true]'));
+    assert.ok(phases.includes('.is-fanning-stage') && phases.includes('.is-just-flipped'));
+    assert.ok(!phases.includes('.pk-immersive-overlay'));
+    const first = (await load()).history[0];
+    await direct(3);
+    await w.waitForFunction(key => {
+      const current = document.querySelector('.pk-cards')?.dataset.batchKey;
+      return current && current !== key;
+    }, first.key);
+    assert.deepEqual(await w.evaluate(() => {
+      window.drawObserver.disconnect();
+      return [...window.drawPhases];
+    }), []);
+    await test('draw-immersive').press('Space');
+    await w.locator('.pk-immersive-frame').waitFor();
+    await w.locator('.pk-immersive-exit').click();
+    await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
+    assert.equal((await load()).history.length, before + 3);
+    assert.equal(await btn('快速').getAttribute('aria-pressed'), 'true');
+    assert.equal(await w.evaluate(key => localStorage.getItem(key), key), 'quick');
+    await bootPicker(initial);
+    console.log('PASS normal pack and flip, instant draw, one-off immersive keyboard action, saved mode migration');
   }
 
   if (run('pool')) {
@@ -191,7 +253,6 @@ export async function checkPickerAudit(ctx) {
     assert.equal(original.items[0].id, gameId);
     for (const i of [0,1]) await w.locator('.pk-pick').nth(i).click();
     await w.waitForFunction(() => document.querySelectorAll('.pk-pick[aria-pressed=true]').length === 2);
-    await btn('沉浸').click();
     await btn('抽卡偏好').click();
     const count = w.getByLabel('自定义抽卡张数（2–10 款）');
     await count.selectOption('2');
@@ -201,8 +262,8 @@ export async function checkPickerAudit(ctx) {
     assert.equal(await btn('保存并抽 2 款').isEnabled(), true);
     await count.selectOption('3');
     await btn('保存并抽 3 款').click();
-    const exit = w.locator('.pk-immersive-exit');
-    await exit.waitFor();
+    await w.locator('dialog').waitFor({state:'detached'});
+    await waitForBatch(3);
     const state = await load();
     const latest = state.history[0];
     assert.equal(state.history[1].key, original.key);
@@ -212,12 +273,21 @@ export async function checkPickerAudit(ctx) {
     assert.deepEqual(latest.locks, [original.items[1].id]);
     assert.deepEqual(latest.items[1], original.items[1]);
     assert.ok(!latest.items.some(item => item.id === gameId));
-    await openImmersiveCards(latest);
+    assert.deepEqual(await ids(), latest.items.map(item => item.id));
+    await immersive(3);
+    const exit = w.locator('.pk-immersive-exit');
+    await exit.waitFor();
+    const pack = (await load()).history[0];
+    assert.notEqual(pack.key, latest.key);
+    assert.deepEqual(pack.locks, latest.locks);
+    assert.deepEqual(pack.items[1], latest.items[1]);
+    assert.ok(!pack.items.some(item => item.id === gameId));
+    await openImmersiveCards(pack);
     await exit.click();
     await w.locator('.pk-immersive-overlay').waitFor({state:'detached'});
     await waitForBatch(3);
-    assert.deepEqual(await ids(), latest.items.map(item => item.id));
-    await btn('快速').click();
+    assert.deepEqual(await ids(), pack.items.map(item => item.id));
+    assert.equal(await btn('快速').getAttribute('aria-pressed'), 'true');
     await bootPicker({equal:false, votes:{}, cooling:'reduce', ...initial});
     console.log('PASS draft rules, eligible locks and identical stored, immersive and quick results');
   }
@@ -243,7 +313,7 @@ export async function checkPickerAudit(ctx) {
   if (run('immersive')) {
     const start = async () => {
       await bootPicker({pack:'forest'});
-      await direct(3, '沉浸');
+      await immersive(3);
       await w.locator('.pk-immersive-overlay').waitFor();
       const source = (await load()).history[0];
       await openImmersiveCards(source);
@@ -512,7 +582,7 @@ export async function checkPickerAudit(ctx) {
     await shot('backs-normal');
     await w.keyboard.press('Escape');
     await waitForBatch(5);
-    await direct(5, '沉浸');
+    await immersive(5);
     await w.locator('.pk-immersive-overlay').waitFor();
     const batch = (await load()).history[0];
     const stage = immersiveFrame();
