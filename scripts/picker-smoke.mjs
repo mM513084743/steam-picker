@@ -986,8 +986,14 @@ async function checkOverview() {
   assert.notDeepEqual(await hero.allTextContents(),first);
   for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
     await w.evaluate(t => { document.body.dataset.theme = document.documentElement.dataset.theme = t; },theme);
+    // Let the new theme paint before measuring or taking a screenshot. In particular,
+    // a frame midway from Rhine to the dark theme has grey buttons and unreadable labels.
+    await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await w.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition &&
+      a.effect.target.closest('[data-testid="library-overview"], [data-testid="library-mode-tabs"]')));
     assert.ok(await w.locator('.lo-treasure-foot, .lo-hero-actions, .lo-kpi-card').evaluateAll(nodes =>
       nodes.every(n => n.getBoundingClientRect().bottom <= innerHeight && n.getBoundingClientRect().right <= innerWidth)),theme);
+    if (env.PICKER_OVERVIEW_ONLY && theme !== 'apple') await shot('library-overview-' + theme);
   }
   await shot('library-overview');
   const before = await load();
