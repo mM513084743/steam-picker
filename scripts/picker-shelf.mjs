@@ -30,7 +30,25 @@ async function exerciseShelf({ w, app, btn, env, load, shot, immersiveExit, wait
   await nav('library');
   await w.getByLabel('游戏库分组').selectOption({label:'试试这些 · 2'});
   assert.equal(await btn('新建分组').count(),0);
+  const fallback = w.locator('.groups-notice').filter({hasText:'3D 收藏架暂时无法显示，已切换到列表'});
+  if (env.PICKER_SHELF_RECOVERY === 'initial') {
+    await w.addInitScript(() => {
+      if (!location.pathname.endsWith('/shelf/index.html')) return;
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type.startsWith('webgl') ? null : get.call(this, type, ...args);
+      };
+    });
+  }
   await btn('管理分组 ↗').click();
+  if (env.PICKER_SHELF_RECOVERY === 'initial') {
+    await fallback.waitFor({timeout:30000});
+    assert.equal(await w.locator('.shelf-frame').count(), 0);
+    assert.ok(await btn('3D 收藏架').isEnabled());
+    await shot('shelf-initial-recovery');
+    console.log('PASS first 3D load without WebGL falls back to the list and permits retry');
+    return;
+  }
   const ready = () => w.locator('.shelf-frame[data-ready="true"]').waitFor({timeout:20000});
   await ready();
   const info = w.locator('.shelf-info h2');
@@ -49,26 +67,42 @@ async function exerciseShelf({ w, app, btn, env, load, shot, immersiveExit, wait
     // 'software' exercises the real slow adapter. Otherwise reproduce a live
     // iframe whose rendering has stopped, without touching the production app.
     const canvas = w.frameLocator('.shelf-frame').locator('canvas[data-presented="archive"]');
-    const expected = Number((await canvas.getAttribute('data-selection')).split('/').at(-1));
+    const members = env.PICKER_SHELF_RECOVERY === 'members';
+    const mode = members ? 'members' : 'inspect';
+    const expected = members ? 1868140 : Number((await canvas.getAttribute('data-selection')).split('/').at(-1));
     const before = (await load()).history;
     if (env.PICKER_SHELF_RECOVERY !== 'software') {
       await canvas.evaluate(() => { window.requestAnimationFrame = () => 0; });
     }
     const start = Date.now();
-    await btn('游戏特写').click();
-    await w.locator('.groups-notice').filter({ hasText:'3D 收藏架加载失败' }).waitFor({ timeout:90000 });
+    if (members) {
+      await btn('浏览组内游戏').click();
+      await query.fill('戴夫');
+      await track(expected).and(currentTrack).waitFor();
+    } else {
+      await btn('游戏特写').click();
+    }
+    if (env.PICKER_SHELF_RECOVERY !== 'software') {
+      await w.locator('.shelf-waiting').filter({ hasText:'正在切换 3D 画面…' }).waitFor();
+      await shot('shelf-' + mode + '-waiting');
+    }
+    await fallback.waitFor({ timeout:90000 });
+    assert.equal(await w.locator('.shelf-waiting').count(), 0);
+    if (members) assert.equal(await query.inputValue(), '戴夫');
     const current = w.locator('.group-member[data-current="true"]');
     await current.getByTestId('game-row-' + expected).waitFor();
     assert.equal(await w.locator('.shelf-frame').count(), 0);
     assert.ok(await btn('3D 收藏架').isEnabled());
     assert.deepEqual((await load()).history, before);
     const elapsed = Date.now() - start;
-    await shot('shelf-inspect-recovery');
-    console.log('PASS stalled 3D inspection falls back to the current game, retry available, no extra draw', elapsed, 'ms');
+    await shot('shelf-' + mode + '-recovery');
+    console.log('PASS stalled 3D', mode, 'falls back to the current game, retry available, no extra draw', elapsed, 'ms');
     if (env.PICKER_SHELF_RECOVERY !== 'software') {
       await btn('3D 收藏架').click();
       await ready();
       await presented('members', expected);
+      if (members) assert.equal(await query.inputValue(), '戴夫');
+      await w.locator('.shelf-waiting').waitFor({state:'detached'});
       assert.equal(await selected(), expected);
       assert.deepEqual((await load()).history, before);
       console.log('PASS a fresh 3D scene retries at the same selection without redrawing');

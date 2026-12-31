@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createShelfFrameQueue } from '../src/renderer/shelf/frameQueue';
-import { waitForShelfFrame } from '../src/renderer/shelf/waitForShelfFrame';
+import { createShelfPresentation, waitForShelfFrame } from '../src/renderer/shelf/waitForShelfFrame';
 import { emptyGroup } from '../src/core/groups';
 import { songCardRect } from '../vendor/rhine/viewport-layout';
 import { shelfGroups, validSelection, moveFocus, moveInPlaylist, sameShelf, shelfTheme } from '../src/renderer/shelf/bridge';
@@ -109,6 +109,58 @@ describe('收藏架画面就绪期限', () => {
     page.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(30_000);
     expect(fail).toHaveBeenCalledOnce();
+  });
+
+  it('返回同一游戏后旧帧不能解除新等待，最新帧只完成一次', () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden:false });
+    const fail = vi.fn(), waiting = vi.fn(), show = vi.fn();
+    const view = createShelfPresentation(fail, waiting, page);
+    view.start();
+    const first = view.afterFrame(show)!;
+    view.start();
+    const second = view.afterFrame(show)!;
+    view.start();
+    const last = view.afterFrame(show)!;
+    vi.advanceTimersByTime(999);
+    expect(waiting).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    first();
+    second();
+    expect(view.pending).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+    expect(waiting.mock.calls).toEqual([[true]]);
+    last();
+    last();
+    vi.advanceTimersByTime(18_000);
+    expect(show).toHaveBeenCalledOnce();
+    expect(waiting.mock.calls).toEqual([[true], [false]]);
+    expect(fail).not.toHaveBeenCalled();
+    expect(view.pending).toBe(false);
+  });
+
+  it('隐藏时不提示，恢复后卡住才回退，超时或卸载后的帧不能恢复旧状态', () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden:true });
+    const fail = vi.fn(), waiting = vi.fn(), show = vi.fn();
+    const view = createShelfPresentation(fail, waiting, page);
+    view.start();
+    const stale = view.afterFrame(show)!;
+    vi.advanceTimersByTime(60_000);
+    expect(waiting).not.toHaveBeenCalled();
+    page.hidden = false;
+    page.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(18_000);
+    stale();
+    view.start();
+    const detached = view.afterFrame(show)!;
+    view.cancel();
+    detached();
+    vi.advanceTimersByTime(30_000);
+    expect(fail).toHaveBeenCalledOnce();
+    expect(show).not.toHaveBeenCalled();
+    expect(waiting.mock.calls).toEqual([[true], [false]]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('窗口最小化不报错，回到前台重新等待，卸载后不再触发回退', () => {

@@ -276,7 +276,7 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
           {input}
         </div>}
         {!shelf && (error || skin.low) && <div className="groups-notice" role="status">
-          {error ? '3D 收藏架加载失败，已切换到列表。点击「3D 收藏架」可重试。' : '低性能模式下使用列表视图。'}
+          {error ? '3D 收藏架暂时无法显示，已切换到列表。点击「3D 收藏架」可重试。' : '低性能模式下使用列表视图。'}
         </div>}
         {shelf && !overviewOpen && !listOpen && <>
           <section className="shelf-info" aria-label="当前游戏">

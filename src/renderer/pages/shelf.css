@@ -20,6 +20,11 @@
 .shelf-commands { flex-wrap:wrap; }
 .shelf-groups button:focus-visible { outline-offset:-3px; }
 .shelf-loading { display:grid;place-content:center; background:var(--bg);z-index:-2; padding-right:40%; color:var(--muted); }
+.shelf-waiting {
+  position:absolute; left:24%; top:50%; transform:translate(-50%,-50%);
+  pointer-events:none; padding:8px 12px; border-radius:var(--radius, 12px);
+  color:var(--text); background:var(--bg); border:1px solid var(--shelf-line);
+}
 .groups-page[data-view="shelf"]::before {
   content:""; pointer-events:none; z-index:-1;
   background:linear-gradient(90deg,transparent 33%,color-mix(in srgb,var(--bg) 20%, transparent) 46%,var(--glass) 71%,var(--bg)),

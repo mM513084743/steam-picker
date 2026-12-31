@@ -2,7 +2,7 @@ import { ArchiveScene } from './scene';
 import { setGroups, records, fileLocation, archiveColumns } from './data';
 import { qualityPresets } from './render-quality';
 import { createShelfFrameQueue } from '../../src/renderer/shelf/frameQueue';
-import { waitForShelfFrame } from '../../src/renderer/shelf/waitForShelfFrame';
+import { createShelfPresentation } from '../../src/renderer/shelf/waitForShelfFrame';
 import type { HostMessage, ShelfStage } from '../../src/renderer/shelf/bridge';
 
 const send = (data: object) => parent.postMessage(data, '*'); // packaged parent has a file: origin
@@ -13,16 +13,16 @@ async function start() {
   const canvas = scene.renderer.domElement;
   const frames = createShelfFrameQueue(scene.renderer.getContext() as WebGL2RenderingContext, draw);
   let stopped = false;
-  let cancelWait: (() => void) | undefined;
+  const presentation = createShelfPresentation(stop, waiting => send({type:'rhine-shelf-waiting', waiting}));
   function stop() {
     if (stopped) return;
-    cancelWait?.();
+    presentation.cancel();
     stopped = true;
     fail();
   }
   canvas.addEventListener('webglcontextlost', stop);
   window.addEventListener('pagehide', () => {
-    cancelWait?.();
+    presentation.cancel();
     stopped = true;
     canvas.removeEventListener('webglcontextlost', stop);
     frames.dispose();
@@ -39,8 +39,7 @@ async function start() {
   let current = -1;
   let stage: ShelfStage = 'archive';
   function markMoving() {
-    cancelWait?.();
-    cancelWait = waitForShelfFrame(stop);
+    presentation.start();
     delete canvas.dataset.presented;
   }
   function present(next: ShelfStage) {
@@ -113,20 +112,14 @@ async function start() {
   });
   function draw(seconds: number) {
     scene.update(seconds);
-    const cancel = cancelWait;
-    if (!cancel) return;
+    if (!presentation.pending) return;
     const target = scene.presentedCase;
     if (!target?.record || target.stage !== stage || target.record !== records[current]) return;
-    // A new selection gets a different timer, even when returning to the
-    // same game. A late frame must not mark that new selection as ready.
-    return () => {
-      if (stopped || cancel !== cancelWait) return;
+    return presentation.afterFrame(() => {
       canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + target.record.title);
       canvas.dataset.presented = target.stage;
       canvas.dataset.selection = target.record.id;
-      cancel();
-      cancelWait = undefined;
-    };
+    });
   }
   let lastFrame = -Infinity;
   function frame(ms: number) {
