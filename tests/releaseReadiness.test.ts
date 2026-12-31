@@ -53,3 +53,49 @@ describe('候选版与正式版打包检查', () => {
     expect(preflight(false, '1.1.0', 'v1.0.0').errors).toContain('Tag mismatch');
   });
 });
+
+describe('Windows 安装文件核对', () => {
+  function compare(change: (target: string) => void, installed = false) {
+    const dir = mkdtempSync(join(tmpdir(), 'picker-payload-'));
+    try {
+      const source = join(dir, 'win-unpacked');
+      const target = join(dir, '升级 路径');
+      for (const root of [source, target]) {
+        mkdirSync(join(root, 'resources'), { recursive: true });
+        for (const name of ['Steam 游戏抽选器.exe', 'd3dcompiler_47.dll', 'vulkan-1.dll', 'resources/app.asar']) {
+          writeFileSync(join(root, name), 'data');
+        }
+      }
+      change(target);
+      const args = [resolve('scripts/check-windows-payload.mjs'), source, target];
+      if (installed) args.push('--installed');
+      const result = spawnSync(process.execPath, args, { encoding: 'utf8', windowsHide: true });
+      if (result.error) throw result.error;
+      return result;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('压缩包与目录版相同，安装目录只额外允许并要求卸载器', () => {
+    const addUninstaller = (root: string) => writeFileSync(join(root, 'Uninstall Steam 游戏抽选器.exe'), 'uninstall');
+    expect(compare(() => {}).status).toBe(0);
+    expect(compare(addUninstaller, true).status).toBe(0);
+    expect(compare(() => {}, true).stderr).toContain('Missing: Uninstall');
+    expect(compare(addUninstaller).stderr).toContain('Unexpected: Uninstall');
+  });
+
+  it('报告缺失的图形运行库、遗留文件和长度相同但内容不同的资源', () => {
+    const lost = compare(root => {
+      rmSync(join(root, 'd3dcompiler_47.dll'));
+      rmSync(join(root, 'vulkan-1.dll'));
+      writeFileSync(join(root, 'old.dll'), 'stale');
+    });
+    expect(lost.status).not.toBe(0);
+    expect(lost.stderr).toContain('d3dcompiler_47.dll');
+    expect(lost.stderr).toContain('vulkan-1.dll');
+    expect(lost.stderr).toContain('old.dll');
+    const changed = compare(root => writeFileSync(join(root, 'resources/app.asar'), 'edit'));
+    expect(changed.stderr).toContain('SHA-256 mismatch');
+  });
+});

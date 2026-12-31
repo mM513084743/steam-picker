@@ -55,15 +55,15 @@ const binding = sqlite + '/win32-x64.node';
 assert.equal(digest(path.join(app,binding)), digest('node_modules/better-sqlite3/prebuilds/win32-x64.node'));
 const checks = [productName + '.exe', 'resources/app.asar', binding, source, notices, 'LICENSE',
   'LICENSE.electron.txt', 'LICENSES.chromium.html'];
+for (const file of checks) assert.ok(fs.statSync(path.join(app,file)).size > 0, file);
 const sums = [];
 for (const name of names) {
   const exe = path.join(out,name);
   const dir = exe + '.check';
   run(zip, ['e',exe,'-o'+dir,'-r','app-64.7z','-y'], 'pipe');
-  run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+dir,'-y', ...checks], 'pipe');
-  for (const file of checks) {
-    assert.equal(digest(path.join(dir,file)),digest(path.join(app,file)),name+' '+file);
-  }
+  const unpacked = path.join(dir, 'payload');
+  run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+unpacked,'-y'], 'pipe');
+  run(process.execPath, ['scripts/check-windows-payload.mjs', app, unpacked]);
   sums.push(digest(exe)+'  '+name);
 }
 run(process.execPath,['scripts/picker-smoke.mjs',path.join(app,productName + '.exe')]);

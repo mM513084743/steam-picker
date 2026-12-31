@@ -128,6 +128,8 @@ PICKER_GROUPS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_SHELF_ONLY=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_STRESS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_MEMORY=3d PICKER_SWIFTSHADER=1 npm run test:desktop
+# 3d-diagnose 延长到 60 次，记录闲置和模拟内存压力后的读数。先前超限仍返回失败。
+PICKER_FX_MEMORY=3d-diagnose PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_MEMORY=1 PICKER_LOW_MEMORY=1 npm run test:desktop
 ~~~
 

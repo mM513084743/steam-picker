@@ -21,11 +21,42 @@ npm run verify
 
 ## 2. 准备版本与本地验证
 
-1. 确认目标版本与授权。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
+1. 正式发版时确认目标版本与授权。本地候选版按下方单独步骤保留现有公开下载。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
 2. 在干净环境运行 `npm run release:prepare`。它先执行 verify，再用[打包脚本](../scripts/release.mjs)生成独立 release-auto 目录。脚本优先使用本地 release 目录的 StdUtils 1.14 源码包，否则从声明所列上游下载。SHA256 不匹配时停止，升级插件时重新核实许可与摘要。
 3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再跑一次合成档案冒烟。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
 4. 在目标 Windows 环境分别体验安装、升级、便携启动、SQLite、主题和音效。目录版测试不能证明安装及升级路径已验证。两种包默认共用个人数据，使用隔离的测试账号。
 5. 准备流程不会推送标签或公开发布。试打包时不要覆盖已有版本。
+
+### 本地候选版
+
+用三段版本号制作本地包，在最上方的更新标题中保留「开发中，RC1」标记，并注明尚未发布。README 的公开下载仍指向上一个正式版。本机运行 `npm run release:prepare`，不要设置 `PICKER_RELEASE_TAG`。输出目录名和验收记录应能区分不同候选批次。启用正式工作流前再去掉开发标记，更新三个下载地址。即使预填了新地址和正确标签，检查脚本也会拒绝带开发标记的正式打包。
+
+Windows x64 脚本分别解开安装包和便携包，逐文件比对目录版的路径、大小和 SHA-256。打包前后的核对范围包括图形运行库、SQLite 原生模块、应用与资源、项目许可、Electron 和 Chromium 声明及 StdUtils 源码。Vite 已将主界面与收藏架所用的两个 Three.js 版本编入渲染文件。第三方声明要保留两份上游许可。目录版和正式安装结果都应能在没有工程依赖的情况下独立运行。
+
+全新安装和从上一正式版覆盖升级都要验证桌面与开始菜单快捷方式、注册版本、安装文件和卸载结果。只看安装器的成功退出码会漏掉部分文件未写入的情况。确认当前用户测试目录中没有其他文件，逐个核对已安装文件。和同一次构建的目录版相比，只应多出本程序的卸载器。
+
+在隔离的测试环境中新开一个 PowerShell 窗口，用以下命令复测**已安装的程序**。输入本次打包的目录版路径和已安装的应用 EXE 路径。脚本创建临时档案，不调用真实游戏。便携启动器还需要单独核对解压、启动与回收。
+
+~~~powershell
+$reference = (Resolve-Path -LiteralPath (Read-Host '输入本次构建的 win-unpacked 路径')).Path
+$exe = (Resolve-Path -LiteralPath (Read-Host '输入待验收的应用 EXE 路径')).Path
+node.exe scripts/check-windows-payload.mjs --installed $reference (Split-Path -Parent $exe)
+if ($LASTEXITCODE) { throw '安装文件不完整或和本次打包有差异' }
+$env:PICKER_UPGRADE_EXE = $exe
+$env:PICKER_HEADLESS = '1'
+$env:PICKER_UPGRADE_DRAWS = '252'
+try {
+  npm.cmd run test:upgrade -- --desktop
+  if ($LASTEXITCODE) { throw '升级或重启验证未通过' }
+  $env:PICKER_LOW_MEMORY = '1'
+  $env:PICKER_NO_GPU = '1'
+  $env:PICKER_AUDIT = 'print,backs'
+  node.exe scripts/picker-smoke.mjs $exe
+  if ($LASTEXITCODE) { throw '软件渲染验证未通过' }
+} finally {
+  Remove-Item Env:PICKER_UPGRADE_EXE, Env:PICKER_HEADLESS, Env:PICKER_UPGRADE_DRAWS, Env:PICKER_LOW_MEMORY, Env:PICKER_NO_GPU, Env:PICKER_AUDIT -ErrorAction SilentlyContinue
+}
+~~~
 
 ## 3. GitHub 手动工作流
 
