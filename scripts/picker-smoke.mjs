@@ -1542,6 +1542,26 @@ async function stressImmersive() {
   await settled('start');
   for (const failure of ['webgl','model']) {
     const f = await open();
+    // Check the shared backdrops independently of WebGL and model loading.
+    await f.waitForFunction(() => {
+      const layers = document.querySelectorAll('canvas.stage-backdrop-img');
+      return layers.length === 2 && [...layers].every(c => c.width === 1920 && c.height === 1080);
+    }, null, { timeout: 10000 });
+    await w.evaluate(() => {
+      const frame = document.querySelector('.pk-immersive-frame');
+      const layers = frame.contentDocument.querySelectorAll('canvas.stage-backdrop-img');
+      window.releasedWidths = null;
+      frame.contentWindow.addEventListener('pagehide', () => {
+        window.releasedWidths = [...layers].map(canvas => canvas.width);
+      }, { once: true });
+    });
+    if (failure === 'webgl') {
+      await f.evaluate(() => document.querySelector('canvas.stage-backdrop-dark')
+        .dispatchEvent(new Event('contextlost')));
+      await f.waitForFunction(() =>
+        document.querySelector('img.stage-backdrop-dark')?.naturalWidth === 1920 &&
+        document.querySelector('canvas.stage-backdrop-light')?.width === 1920);
+    }
     await f.evaluate(kind => {
       window.failedTest = false;
       if (kind === 'webgl') {
@@ -1565,6 +1585,8 @@ async function stressImmersive() {
     await f.waitForFunction(() => window.failedTest && document.documentElement.dataset.vessel3d === '0',null,{timeout:10000});
     await openImmersiveCards((await load()).history[0]);
     await immersiveExit().click();
+    await w.waitForFunction(() => !document.querySelector('.pk-immersive-frame'));
+    assert.deepEqual(await w.evaluate(() => window.releasedWidths), [0, 0]);
     console.log('PASS fallback',failure);
   }
   const stage = await open();

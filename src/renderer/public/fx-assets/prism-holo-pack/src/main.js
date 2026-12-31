@@ -1896,6 +1896,11 @@ function syncPackGodVisual() {
 
 /* ---------- 新卡包入场与撕包事件 ---------- */
 function enterFreshPack(fallback = false) {
+  // The standalone stage and older hosts still use native backdrop images.
+  for (const img of document.querySelectorAll('img.stage-backdrop-img[data-src]')) {
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
   const id = ++mountId;
   slowFrames = 0;
   flipUntil = 0;

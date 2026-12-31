@@ -8,6 +8,7 @@ import { soundEngine } from '../fx/soundEngine.js';
 import type { Rarity } from '../../core/cardRarity';
 
 interface Props {
+  paintStage: (stage: Document) => void;
   grades: Rarity[];
   initialTheme: ThemeBundle;
   batchKey: string;
@@ -43,6 +44,7 @@ function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
 }
 
 export function ImmersivePackModal({
+  paintStage,
   grades,
   initialTheme,
   batchKey,
@@ -93,6 +95,8 @@ export function ImmersivePackModal({
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow || !e.data || typeof e.data !== 'object') return;
       if (e.data.type === 'prism-ready') {
+        const stage = frameRef.current?.contentDocument;
+        if (stage) paintStage(stage);
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme }, '*');
         frameRef.current?.contentWindow?.postMessage(pack, '*');
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-sound', enabled: sound }, '*');
@@ -123,7 +127,7 @@ export function ImmersivePackModal({
       window.removeEventListener('message', onMsg);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, onDrawAgain, batchKey, pack, canDrawAgain, sound, theme, zoomedAppid]);
+  }, [onClose, onDrawAgain, batchKey, pack, canDrawAgain, sound, theme, zoomedAppid, paintStage]);
 
   const handleSwitch = (next: ThemeBundle) => {
     if (next === theme) return;

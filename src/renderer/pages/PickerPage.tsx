@@ -5,6 +5,7 @@ import { localDay, type Rarity } from '../../core/cardRarity';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
+import { createStagePainter } from '../fx/stageBackdrop';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
@@ -230,6 +231,7 @@ function Picker({
     [flippedIds, setFlippedIds] = useState<number[]>([]),
     [immersivePack, setImmersivePack] = useState<{ key: string; grades: Rarity[]; games: GameView[] }>();
   const immersiveClosed = useRef(false);
+  const [paintStage] = useState(createStagePainter);
   const flipTimers = useRef<number[]>([]);
   const activeTheme = resolveActiveTheme(p.pack);
   const revealSpeed = Math.min(2, Math.max(0.25, p.revealSpeed ?? 0.85));
@@ -863,6 +865,7 @@ function Picker({
       )}
       {immersivePack && (
         <ImmersivePackModal
+          paintStage={paintStage}
           initialTheme={activeTheme}
           batchKey={immersivePack.key}
           grades={immersivePack.grades}
