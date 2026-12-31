@@ -141,6 +141,7 @@ describe('海报与卡池目录', () => {
     expect(html).toContain('本期权重靠前');
     expect(html).toContain('不等于抽中概率');
     expect(html).toContain('1,000 条');
+    expect(html).toContain('好评率未知时按基础概率抽取');
   });
 
   it('公示只展示下一抽的候选，耗尽重开时排除锁卡，完全随机时不暗示权重', () => {

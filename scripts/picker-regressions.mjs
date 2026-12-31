@@ -496,6 +496,9 @@ export async function checkPickerAudit(ctx) {
         await stage.locator('#grabZone[aria-label^="卡包内有 5 款游戏"]').waitFor({state:'attached'});
         await stage.locator('#shakeBtn').click();
         await stage.locator('#gestureHint').filter({hasText:'本批最高卡面等级 UR'}).waitFor();
+        // Wait for the iframe to paint the updated hint before capturing the host surface.
+        await stage.locator('#gestureHint').evaluate(() => new Promise(done =>
+          requestAnimationFrame(() => requestAnimationFrame(done))));
         await shot('peek-' + theme);
       }
       await openImmersiveCards(batch);

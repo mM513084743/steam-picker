@@ -147,7 +147,9 @@ export function ImmersivePackModal({
         title="Steam 游戏抽选器 · 沉浸开包"
       />
       <div className="pk-immersive-bar">
-        <span className="pk-immersive-tag">沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
+        <span className="pk-immersive-tag">
+          沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme} · <span id="pk-return-hint">返回选卡后可锁卡或点「就玩这款」</span>
+        </span>
         <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸开包风格">
           {THEME_BUNDLES.map((b) => (
             <button
@@ -160,7 +162,7 @@ export function ImmersivePackModal({
             </button>
           ))}
         </div>
-        <button type="button" className="pk-immersive-exit" title="返回选卡后，可锁定游戏或点「就玩这款」" onClick={onClose}>
+        <button type="button" className="pk-immersive-exit" aria-describedby="pk-return-hint" onClick={onClose}>
           退出沉浸 · 返回选卡（Esc）
         </button>
       </div>

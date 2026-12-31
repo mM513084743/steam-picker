@@ -420,7 +420,14 @@ function Picker({
       finish(false);
     }
   }, [selectedVisible, selected]);
-  const write = (cmd: Command) => api.batchCommand(profile, cmd);
+  async function write(cmd: Command, failure?: string) {
+    try {
+      await api.batchCommand(profile, cmd);
+    } catch (error) {
+      if (!failure) throw error;
+      throw new Error(failure + cleanError(error));
+    }
+  }
   async function run(fn: () => Promise<void>, kind: 'write' | 'locks' = 'write') {
     if (pending.current) return;
     setOperation(kind);
@@ -461,7 +468,7 @@ function Picker({
     }
     const restart = drawRules(value) !== drawRules(p);
     void run(async () => {
-      await write({ op: 'prefs', value: persistent(value) });
+      await write({ op: 'prefs', value: persistent(value) }, '设置未保存，请重试。');
       if (!p.sound && value.sound) {
         soundEngine.setEnabled(true);
         soundEngine.playUiClick(activeTheme);
@@ -497,7 +504,7 @@ function Picker({
           const targetId = queue.shift()!;
           const next = !targetId ? [] : current.includes(targetId)
             ? current.filter(x => x !== targetId) : [...current, targetId];
-          await write({ op: 'locks', key: batch.key, ids: next });
+          await write({ op: 'locks', key: batch.key, ids: next }, '锁定状态未保存，请重试。');
           current = next;
           setStore(s => ({ ...s, history: s.history.map(h => h.key === batch.key ? { ...h, locks: next } : h) }));
           if (targetId && next.includes(targetId) && uses < 3) {
@@ -556,13 +563,9 @@ function Picker({
       return;
     }
     const { batch: next, shown, prefs } = plan;
-    try {
-      await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) });
-    } catch (error) {
-      const note = remove ? '补卡未保存，仍可撤销刚才的操作。'
-        : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
-      throw new Error(note + cleanError(error));
-    }
+    const note = remove ? '补卡未保存，仍可撤销刚才的操作。'
+      : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
+    await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) }, note);
     if (!remove) setUndo(null);
     const updated = advanceRound(plan, timeline, pos, seen);
     setStore(s => applyBatch(s, plan, updated.timeline));
@@ -609,7 +612,7 @@ function Picker({
   function confirm(id = selected) {
     if (!batch || !cards.some((x) => x.id === id)) return;
     void run(async () => {
-      await write({ op: 'choose', id, key: batch.key });
+      await write({ op: 'choose', id, key: batch.key }, '选择未保存，请重试。');
       setUndo(null);
       select(id);
       record('choose', id);
@@ -671,7 +674,7 @@ function Picker({
     else delete ratings[menu];
     const prefs = { ...p, votes: { ...p.votes, [scene.id]: ratings } };
     void run(async () => {
-      await write({ op: 'prefs', value: persistent(prefs) });
+      await write({ op: 'prefs', value: persistent(prefs) }, '情景偏好未保存，请重试。');
       setStore((state) => ({ ...state, prefs }));
       open(null);
       if (value === -1) {
@@ -748,7 +751,7 @@ function Picker({
     if (!h.items.some((x) => byId.has(x.id))) return notify('这些游戏已不在当前库中');
     const config = restorePreferences(p, h);
     void run(async () => {
-      await write({ op: 'prefs', value: persistent(config) });
+      await write({ op: 'prefs', value: persistent(config) }, '未能恢复这一批，请重试。');
       setUndo(null);
       if (outsideRange(h)) setRestoredOutside(true);
       setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));

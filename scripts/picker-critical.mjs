@@ -116,12 +116,12 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await expectFailure('prefs');
   await btn('抽卡历史').click();
   await w.locator('[data-batch-key="' + original.history[0].key + '"] .pk-outline').click();
-  await w.getByText(/模拟恢复写入失败/).first().waitFor();
+  await w.getByText(/未能恢复这一批，请重试。.*模拟恢复写入失败/).first().waitFor();
   await w.keyboard.press('Escape');
   await expectFailure('choose');
   await card.first().hover();
   await pick.click();
-  await w.getByText(/模拟确认写入失败/).first().waitFor();
+  await w.getByText(/选择未保存，请重试。.*模拟确认写入失败/).first().waitFor();
   assert.ok(await undo.isVisible());
   assert.deepEqual((await load()).history, replacement.history);
   assert.deepEqual((await load()).prefs, replacement.prefs);
@@ -149,6 +149,11 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
 
   // Locks have a real queue. A second fast click must still reach the store.
   const lock = w.locator('.pk-lock');
+  await expectFailure('locks');
+  await lock.first().evaluate(node => node.click());
+  await w.getByText(/锁定状态未保存，请重试。.*模拟锁卡写入失败/).first().waitFor();
+  assert.equal(await lock.first().getAttribute('aria-pressed'), 'false');
+  assert.deepEqual((await load()).history, replacement.history);
   await arm('locks');
   await lock.nth(0).evaluate(node => node.click());
   await w.locator('.pk-confirm-card:disabled').first().waitFor({state:'attached'});
