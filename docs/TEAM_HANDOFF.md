@@ -8,7 +8,7 @@
 
 | 角色 | 工作树与快照 | 交接时间与第一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop`，C034 首版 `5e8088d`，[定稿](POOL_HANDOFF.md#卡池定稿) `00a2d80`，修正至 `207ebdc`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1`，[升级恢复](versions/v0.6.0.md#c040-2-升级失败自动恢复)另在 `595473a`，[二维侧边修复](versions/v0.6.0.md#c040-6-本地候选版-rc3)及回归至 `b6fb074` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
+| Codex | `steam-picker` · `develop`，C034 首版 `5e8088d`，[定稿](POOL_HANDOFF.md#卡池定稿) `00a2d80`，修正至 `207ebdc`，C037 代码至 `a8530c3`，C038 修复至 `c5de9d6`，[C039 验收](versions/v0.6.0.md#c039-验收记录)至 `1c6b23a`，[C040 候选包](versions/v0.6.0.md#c040-候选验收)基线 `9c422a1`，[升级恢复](versions/v0.6.0.md#c040-2-升级失败自动恢复)另在 `595473a`，[二维侧边修复](versions/v0.6.0.md#c040-6-本地候选版-rc3)及回归至 `b6fb074`，RC3 打包基线 `8f5a0c7` | 接手先看实际 HEAD 和未提交差异。Windows 另取验收提交，用[验收比对](ENGINEERING.md#日常怎么验收)核对产品和测试，再运行本机验证。 |
 | Gemini | `steam-picker-ui` · `ui/integration`，C034 首版 `df35b52`，定稿 `e7d44d0`，按钮细化至 `7cf7e0c` | 保留两个未跟踪的旧原型。v0.6.0 正式发布并完成核验后，由 Codex 通知 Gemini 按下一阶段定稿开工，双方依次核对六套主题和交互边界。 |
 | 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `12519a3`，干净 | C040-6 只读复核至 `12519a3`。后续测试提交与桌面实测由主开发另验。每轮独立审查另起会话，修复后的同轮回归沿用原审查记录。先收到可达的目标提交或完整差异。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review`，`2b528a2`，干净 | C038 已只读复核至 `fc8658d`。后续仍按版本或文案专题核对主线差异，避免带回旧命名。 |
