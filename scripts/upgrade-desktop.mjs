@@ -30,6 +30,8 @@ async function diagnose(app, session, label) {
 export async function checkDesktopUpgrade(root, dir) {
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
   assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 1000);
+  const pause = Number(process.env.PICKER_UPGRADE_PAUSE_MS || 0);
+  assert.ok(Number.isInteger(pause) && pause >= 0 && pause <= 30000);
   const profile = path.join(dir, 'desktop');
   const database = path.join(profile, 'data', 'steam-picker.db');
   fs.mkdirSync(path.dirname(database), { recursive: true });
@@ -114,9 +116,12 @@ export async function checkDesktopUpgrade(root, dir) {
     const latencies = [];
     const renderer = await rendererSample(app);
     const session = env.PICKER_UPGRADE_DIAGNOSE === '1' ? await page.context().newCDPSession(page) : null;
+    const runStarted = performance.now();
     let previous = 'legacy';
     for (let n = 0; n < rounds; n++) {
       const count = [1, 3, 5, 10][n % 4];
+      // Space out a soak test without counting the pause as draw latency.
+      if (pause) await page.waitForTimeout(pause);
       const start = performance.now();
       await page.locator('.pool-tiers button[data-count="' + count + '"]').click();
       await page.waitForFunction(({ previous, count }) => {
@@ -142,6 +147,7 @@ export async function checkDesktopUpgrade(root, dir) {
         }
       }
     }
+    console.log('Draw loop seconds', +((performance.now() - runStarted) / 1000).toFixed(1));
     latencies.sort((a, b) => a - b);
     console.log('PASS full-mode tiers, click to result incl. animation (ms)', {
       rounds, median: Math.round(latencies[Math.ceil(rounds / 2) - 1]), p95: Math.round(latencies[Math.ceil(rounds * 0.95) - 1]),
