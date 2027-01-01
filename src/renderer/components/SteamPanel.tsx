@@ -131,10 +131,6 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
 
   return (
     <div className="steam-panel">
-      <p className="small muted" id="steam-login-privacy">
-        <strong>密码和验证码只在 Steam 官方登录页输入。</strong>抽选器不会读取或保存它们。同步会读取个人和家庭共享游戏库。
-        登录 Cookie 保存在这台电脑上，供下次同步使用。共用电脑请在用完后点「退出并清除登录数据」。
-      </p>
       <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
         <span className={`status-dot status-dot-${status.state}`} />
         <div className="steam-status-main">
@@ -145,13 +141,14 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
                 当前登录 {status.steamidMasked}
               </span>
             )}
-            <HelpTip label="内嵌 Steam 登录说明" title="家庭库 + 个人库通用">
-              <p>在独立窗口登录一次 Steam 后，后续可以直接点「后台自动刷新」免弹窗更新。</p>
-              <p>没加入 Steam 家庭的账号会自动同步个人游戏库。</p>
+            <HelpTip label="内嵌 Steam 登录说明" title="Steam 登录与隐私">
+              <p>密码和验证码只在 Steam 官方登录页输入，抽选器不会读取或保存。</p>
+              <p>同步会读取个人和家庭共享游戏库。没加入 Steam 家庭也能同步个人游戏库。</p>
+              <p>登录 Cookie 保存在这台电脑上，供「后台自动刷新」使用。共用电脑请在用完后点「退出并清除登录数据」。</p>
             </HelpTip>
           </div>
-          <div className="muted small">
-            {status.message || (status.windowOpen ? '登录窗口保持打开；完成登录后等待状态变为「已登录」。' : '尚未打开登录窗口。')}
+          <div className="muted small" id="steam-login-privacy">
+            {status.message || (status.windowOpen ? '请在 Steam 官方页面完成登录，保持窗口打开。' : '密码和验证码只在 Steam 官方登录页输入。')}
           </div>
         </div>
       </div>

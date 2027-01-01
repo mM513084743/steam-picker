@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HelpTip } from './HelpTip';
 import { Check, Copy, Download, FileCode2, Link2, RefreshCw } from 'lucide-react';
 import type { FallbackScripts } from '../../shared/types';
 import { cleanError, getApi } from '../api';
@@ -90,9 +91,11 @@ export function FallbackScriptsCard() {
   return (
     <div className="scripts-card">
       <div className="muted small">
-        <strong>只在自己的浏览器登录 Steam 后使用，切勿运行陌生人发来的脚本。</strong>
-        脚本会用当前登录状态向 Steam 商店查询游戏库。登录过期时可能向 Steam 官方登录服务请求续期。无需填写密码、验证码或复制 Cookie。
-        导出的 JSON 含账号和游戏信息，仅供本人导入，请勿作为故障日志分享。
+        切勿运行陌生人发来的脚本。
+        <HelpTip label="导出脚本安全说明" title="浏览器脚本与隐私">
+          <p>只在自己的浏览器登录 Steam 后使用。脚本会借用当前登录状态查询游戏库，过期时可能向 Steam 官方登录服务请求续期。</p>
+          <p>无需填写密码、验证码或复制 Cookie。导出的 JSON 含账号和游戏信息，请勿作为故障日志分享。</p>
+        </HelpTip>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}

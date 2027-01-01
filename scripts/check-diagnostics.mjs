@@ -39,6 +39,36 @@ async function shot(name) {
   const { png } = await app.evaluate(captureHiddenWindow);
   fs.writeFileSync(file, Buffer.from(png, 'base64'));
 }
+async function help(name, patterns, capture, keyboard = false) {
+  const control = button(name);
+  const tip = page.locator('.ht-popover:popover-open');
+  await control.evaluate(el => el.scrollIntoView({ block:'nearest', behavior:'instant' }));
+  assert.equal(await tip.count(), 0);
+  if (keyboard) await control.press('Enter');
+  else await control.click();
+  await tip.waitFor();
+  const content = await tip.innerText();
+  for (const pattern of patterns) assert.match(content, pattern);
+  assert.ok(await tip.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 &&
+      el.scrollWidth <= el.clientWidth + 1;
+  }), name + ' should fit inside the viewport');
+  if (name === '诊断报告隐私说明') {
+    assert.ok(await tip.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const actions = document.querySelectorAll('.diagnostics button:not(.ht-btn)');
+      return [...actions].every(item => {
+        const r = item.getBoundingClientRect();
+        return box.left >= r.right || box.right <= r.left || box.top >= r.bottom || box.bottom <= r.top;
+      });
+    }), 'Report help should not cover the file actions');
+  }
+  if (capture) await shot(capture);
+  await page.keyboard.press('Escape');
+  await tip.waitFor({ state:'hidden' });
+  assert.equal(await control.evaluate(el => el === document.activeElement), true, name + ' lost focus');
+}
 async function start() {
   app = await _electron.launch({
     executablePath:target.executablePath, cwd:root, env, timeout:30000,
@@ -90,25 +120,41 @@ async function stop() {
 try {
   await start();
   await test('mode-full').click();
-  await test('onboarding').waitFor();
-  await page.locator('#steam-login-privacy').getByText(/密码和验证码/).waitFor();
+  assert.match(await page.locator('#steam-login-privacy').innerText(), /密码和验证码/);
   await page.locator('#steam-login-privacy').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
+  await shot('steam-login-safety');
+  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/], 'steam-login-help');
   await shot('steam-login-safety');
   await test('nav-sync').click();
   await test('source-method-api').click();
   assert.equal(await test('api-key-input').getAttribute('type'), 'password');
   assert.match(await page.locator('#api-key-privacy').innerText(), /切勿填密码或验证码/);
-  assert.match(await page.locator('#api-key-storage').innerText(), /清除所有 API Key/);
+  assert.doesNotMatch(await test('sync-page').innerText(), /不会删除以前保存的 Key/);
+  await help('Steam Web API 直连建库与精确时长说明', [/SteamID64/, /Steam 官方接口/]);
+  const remember = page.getByRole('checkbox', { name:/记住 API Key/ });
+  await help('API Key 保存与清除说明', [/清除所有 API Key/, /只在本次运行中使用/], 'api-storage-help', true);
+  assert.equal(await remember.isChecked(), false);
   await test('api-key-input').fill(key);
   await test('api-key-input').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
   await shot('api-safety');
   await test('source-method-snapshot').click();
+  await help('游戏库文件隐私说明', [/SteamID/, /请勿粘贴密码/]);
+  await button('或粘贴 JSON 内容').click();
   assert.match(await page.locator('.snapshot-importer').innerText(), /请勿粘贴密码/);
   await test('source-method-browser').click();
   assert.match(await test('browser-library').innerText(), /请勿分享/);
+  await help('浏览器导入隐私说明', [/愿望单/, /不读取浏览器 Cookie/]);
+  await help('图片下载隐私说明', [/图片服务器/, /游戏编号/]);
+  await test('sync-tab-data').click();
+  await help('别名导出隐私说明', [/私人备注/]);
   await settings();
-  assert.match(await test('sync-page').innerText(), /请勿分享数据库/);
-  assert.match(await test('sync-page').innerText(), /请勿作为故障日志分享/);
+  assert.match(await test('sync-page').innerText(), /备份含所有档案，请勿分享/);
+  assert.equal(await page.locator('.db-path').isVisible(), false);
+  await help('商店地区说明', [/内嵌登录/]);
+  await help('数据库备份与位置说明', [/加密保存的 API Key/, /诊断报告/, /用户名/]);
+  await help('本机诊断记录说明', [/最近 30 条/, /清空/]);
+  await help('国内网络与代理设置说明', [/账号或密码/]);
+  await help('导出脚本安全说明', [/请求续期/, /请勿作为故障日志分享/]);
   await test('diagnostic-settings').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
   await shot('backup-safety');
   await open();
@@ -129,9 +175,9 @@ try {
   assert.match(text, /IMPORT\/FAILED/);
   assert.match(text, /NETWORK\/FAILED/);
   assert.match(await modal().innerText(), /不会自动上传/);
-  assert.match(await modal().innerText(), /密码、验证码、Cookie、API Key/);
-  assert.match(await modal().innerText(), /网盘可能自动同步/);
-  assert.match(await modal().innerText(), /请勿附上登录截图/);
+  assert.doesNotMatch(await modal().innerText(), /网盘可能自动同步/);
+  await help('诊断报告隐私说明', [/密码、验证码、Cookie、API Key/, /网盘可能自动同步/, /请勿附上登录截图/], 'report-help', true);
+  assert.equal(await original(), text);
   assert.doesNotMatch(text, /UI\/NOTICE/);
   assert.equal(await app.evaluate(() => globalThis.reportSaves), 0);
   await save('已取消');
@@ -176,6 +222,8 @@ try {
     }, theme);
     assert.ok(layout.fits && layout.scroll && layout.buttons, theme + ' ' + JSON.stringify(layout));
     await shot('report-' + theme);
+    await help('诊断报告隐私说明', [/不覆盖已有文件/], 'help-' + theme);
+    assert.equal(await modal().isVisible(), true);
   }
   await button('清空记录').click();
   await button('保留记录').click();
@@ -195,6 +243,7 @@ try {
   await preview();
   assert.match(await original(), /暂无错误记录/);
   await shot('minimal-report');
+  await help('诊断报告隐私说明', [/密码、验证码、Cookie、API Key/], 'minimal-help', true);
   await close();
   assert.equal(await manage.getByTestId('open-diagnostics').evaluate(el => el === document.activeElement), true);
   assert.equal(await app.evaluate(() => globalThis.reportRequests), 0);

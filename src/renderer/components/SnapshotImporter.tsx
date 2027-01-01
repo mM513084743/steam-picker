@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
+import { HelpTip } from './HelpTip';
 import { AlertTriangle, CheckCircle2, FileJson, Upload, X } from 'lucide-react';
 import type { SnapshotPreview } from '../../shared/types';
 import { cleanError, getApi } from '../api';
@@ -113,10 +114,13 @@ export function SnapshotImporter({ onImported, onCommitting }: {
 
   return (
     <div className="snapshot-importer">
-      <p className="small muted">
-        只导入自己导出的 JSON。文件可能含 SteamID、游戏清单和家庭成员编号，请勿公开分享。
-        文件在本机预览，确认后才更新档案。请勿粘贴密码、验证码、Cookie 或 API Key。
-      </p>
+      <div className="small muted">
+        {pasteMode ? '只粘贴游戏库 JSON，请勿粘贴密码或验证码。' : '仅导入自己的游戏库文件，请勿分享。'}
+        <HelpTip label="游戏库文件隐私说明" title="导入游戏库文件">
+          <p>文件可能含 SteamID、游戏清单和家庭成员编号。抽选器在本机预览，确认后才更新档案。</p>
+          <p>请勿粘贴密码、验证码、Cookie 或 API Key。</p>
+        </HelpTip>
+      </div>
       <input
         ref={fileInputRef}
         type="file"

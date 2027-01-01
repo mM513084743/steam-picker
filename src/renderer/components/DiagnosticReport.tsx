@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { HelpTip } from './HelpTip';
 import { FileText, ShieldCheck } from 'lucide-react';
-import { diagnosticLimit, diagnosticPrivacy, type DiagnosticPreview, type DiagnosticResult } from '../../shared/diagnostics';
+import { diagnosticPrivacy, type DiagnosticPreview, type DiagnosticResult } from '../../shared/diagnostics';
 import { getApi } from '../api';
 import { Modal } from './Modal';
 import './diagnosticReport.css';
@@ -112,18 +113,21 @@ function DiagnosticReport({ close }: { close: () => void }) {
   return (
     <Modal size="lg" title="本机诊断报告" onClose={() => { if (!pending.current) close(); }}>
       <div className="diagnostics" data-testid="diagnostics">
-        <div className="alert alert-info" id="diagnostic-privacy">
+        <div className="alert alert-info">
           <ShieldCheck size={18} aria-hidden="true" />
           <div>
-            <strong>{diagnosticPrivacy.title}</strong>
-            <p>{diagnosticPrivacy.fields}</p>
-            <p>{diagnosticPrivacy.sharing}</p>
+            <strong id="diagnostic-privacy">请先核对预览。报告不含账号、密码或密钥，不会自动上传。</strong>
+            <HelpTip label="诊断报告隐私说明" title="导出前请核对">
+              <p>{diagnosticPrivacy.fields}</p>
+              <p>另存时只写入下方文字，不覆盖已有文件。新错误会在刷新后显示。</p>
+              <p>{diagnosticPrivacy.sharing}</p>
+            </HelpTip>
           </div>
+          {preview && <span className="diagnostic-count">
+            {preview.scope === 'profile' ? '当前档案' : '未载入档案'} · {preview.count ? `最近 ${preview.count} 条` : '暂无记录'}
+          </span>}
         </div>
         {preview && <>
-          <div className="diagnostic-count">
-            {preview.scope === 'profile' ? '当前档案' : '未载入档案'} · 最近 {preview.count} 条，最多保留 {diagnosticLimit} 条。另存时只写入下方文字，不覆盖已有文件。
-          </div>
           {preview.storage !== 'local' && <p role="alert">
             {preview.storage === 'unreadable' ? '旧记录无法读取。这里只显示本次记录，退出后会丢失。清空时也会删除无法读取的旧记录。' :
               '部分记录只保存在内存里，退出后可能丢失。'}

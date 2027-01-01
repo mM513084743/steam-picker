@@ -63,7 +63,7 @@ export function Onboarding({
             <HardDrive size={19} />
             <div>
               <strong>档案保存在本机</strong>
-              <span>同步时会联系 Steam。密码和验证码只在 Steam 官方页面输入，抽选器不会读取或保存它们。</span>
+              <span>每个账号单独保存，导入后可离线抽卡。</span>
             </div>
           </div>
         </div>
@@ -78,12 +78,7 @@ export function Onboarding({
         <section className="card">
           <div className="card-title-row">
             <div className="step-badge">1</div>
-            <div>
-              <h2>导入游戏库文件（推荐）</h2>
-              <div className="muted small">
-                已有导出的游戏清单 <code>steam_family_probe_report.json</code>？直接选文件即可，全程离线。
-              </div>
-            </div>
+            <h2>导入游戏库文件（推荐）</h2>
           </div>
           <SnapshotImporter onImported={onChanged} />
         </section>
@@ -91,12 +86,7 @@ export function Onboarding({
         <section className="card">
           <div className="card-title-row">
             <div className="step-badge">2</div>
-            <div>
-              <h2>或通过 Steam 登录同步（实验性）</h2>
-              <div className="muted small">
-                在独立窗口手动登录 Steam 商店，读取 Steam 家庭与共享游戏列表；需手动完成 Steam Guard / 验证码。
-              </div>
-            </div>
+            <h2>或通过 Steam 登录同步（实验性）</h2>
           </div>
           <SteamPanel boot={boot} onChanged={onChanged} />
         </section>
