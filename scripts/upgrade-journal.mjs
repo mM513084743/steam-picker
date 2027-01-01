@@ -24,6 +24,8 @@ export async function checkJournalUpgrade(release, current, dir) {
   const today = '2027-01-01';
   const currentDay = Date.parse('2026-12-31T16:15:00Z');
   const clock = Date.now, zone = process.env.TZ;
+  const systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const offset = new Date(currentDay).getTimezoneOffset();
   let db;
   try {
     process.env.TZ = 'Asia/Hong_Kong';
@@ -96,11 +98,17 @@ export async function checkJournalUpgrade(release, current, dir) {
     assert.equal((await report(b, today)).totals.newCards, 0);
     assert.deepEqual(db.raw().pragma('foreign_key_check'), []);
     assert.equal(db.raw().pragma('integrity_check', { simple: true }), 'ok');
-    console.log('PASS v0.6.0 round trip, daily attribution and edits, held cards, week and year boundaries, time zones and profiles');
   } finally {
     Date.now = clock;
+    // On Windows, deleting TZ alone can leave Node using the last override.
+    // Restore the effective zone first, then the original environment.
+    process.env.TZ = zone ?? systemZone;
     if (zone === undefined) delete process.env.TZ;
-    else process.env.TZ = zone;
     if (db?.raw().open) db.close();
   }
+  assert.equal(process.env.TZ, zone);
+  assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, systemZone);
+  assert.equal(new Date(currentDay).getTimezoneOffset(), offset, 'Time zone leaked into the desktop check');
+  console.log('PASS v0.6.0 round trip, daily attribution and edits, held cards, week and year boundaries, time zones and profiles');
+  console.log('PASS restored original time zone before desktop checks');
 }
