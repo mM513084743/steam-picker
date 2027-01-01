@@ -8,6 +8,7 @@
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
+| [C053 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex | GitHub `develop`、验证脚本、工作流与交接文档 | 通过 PR 保留 C049–C052 的 11 笔提交，核对 Windows 检查、两端提交和本地改动 | 同步范围 `5392630..780c742`，另附本次交接。合入与检查结果见 [C053 PR](https://github.com/mM513084743/steam-picker/pulls?q=is%3Apr+head%3Achore%2Fc053-engineering-sync+base%3Adevelop) |
 | [C052 升级验收脚本](docs/ENGINEERING.md#c052-升级与恢复验收) | Codex | scripts/、tests/ 与发布手册 | 支持 v0.6.1 正式旧包，保留旧版保护，在沙盒验证升级和恢复 | `d9f3447` 双端专项与 WSL 全量检查通过。7 个离线沙盒通过，测试包仅供演练 |
 | [C051 工程文档与分支整理](docs/TEAM_HANDOFF.md#分支与基线) | Codex | 项目导航、任务档案、协作文档、WSL 本地分支 | 区分正式版和开发版，旧任务与未决项可追溯，核实各工作树和分支边界 | WSL 本地 `main` 快进至 `194c980`。原有 54 条任务记录与 29 项路线图待办已核对。WSL 全量验证通过，含 686 项测试及桌面回归。本轮未重测 Windows 安装包 |
 | [C050 日常测试提速](docs/ENGINEERING.md#c050-按改动选检查) | Codex | package.json、scripts/、tests/、验证说明 | 按实际差异选测试，同一轮只构建一次，保留完整验证与发版流程 | `ce497c2` 已在双端验证。文档、单测和欢迎页分流通过，未知改动回到完整验证，见[实测](docs/ENGINEERING.md#c050-双端实测) |

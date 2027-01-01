@@ -1,6 +1,6 @@
 # 团队换会话交接
 
-2027-01-02（香港时间） · C052 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
+2027-01-02（香港时间） · C053 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
 
 先读主开发树的文档，再核对实际工作树。以下是整理时的快照。后续提交查 Git，功能是否发布查[版本档案](versions/README.md)，旧任务查[历史记录](TASK_HISTORY.md)。只交接时保留原分支和未提交工作。
 
@@ -16,7 +16,8 @@
 ## 分支与基线
 
 - **正式版**　WSL 本地 `main` 原为 `df1bd8d`，无独有提交、无工作树占用。本次快进至 `194c980` 并跟踪 `origin/main`。该提交与标签 `v0.6.1` 一致。今后核对某次发布用对应标签和公开附件。
-- **开发版**　整理开始时，本地 `develop` 比 `origin/develop`（`5392630`）多 8 笔提交。远端 `develop` 与 `main` 的提交号不同，当时文件树相同。`main` 相对本地 `develop` 独有的 3 笔均为历史合并。用下方命令更新判断，勿按提交数量推断有功能漏合。
+- **开发版**　C053 通过 PR 向 `develop` 同步 `5392630..780c742` 的 11 笔提交，另附本次交接。范围覆盖 C049 验证修正、C050 日常测试、C051 整理和 C052 升级验收。合入后用 `git merge-base --is-ancestor 780c742 origin/develop` 核对这批提交是否齐全，退出码 0 表示已包含。各工作树仍需分别核对本地差异。
+- **历史基线**　C051 整理时，`origin/develop` 的 `5392630` 和 `main` 的 `194c980` 文件树相同。三笔仅在 `main` 上的历史合并不代表开发分支漏了功能。
 - **协作工作树**　`ui/integration` 的提交已被主线包含，未跟踪文件仍只在原树。`steam-picker-gemini` 的 `feature/fx-holo-pack` 是历史原型，含未提交素材。两者分开保存。`copy/zh-review` 与主线有分叉，逐项核对，避免整分支覆盖。
 - **保留的历史分支**　`archive/name-probe-20261227`、`ci/windows-build-provenance`、`release/v0.5.5` 的最新提交均已在开发和正式历史内。`local/c027-integration` 的 `9c1033e`、`9bdecf6` 是本地试合并和说明，保留供追溯。正式构建来源见 [C027](RELEASE.md#verify-provenance) 与 [C049](versions/v0.6.1.md#c049-发布核验)。
 - **Windows 与官网**　Windows 是独立检出。`steam-picker-v040` 仍停在 `634504b` 并有本地改动。C050 实测使用独立验收检出 `ce497c2`。任务开始先[比对两端](ENGINEERING.md#日常怎么验收)。[官网](WEBSITE.md)独立提交与部署。
