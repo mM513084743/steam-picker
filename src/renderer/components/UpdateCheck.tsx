@@ -31,7 +31,7 @@ export function UpdateCheck({ version, inline = false }: { version: string; inli
 
   const label = checking ? '正在检查更新…' : '检查更新';
   return <>
-    <button ref={trigger} type="button" className="version-check" title={label} aria-label={label + '，当前版本 v' + version}
+    <button ref={trigger} type="button" className="version-check" title={label + ' · 访问 GitHub 的公开版本信息，不发送 Steam 账号或游戏库'} aria-label={label + '，当前版本 v' + version}
       onClick={check} aria-disabled={checking} aria-busy={checking}>
       {current && <span role="status">已是最新版本</span>}v{version} <RefreshCw size={12} className={checking ? 'spin' : undefined} />
     </button>

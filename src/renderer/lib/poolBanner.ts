@@ -1,4 +1,4 @@
-import { builtins, currentScene, type Item, type Preferences } from '../../core/batch';
+import { batchPoolId, builtins, currentScene, singleGroupScope, type Batch, type Item, type Preferences } from '../../core/batch';
 import type { Rarity } from '../../core/cardRarity';
 import { groupFilter, type Group } from '../../core/groups';
 import type { GameView } from '../../shared/types';
@@ -103,6 +103,17 @@ const standardPools = sceneCopies.flatMap((copy): Pool[] => {
   return [{ id: id as PoolId, copy }];
 });
 const collection: Pool = { id: 'custom_collection', copy: sceneCopies.find(c => c.id === 'custom_collection')! };
+const daily: Pool = { id: 'daily_fortune', copy: sceneCopies.find(c => c.id === 'daily_fortune')! };
+const publicPools = [daily, ...standardPools];
+
+export function batchSceneName(batch: Batch) {
+  const id = batchPoolId(batch);
+  return id === daily.id ? daily.copy.name : id === collection.id ? collection.copy.name : batch.scene.name;
+}
+
+export function recommendedPool(scene: string) {
+  return standardPools.find(pool => pool.id === scene);
+}
 
 // Resolve membership in the incoming library range, before applying the current
 // scene or temporary filters. Automatic groups may have no stored member IDs.
@@ -113,16 +124,16 @@ export function poolDirectory(games: GameView[], groups: Group[] = []) {
       ? group.members.some(id => ids.has(id))
       : games.some(groupFilter(group)),
   );
-  return { collections, pools: collections.length ? [...standardPools, collection] : standardPools };
+  return { collections, pools: collections.length ? [...publicPools, collection] : publicPools };
 }
 
 // A saved single-group scope still restricts the draw after its last member
 // leaves. The directory controls what can be selected, not what was restored.
-export function activePool(p: Preferences) {
+export function activePool(p: Preferences, almanacActive = false) {
   const scene = currentScene(p);
-  const { scope } = p;
-  if (scene.id === 'any' && scope?.include.length === 1 && !scope.exclude.length) return collection;
-  return standardPools.find(pool => pool.id === scene.id);
+  if (scene.id === 'any' && singleGroupScope(p.scope)) return collection;
+  if (almanacActive && p.scene === 'any') return daily;
+  return recommendedPool(scene.id);
 }
 
 export function adjacentPool(pools: readonly Pool[], current: Pool | undefined, direction: -1 | 1) {
@@ -138,22 +149,37 @@ export function selectPool(p: Preferences, id: PoolId, groups?: Group[], groupId
     if (!group) return p;
     return { ...p, scene: 'any', scope: { include: [group.id], exclude: [], all: false } };
   }
-  if (!standardPools.some(pool => pool.id === id)) return p;
-  const next = { ...p, scene: id };
-  // The first marker always selects the whole-library scene, including after
-  // layering a themed scene over a group selected from the group page.
+  // Both posters use exactly the same sampler. A visual switch alone must
+  // not write preferences, reset the round or change the candidate array.
+  const scene = id === daily.id ? 'any' : id;
+  if (!recommendedPool(scene) || (p.scene === scene && activePool(p) !== collection)) return p;
+  const next = { ...p, scene };
   if (activePool(p) === collection || activePool(next) === collection) next.scope = undefined;
   return next;
 }
 
 // rankPool returns candidates in library order. Never sort that sampling array in place.
-export function leadingGames(items: readonly Item[]) {
+export function leadingGames(items: readonly Item[], limit = 9) {
   const top: Item[] = [];
+  if (limit <= 0) return top;
   for (const item of items) {
-    if (top.length === 9 && item.weight <= top[8].weight) continue;
+    if (top.length === limit && item.weight <= top[limit - 1].weight) continue;
     const at = top.findIndex(other => item.weight > other.weight);
     top.splice(at === -1 ? top.length : at, 0, item);
-    if (top.length > 9) top.pop();
+    if (top.length > limit) top.pop();
   }
   return top;
+}
+
+export function wallColumns(games: readonly GameView[]) {
+  if (games.length < 6) return [];
+  const columns: GameView[][] = [[], [], []];
+  games.slice(0, 18).forEach((game, i) => columns[i % 3].push(game));
+  for (const column of columns) {
+    const size = column.length;
+    // With five covers, repeating the first would put it next to itself at the seam.
+    if (size === 5) column.push(column[1]);
+    while (column.length < 6) column.push(column[column.length % size]);
+  }
+  return columns;
 }

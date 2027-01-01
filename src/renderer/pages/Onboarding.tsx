@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { BookOpen, Dices, FileCode2, HardDrive, Layers, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ExternalLink, FileCode2, Globe, Maximize2, Minimize2, ShieldCheck } from 'lucide-react';
 import type { BootstrapData } from '../../shared/types';
 import { FallbackScriptsCard } from '../components/FallbackScriptsCard';
 import { HelpTip } from '../components/HelpTip';
 import { SnapshotImporter } from '../components/SnapshotImporter';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { SteamPanel } from '../components/SteamPanel';
+
+function revealSection(section: HTMLDetailsElement) {
+  if (section.open) section.scrollIntoView({ block: 'nearest' });
+}
 
 export function Onboarding({
   boot,
@@ -21,105 +25,76 @@ export function Onboarding({
   const [browserOpen, setBrowserOpen] = useState(false);
   return (
     <div className="page-scroll onboarding" data-testid="onboarding">
-      <div className="onboarding-hero">
-        <button type="button" className="btn btn-secondary mode-onboarding" data-testid="enter-minimal" onClick={onMinimal}>极简模式</button>
-        <div className="eyebrow">
-          <ShieldCheck size={14} /> 本地优先 · Windows · 不需要注册任何云端账号
-        </div>
-        <h1>
-          欢迎使用 Steam 游戏抽选器
-          <HelpTip label="使用前的小提示" title="使用前的小提示">
-            <p><strong>1. 哪些游戏能玩？</strong>部分游戏不支持家庭共享，只有家庭成员拥有时会标为不可玩、不参与抽卡；你自己买的仍然可以正常玩。</p>
-            <p><strong>2. 家庭共享时长默认未知：</strong>家庭共享游戏的游玩时长不一定属于你本人，默认不参与“没玩过 / 少于 2 小时”筛选；确认是自己玩的，可在「同步与设置」里开启「把家庭共享时长算作我的」。</p>
-            <p><strong>3. 多账号彼此独立：</strong>每个 Steam 账号都有独立档案，游戏、改名、永久排除、已通关和抽卡记录互不干扰。</p>
-          </HelpTip>
-        </h1>
-        <p className="hero-sub">
-          把你在 Steam 上<strong>自己拥有</strong>以及<strong>家庭共享</strong>的游戏整理成一份本地的可视化游戏库：
-          看清“哪些真正能玩”，再按 Steam 商店用户标签用加权随机抽卡，治好选择困难症。
-        </p>
-        <p className="small muted" style={{ marginTop: 8 }}>
-          <strong>免费开源 · 严禁商用与倒卖：</strong>本软件完全免费，如果你是付费购买的请立即申请退款并举报。官方仓库：
-          <a href="https://github.com/mM513084743/steam-picker" target="_blank" rel="noreferrer">
-            github.com/mM513084743/steam-picker
-          </a>
-        </p>
-        <div className="feature-row">
-          <div className="feature-card">
-            <Layers size={19} />
-            <div>
-              <strong>上千款游戏也一目了然</strong>
-              <span>自己拥有 / 家庭共享 / 暂不支持共享 / 已安装 / 非游戏，全都标得清清楚楚，上千款游戏也能流畅翻看。</span>
-            </div>
+      <div className="welcome-content">
+        <header className="onboarding-hero">
+          <div>
+            <h1>
+              欢迎使用 Steam 游戏抽选器
+              <HelpTip label="使用前的小提示" title="使用前的小提示">
+                <p><strong>本机档案</strong>　每个 Steam 账号单独保存，游戏、改名、排除、通关和抽卡记录互不影响。无需另注册账号。</p>
+                <p><strong>哪些游戏能玩？</strong>　仅家人拥有且不支持共享的游戏不参与抽卡。自己买的仍可抽取。</p>
+                <p><strong>共享时长</strong>　默认按未知处理，不参与「没玩过 / 少于 2 小时」筛选。确认是自己玩的，可在「同步与设置」开启「把家庭共享时长算作我的」。</p>
+                <p><strong>在哪里登录？</strong>　密码和验证码只在 Steam 官方页面输入，抽选器不会读取或保存。可在「同步与设置」清除登录状态。</p>
+              </HelpTip>
+            </h1>
+            <p>任选一种方式添加游戏库，之后就能离线抽卡。</p>
           </div>
-          <div className="feature-card">
-            <Dices size={19} />
-            <div>
-              <strong>标签筛选 + 温和权重</strong>
-              <span>标签可设同时符合、任意符合或排除，没玩过的会优先，7 天内选过的会降权。</span>
-            </div>
-          </div>
-          <div className="feature-card">
-            <HardDrive size={19} />
-            <div>
-              <strong>数据只在本机</strong>
-              <span>所有数据只存在你的电脑里；不读取密码，不导出登录凭证或 Cookie。</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <details className="card" style={{ marginBottom: 16 }} onToggle={e => setBrowserOpen(e.currentTarget.open)}>
-        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>用自己的浏览器导入个人游戏库 · 免内嵌登录、免密钥、免脚本</summary>
-        <div style={{marginTop: 14}}><BrowserLibrary boot={boot} onChanged={onChanged} open={browserOpen} /></div>
-      </details>
-
-      <div className="onboarding-grid">
-        <section className="card">
-          <div className="card-title-row">
-            <div className="step-badge">1</div>
-            <div>
-              <h2>导入游戏库文件（推荐）</h2>
-              <div className="muted small">
-                已有导出的游戏清单 <code>steam_family_probe_report.json</code>？直接选文件即可，全程离线。
-              </div>
-            </div>
-          </div>
-          <SnapshotImporter onImported={onChanged} />
-        </section>
-
-        <section className="card">
-          <div className="card-title-row">
-            <div className="step-badge">2</div>
-            <div>
-              <h2>或通过 Steam 登录同步（实验性）</h2>
-              <div className="muted small">
-                在独立窗口手动登录 Steam 商店，读取 Steam 家庭与共享游戏列表；需手动完成 Steam Guard / 验证码。
-              </div>
-            </div>
-          </div>
-          <SteamPanel boot={boot} onChanged={onChanged} />
-        </section>
-      </div>
-
-      <section className="card onboarding-scripts">
-        <div className="row gap-14 align-center">
-          <BookOpen size={22} className="text-blue" />
-          <div className="grow">
-            <h2 style={{ marginBottom: 2 }}>没有游戏库文件，也不想在这里登录？</h2>
-            <div className="muted small">
-              在自己常用的浏览器登录 Steam 商店后，可以用书签、油猴或控制台脚本一键导出游戏清单。
-            </div>
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={onOpenScripts}>
-            <FileCode2 size={15} /> 浏览器备用导出工具
+          <button type="button" className="btn btn-secondary" data-testid="enter-minimal" onClick={onMinimal}>
+            <Minimize2 size={16} /> 极简模式
           </button>
+        </header>
+
+        <div className="onboarding-grid">
+          <section className="card">
+            <div className="card-title-row">
+              <div className="step-badge">1</div>
+              <h2>通过 Steam 登录同步</h2>
+            </div>
+            <SteamPanel welcome boot={boot} onChanged={onChanged} />
+          </section>
+
+          <section className="card">
+            <div className="card-title-row">
+              <div className="step-badge">2</div>
+              <h2>导入游戏库文件</h2>
+            </div>
+            <SnapshotImporter welcome onImported={onChanged} />
+          </section>
         </div>
-        <details className="explain-details">
-          <summary>也可以在这里直接展开查看书签 / 油猴 / 控制台脚本</summary>
-          <FallbackScriptsCard />
-        </details>
-      </section>
+
+        <div className="welcome-alternatives card">
+          <details onToggle={e => {
+            setBrowserOpen(e.currentTarget.open);
+            revealSection(e.currentTarget);
+          }}>
+            <summary>
+              <Globe size={18} /> 用自己的浏览器导入个人游戏库
+              <ChevronDown size={18} />
+            </summary>
+            <BrowserLibrary boot={boot} onChanged={onChanged} open={browserOpen} />
+          </details>
+          <details onToggle={e => revealSection(e.currentTarget)}>
+            <summary>
+              <FileCode2 size={18} /> 浏览器备用导出工具
+              <ChevronDown size={18} />
+            </summary>
+            <div className="welcome-tools">
+              <span>用书签、油猴或控制台脚本导出游戏库，再导入 JSON 文件。</span>
+              <button type="button" className="btn btn-secondary" onClick={onOpenScripts}>
+                <Maximize2 size={15} /> 在弹窗中打开
+              </button>
+            </div>
+            <FallbackScriptsCard />
+          </details>
+        </div>
+
+        <footer className="welcome-footer">
+          <span><ShieldCheck size={16} /> 免费开源，严禁商用与倒卖。如已付费，请申请退款并举报卖家。</span>
+          <a href="https://github.com/mM513084743/steam-picker" target="_blank" rel="noreferrer">
+            官方仓库 <ExternalLink size={14} />
+          </a>
+        </footer>
+      </div>
     </div>
   );
 }

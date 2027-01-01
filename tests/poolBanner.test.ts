@@ -3,16 +3,18 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Item } from '../src/core/batch';
+import { gameAlmanac } from '../src/core/gameAlmanac';
 import { nextDrawPool, sampleWithLocks } from '../src/core/pickerRound';
 import { rollRarity } from '../src/core/cardRarity';
 import { emptyGroup } from '../src/core/groups';
-import { DrawControls } from '../src/renderer/components/PoolBanner';
+import { DrawControls, PoolBanner } from '../src/renderer/components/PoolBanner';
+import { TodaySlip } from '../src/renderer/components/Almanac';
 import { PoolMotif, PoolTitle } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, savedDrawMode, selectPool, type PoolId,
+  activePool, adjacentPool, batchSceneName, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, wallColumns, type PoolId,
 } from '../src/renderer/lib/poolBanner';
-import { getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
+import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
 
 const groups = [
@@ -25,12 +27,21 @@ const item = (id: number, weight = 1): Item => ({
 });
 
 describe('海报与卡池目录', () => {
-  it('所有终稿都对应独立的 SVG、色值与材质，日课保留但尚未上架', () => {
+  it('最近记录和日历按批次标识日课与私藏，旧普通批次保留原名', () => {
+    const options = defaults();
+    const batch = { key: 'label', at: 1, scene: builtins[0], options, count: 1, items: [], locks: [] };
+    expect(batchSceneName(batch)).toBe(batch.scene.name);
+    expect(batchSceneName({ ...batch, almanacDay: '2027-01-01' })).toBe('日课宜忌');
+    const scope = { include: [1], exclude: [], all: false };
+    expect(batchSceneName({ ...batch, options: { ...options, scope } })).toBe('私藏别录');
+  });
+
+  it('所有终稿都对应独立的 SVG、色值与材质，首池符印可显示实际值日', () => {
     expect(Object.keys(poolArt)).toHaveLength(15);
     const decorations: Record<PoolId, string[]> = {
       any: ['art-ornament', '归藏'], stock: ['逾期未玩', 'BILL #00H · PAID IN FULL · 立即兑现'],
       relax: ['breeze-svg', '悠然'], story: ['ink-mount', '入戏'], fast: ['slash-svg', '高能'],
-      brain: ['art-frame', 'SEC·06', 'SOLVER'], daily_fortune: ['diamond-bg', '大吉'],
+      brain: ['art-frame', 'SEC·06', 'SOLVER'], daily_fortune: ['diamond-bg'],
       custom_collection: ['wax-seal', '亲选'], explore: ['compass-svg'], build: ['hazard-bar'],
       round: ['inf-badge', '∞'], rediscover: ['film-strip'], coop: ['CO-OP ×4'],
       ready: ['ready-dot', 'READY'], hard: ['ember-line'],
@@ -46,6 +57,7 @@ describe('海报与卡池目录', () => {
       expect(motif).toMatch(/<(path|rect|circle) /);
       const title = renderToStaticMarkup(createElement(PoolTitle, { id, name: copy.name }));
       expect(title).toContain('>' + copy.name + '</h2>');
+      if (id === 'daily_fortune') expect(title).not.toMatch(/talisman|大吉/);
       for (const mark of decorations[id]) expect(title).toContain(mark);
       expect(art.label).toMatch(/^[A-Z &]+$/);
       labels.add(art.label);
@@ -53,21 +65,23 @@ describe('海报与卡池目录', () => {
     }
     expect(motifs.size).toBe(15);
     expect(labels.size).toBe(15);
-    expect(poolDirectory(games, groups).pools.some(pool => pool.id === 'daily_fortune')).toBe(false);
-    const p = defaults();
-    expect(selectPool(p, 'daily_fortune', groups)).toBe(p);
+    expect(renderToStaticMarkup(createElement(PoolTitle, {
+      id: 'daily_fortune', name: '日课宜忌', officer: '闭',
+    }))).toContain('闭日');
   });
 
   it('原有的 13 个内置情景可直达，有非空分组时只增加一个私藏池', () => {
     const builtinIds = builtins.map(s => s.id);
-    expect(poolDirectory(games).pools).toHaveLength(13);
-    expect(poolDirectory(games, []).pools.map(pool => pool.id).sort()).toEqual([...builtinIds].sort());
+    const ids = poolDirectory(games).pools.map(pool => pool.id);
+    expect(ids).toHaveLength(14);
+    expect(ids.slice(0, 2)).toEqual(['daily_fortune', 'any']);
+    expect(ids.slice(1).sort()).toEqual([...builtinIds].sort());
     for (const pool of poolDirectory(games).pools) {
       expect(pool.copy).toBe(getSceneCopy(pool.id));
-      expect(activePool(selectPool(defaults(), pool.id))).toBe(pool);
+      expect(activePool(selectPool(defaults(), pool.id), pool.id === 'daily_fortune')).toBe(pool);
     }
     for (const list of [groups.slice(0, 1), groups]) {
-      expect(poolDirectory(games, list).pools).toHaveLength(14);
+      expect(poolDirectory(games, list).pools).toHaveLength(15);
       expect(poolDirectory(games, list).pools.at(-1)?.copy).toBe(getSceneCopy('custom_collection'));
     }
   });
@@ -79,15 +93,85 @@ describe('海报与卡池目录', () => {
     const auto = { ...empty, id: 9, mode: 'auto' as const, libraryRules: ['installed' as const] };
     const range = games.slice(0, 2);
     const skipped = [empty, groups[1], followed];
-    expect(poolDirectory(range, skipped).pools).toHaveLength(13);
+    expect(poolDirectory(range, skipped).pools).toHaveLength(14);
     expect(poolDirectory([], [...groups, auto]).collections).toEqual([]);
     const { pools, collections } = poolDirectory(range, [...skipped, auto, groups[0]]);
-    expect(pools).toHaveLength(14);
+    expect(pools).toHaveLength(15);
     expect(collections.map(g => g.id)).toEqual([9, 4]);
     const p = defaults();
     expect(selectPool(p, 'custom_collection', collections).scope?.include).toEqual([9]);
     expect(selectPool(p, 'custom_collection', collections, 6)).toBe(p);
     expect(selectPool(p, 'custom_collection', collections, 4).scope?.include).toEqual([4]);
+  });
+
+  it('日课与万游仅切海报，共用同一份规则、候选和权重，保留组合范围', () => {
+    const p = { ...defaults(), scope: { include: [4, 8], exclude: [], all: false } };
+    p.filters.install = 'installed';
+    const before = structuredClone(p);
+    const daily = selectPool(p, 'daily_fortune');
+    expect(daily).toBe(p);
+    expect(selectPool(daily, 'any')).toBe(p);
+    expect(activePool(p, true)?.id).toBe('daily_fortune');
+    expect(activePool(p, false)?.id).toBe('any');
+    expect(rankPool(games, daily, {}, {}, 100, groups)).toEqual(rankPool(games, before, {}, {}, 100, groups));
+    expect(p).toEqual(before);
+    const single = selectPool(p, 'custom_collection', groups);
+    expect(activePool(single, true)?.id).toBe('custom_collection');
+    expect(selectPool(single, 'daily_fortune')).toEqual({ ...p, scope: undefined });
+    expect(selectPool({ ...single, scene: 'story' }, 'daily_fortune')).toEqual({ ...p, scope: undefined });
+  });
+
+  it('宜标签映射实际池，闭日仍可抽，完整黄历和普通池公示共用基础概率', () => {
+    for (const day of ['2027-01-01', '2027-01-09', '2027-01-10']) {
+      const data = gameAlmanac(day);
+      const slip = renderToStaticMarkup(createElement(TodaySlip, {
+        data, onJump: vi.fn(), busy: false, onOdds: vi.fn(), children: null,
+      }));
+      for (const item of data.recommended) {
+        const target = recommendedPool(item.scene)!;
+        expect(slip).toContain(target.copy.name + ' · ' + item.label);
+        expect(activePool(selectPool(defaults(), target.id))?.id).toBe(item.scene);
+      }
+      expect(slip).not.toContain('disabled');
+      const odds = (daily: boolean) => renderToStaticMarkup(createElement(PoolOdds, {
+        daily, almanac: data, games, onClose: vi.fn(),
+      }));
+      expect(odds(true)).toContain('闭日也可正常抽卡');
+      expect(odds(false)).not.toContain('今日完整黄历');
+      expect(odds(true).split('pool-disclosure')[1]).toEqual(odds(false).split('pool-disclosure')[1]);
+    }
+  });
+
+  it.each([
+    [false, '本轮剩余', 15, '智能加权'],
+    [true, '新一轮可抽', 18, '完全随机'],
+  ] as const)('日课摘要与普通全库共用实际方式和数量 %s %s', (equal, countLabel, count, mode) => {
+    const { pools } = poolDirectory(games, groups);
+    for (const current of pools.slice(0, 2)) {
+      const html = renderToStaticMarkup(createElement(PoolBanner, {
+        pools, current, prefs: { ...defaults(), equal }, quotes: createQuoteRotator(),
+        games: [], groups, busy: false, count, countLabel, date: '2027-01-01',
+        onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null,
+      }));
+      expect(html).toContain(mode + ' · ' + countLabel + ' <b>' + count + '</b> 款');
+      expect(html.match(/class="bl-count"/g)).toHaveLength(1);
+    }
+  });
+
+  it('只有首池渲染历签，空候选操作和提示仍在', () => {
+    const { pools } = poolDirectory(games, groups);
+    for (const current of pools) {
+      const html = renderToStaticMarkup(createElement(PoolBanner, {
+        pools, current, prefs: selectPool(defaults(), current.id, groups), quotes: createQuoteRotator(),
+        games: [], groups, busy: false, count: 0, countLabel: '本轮可抽', date: '2027-01-01',
+        onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null, context: '缺少标签',
+      }));
+      expect(html.includes('今日历签')).toBe(current.id === 'daily_fortune');
+      expect(html.includes('卡池范围')).toBe(current.id !== 'daily_fortune');
+      expect(html).toContain('缺少标签');
+      expect(html).toContain('调整筛选');
+      expect(html).toContain('查看原因');
+    }
   });
 
   it('双向切换可循环，也能从用户自建情景返回首尾两个池', () => {
@@ -174,6 +258,80 @@ describe('海报与卡池目录', () => {
     expect(html).not.toContain('权重靠前');
     expect(html).not.toContain('游戏 1');
     expect(html).toContain('游戏 2');
+  });
+});
+
+describe('卡池背景海报墙', () => {
+  const covers = Array.from({ length: 18 }, (_, i) => makeGame({ appid: i + 1 }));
+  const { pools } = poolDirectory(covers);
+  function banner(count: number, lowPerf = false) {
+    return renderToStaticMarkup(createElement(PoolBanner, {
+      pools, current: pools[0], prefs: { ...defaults(), lowPerf }, quotes: createQuoteRotator(),
+      games: covers.slice(0, count), busy: false, count, countLabel: '本轮可抽', date: '2027-01-01',
+      onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null,
+    }));
+  }
+
+  it('扩展至十八张仍按基础权重稳定选取，同权重保留原顺序', () => {
+    const raw = Array.from({ length: 32 }, (_, i) => item(i, i % 4 + 1));
+    const saved = structuredClone(raw);
+    const top = leadingGames(raw, 18);
+    expect(top).toEqual([...saved].sort((a, b) => b.weight - a.weight).slice(0, 18));
+    expect(top.slice(0, 9)).toEqual(leadingGames(raw));
+    expect(leadingGames(raw, 0)).toEqual([]);
+    expect(raw).toEqual(saved);
+  });
+
+  it.each([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])('%i 款按顺序轮询分三列，补齐六张，首尾衔接也不相邻重复', count => {
+    const input = covers.slice(0, count);
+    const saved = structuredClone(input);
+    const columns = wallColumns(input);
+    expect(columns).toHaveLength(3);
+    for (const [col, column] of columns.entries()) {
+      expect(column).toHaveLength(6);
+      const dealt = saved.filter((_, i) => i % 3 === col);
+      expect(column.slice(0, dealt.length)).toEqual(dealt);
+      column.forEach((game, i) => expect(game.appid).not.toBe(column[(i + 1) % column.length].appid));
+    }
+    expect(input).toEqual(saved);
+  });
+
+  it.each([6, 18])('%i 款生成三条轨道，副本与主组同序且不计入主卡', count => {
+    const html = banner(count);
+    expect(html).toContain('class="pool-wall poster-wall-wrap" aria-hidden="true"');
+    expect(html).toContain('data-wall-mode="scroll" data-wall-hidden="false"');
+    expect(html.match(/class="wall-track"/g)).toHaveLength(3);
+    expect(html.match(/class="pool-print wall-card"/g)).toHaveLength(18);
+    expect(html.match(/class="wall-card wall-card-clone" data-wall-clone="1"/g)).toHaveLength(18);
+    const groups = html.split('class="wall-group"').slice(1).map(group =>
+      [...group.matchAll(/src="steamcover:\/\/poster\/(\d+)"/g)].map(match => Number(match[1])));
+    expect(groups).toEqual(wallColumns(covers.slice(0, count)).flatMap(column => {
+      const ids = column.map(game => game.appid);
+      return [ids, ids];
+    }));
+  });
+
+  it.each([[0, false], [3, false], [5, false], [18, true]] as const)(
+    '%i 款、低性能 %s 保留九个静态槽和缺图纹样，不生成轨道或副本', (count, lowPerf) => {
+      const html = banner(count, lowPerf);
+      expect(html).toContain('data-wall-mode="static"');
+      expect(html.match(/class="pool-print wall-card"/g)).toHaveLength(9);
+      expect(html.match(/class="pool-blank"/g) ?? []).toHaveLength(Math.max(0, 9 - count));
+      expect(html).not.toMatch(/wall-track|wall-clone|wall-group/);
+    });
+
+  it('首次渲染即遵守系统减少动态和后台可见性设置', () => {
+    try {
+      vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+      const reduced = banner(18);
+      expect(reduced).toContain('data-wall-mode="static"');
+      expect(reduced).not.toMatch(/wall-track|wall-clone/);
+      vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+      vi.stubGlobal('document', { hidden: true });
+      expect(banner(18)).toContain('data-wall-mode="scroll" data-wall-hidden="true"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

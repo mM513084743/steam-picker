@@ -32,13 +32,13 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
   const markers = w.locator('.pool-markers button');
   const summary = w.locator('.pool-summary');
   const groups = w.getByLabel('切换自定义分组');
-  assert.equal(await markers.count(), 13);
+  assert.equal(await markers.count(), 14);
   assert.equal(await w.locator('.pool-title h2').innerText(), '私藏别录');
   assert.match(await summary.innerText(), /当前范围内没有本组游戏/);
   assert.equal(await groups.count(), 0);
   assert.equal(await w.locator('.pool-tiers button:disabled').count(), 4);
   await shot('empty-group');
-  await markers.first().click();
+  await markers.and(w.getByRole('button', {name:'万游归藏', exact:true})).click();
   await w.locator('.pool-banner[data-pool="any"]').waitFor();
   assert.equal((await load()).prefs.scope, undefined);
   assert.equal((await load()).history.length, 0);
@@ -74,7 +74,7 @@ export async function checkOwnership({w, btn, snapshot, bootPicker, draw, ids, l
 
   await saveGroup('待核实', unknown);
   await bootPicker({pack:'forest', scope:emptyScope});
-  assert.equal(await markers.count(), 14);
+  assert.equal(await markers.count(), 15);
   assert.equal(await groups.inputValue(), '', 'Do not silently adopt another group');
   assert.equal(await summary.locator('option:disabled').innerText(), '请选择分组');
   await btn('移除分组范围').click();

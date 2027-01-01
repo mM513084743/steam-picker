@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { HelpTip } from '../components/HelpTip';
 import { Images } from 'lucide-react';
 import type { ImageAction, ImageStatus } from '../../shared/images';
 import { getApi, cleanError } from '../api';
@@ -13,6 +14,14 @@ type Control = {
   send: (a: ImageAction, value?: boolean) => Promise<ImageStatus | undefined>;
 };
 const Context = createContext<Control | null>(null);
+function DownloadHelp() {
+  return (
+    <HelpTip label="图片下载隐私说明" title="图片下载与缓存">
+      <p>优先复用本机 Steam 图片，所有账号共用。清理缓存不会删除 Steam 原图。</p>
+      <p>下载时会向 Steam 图片服务器请求带有游戏编号的图片，可能透露你查看过哪些游戏。无需密码或 API Key。</p>
+    </HelpTip>
+  );
+}
 const labels = {
   idle: '空闲',
   paused: '已暂停',
@@ -70,6 +79,7 @@ export function ImageProvider({
               所有账号共 {s.total} 款游戏。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
               {estimate?.extra}，补齐后本软件共占约 {estimate?.total}。下载时可正常抽卡。
             </p>
+            <div className="small muted">图片下载与隐私<DownloadHelp /></div>
             <label>
               <input
                 type="radio"
@@ -145,10 +155,8 @@ export function ImageSettings() {
             <Images size={18} />
           </span>
           <div>
-            <h2>游戏图片缓存</h2>
-            <span className="muted small">
-              优先复用 Steam 本地图片，所有账号共用。下方仅统计本软件的占用，清理不会删除 Steam 原图。
-            </span>
+            <h2>游戏图片缓存<DownloadHelp /></h2>
+            <span className="muted small">仅统计抽选器占用的空间，清理不会删除 Steam 原图。</span>
           </div>
         </div>
         <strong data-testid="steam-reuse-stats">

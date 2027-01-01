@@ -51,6 +51,46 @@ export async function checkPouchEdges(frame) {
   }
 }
 
+// Runs in Electron's main process through Playwright, so it must be self-contained.
+export async function captureHiddenWindow({ BrowserWindow }, timeout = 3000) {
+  const win = BrowserWindow.getAllWindows()[0];
+  const page = win.webContents;
+  let image;
+  let repainted = false;
+  try {
+    image = await page.capturePage(undefined, { stayHidden: true });
+  } catch (error) {
+    // SwiftShader can lose the surface being copied after a resize. Only an
+    // offscreen window can supply a fresh bitmap through the paint event.
+    if (error.message !== 'UnknownVizError' || !page.isOffscreen()) throw error;
+    const [width, height] = win.getContentSize();
+    let timer, onPaint;
+    let last = 'none';
+    try {
+      image = await new Promise((resolve, reject) => {
+        onPaint = (_event, _rect, frame) => {
+          if (frame.isEmpty()) return reject(Error('Empty hidden window capture'));
+          const size = frame.getSize();
+          last = size.width + 'x' + size.height;
+          // A paint for the previous window size can still be in flight.
+          if (size.width === width && size.height === height) resolve(frame);
+        };
+        page.on('paint', onPaint);
+        timer = setTimeout(() => reject(Error(
+          'Offscreen repaint timed out at ' + width + 'x' + height + ', last frame ' + last, { cause: error },
+        )), timeout);
+        page.invalidate();
+      });
+    } finally {
+      clearTimeout(timer);
+      page.removeListener('paint', onPaint);
+    }
+    repainted = true;
+  }
+  if (image.isEmpty()) throw Error('Empty hidden window capture');
+  return { png: image.toPNG().toString('base64'), repainted };
+}
+
 // A stalled compositor may never return a screenshot. Log the original
 // failure first and bound the time spent gathering further evidence.
 export async function captureFailure(page, takeScreenshot, timeout = 10000) {

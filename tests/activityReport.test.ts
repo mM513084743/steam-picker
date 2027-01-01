@@ -57,6 +57,76 @@ it('uses Monday weeks, leap days, and exclusive calendar boundaries', () => {
   expect(() => reportPeriod('2026-01-01', 'all' as never)).toThrow();
 });
 
+it('keeps daily and ordinary draws distinct and never credits a retained card twice', async () => {
+  const at = new Date(2026, 11, 31, 23, 55).getTime();
+  vi.spyOn(Date, 'now').mockReturnValue(at);
+  const normal = { ...batch('ordinary'), at: at / 1000 };
+  const daily = { ...batch('daily'), at: at / 1000, almanacDay: '2026-12-31', locks: [20] };
+  pickerCommand(app, profile, { op: 'batch', batch: normal, shown: [10, 20] });
+  pickerCommand(app, profile, { op: 'batch', batch: daily, shown: [10] });
+  pickerCommand(app, profile, { op: 'locks', key: 'daily', ids: [10] });
+  pickerCommand(app, profile, { op: 'choose', key: 'daily', id: 10 });
+  pickerCommand(app, profile, { op: 'launch', key: 'daily', id: 10 });
+  const state = pickerCommand(app, profile, { op: 'load' })!;
+  expect(state.history[0]).toMatchObject({ ...daily, locks: [10], chosen: 10, launched: 10 });
+  expect(state.history[1]).not.toHaveProperty('almanacDay');
+  const report = await readActivityReport(app, profile, daily.almanacDay, 'month');
+  expect(report.totals).toMatchObject({ newCards: 3, choices: 1, launchRequests: 1 });
+  expect(report.grades).toMatchObject({ UR: 2, R: 1 });
+  expect(report.scenes).toEqual([
+    { scene: 'any', batches: 1, cards: 2 },
+    { scene: 'daily_fortune', batches: 1, cards: 1 },
+  ]);
+  expect(report.unattributedSceneCards).toBe(0);
+});
+
+it('preserves the daily draw day across a delayed save but credits later choices to their own day', async () => {
+  const at = new Date(2026, 11, 31, 23, 59, 59).getTime() / 1000;
+  vi.spyOn(Date, 'now').mockReturnValue((at + 2) * 1000);
+  const draw = { ...batch('midnight'), at, almanacDay: '2026-12-31' };
+  pickerCommand(app, profile, { op: 'batch', batch: draw, shown: [10, 20] });
+  pickerCommand(app, profile, { op: 'choose', key: draw.key, id: 10 });
+  const dec = await readActivityReport(app, profile, draw.almanacDay, 'month');
+  expect(dec.luckiest?.day).toBe(draw.almanacDay);
+  expect(dec.totals).toMatchObject({ newCards: 2, choices: 0 });
+  const jan = await readActivityReport(app, profile, '2027-01-01', 'month');
+  expect(jan.totals).toMatchObject({ newCards: 0, choices: 1 });
+  const found = pickerCommand(app, profile, { op: 'load', month: '2026-12', date: dec.luckiest!.day })!;
+  expect(found.days?.[draw.almanacDay]).toMatchObject({ draws: 1, chosen: 1 });
+  expect(found.history).toEqual([{ ...draw, chosen: 10 }]);
+  expect(pickerCommand(app, profile, { op: 'load' })!.recent[10]).toMatchObject({ view: at, choose: at + 2 });
+});
+
+it('links the original day after a change of time zone without counting one batch per card', async () => {
+  const at = new Date(2027, 0, 1, 0, 15).getTime();
+  vi.spyOn(Date, 'now').mockReturnValue(at);
+  pickerCommand(app, profile, { op: 'batch', batch: { ...batch('travel'), at: at / 1000 }, shown: [10, 20] });
+  // Simulate a database written west of the current zone on the previous civil date.
+  for (const table of ['picker_new_cards', 'picker_activity']) {
+    app.raw().prepare("UPDATE " + table + " SET local_day='2026-12-31' WHERE profile=?").run(profile);
+  }
+  const report = await readActivityReport(app, profile, '2026-12-31', 'month');
+  const dec = pickerCommand(app, profile, { op: 'load', month: '2026-12', date: report.luckiest!.day })!;
+  expect(dec.days?.['2026-12-31']?.draws).toBe(1);
+  expect(dec.history.map(h => h.key)).toEqual(['travel']);
+  expect(pickerCommand(app, profile, { op: 'load', month: '2027-01' })).toMatchObject({ days: {}, history: [] });
+});
+
+it('attributes single-group draws to the collection without reclassifying other scoped draws', async () => {
+  const at = new Date(2027, 0, 1, 12).getTime();
+  vi.spyOn(Date, 'now').mockReturnValue(at);
+  for (const include of [[1], [1, 2]]) {
+    const draw = batch('scope-' + include.length);
+    draw.options.scope = { include, exclude: [], all: false };
+    pickerCommand(app, profile, { op: 'batch', batch: draw, shown: [10, 20] });
+  }
+  const report = await readActivityReport(app, profile, '2027-01-01', 'week');
+  expect(report.scenes).toEqual([
+    { scene: 'any', batches: 1, cards: 2 },
+    { scene: 'custom_collection', batches: 1, cards: 2 },
+  ]);
+});
+
 it('counts events on their actual day, attributes only fresh cards and ignores pagination and replay', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 31, 23, 59).getTime());
   pickerCommand(app, profile, { op: 'batch', batch: batch('dec'), shown: [10, 20] });

@@ -29,17 +29,23 @@
 
 | 改动 | 已有验证入口 | 还要直接核对 |
 |---|---|---|
+| 登录、密钥、诊断与导出 | [C047 合成回归](contracts/diagnostics.md#回归) | 默认短提示、问号与键盘焦点、保存与预览一致、切换档案和恢复旧备份后的隔离、清除失败重试。不要用个人记录做样例。 |
+| 实际程序与跨版读写 | `npm test -- tests/pickerTarget.test.ts tests/pickerProfile.test.ts`，`npm run test:upgrade -- --journal --desktop` | 核对启动与重启的目标、隔离路径、跨时区的日期和跨月旧批次。Windows 指定 `PICKER_UPGRADE_EXE`，打包后另测极简，见[联验](ENGINEERING.md#c044-开发版联验)。 |
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=print,backs,flip npm run test:desktop` | 核对单抽、十连和不足十款的末包。六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
 | 归属与同步 | `npm test -- tests/ownership.test.ts tests/localAndApiSync.test.ts tests/syncBoundaries.test.ts tests/databaseBackup.test.ts`，`PICKER_AUDIT=ownership npm run test:desktop` | 三种来源计数和实际抽取一致。仅同步时长不新增游戏。同账号可迁移精确分钟，普通文件和跨账号数据不赋予 API 时长。空分组不占入口，恢复后仍可主动退出。 |
 | 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=modes,pool,draft,visual npm run test:desktop` | 核对正常开包、快速直出、沉浸单次和旧偏好迁移。十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，连续锁卡按顺序生效。跳过补卡失败可撤销，情景排除从筛选恢复。启动请求发出后记账失败不能提示再次启动。 |
+| [卡池背景海报墙](ENGINEERING.md#c043-海报墙验收) | 单独运行 `PICKER_AUDIT=wall npm run test:desktop`，加 `PICKER_WALL_LAPS=3` 看三圈实播，另跑 `PICKER_AUDIT=pool npm run test:desktop` | 核对三档窗口右下角与循环接缝，切换减少动态效果。五款静止且有淡入，六款开始移动，低性能不淡入。打开外观和更新窗口看实际播放状态。另用原生窗口开目录、最小化再恢复，直到关闭目录才续播。 |
+| 日课、黄历和回顾 | `PICKER_AUDIT=journal npm run test:desktop`，六主题加 `PICKER_LAYOUT=1` | 日课三连后锁一款，保存情景并套用同规则组合，检查本轮剩余、锁卡和归因。再抽普通全库，重开并从最近记录和日历恢复，切换档案。`npm run test:picker` 另查黄历失败、回顾重试焦点和延迟写入。[初验](ENGINEERING.md#c042-日课与回顾验收) · [复核](ENGINEERING.md#c042-复核修复) |
 | 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
 | 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
 | 3D 切换与回退 | `PICKER_SHELF_ONLY=1 npm run test:desktop`，另将 `PICKER_SHELF_RECOVERY` 分别设为 `initial`、`members`、`inspect` 跑 `npm run test:desktop` | 第一项走 1,200 款的正常流程。其余模拟 WebGL 不可用、组内或特写停帧。核对等待提示、组内搜索、当前选择与重试，不能产生新抽卡记录。用 `npm test -- tests/shelf.test.ts` 检查目标帧已提交但尚未画完的情形。 |
 | 文案、寄语与极简 | `npm test -- tests/sceneCopy.test.ts tests/minimal.test.ts`，`PICKER_AUDIT=scene npm run test:desktop` 和 `npm run test:minimal` | 对照可见文字及无障碍名称，不能只检查 CSS 选择器能点。极简搜索应只从命中的可推荐游戏中抽，切回保留完整模式现场。 |
 
-[C034](POOL_HANDOFF.md) 已在本地集成。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
+[C034](POOL_HANDOFF.md) 已随 v0.6.0 发布。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
+
+C041 在 WSL 的 `PICKER_HEADLESS=1 PICKER_SWIFTSHADER=1 PICKER_LAYOUT=1 PICKER_DECK=1 npm run test:desktop` 中两次复现 `capturePage` 返回 `UnknownVizError`。开发分支 `fd69902` 只在离屏复制出现此错误时请求重绘，忽略旧尺寸，空帧、超时或其他错误仍失败。复测在终末地 1280×800、1280×720 和紧凑布局 1080×721 均取得正确尺寸的新帧。禁用硬件加速和 WebGL 的低内存对照也通过。
 
 ## 后续改动要保留的场景
 
@@ -58,6 +64,22 @@
 ## 问题登记
 
 新增问题填写编号、发现版本、环境、最短复现步骤、预期与实际表现、影响范围、负责人、修复提交和复测结果。用合成数据复现。未复现项注明线索，不以未验证代替已关闭。
+
+### C045 · 从正式版 v0.6.0 升级到本地 v0.6.1 RC1 时中止
+
+- Codex · 离线 Windows x64 沙盒，当前用户、同一中文路径。先用 v0.6.0 正式附件安装，再运行 `125c9ee` 的安装版，未改旧目录也会返回 2。原程序仍可读回测试档案。两版的图形 DLL 摘要一致。正式构建比本机候选包多出 11 个文件，触发了未知文件保护。不要手动删这些文件强行重试。
+- `371b914` 只在登记的 v0.6.0 原目录按相对路径和 SHA-256 识别这批旧文件。保留对改写文件、额外内容和目录链接的保护。下一次更改打包配置时，用[实际发布附件和本机成品](versions/v0.6.1.md#c045-旧版安装清单)重做同目录、改目录和恢复回归。RC1 停用。
+
+### C045 · Windows 万款库关窗后一次等待超时，待观察
+
+- Codex · `371b914` Windows x64 目录版，临时双档案，`PICKER_HEADLESS=1`、`PICKER_UPGRADE_DRAWS=252`、`PICKER_UPGRADE_EXE` 指向本轮程序。与沙盒并行执行 `npm run test:upgrade -- --journal --desktop`。首轮已核对 1,197 张卡无重复，关窗后等待启动进程退出超过 30 秒，未执行本轮重启检查。
+- 原超时和断言保持不变。原命令复跑和两种图形模式下的跟踪都通过，重启后逐批核对 253 批。Playwright 在 Windows 上通过命令解释器启动，后续用系统进程句柄同时核对实际应用与启动进程。全部沙盒关闭后按原命令单独重跑，等待 669 毫秒后收到正常退出，重启核对通过。首轮没有独立进程跟踪，无法判定哪一步变慢，未证明由沙盒或应用引起。再现时保留窗口关闭、应用退出和两个进程的时间与返回码。
+
+### C044 · 指定的程序或专项可能被跳过，切换时区后日历检查失败
+
+- Codex · 开发版 `01f184a`。用 `node scripts/minimal-smoke.mjs missing-app.exe` 传入不存在的路径，旧脚本仍启动开发环境并通过。`cafbae1` 改为只在省略路径时使用开发环境，指定应用后每次启动都核对身份。`abfb18e` 分别复测路径错误与创建档案后启动失败，保留原来的清理检查。
+- Codex · `abfb18e`。设置 `PICKER_AUDIT=jouranl` 或执行 `npm run test:upgrade -- --jouranl`，拼错的日课专项被跳过，脚本仍成功。`6ee5514` 在启动前拒绝未知用例、拼错的参数、海报墙混跑、无效圈数，以及只设 `PICKER_UPGRADE_EXE` 却未加 `--desktop`。正确拼法是 `journal`。
+- Codex · Windows，Node 26.15.0，默认香港时区，未设置 `TZ`。`abfb18e` 的 `--desktop` 通过，前面加 `--journal` 后 8 批和 2,000 批均失败。应用显示旧批次为 12 月 31 日，脚本却预期 30 日。单独删除 `TZ` 后 Node 仍按洛杉矶时间计算。`461bef7` 先恢复原时区，再还原环境变量，核对时区名和偏移。用同一目录版重跑两种批数通过。未修改系统时区或玩家记录。详见[联验](ENGINEERING.md#c044-开发版联验)。
 
 ### C040-1 · Windows 安装目录缺两份图形运行库，阻塞发布
 

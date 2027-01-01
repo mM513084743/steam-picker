@@ -216,6 +216,9 @@ export interface Item {
 export interface Batch {
   key: string;
   at: number;
+  // Present only for a direct daily-poster draw. The sampler still uses "any".
+  // Keep the original local day even when reopening in another time zone.
+  almanacDay?: string;
   scene: Scenario;
   options: Omit<Preferences, 'custom' | 'plans' | 'votes'>;
   count: number;
@@ -268,6 +271,22 @@ export function untilTime(days: number, now: number) {
   t.setHours(24, 0, 0, 0);
   return Math.floor(t.getTime() / 1000);
 }
+export function singleGroupScope(scope?: Scope) {
+  return scope?.include.length === 1 && !scope.exclude.length;
+}
+
+export function allowsAlmanac(p: Pick<Preferences, 'scene' | 'scope'>) {
+  return p.scene === 'any' && !singleGroupScope(p.scope);
+}
+
+// Presentation pools share the 'any' sampler. Only newly observed cards get
+// this attribution; older whole-library facts cannot be split retrospectively.
+export function batchPoolId(batch: Batch) {
+  if (batch.almanacDay) return 'daily_fortune';
+  if (batch.scene.id === 'any' && singleGroupScope(batch.options.scope)) return 'custom_collection';
+  return batch.scene.id;
+}
+
 export function currentScene(p: Preferences) {
   return builtins.find((s) => s.id === p.scene) ?? p.custom.find((s) => s.id === p.scene) ?? builtins[0];
 }

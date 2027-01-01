@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import type { AppDatabase } from './db';
 import {groupCommand} from './groups';
 import type { Batch, Command, Personal, PickState, Preferences, Recent } from '../core/batch';
-import { normal, day } from '../core/batch';
+import { allowsAlmanac, batchPoolId, normal, day } from '../core/batch';
 import { localDay } from '../core/cardRarity';
 import { parseCalendarDay } from '../core/reportPeriod';
 
@@ -39,14 +39,31 @@ function encode(x: unknown) {
   if (!value || value.length > 256000) throw Error('抽卡配置过大，请减少自定义内容后重试');
   return value;
 }
+
+function validateDailyBatch({ almanacDay, scene, options, at }: Batch) {
+  if (almanacDay === undefined) return;
+  if (scene.id !== 'any' || !allowsAlmanac(options))
+    throw Error('本批抽卡的情景或分组与日课不符，请重新抽卡。');
+  try { parseCalendarDay(almanacDay); }
+  catch { throw Error('日课日期无效，请重新抽卡。'); }
+
+  const invalidTime = '本批抽卡时间无效，请重新抽卡。';
+  if (!Number.isSafeInteger(at)) throw Error(invalidTime);
+  let drawnOn: string;
+  try { drawnOn = localDay(new Date(at * 1000)); }
+  catch { throw Error(invalidTime); }
+  if (drawnOn !== almanacDay)
+    throw Error('日课日期与本批抽卡记录不符，请检查系统日期和时区后重新打开应用。');
+}
+
 export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): PickState | null {
   if (!profile || app.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
   const db = app.raw(),
     now = Math.floor(Date.now() / 1000);
   const today = localDay(new Date(now * 1000));
-  const event = (id: number, kind: string) => {
-    db.prepare('INSERT INTO picker_activity VALUES(?,?,?,?,?)').run(profile,id,kind,now,today);
-    db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, now);
+  const event = (id: number, kind: string, at = now, onDay = today) => {
+    db.prepare('INSERT INTO picker_activity VALUES(?,?,?,?,?)').run(profile,id,kind,at,onDay);
+    db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, at);
   };
   function withoutFocus<T extends object>(value: T) {
     const { focus, focusMode, ...rest } = value as T & { focus?: boolean; focusMode?: boolean };
@@ -68,6 +85,15 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
   const parseBatch = (row: { value: string }) => {
     const batch = JSON.parse(row.value) as Batch;
     batch.options = withoutFocus(batch.options);
+    // A missing or damaged optional marker must not make old history unreadable.
+    // Do not recompute a stored day in the reader's time zone.
+    if (batch.almanacDay !== undefined) {
+      if (batch.scene.id !== 'any' || !allowsAlmanac(batch.options)) delete batch.almanacDay;
+      else {
+        try { parseCalendarDay(batch.almanacDay); }
+        catch { delete batch.almanacDay; }
+      }
+    }
     return batch;
   };
   return db.transaction(() => {
@@ -88,17 +114,24 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
               (date && (!date.startsWith(month+'-') || !/^\d{4}-\d{2}-\d{2}$/.test(date))) ||
               !Number.isSafeInteger(offset) || offset < 0) throw Error('日期无效');
           if (date) parseCalendarDay(date);
-          const start = new Date(month + '-01T00:00:00');
+          // Report links use the day saved when cards were drawn. Keep that day after
+          // a time-zone change, falling back to local time only for older batches.
+          // UTC ±1 day covers all offsets and preserves the indexed month scan.
+          const start = new Date(month + '-01T00:00:00Z');
           const end = new Date(start);
-          end.setMonth(end.getMonth()+1);
-          const args = [profile,start.getTime()/1000,end.getTime()/1000];
-          const range = 'FROM draw_batches WHERE profile=? AND at>=? AND at<?';
-          const days = db.prepare(`SELECT date(at,'unixepoch','localtime') AS day, count(*) draws,
+          end.setUTCMonth(end.getUTCMonth() + 1);
+          const args = [profile, start.getTime()/1000 - day, end.getTime()/1000 + day, month];
+          const range = `FROM (
+            SELECT rowid AS seq, at, value, coalesce(
+              (SELECT local_day FROM picker_new_cards c WHERE c.profile=b.profile AND c.batch_key=b.key LIMIT 1),
+              date(at,'unixepoch','localtime')
+            ) AS day FROM draw_batches b WHERE profile=? AND at>=? AND at<?
+          ) WHERE substr(day,1,7)=?`;
+          const days = db.prepare(`SELECT day, count(*) draws,
             count(json_extract(value,'$.chosen')) chosen, count(json_extract(value,'$.launched')) launched
             ${range} GROUP BY day`).all(...args) as {day:string;draws:number;chosen:number;launched:number}[];
-          const rows = db.prepare(`SELECT value ${range}
-            AND (?='' OR date(at,'unixepoch','localtime')=?)
-            ORDER BY at DESC,rowid DESC LIMIT 51 OFFSET ?`).all(...args,date,date,offset) as {value:string}[];
+          const rows = db.prepare(`SELECT value ${range} AND (?='' OR day=?)
+            ORDER BY at DESC,seq DESC LIMIT 51 OFFSET ?`).all(...args,date,date,offset) as {value:string}[];
           return { prefs:null, personal:{}, recent:{}, days:Object.fromEntries(days.map(d => [d.day,d])),
             more: rows.length > 50, history:rows.slice(0,50).map(parseBatch) };
         }
@@ -167,12 +200,18 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
             !Array.isArray(cmd.shown) || new Set(cmd.shown).size !== cmd.shown.length ||
             !cmd.shown.every(id => Number.isSafeInteger(id) && id > 0 && cards.has(id)))
           throw Error('这一批已经失效，请重新抽卡');
+        validateDailyBatch(b);
         if (cmd.prefs !== undefined) savePreferences(cmd.prefs);
-        db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, now, encode(b));
+        // The user can draw just before midnight and the IPC can arrive just after.
+        // Use the same instant as the daily quote for the batch and all its views.
+        const at = b.almanacDay ? b.at : now;
+        const onDay = b.almanacDay ?? today;
+        db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, at, encode(b));
         const fact = db.prepare('INSERT INTO picker_new_cards VALUES(?,?,?,?,?,?)');
+        const source = batchPoolId(b);
         for (const id of cmd.shown) {
-          event(id, 'view');
-          fact.run(profile, b.key, id, today, b.scene.id, cards.get(id)!.rarity ?? null);
+          event(id, 'view', at, onDay);
+          fact.run(profile, b.key, id, onDay, source, cards.get(id)!.rarity ?? null);
         }
         break;
       }

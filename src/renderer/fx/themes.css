@@ -896,7 +896,6 @@ body[data-theme]:not([data-theme='forest']) .sp-id { color: var(--text); }
 
 /* Global Cards, Panels, Inputs, Buttons, Tables, Modals, Drawers, Toasts */
 body[data-theme]:not([data-theme='forest']) .card,
-body[data-theme]:not([data-theme='forest']) .feature-card,
 body[data-theme]:not([data-theme='forest']) .profile-card,
 body[data-theme]:not([data-theme='forest']) .setting-block,
 body[data-theme]:not([data-theme='forest']) .summary-box,
@@ -1196,6 +1195,10 @@ body[data-theme='balatro'] .pk-primary,
 body[data-theme='balatro'] .pk-outline {
   border: 2px solid #f7f4ec !important;
   box-shadow: 0 3px 0 #14191c;
+}
+
+body[data-theme='balatro'] .onboarding {
+  --t-btn-primary: #cf342f;
 }
 
 body[data-theme='balatro'] .pk-cards article {
@@ -1775,6 +1778,11 @@ html body[data-theme='rhine'][data-theme='rhine'] .sc-body :is(button, a):focus-
 /* ==========================================================================
    6. THEME 4: RHINE LAB OPTICAL ARCHIVE (莱茵生命 — Full App Warm Alabaster)
    ========================================================================== */
+body[data-theme='rhine'] .onboarding .step-badge {
+  background: var(--t-nav-active);
+  box-shadow: inset 0 0 0 1px var(--t-nav-active-border);
+}
+
 body[data-theme='rhine'] {
   --bg: #f6f3ee;
   --bg-2: #ece8e1;

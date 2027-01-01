@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { BootstrapData, LibraryResponse } from '../shared/types';
 import { initialMode, modeStorageKey, type UseMode } from '../core/minimal';
 import { cleanError, getApi } from './api';
+import { DiagnosticButton } from './components/DiagnosticReport';
 import { useToast } from './components/Toast';
 import { maskSteamId } from './lib/format';
 import { loadFullEffects } from './lib/loadFullEffects';
@@ -113,7 +114,7 @@ export default function App() {
     const label = target ? maskSteamId(target.steamid) : '该档案';
     if (
       !window.confirm(
-        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、永久排除与已通关标记、自定义标签和备注、抽卡与游戏库历史，且无法恢复（不影响你的 Steam 账号）。`,
+        `确定删除账号档案 ${label} 吗？\n\n会同时删除它的别名、永久排除与已通关标记、自定义标签和备注、抽卡与游戏库历史、该档案的 API Key 和本机诊断记录，且无法恢复。\n\n不会删除 Steam 账号、登录 Cookie、旧备份或已导出的文件。共用电脑请另点「退出并清除登录数据」。`,
       )
     ) {
       return;
@@ -127,7 +128,8 @@ export default function App() {
       setBoot(b);
       setLibrary(lib);
       setRefreshKey((k) => k + 1);
-      notify(`已删除账号档案 ${label}`, 'success');
+      if (b.diagnosticCleanupFailed) notify('档案已删除，但未能清空它的本机诊断记录。请检查数据目录权限。', 'error');
+      else notify(`已删除账号档案 ${label}`, 'success');
     } catch (error) {
       notify(cleanError(error), 'error');
     }
@@ -195,6 +197,7 @@ export default function App() {
         <button type="button" className="btn btn-primary" onClick={() => void initialLoad()}>
           <RefreshCw size={15} /> 重试
         </button>
+        <DiagnosticButton />
       </div>
     );
   }

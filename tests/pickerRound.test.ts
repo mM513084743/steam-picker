@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Batch, type Item, type PickState } from '../src/core/batch';
 import {
-  advanceRound, applyBatch, planDraw, rankDrawDraft, restorePreferences, roundPool, sampleWithLocks, visibleBatch,
+  advanceRound, applyBatch, drawRules, planDraw, rankDrawDraft, restorePreferences, roundPool, sampleWithLocks, visibleBatch,
 } from '../src/core/pickerRound';
 import { makeGame } from './helpers';
 
@@ -31,6 +31,15 @@ describe('带锁卡保存偏好并抽卡', () => {
     expect(next.shown).toEqual([4, 5]);
     expect(cards.map(i => i.id)).toEqual([1, 2, 3]);
     expect(recent).toEqual({ 1: { view: now }, 2: { view: now }, 3: { view: now } });
+  });
+
+  it('快捷组合省略默认目标时沿用本轮，真正更换目标或情景时重开', () => {
+    const stored = JSON.parse(JSON.stringify({ ...original, goal: undefined }));
+    expect(drawRules(stored)).toBe(drawRules({ ...original, goal: 'any' }));
+    expect(drawRules(stored)).not.toBe(drawRules({ ...original, goal: 'new' }));
+    expect(drawRules(stored)).not.toBe(drawRules({ ...original, scene: 'story' }));
+    const next = rankDrawDraft(library, stored, { ...stored, goal: 'any' }, store, now, [1, 2]);
+    expect(next.locks).toEqual([1, 2]);
   });
 
   it('只改张数、外观或权重时，不因锁卡自身已展示而取消锁定', () => {
@@ -94,6 +103,37 @@ describe('一批抽卡的计算与提交', () => {
     candidates: library, byId, prefs, store: state, now: 1000, cards, locks: [1],
     ...roundPool(pool, [1, 2, 3], [1]),
   };
+
+  it('日课只记录抽卡时的本地日期，不改变抽样、锁卡、等级或还原后的偏好', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(2028, 1, 29, 23, 59).getTime());
+    try {
+      const random = vi.fn(() => 0.9);
+      const daily = planDraw(round, { value: prefs, almanac: true }, random);
+      const normal = planDraw(round, { value: prefs }, () => 0.9);
+      if (daily.kind !== 'batch' || normal.kind !== 'batch') throw Error('expected both draws to succeed');
+      expect(daily.batch.almanacDay).toBe('2028-02-29');
+      expect(normal.batch).not.toHaveProperty('almanacDay');
+      expect(daily).toEqual({ ...normal, batch: { ...normal.batch, key: daily.batch.key, almanacDay: '2028-02-29' } });
+      expect(random).toHaveBeenCalledTimes(4);
+      expect(restorePreferences(prefs, daily.batch)).toEqual(restorePreferences(prefs, normal.batch));
+      now.mockReturnValue(new Date(2028, 2, 1, 0, 1).getTime());
+      expect(planDraw(round, { value: prefs, swap: 2, almanac: true }, () => 0)).toMatchObject({
+        kind: 'batch', batch: { almanacDay: '2028-03-01' },
+      });
+      expect(daily.batch.almanacDay).toBe('2028-02-29');
+    } finally { now.mockRestore(); }
+  });
+
+  it('切到其他场景或单个分组后，不沿用上一张日课的标记', () => {
+    for (const value of [
+      { ...prefs, scene: 'story' },
+      { ...prefs, scope: { include: [1], exclude: [], all: false } },
+    ]) {
+      const result = planDraw({ ...round, prefs: value }, { value, almanac: true }, () => 0.9);
+      if (result.kind !== 'batch') throw Error(result.kind);
+      expect(result.batch).not.toHaveProperty('almanacDay');
+    }
+  });
 
   it('只补新卡和新等级，回看中抽卡丢弃前进分支，提交时合并最新状态', () => {
     const random = vi.fn(() => 0.9);
