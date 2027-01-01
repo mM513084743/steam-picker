@@ -1,0 +1,188 @@
+/* Shared ink, paper and bindings for the slips and history journal. */
+.pk-page {
+  --journal-paper: #24262b;
+  --journal-soft: #303237;
+  --journal-line: #605645;
+  --journal-ink: #fff9ec;
+  --journal-note: #ded9cf;
+  --journal-accent: #ffce79;
+  --journal-seal: #a83225;
+  --journal-tape: linear-gradient(#ba3927 0 30%, #f5bf64 30% 33%, #91372a 33% 95%, #f5bf64 95%);
+  --journal-radius: 12px;
+}
+body[data-theme='prism'] .pk-page {
+  --journal-paper: #19243d;
+  --journal-soft: #273456;
+  --journal-line: #506796;
+  --journal-ink: #f2f6ff;
+  --journal-note: #cbdbf7;
+  --journal-accent: #98e6ff;
+  --journal-seal: #534299;
+  --journal-tape: linear-gradient(#78ddff, #ab90f9, #f08abc);
+}
+body[data-theme='balatro'] .pk-page {
+  --journal-paper: #15242a;
+  --journal-soft: #293c42;
+  --journal-line: #8ba4a6;
+  --journal-ink: #fffdf6;
+  --journal-note: #e6e8dc;
+  --journal-accent: #ffe18a;
+  --journal-seal: #ae252d;
+  --journal-tape: repeating-linear-gradient(#f45c51 0 7px, #ffd15c 7px 14px);
+  --journal-radius: 4px;
+}
+body[data-theme='endfield'] .pk-page {
+  --journal-paper: #fffef7;
+  --journal-soft: #eeeade;
+  --journal-line: #938e7d;
+  --journal-ink: #161616;
+  --journal-note: #414036;
+  --journal-accent: #272511;
+  --journal-seal: #161616;
+  --journal-tape: repeating-linear-gradient(-45deg, #161616 0 6px, #fffa00 6px 12px);
+  --journal-radius: 0px;
+}
+body[data-theme='rhine'] .pk-page {
+  --journal-paper: #fffcf6;
+  --journal-soft: #f4ebdd;
+  --journal-line: #bfa98d;
+  --journal-ink: #251d15;
+  --journal-note: #574934;
+  --journal-accent: #813b09;
+  --journal-seal: #883b14;
+  --journal-tape: linear-gradient(90deg, #ac7537 0 50%, #fff4dc 50% 75%, #ac7537 75%);
+  --journal-radius: 7px;
+}
+body[data-theme='apple'] .pk-page {
+  --journal-paper: #18233c;
+  --journal-soft: #283957;
+  --journal-line: #536e91;
+  --journal-ink: #f7faff;
+  --journal-note: #d4e1f8;
+  --journal-accent: #abdfff;
+  --journal-seal: #205584;
+  --journal-tape: linear-gradient(#ade6ff, #559ded);
+  --journal-radius: 16px;
+}
+
+.pk-page .al-slip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 13px 16px 13px 22px;
+  border: 1px solid var(--journal-line);
+  border-radius: var(--journal-radius);
+  color: var(--journal-ink);
+  background: var(--journal-paper);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pk-page .al-slip::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  border-radius: var(--journal-radius) 0 0 var(--journal-radius);
+  background: var(--journal-tape);
+}
+.pk-page .al-slip :is(.al-head, .al-line, .al-foot) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+}
+.pk-page .al-slip .al-seal {
+  font-weight: 800;
+  padding: 2px 7px;
+  font-size: 1em;
+  letter-spacing: .06em;
+  background: var(--journal-seal);
+  border-radius: min(4px, var(--journal-radius));
+  color: #fff;
+}
+.al-date { color: var(--journal-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.al-term { margin-left: .5em; padding: 0 .3em; border: 1px solid currentColor; color: var(--journal-accent); }
+.al-line > b { font: 900 1.18em/1.3 var(--pool-song); color: var(--journal-accent); }
+.al-avoid span + span { padding-left: .65em; border-left: 1px solid var(--journal-line); color: var(--journal-note); }
+.al-slip .al-foot {
+  justify-content: space-between;
+  font-size: max(.93em, 12px);
+  padding-top: 6px;
+  border-top: 1px dashed var(--journal-line);
+  color: var(--journal-note);
+}
+
+/* These controls also live under the light skins' general drawer rules. */
+body[data-theme] .pk-page :is(.pk-panel, .pool-banner) :is(.al-slip, .hr-report, .history-tabs) button {
+  padding: 4px 8px;
+  min-height: 26px;
+  gap: 4px;
+  font-size: inherit;
+  line-height: 1.35;
+  border-radius: min(7px, var(--journal-radius));
+  border: 1px solid var(--journal-line);
+  color: var(--journal-ink);
+  background: var(--journal-soft);
+}
+body[data-theme] .pk-page :is(.pk-panel, .pool-banner) :is(.al-slip, .hr-report, .history-tabs) button:enabled:is(:hover, :focus-visible) {
+  border-color: var(--journal-accent);
+  color: var(--journal-accent);
+  background: var(--journal-paper);
+  text-decoration: none;
+}
+body[data-theme] .pk-page :is(.pk-panel, .pool-banner) :is(.al-slip, .hr-report, .history-tabs) button:enabled:is(:active, [aria-pressed='true']) {
+  border-color: var(--journal-accent);
+  color: var(--journal-paper);
+  background: var(--journal-accent);
+  font-weight: 750;
+}
+body[data-theme] .pk-page :is(.pk-panel, .pool-banner) :is(.al-slip, .hr-report, .history-tabs) button:focus-visible {
+  outline: 2px solid var(--journal-accent);
+  outline-offset: 2px;
+}
+body[data-theme] .pk-page :is(.pk-panel, .pool-banner) :is(.al-slip, .hr-report, .history-tabs) button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  border: 1px dashed var(--journal-note);
+  color: var(--journal-note);
+  background: var(--journal-paper);
+}
+body[data-theme] .pk-page .al-slip .al-line button {
+  color: var(--journal-accent);
+  border-radius: 999px;
+  font-weight: 650;
+  padding: 3px .55em;
+}
+body[data-theme] .pk-page .al-slip .pool-details {
+  border: 1px solid transparent;
+  background: var(--journal-paper);
+  color: var(--journal-accent);
+  font-weight: 750;
+  padding-inline: 2px;
+}
+.pool-banner[data-pool='daily_fortune'] .quote-text { text-wrap: balance; }
+.pk-page .al-calendar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 10px 0 12px;
+}
+.al-calendar :is(.al-head, .al-line:not(.al-avoid)) { grid-column: 1 / -1; }
+.pk-page .al-calendar > button { grid-column: 2; }
+.pk-page .pool-banner .al-today {
+  padding: .75em .85em .6em 1.35em;
+  font-size: clamp(12px, 1.18cqw, 16px);
+  gap: .42em;
+  max-height: 44cqh;
+  overflow: auto;
+}
+.pk-page .al-today :is(.al-head, .al-line, .al-foot) { gap: .35em; }
+.pk-page .al-today .al-line { padding-left: 1.6em; }
+.pk-page .al-today .al-line > b { margin-left: -1.35em; }
+.pk-page .al-today :is(.bl-empty, .pool-context) { font-size: 1em; }
+.pk-page .al-today .bl-empty button { padding: 2px 5px; }
+@container (width < 970px) {
+  .pk-page .pool-banner .al-today { padding-inline: 15px 7px; }
+  .pk-page .al-today .al-foot { font-size: 11.5px; }
+}

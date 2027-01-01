@@ -202,7 +202,8 @@ export async function checkPickerAudit(ctx) {
     const banner = w.locator('.pool-banner');
     await banner.waitFor();
     const before = (await load()).history.length;
-    assert.equal(await banner.locator('.pool-markers button').count(), 13);
+    assert.equal(await banner.locator('.pool-markers button').count(), 14);
+    assert.equal(await banner.getAttribute('data-pool'), 'daily_fortune');
     assert.equal(await banner.locator('.pool-print').count(), 9);
     await btn('卡池目录').click();
     await w.locator('dialog:modal [data-pool-id="stock"]').click();
@@ -657,6 +658,8 @@ export async function checkPickerAudit(ctx) {
     }), await locator.innerText());
     for (const pack of ['forest','prism','balatro','endfield','rhine','apple']) {
       await bootPicker({pack, scene:'any', lowPerf:pack === 'apple'});
+      // The daily caption is fixed. Exercise the rotating bag on the second poster.
+      await w.locator('.pool-markers').getByRole('button', {name:'万游归藏'}).click();
       await w.locator('.pool-banner[data-pool=any]').waitFor();
       await fits(w.locator('.pool-banner'));
       await fits(w.locator('.pool-quote'));

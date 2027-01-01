@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type Reac
 import { X } from 'lucide-react';
 import { openDialog } from './dialogFocus';
 
-function keepFocus(event: KeyboardEvent<HTMLDialogElement>) {
+export function keepFocus(event: KeyboardEvent<HTMLDialogElement>) {
   event.stopPropagation();
   const dialog = event.currentTarget;
   if (event.key !== 'Tab' || event.defaultPrevented || document.activeElement?.closest('dialog') !== dialog) return;

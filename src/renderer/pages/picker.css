@@ -463,6 +463,13 @@
   color: var(--ink);
   box-shadow: -12px 0 60px #0006;
 }
+.pk-panel.is-wide { width: min(660px, 94vw); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-perf='low']) .pk-panel { transition: width 180ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-panel { transition: none !important; }
+}
 .pk-panel::backdrop {
   background: #07080b99;
 }

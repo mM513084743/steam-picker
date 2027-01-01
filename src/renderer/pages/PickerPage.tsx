@@ -74,6 +74,7 @@ const titles = {
 type Tab = keyof typeof titles;
 type Props = {
   sceneQuotes: ReturnType<typeof createSceneQuoteSession>;
+  dailyBatches: Set<string>;
   fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
@@ -145,6 +146,7 @@ export function PickerPage(props: Props) {
 }
 function Picker({
   sceneQuotes,
+  dailyBatches,
   fromLibrary,
   origin,
   back,
@@ -199,13 +201,15 @@ function Picker({
   const candidates = useMemo(() => rangeIds ? library.games.filter(g => rangeIds.has(g.appid)) : library.games,
     [library.games, rangeIds]);
   const { pools, collections } = useMemo(() => poolDirectory(candidates, store.groups), [candidates, store.groups]);
-  const current = activePool(p);
+  const [almanacActive, setAlmanacActive] = useState(() =>
+    !origin && !fromLibrary && activePool(p, true)?.id === 'daily_fortune');
+  const current = activePool(p, almanacActive);
   function switchPool(id: PoolId, group?: number) {
     const value = selectPool(p, id, collections, group);
     // Keep the incoming group when layering a scene over a group-page draw.
-    const keepOrigin = origin && current?.id === 'custom_collection' && id !== 'custom_collection' && id !== 'any' &&
+    const keepOrigin = origin && current?.id === 'custom_collection' && value.scene !== 'any' &&
       collections.some(g => g.id === p.scope?.include[0]);
-    apply(keepOrigin ? { ...value, scope: p.scope } : value);
+    apply(keepOrigin ? { ...value, scope: p.scope } : value, id === 'daily_fortune');
   }
   const [tab, open] = useState<Tab | null>(null),
     [menu, target] = useState(0);
@@ -242,11 +246,12 @@ function Picker({
   const batch = store.history.find(h => h.key === timeline[pos]);
   const batchKey = batch?.key;
   const sceneCopy = current?.copy ?? null;
-  const quoteDay = sceneCopy?.id === 'daily_fortune' ? localDay(new Date(now * 1000)) : undefined;
+  const today = localDay(new Date());
+  const quoteDay = sceneCopy?.id === 'daily_fortune' && batch ? localDay(new Date(batch.at * 1000)) : undefined;
   const [quote, setQuote] = useState<string | null>(null);
   useLayoutEffect(() => {
-    setQuote(batchKey ? sceneQuotes.read(sceneCopy, batchKey, quoteDay) : null);
-  }, [sceneQuotes, sceneCopy, batchKey, quoteDay]);
+    if (!browsing) setQuote(batchKey ? sceneQuotes.read(sceneCopy, batchKey, quoteDay) : null);
+  }, [sceneQuotes, sceneCopy, batchKey, quoteDay, browsing]);
   const seen = pos >= 0 ? roundSeen : noIds;
   // History and game management always resolve against the full profile.
   const byId = useMemo(() => new Map(library.games.map((g) => [g.appid, g])), [library.games]);
@@ -463,9 +468,20 @@ function Picker({
     go(-1);
     setUndo(null);
   }
-  function apply(value: Preferences) {
-    if (JSON.stringify(p) === JSON.stringify(value)) {
+  function apply(value: Preferences, daily = almanacActive) {
+    if (pending.current) return;
+    const showDaily = daily && activePool(value, true)?.id === 'daily_fortune';
+    function applied() {
+      setAlmanacActive(showDaily);
+      if (tab === 'history' && showDaily) {
+        skipReveal();
+        finish(false);
+        browse(true);
+      }
       open(null);
+    }
+    if (p === value || JSON.stringify(p) === JSON.stringify(value)) {
+      applied();
       return;
     }
     const restart = drawRules(value) !== drawRules(p);
@@ -477,7 +493,7 @@ function Picker({
       }
       setStore((s) => ({ ...s, prefs: value }));
       if (restart) reset();
-      else open(null);
+      applied();
       tick(seconds());
     });
   }
@@ -486,6 +502,7 @@ function Picker({
     if (index < 0 || index >= timeline.length) return;
     setUndo(null);
     resetSelection();
+    setAlmanacActive(dailyBatches.has(timeline[index] ?? ''));
     go(index);
   }
   function toggle(id: number) {
@@ -569,6 +586,11 @@ function Picker({
       : remove === 'feedback' ? '补卡未保存，仍可撤销刚才的操作。'
       : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
     await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) }, note);
+    // The persisted scene remains "any". Remember the poster only for this
+    // profile session, including history jumps after leaving the picker.
+    const daily = activePool(value, almanacActive)?.id === 'daily_fortune';
+    if (daily) dailyBatches.add(next.key);
+    setAlmanacActive(daily);
     if (!remove) setUndo(null);
     const updated = advanceRound(plan, timeline, pos, seen);
     setStore(s => applyBatch(s, plan, updated.timeline));
@@ -757,6 +779,7 @@ function Picker({
       await write({ op: 'prefs', value: persistent(config) }, '未能恢复这一批，请重试。');
       setUndo(null);
       if (outsideRange(h)) setRestoredOutside(true);
+      setAlmanacActive(dailyBatches.has(h.key));
       setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
       skipIds([]);
@@ -909,7 +932,10 @@ function Picker({
             {back && !fromLibrary && <button onClick={back}><ChevronLeft />返回分组</button>}
             {!final && (
               <>
-                {poster && !!cards.length && <button onClick={() => browse(false)}>返回本批</button>}
+                {poster && !!cards.length && <button onClick={() => {
+                  setAlmanacActive(!!batchKey && dailyBatches.has(batchKey));
+                  browse(false);
+                }}>返回本批</button>}
                 {!!range.length && (
                   <button className="pk-scope" title="移除范围" disabled={busy} onClick={() => apply({ ...p, scope: undefined })}>
                     <span>{range.length === 1
@@ -1018,8 +1044,8 @@ function Picker({
           <p role="status">正在抽卡……</p>
         ) : poster ? (
           <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={collections}
-            games={featured} count={nextPool.length} countLabel={countLabel} date={quoteDay} busy={busy}
-            onPool={switchPool} onApply={apply} onOpen={open}
+            games={featured} count={nextPool.length} countLabel={countLabel} date={today} busy={busy}
+            onPool={switchPool} onApply={value => apply(value, false)} onOpen={open}
             context={
               lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，切换卡池或更改抽卡条件将开始新一轮</span>
                 : !cards.length && pos >= 0 ? <>
@@ -1356,6 +1382,7 @@ function Picker({
       </main>
       {tab && (
         <Panel
+          wide={tab === 'history' && historyView.tab === 'report'}
           key={tab === 'manage' ? 'weights' : tab}
           title={tab === 'feedback' && menuGame ? menuGame.name : titles[tab]}
           close={() => open(null)}
@@ -1375,7 +1402,7 @@ function Picker({
               games={candidates}
               meta={meta}
               now={now}
-              apply={apply}
+              apply={value => apply(value, tab !== 'scenes' && almanacActive)}
               onDraw={value => drawNow(value.size, value)}
               drawBusy={busy || revealing}
               locks={activeLocks}
@@ -1520,6 +1547,7 @@ function Picker({
           {tab === 'history' && (
             <PickerHistory
               profile={profile} view={historyView} onView={setHistoryView}
+              today={today} custom={p.custom} onDaily={() => switchPool('daily_fortune')}
               recent={store.history} legacy={meta.history} byId={byId}
               current={batchKey} timeline={timeline} outsideRange={outsideRange}
               busy={busy} onDetail={historyDetail} onRestore={restore}

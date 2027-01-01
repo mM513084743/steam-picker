@@ -8,6 +8,7 @@ import { adjacentPool, drawTiers, poolArt, type DrawMode, type Pool, type PoolId
 import { PosterArt } from '../pages/PickerPanels';
 import { PoolMotif, PoolTitle } from './PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from './PoolModals';
+import { TodaySlip, useAlmanac } from './Almanac';
 import './poolBanner.css';
 
 export function DrawControls({ mode, onMode, onDraw, disabled }: {
@@ -116,7 +117,7 @@ type Props = {
   count: number;
   countLabel: '本轮可抽' | '本轮剩余' | '新一轮可抽';
   busy: boolean;
-  date?: string;
+  date: string;
   onPool: (id: PoolId, group?: number) => void;
   onApply: (prefs: Preferences) => void;
   onOpen: (panel: 'scenes' | 'history' | 'filters' | 'empty') => void;
@@ -128,9 +129,12 @@ export function PoolBanner({
   pools, current, prefs, quotes, groups, games, count, countLabel, busy, date, onPool, onApply, onOpen, children, context,
 }: Props) {
   const [dialog, show] = useState<'directory' | 'confessions' | 'odds' | null>(null);
+  const markers = useRef<HTMLDivElement>(null);
   const close = () => show(null);
   const scene = currentScene(prefs);
   const id = current?.id ?? 'any';
+  const daily = id === 'daily_fortune';
+  const almanac = useAlmanac(daily ? date : undefined);
   const { mood, accent, ink, tag, material, prefix, label } = poolArt[id];
   const previous = adjacentPool(pools, current, -1);
   const next = adjacentPool(pools, current, 1);
@@ -145,6 +149,14 @@ export function PoolBanner({
     close();
     if (current?.id !== target || missingGroup) onPool(target);
   };
+  const empty = !count && countLabel !== '新一轮可抽' && (
+    <div className="bl-empty">
+      <strong>没有符合条件的游戏</strong>
+      <button onClick={() => onOpen('filters')}>调整筛选</button>
+      <button onClick={() => onOpen('empty')}>查看原因</button>
+    </div>
+  );
+  const hints = <div className="pool-context" aria-live="polite">{context}</div>;
   return (
     <>
       <section className="pool-banner" data-pool={current?.id ?? 'custom'} aria-label="卡池海报" tabIndex={-1}
@@ -162,7 +174,7 @@ export function PoolBanner({
               <Grid2X2 aria-hidden="true" />卡池目录
             </button>
             <span className="pool-number">{index < 0 ? (missingGroup ? '范围已空' : '自定义') : String(index + 1).padStart(2, '0') + ' / ' + pools.length}</span>
-            <div className="pool-markers">
+            <div className="pool-markers" ref={markers}>
               {pools.map(({ id: key, copy }) => (
                 <button type="button" key={key} aria-current={current?.id === key ? 'page' : undefined}
                   title={copy.name + ' · ' + copy.subtitle} aria-label={copy.name} aria-disabled={busy}
@@ -185,7 +197,7 @@ export function PoolBanner({
             <span className="pool-eyebrow">{current?.copy.subtitle ?? '自定义情景'}</span>
             <span className="pool-style-label" lang="en">{current ? label : 'CUSTOM SCENE'}</span>
           </div>
-          <PoolTitle id={current?.id} name={current?.copy.name ?? scene.name} />
+          <PoolTitle id={current?.id} name={current?.copy.name ?? scene.name} officer={almanac?.officer} />
           <p className="pool-quote quote-box" data-qstyle={material}>
             {prefix && <span className="quote-prefix" aria-hidden="true">{prefix}</span>}
             {current ? <PoolQuote copy={current.copy} date={date} rotator={quotes} lowPerf={!!prefs.lowPerf} paused={!!dialog} /> :
@@ -197,38 +209,41 @@ export function PoolBanner({
           <ChevronsRight aria-hidden="true" /><span className="side-nav-hint">{next.copy.name}</span>
         </button>
         <div className="pool-bottom">
-          <div className="pool-summary bottom-left-card">
-            <div className="bl-head">
-              <span className="bl-tag">卡池范围</span>
-              <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+          {daily ? (
+            <TodaySlip data={almanac} busy={busy} onJump={target => {
+              // The recommendation button disappears after navigation.
+              markers.current?.querySelectorAll('button')[pools.findIndex(pool => pool.id === target)]?.focus();
+              jump(target);
+            }} onOdds={() => show('odds')}>
+              {empty}
+              {hints}
+            </TodaySlip>
+          ) : (
+            <div className="pool-summary bottom-left-card">
+              <div className="bl-head">
+                <span className="bl-tag">卡池范围</span>
+                <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+              </div>
+              {id === 'custom_collection' && !!groups?.length &&
+                <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
+                  onMouseDown={e => { if (busy) e.preventDefault(); }}
+                  onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
+                  onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
+                  {missingGroup && <option value="" disabled>请选择分组</option>}
+                  {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>}
+              {missingGroup ? (
+                <div className="bl-empty">
+                  <strong>当前范围内没有本组游戏</strong>
+                  <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
+                </div>
+              ) : empty || <span className="bl-scope" title={scope}>{scope}</span>}
+              {hints}
+              <button type="button" className="pool-details bl-odds-btn" aria-haspopup="dialog" onClick={() => show('odds')}>
+                <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
+              </button>
             </div>
-            {id === 'custom_collection' && !!groups?.length &&
-              <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
-                onMouseDown={e => { if (busy) e.preventDefault(); }}
-                onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
-                onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
-                {missingGroup && <option value="" disabled>请选择分组</option>}
-                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>}
-            {missingGroup ? (
-              <div className="bl-empty">
-                <strong>当前范围内没有本组游戏</strong>
-                <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
-              </div>
-            ) : count || countLabel === '新一轮可抽' ? (
-              <span className="bl-scope" title={scope}>{scope}</span>
-            ) : (
-              <div className="bl-empty">
-                <strong>没有符合条件的游戏</strong>
-                <button onClick={() => onOpen('filters')}>调整筛选</button>
-                <button onClick={() => onOpen('empty')}>查看原因</button>
-              </div>
-            )}
-            <div className="pool-context" aria-live="polite">{context}</div>
-            <button type="button" className="pool-details bl-odds-btn" aria-haspopup="dialog" onClick={() => show('odds')}>
-              <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
-            </button>
-          </div>
+          )}
           {children}
         </div>
       </section>
@@ -240,7 +255,8 @@ export function PoolBanner({
       {dialog === 'confessions' && (
         <PoolConfessions onClose={close} onHistory={() => { close(); onOpen('history'); }} />
       )}
-      {dialog === 'odds' && <PoolOdds games={games} equal={prefs.equal} onClose={close} />}
+      {dialog === 'odds' && <PoolOdds games={games} equal={prefs.equal} onClose={close}
+        daily={daily} almanac={almanac} />}
     </>
   );
 }
