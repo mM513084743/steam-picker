@@ -1304,8 +1304,9 @@ function ApiKeyPanel({
             '系统安全存储不可用，API Key 仅本次使用'}</span>
         </label>
         <HelpTip label="API Key 保存与清除说明" title="记住 API Key">
-          <p>勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。</p>
-          <p>取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
+          <p>{canRemember ? '勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。' :
+            '系统安全存储不可用。新填的 Key 只在本次运行中使用，退出抽选器后不保留。'}</p>
+          <p>{canRemember ? '取消勾选不会删除以前保存的 Key。' : '以前保存的 Key 不会自动删除。'}要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
         </HelpTip>
       </div>
       {(!canRemember || !remember) && boot.settings.hasStoredApiKey && (

@@ -54,13 +54,16 @@ export function registerAssistantIpc(ctx:AppContext) {
     const cmd = input as AssistantAction;
     if (cmd.op==='status') return status();
     if (cmd.op==='clear-log') { calls.length=0;return status(); }
-    if (cmd.op==='disable') { disable();return status(); }
+    if (cmd.op==='disable') {
+      disable();
+      return {...status(),message:'已关闭全部连接，之前复制的配置均已失效。'};
+    }
     if (cmd.op==='revoke') {
       const client = clients.get(cmd.id);
       if (!client) throw Error('这份授权已失效');
       client.grant.close();
       clients.delete(client.id);
-      return status();
+      return {...status(),message:'已撤销这项授权，对应的旧配置已失效。'};
     }
     if (busy) throw Error('正在处理助手授权，请稍候');
     busy = true;

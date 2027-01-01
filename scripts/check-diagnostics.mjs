@@ -134,7 +134,13 @@ try {
   }
   await methods.first().getByRole('button', { name:'退出并清除登录数据' }).press('Tab');
   assert.ok(await methods.last().getByRole('button', { name:'游戏库文件隐私说明' }).evaluate(el => el === document.activeElement));
-  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/, /Steam 未公开的网页接口/, /打开 Steam 商店/, /系统浏览器/], 'steam-login-help');
+  const {temporaryLogin:temporary,canRememberKey:canRemember} = await page.evaluate(async()=>{
+    const {temporaryLogin,canRememberKey} = (await window.steamPicker.getBootstrap()).settings;
+    return {temporaryLogin,canRememberKey};
+  });
+  const storage = temporary ? /登录 Cookie 只存在内存中，退出抽选器后不保留/ : /登录 Cookie 保存在这台电脑上/;
+  await help('内嵌 Steam 登录说明', [/不会读取或保存/, storage, /退出并清除登录数据/,
+    /Steam 未公开的网页接口/, /打开 Steam 商店/, /系统浏览器/], 'steam-login-help');
   await help('游戏库文件隐私说明', [/SteamID/, /steam_family_probe_report\.json/, /剪贴板/], 'file-help', true);
   await shot('steam-login-safety');
 
@@ -169,7 +175,10 @@ try {
   assert.match(await page.locator('#api-key-privacy').innerText(), /切勿填密码或验证码/);
   assert.doesNotMatch(await test('sync-page').innerText(), /不会删除以前保存的 Key/);
   await help('Steam Web API 直连建库与精确时长说明', [/SteamID64/, /Steam 官方接口/]);
-  const remember = page.getByRole('checkbox', { name:/记住 API Key/ });
+  const remember = page.getByRole('checkbox', {
+    name:canRemember ? /记住 API Key/ : /系统安全存储不可用，API Key 仅本次使用/,
+  });
+  assert.equal(await remember.isEnabled(),canRemember);
   await help('API Key 保存与清除说明', [/清除所有 API Key/, /只在本次运行中使用/], 'api-storage-help', true);
   assert.equal(await remember.isChecked(), false);
   assert.doesNotMatch(await test('sync-page').innerText(), /本机仍保留/);
@@ -190,7 +199,7 @@ try {
   assert.match(await test('sync-page').innerText(), /备份含所有档案，请勿分享/);
   assert.equal(await page.locator('.db-path').isVisible(), false);
   await help('商店地区说明', [/内嵌登录/]);
-  await help('数据库备份与位置说明', [/加密保存的 API Key/, /诊断报告/, /用户名/]);
+  await help('数据库备份与位置说明', [/已保存的联机小队/, /加密保存的 API Key/, /诊断报告/, /用户名/]);
   await help('本机诊断记录说明', [/最近 30 条/, /清空/]);
   await help('国内网络与代理设置说明', [/账号或密码/]);
   await help('导出脚本安全说明', [/请求续期/, /请勿作为故障日志分享/]);

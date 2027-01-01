@@ -173,17 +173,26 @@ try {
   const endBasic = closed(basic);
   await button('撤销授权').first().click();
   await endBasic;
+  await panel.getByRole('status').filter({hasText:'旧配置已失效'}).waitFor();
   await assert.rejects(connect(first));
   await extended.ping();
   console.log('PASS personal scope, groups, unknown install, non-mutating draw, log privacy, per-client revoke');
   const endExtended = closed(extended);
-  await importGames(snapshot('76561197960265730',5));
+  await button('关闭全部连接').click();
+  await panel.getByRole('status').filter({hasText:'配置均已失效'}).waitFor();
   await endExtended;
+  await assert.rejects(connect(second));
+  const fresh = await manage(id,{op:'grant',label:'重新授权',personal:false});
+  await manage(id,{op:'copy',id:fresh.clients[0].id});
+  const renewed = await takeConfig();
+  const endRenewed = closed(await connect(renewed));
+  await importGames(snapshot('76561197960265730',5));
+  await endRenewed;
   const other = await active();
   assert(other && other!==id);
   await assert.rejects(manage(id,{op:'status'}));
   assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
-  await assert.rejects(connect(second));
+  await assert.rejects(connect(renewed));
   async function grantOther() {
     const state = await manage(other,{op:'grant',personal:false,label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});

@@ -273,7 +273,7 @@ export class SaveController {
           row.reason = safeSaveError(e);
         }
       }
-      return {rows:prior.rows,message:`已备份 ${count} 款，共确认 ${prior.items.length} 款。可在备份记录中查看。`};
+      return {rows:prior.rows,message:`已备份 ${count} 款到本机，共确认 ${prior.items.length} 款。可在备份记录中查看。`};
     }
     const {auth,ref,token} = prior;
     const detail = [source(game(auth.appid)), '备份时间 ' + new Date(prior.savedAt).toLocaleString('zh-CN'),

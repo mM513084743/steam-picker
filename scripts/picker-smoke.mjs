@@ -1264,7 +1264,8 @@ async function checkOverview() {
     }
     if (settings === 'win32') {
       await save.getByRole('button',{name:/备份 1 款/}).click();
-      await save.getByText('已备份 1 款',{exact:false}).waitFor();
+      await save.getByText('已备份 1 款到本机',{exact:false}).waitFor();
+      await save.getByText('已备份到本机 8 B',{exact:true}).waitFor();
       fs.writeFileSync(saveFile,'updated');
       await save.getByRole('button',{name:'备份记录'}).click();
       await save.getByRole('button',{name:'预览恢复'}).click();

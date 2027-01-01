@@ -8,7 +8,7 @@ import { getApi, cleanError } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
 
 const blank: SaveReply = { rows: [] };
-const statusText = { idle:'待预览', ready:'可备份', skipped:'已跳过', saved:'已备份', failed:'未完成' };
+const statusText = { idle:'待预览', ready:'可备份', skipped:'已跳过', saved:'已备份到本机', failed:'未完成' };
 function size(bytes: number) {
   return bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes/1024).toFixed(1) + ' KB' : (bytes/1048576).toFixed(1) + ' MB';
 }

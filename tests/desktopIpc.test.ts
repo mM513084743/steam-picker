@@ -219,6 +219,9 @@ it('好友清单隔离于库存和其他档案，只有确认后才持久化或�
     await expect(run('save',{squad:{...squad,members:[{...member,path:'private'}]}})).rejects.toThrow();
     mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
     expect(await run('save',{squad})).toEqual({});
+    expect(mock.dialog.showMessageBox.mock.calls.at(-1)?.[1]).toMatchObject({
+      defaultId:0,cancelId:0,buttons:['取消','保存小队'],detail:expect.stringMatching(/替换原小队.*备份/),
+    });
     expect(await run('load')).toEqual({});
     const inbound = {...squad,members:[{...member,list:withRecent}]};
     expect(await run('save',{squad:inbound})).toEqual({saved:true});
@@ -229,6 +232,12 @@ it('好友清单隔离于库存和其他档案，只有确认后才持久化或�
     await expect(run('load')).rejects.toThrow(/档案/);
     expect(await run('load',{},other)).toEqual({});
     db.setActiveProfile(profileId);
+    expect(await run('load')).toEqual({squad,saved:true});
+    mock.dialog.showMessageBox.mockResolvedValueOnce({response:0});
+    expect(await run('clear')).toEqual({});
+    expect(mock.dialog.showMessageBox.mock.calls.at(-1)?.[1]).toMatchObject({
+      defaultId:0,cancelId:0,buttons:['取消','清空小队'],detail:expect.stringMatching(/原文件.*备份不受影响/),
+    });
     expect(await run('load')).toEqual({squad,saved:true});
     expect(await run('clear')).toEqual({saved:false});
     expect(await run('load')).toEqual({});
@@ -852,11 +861,11 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   expect(settings.args[0].endsWith('mcp-stdio.cjs')).toBe(true);
   mock.copy.mockImplementationOnce(()=>{throw Error('private fixture');});
   await expect(run(copy)).rejects.toThrow(/^复制失败，请检查系统剪贴板$/);
-  expect(await run({op:'revoke',id})).toEqual(blank);
+  expect(await run({op:'revoke',id})).toEqual({...blank,message:expect.stringContaining('旧配置已失效')});
   await expect(run(copy)).rejects.toThrow(/已失效/);
   for (let i=0;i<4;i++) await run({...grant,label:'测试'+i});
   await expect(run(grant)).rejects.toThrow(/最多/);
-  expect(await run({op:'disable'})).toEqual(blank);
+  expect(await run({op:'disable'})).toEqual({...blank,message:expect.stringContaining('均已失效')});
 });
 
 it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{
