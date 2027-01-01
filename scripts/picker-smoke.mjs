@@ -206,7 +206,12 @@ try {
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
-  await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
+  await w.getByTestId('browser-library').getByText(/只在 Steam 官网登录.*请勿分享/).waitFor();
+  await w.getByTestId('browser-library').getByRole('button', { name:'浏览器导入隐私说明' }).click();
+  const privacyNote = w.getByTestId('browser-library').locator('.ht-popover:popover-open');
+  await privacyNote.getByText(/不上传原文件，也不读取浏览器 Cookie/).waitFor();
+  await w.keyboard.press('Escape');
+  await privacyNote.waitFor({ state:'hidden' });
   await shot('browser-onboarding');
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   if (process.env.PICKER_IMAGES) {

@@ -157,7 +157,13 @@ try {
   await test('minimal-empty').waitFor();
   await shoot('02-empty');
   await test('minimal-browser').click();
-  await test('browser-library').getByText(/安全说明/).waitFor();
+  await test('browser-library').getByText(/只在 Steam 官网登录.*请勿分享/).waitFor();
+  await test('browser-library').getByRole('button', { name:'浏览器导入隐私说明' }).click();
+  const privacyNote = test('browser-library').locator('.ht-popover:popover-open');
+  await privacyNote.getByText(/不上传原文件，也不读取浏览器 Cookie/).waitFor();
+  await checkDialogContrast();
+  await page.keyboard.press('Escape');
+  await privacyNote.waitFor({ state:'hidden' });
   await checkDialogContrast();
   await shoot('03-browser');
   const target = test('browser-library').getByLabel('导入目标 SteamID64');
