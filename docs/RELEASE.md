@@ -89,10 +89,10 @@ C040-2 开发版的 [Windows 脚本](../build/windows-installer.nsh)适用于 el
 
 #### 在新沙盒复测恢复
 
-在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、官方 v0.5.9 安装器及本轮安装器。用已核对来源的本轮 SHA-256 替换示例参数。只在沙盒内执行。
+在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、上一正式版 v0.6.0 安装器及本轮安装器。脚本按公开的文件摘要识别 v0.6.0 和 v0.5.9，核对各自的文件数和登记版本。用已核对来源的本轮 SHA-256 替换示例参数。只在沙盒内执行。
 
 ~~~powershell
-.\node.exe .\check-installer-recovery.mjs .\Steam-Picker-0.5.9-win-x64-Setup.exe .\Steam-Picker-0.6.0-win-x64-Setup.exe '本轮安装包的SHA256'
+.\node.exe .\check-installer-recovery.mjs .\Steam-Picker-0.6.0-win-x64-Setup.exe .\Steam-Picker-0.6.1-win-x64-Setup.exe '本轮安装包的SHA256'
 ~~~
 
 脚本在沙盒本地新建中文测试目录，先装正式版。分别在暂存的两次写入和目录切换后移走两份图形 DLL，核对实际移走次数、失败码、旧文件、卸载器、注册项、快捷方式和缓存，最后卸载测试副本。两版 DLL 摘要一致是本轮测试前提，更新 Electron 后需重新核实。故障未命中也算本轮未通过。保留输出，关闭沙盒即可丢弃本次测试目录。这个脚本不启动应用，另用隔离档案复测恢复后的启动和数据。

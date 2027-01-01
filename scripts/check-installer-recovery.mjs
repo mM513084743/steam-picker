@@ -19,8 +19,13 @@ const sha = file => {
   assert.ok(fs.lstatSync(file).isFile(), 'Expected regular file');
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 };
-const official = 'cc82d1b45f43c22158786fdf398ec868ab5c0d5a946b5811840a8202d76fcb85';
-assert.equal(sha(old), official, 'Expected official v0.5.9 Windows x64 Setup');
+// Pin the published binaries, not an arbitrary build with the same version.
+const baselines = new Map([
+  ['cc82d1b45f43c22158786fdf398ec868ab5c0d5a946b5811840a8202d76fcb85', { version:'0.5.9', files:140 }],
+  ['db8a620508299feb17f5aed416ca7551eabf14b44dc0a4e8a4e14965e135014b', { version:'0.6.0', files:149 }],
+]);
+const official = sha(old), prior = baselines.get(official);
+assert.ok(prior, 'Expected official v0.5.9 or v0.6.0 Windows x64 Setup');
 assert.equal(sha(next), expected.toLowerCase(), 'Unexpected candidate');
 assert.notEqual(expected.toLowerCase(), official);
 
@@ -63,9 +68,9 @@ function snapshot() {
     if (stat.isDirectory()) local(file);
     else files[relative] = sha(file);
   }
-  assert.equal(Object.keys(files).length, 141, 'Expected 140 files and uninstaller');
+  assert.equal(Object.keys(files).length, prior.files + 1, 'Expected the released files and uninstaller');
   const registration = keys.map(key => registry('HKCU', key));
-  assert.ok(registration[0].length && registration[1].some(line => line.includes('0.5.9')));
+  assert.ok(registration[0].length && registration[1].some(line => line.trim().split(/\s+/).join(' ') === 'DisplayVersion REG_SZ ' + prior.version));
   assert.equal(sha(cache), official);
   assert.ok(!fs.existsSync(work), 'Leftover upgrade workspace');
   return { files, registration, links:links.map(sha) };
@@ -129,4 +134,4 @@ for (let i = 0; i < 120 && fs.existsSync(target); i++) await wait(500);
 assert.ok(!fs.existsSync(target));
 await wait(1200);
 clean();
-console.log('PASS v0.5.9 uninstall');
+console.log('PASS v' + prior.version + ' uninstall');
