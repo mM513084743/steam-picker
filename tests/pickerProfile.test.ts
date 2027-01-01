@@ -13,21 +13,26 @@ it('桌面检查即使启动失败也只清自己的合成档案，截图和指�
       mkdirSync(folder);
       writeFileSync(join(folder, 'marker'), 'keep');
     }
-    // Use a nonexistent executable in an isolated temp directory. Nothing is
-    // launched, and the same finally path runs as on a failed desktop check.
+    // Missing paths fail before a profile exists. Fail at Playwright's launch
+    // boundary instead, after setup but without starting a real desktop app.
+    const failure = join(temp, 'fail-launch.cjs');
+    writeFileSync(failure, `
+      const { _electron } = require('node:module').createRequire(process.argv[1])('playwright-core');
+      _electron.launch = async () => { throw Error('synthetic launch failure'); };
+    `);
     const run = (keep: boolean, dest: string) => {
       const result = spawnSync(process.execPath, [
-        resolve('scripts/picker-smoke.mjs'), join(temp, 'missing-app.exe'),
+        '--require', failure, resolve('scripts/picker-smoke.mjs'), process.execPath,
       ], {
         env: {
           ...process.env, TMPDIR:temp, TEMP:temp, TMP:temp, PICKER_OUTPUT:dest,
-          SMOKE_KEEP: keep ? '1' : '0', PICKER_HEADLESS:'1', PICKER_AUDIT:'',
+          SMOKE_KEEP: keep ? '1' : '0', PICKER_HEADLESS:'1', PICKER_AUDIT:'', PICKER_WALL_LAPS:undefined,
         },
         encoding:'utf8', windowsHide:true, timeout:10000,
       });
       if (result.error) throw result.error;
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain('missing-app.exe');
+      expect(result.stderr).toContain('synthetic launch failure');
       expect(result.stderr).toContain('Screenshots:');
       for (const folder of [output, previous]) expect(readFileSync(join(folder, 'marker'), 'utf8')).toBe('keep');
       return readdirSync(temp).filter(name => name.startsWith('steam-picker-040-') && join(temp, name) !== previous);

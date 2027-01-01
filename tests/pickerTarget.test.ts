@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -60,13 +60,17 @@ it.each(['minimal-smoke', 'picker-smoke'])('%s 在创建档案前拒绝不存在
     const output = join(dir, 'shots');
     const missing = join(dir, '空 目录', 'missing-app.exe');
     const result = spawnSync(process.execPath, [resolve('scripts', name + '.mjs'), missing], {
-      env: { ...process.env, PICKER_OUTPUT: output, PICKER_HEADLESS: '1', PICKER_AUDIT: '', PICKER_WALL_LAPS: undefined },
+      env: {
+        ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, SMOKE_KEEP: '1',
+        PICKER_OUTPUT: output, PICKER_HEADLESS: '1', PICKER_AUDIT: '', PICKER_WALL_LAPS: undefined,
+      },
       encoding: 'utf8', windowsHide: true, timeout: 10000,
     });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/ENOENT.*missing-app\.exe/);
     expect(existsSync(output)).toBe(false);
+    expect(readdirSync(dir).filter(name => /^(?:steam-picker-|picker-minimal-)/.test(name))).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
