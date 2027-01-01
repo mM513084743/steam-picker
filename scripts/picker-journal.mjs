@@ -271,4 +271,24 @@ export async function checkJournalRestart({ w, btn, load, snapshot, shot }, { sa
   await w.getByTestId('picker-page').waitFor();
   await restore(daily, false);
   console.log('PASS C042 Electron restart, recent and calendar restore, unchanged daily quote and profile isolation');
+
+  // Only advance the isolated renderer's clock, after all test draws. A same-day
+  // restore alone cannot distinguish the original quote from a fresh lookup.
+  await btn('换卡池').click();
+  const poster = w.locator('.pool-banner[data-pool="daily_fortune"]');
+  await poster.locator('.al-date').waitFor();
+  const next = new Date(Date.parse(daily.almanacDay + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+  await w.clock.setFixedTime(await w.evaluate(day => new Date(day + 'T12:00:00').getTime(), next));
+  await w.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const newDate = poster.locator('.al-date').filter({ hasText:next.slice(5) });
+  await newDate.waitFor();
+  const tomorrow = await poster.locator('.quote-text').innerText();
+  assert.ok(tomorrow && tomorrow !== caption, 'the new day must change the idle poster quote');
+  await btn('返回本批').click();
+  const line = w.locator('.pk-scene-banner[data-scene="daily_fortune"] .pk-scene-quote');
+  assert.equal(await line.innerText(), caption);
+  await w.reload();
+  await newDate.waitFor();
+  await restore(daily, false);
+  console.log('PASS C042 next-day poster refreshed, old batch kept the original quote after reload');
 }
