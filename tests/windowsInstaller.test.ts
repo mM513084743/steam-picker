@@ -139,8 +139,10 @@ describe('Windows 安装器与 electron-builder 的约定', () => {
     expect(fields(hooks, /!insertmacro \$\{Action\} (Str|DWORD) "\$\{(\w+)\}" (\w+)/g)).toEqual(writes);
   });
 
-  it('普通开发机不能运行故障注入，沙盒也必须显式传入安装包和摘要', () => {
-    const result = spawnSync(process.execPath, ['scripts/check-installer-recovery.mjs'], { encoding:'utf8', windowsHide:true });
+  it.each(['recovery', 'same', 'move', 'repair'])('仅允许新沙盒复测 %s，必须显式传入安装包和摘要', mode => {
+    const args = mode === 'recovery' ? [] : ['--upgrade', mode, '--reference', 'win-unpacked'];
+    const result = spawnSync(process.execPath, ['scripts/check-installer-recovery.mjs', ...args],
+      { encoding:'utf8', windowsHide:true });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/Run only in a new x64 Windows Sandbox|Supply old Setup/);
   });

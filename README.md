@@ -91,4 +91,4 @@ npm run build
 npm start
 ~~~
 
-构建后可以运行 npm run smoke:picker，使用合成档案检查抽选功能。npm run dist:dir 生成 Windows 目录版，默认输出到 release。
+构建后可以运行 `npm run smoke:picker`，使用合成档案检查抽选功能。`npm run dist:dir` 和 `npm run dist` 仅供本机调试。候选版验收和正式打包请按[发布手册](docs/RELEASE.md#本地候选版)运行 `npm run release:prepare`。
