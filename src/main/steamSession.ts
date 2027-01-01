@@ -24,6 +24,7 @@ export interface SteamSessionDeps {
   onStatus: (status: SteamStatus) => void;
   networkIssue?: () => string;
   cleanupPending?: boolean;
+  temporaryLogin?: boolean;
   setCleanupPending?: (pending: boolean) => void;
   onCountryDetected?: (country: string) => void;
   getParentWindow?: () => BrowserWindow | null;
@@ -72,6 +73,7 @@ function asSyncCode(code: string | undefined): NonNullable<SteamSyncResult['code
 export class SteamSession {
   private win: BrowserWindow | null = null;
   private ses: Session;
+  private readonly partition:string;
   private status: SteamStatus = { state: 'idle', windowOpen: false, pendingAccount: null };
   private pendingReport: FamilySnapshot | null = null;
   private pendingAccount: PendingAccount | null = null;
@@ -95,7 +97,8 @@ export class SteamSession {
   private lastDetectedCountry: string | null = null;
 
   constructor(private readonly deps: SteamSessionDeps) {
-    this.ses = session.fromPartition(PARTITION);
+    this.partition = deps.temporaryLogin ? 'steam-login-volatile' : PARTITION;
+    this.ses = session.fromPartition(this.partition);
     this.configureSession(this.ses);
     if (deps.cleanupPending) {
       this.status = {state:'clear_failed', windowOpen:false, message:'上次未完成登录数据清理，请重试。'};
@@ -210,7 +213,7 @@ export class SteamSession {
       backgroundColor: '#1b2838',
       autoHideMenuBar: true,
       webPreferences: {
-        partition: PARTITION,
+        partition: this.partition,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -421,7 +424,7 @@ export class SteamSession {
       height: 720,
       show: false,
       webPreferences: {
-        partition: PARTITION,
+        partition: this.partition,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -719,8 +722,17 @@ export class SteamSession {
     // 上次中途退出或清理失败时，重启后也不能静默使用残留的登录状态。
     const failed: string[] = [];
     try { this.deps.setCleanupPending?.(true); } catch { failed.push('清理状态'); }
-    try { await this.ses.clearStorageData(); } catch { failed.push('Cookie 和本地存储'); }
-    try { await this.ses.clearCache(); } catch { failed.push('网页缓存'); }
+    const sessions = new Set([this.ses]);
+    if (this.partition !== PARTITION) {
+      // An explicit sign-out also removes a previous keyring-backed login.
+      // Never open that partition for sync when secure storage is unavailable.
+      try { sessions.add(session.fromPartition(PARTITION)); }
+      catch { failed.push('旧登录数据'); }
+    }
+    for (const target of sessions) {
+      try { await target.clearStorageData(); } catch { failed.push('Cookie 和本地存储'); }
+      try { await target.clearCache(); } catch { failed.push('网页缓存'); }
+    }
     if (!failed.length) {
       try { this.deps.setCleanupPending?.(false); } catch { failed.push('清理状态'); }
     }

@@ -48,6 +48,7 @@ import type {
 } from './types';
 
 export interface SteamPickerApi extends DiagnosticApi {
+  readonly isLinux: boolean;
   exploration(profileId: number): Promise<import('../core/exploration').ExplorationActivity[]>;
   activityReport(profileId:number, day:string, unit:import('../core/reportPeriod').ReportUnit):
     ReturnType<typeof import('../main/activityReport').readActivityReport>;

@@ -64,6 +64,8 @@ export interface AppSettings {
   hasApiKey: boolean;
   /** Whether the settings store still holds an encrypted key, regardless of which profile can use it. */
   hasStoredApiKey: boolean;
+  canRememberKey?: boolean;
+  temporaryLogin?: boolean;
   apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;

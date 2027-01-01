@@ -54,6 +54,8 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:picker": "node scripts/picker-smoke.mjs",
     "dist": "npm run build && electron-builder --win nsis portable",
+    "dist:linux": "npm run build && node scripts/pack-linux.mjs",
+    "test:linux": "node scripts/linux-smoke.mjs",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "doctor": "node scripts/doctor.mjs",
     "docs:check": "node scripts/check-project.mjs",

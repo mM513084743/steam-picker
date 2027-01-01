@@ -4,7 +4,7 @@
 
 ## 接下来做什么
 
-开发版已增加[探索报告](contracts/activity.md#探索报告)、[云存档标记与本机备份](contracts/storage.md)、[库存估值](contracts/prices.md)和[联机抽选](contracts/party.md)。按[任务板](../TASKS.md)继续 C059 普通 Linux 桌面和 C060 本地只读助手。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
+开发版已增加[探索报告](contracts/activity.md#探索报告)、[云存档标记与本机备份](contracts/storage.md)、[库存估值](contracts/prices.md)和[联机抽选](contracts/party.md)。[普通 Linux 桌面](LINUX_DESKTOP.md)已在 WSLg 验收。按[任务板](../TASKS.md)继续 C060 本地只读助手。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
 
 ## 版本与交付边界
 

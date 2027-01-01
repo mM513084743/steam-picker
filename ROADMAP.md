@@ -31,7 +31,7 @@
 - [x] C057 已核实 [IsThereAnyDeal 官方接口](https://docs.isthereanydeal.com/)的条款、映射和批次，支持个人已授权的临时密钥。新应用注册暂停，实钥验证和发布前复查待补。
 - [x] [C057 库存估值](docs/contracts/prices.md)按地区、来源和采集时间分别统计自有和未玩样本。可用 Steam 单款现价、本地文件或 IsThereAnyDeal，历史低价单列。实际支出需独立的交易数据。SteamDB 只做单款外链。
 - [ ] ProtonDB 单款外链已随 v0.6.0 发布。下一步评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
-- [ ] 普通 Linux 桌面按 C059 推进。Steam Deck 暂缓，待林另行讨论。Steam 原生 Linux 支持与 ProtonDB 评级分开。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
+- [x] [C059 普通 Linux 桌面](docs/LINUX_DESKTOP.md)已生成 x64 开发包并在 WSLg 隔离验收，独立桌面实机另测。Steam Deck 暂缓，待林另行讨论。Steam 原生 Linux 支持与 ProtonDB 评级分开。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
 
 ## 好友动态与联机抽选
 

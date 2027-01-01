@@ -1,5 +1,6 @@
 import { normalizeProxy, removeUnsafeProxy } from './proxy';
 /** 应用设置与可选 API Key 的加密保存（Electron safeStorage）。 */
+import { canPersistSecrets } from './secureStore';
 import { safeStorage } from 'electron';
 import type { AppDatabase } from './db';
 import type { AppSettings, ProxyMode } from '../shared/types';
@@ -9,6 +10,9 @@ const API_KEY_META = 'apiKeyEncrypted';
 const API_PROFILE_META = 'apiKeyProfileId';
 
 export class SettingsService {
+  // Select a stable login partition once while creating the session. A
+  // keyring becoming available later must not silently persist this login.
+  readonly temporaryLogin = process.platform === 'linux' && !canPersistSecrets(safeStorage);
   private sessionApiKey: { value: string; profileId: number } | null = null;
   private keyVersion = 0;
   get keyRevision(): number { return this.keyVersion; }
@@ -117,7 +121,7 @@ export class SettingsService {
   }
 
   private encrypt(apiKey: string): string {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!canPersistSecrets(safeStorage)) {
       throw new Error('当前系统无法使用安全加密存储，请取消勾选「记住 API Key」，仅本次使用。');
     }
     return safeStorage.encryptString(apiKey).toString('base64');
@@ -127,7 +131,7 @@ export class SettingsService {
     const enc = this.db.getMeta(API_KEY_META);
     if (!enc) return null;
     try {
-      if (!safeStorage.isEncryptionAvailable()) return null;
+      if (!canPersistSecrets(safeStorage)) return null;
       const value = safeStorage.decryptString(Buffer.from(enc, 'base64'));
       return value || null;
     } catch {
@@ -175,6 +179,8 @@ export class SettingsService {
       storeCountry: this.getStoreCountry(),
       steamRootOverride: this.getSteamRootOverride(),
       apiKeyState,
+      canRememberKey:canPersistSecrets(safeStorage),
+      temporaryLogin:this.temporaryLogin,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
       hasStoredApiKey: !!this.db.getMeta(API_KEY_META),
       proxyMode: this.getProxyMode(),

@@ -13,12 +13,15 @@ import { EventEmitter } from 'node:events';
 import { shareSelected } from '../src/core/party';
 import { localDay } from '../src/core/cardRarity';
 import { registerIpc } from '../src/main/ipc';
+import { canPersistSecrets } from '../src/main/secureStore';
 import { SettingsService } from '../src/main/settings';
 import { SteamSession } from '../src/main/steamSession';
 import { IPC } from '../src/shared/channels';
 import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
+  backend:vi.fn(),
+  partitions:vi.fn(),
   quit: vi.fn(),
   dialog: { showOpenDialog:vi.fn(), showMessageBox:vi.fn(), showErrorBox:vi.fn(), showSaveDialog:vi.fn() },
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<any>>(),
@@ -33,9 +36,10 @@ vi.mock('electron', () => ({
   dialog: mock.dialog,
   app: { userAgentFallback: '', quit:mock.quit, getAppPath:() => process.cwd(), getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
-  session: { fromPartition: () => mock.partition },
+  session: { fromPartition: (name:string) => mock.partitions(name) ?? mock.partition },
   safeStorage: {
     isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => mock.backend(),
     encryptString: (v: string) => Buffer.from(v),
     decryptString: (value: Buffer) => value.toString(),
   },
@@ -72,6 +76,7 @@ let profileId: number;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mock.backend.mockReturnValue("gnome_libsecret");
   mock.handlers.clear();
   mock.partition.cookies.get.mockResolvedValue([{ name: 'steamLoginSecure', value: 'fixture' }]);
   db = new AppDatabase(':memory:', () => false);
@@ -110,6 +115,54 @@ function mainEvent() {
   ctx.getMainWindow = () => win as any;
   return {sender,senderFrame:sender.mainFrame};
 }
+
+it('Linux 只接受可用的系统密钥环，其他平台延续系统加密检查',()=>{
+  const storage = {isEncryptionAvailable:()=>true,getSelectedStorageBackend:mock.backend};
+  for (const name of ['basic_text','unknown','unrecognized']) {
+    mock.backend.mockReturnValue(name);
+    expect(canPersistSecrets(storage,'linux')).toBe(false);
+    expect(canPersistSecrets(storage,'win32')).toBe(true);
+  }
+  for (const name of ['gnome_libsecret','kwallet','kwallet5','kwallet6']) {
+    mock.backend.mockReturnValue(name);
+    expect(canPersistSecrets(storage,'linux')).toBe(true);
+  }
+  mock.backend.mockImplementation(()=>{throw Error('unavailable');});
+  expect(canPersistSecrets(storage,'linux')).toBe(false);
+  expect(canPersistSecrets({...storage,isEncryptionAvailable:()=>false},'win32')).toBe(false);
+});
+
+it.skipIf(process.platform!=='linux')('basic_text 不读取旧密钥、不持久化新密钥，用户仍可仅本次授权',()=>{
+  mock.backend.mockReturnValue('basic_text');
+  const service = new SettingsService(db);
+  expect(service.getSettings()).toMatchObject({canRememberKey:false,temporaryLogin:true});
+  expect(()=>service.storeApiKey(apiKey,profileId)).toThrow(/本次/);
+  expect(service.getSettings().hasStoredApiKey).toBe(false);
+  mock.backend.mockReturnValue('kwallet6');
+  settings.storeApiKey(apiKey,profileId);
+  mock.backend.mockReturnValue('basic_text');
+  expect(service.resolveApiKey(ME)).toBeNull();
+  service.useApiKeyThisSession('fixture',profileId);
+  expect(service.resolveApiKey(ME)).toBe('fixture');
+  service.clearApiKey();
+  expect(service.getSettings().hasStoredApiKey).toBe(false);
+});
+
+it('临时登录不复用磁盘分区，主动退出时也清理原登录分区',async()=>{
+  const memory = {...mock.partition,clearCache:vi.fn(),clearStorageData:vi.fn()};
+  mock.partitions.mockReset().mockImplementation(name=>name==='steam-login-volatile' ? memory : mock.partition);
+  const temp = new SteamSession({pageScript:'fixture',temporaryLogin:true,getActiveProfile:()=>null,
+    applySnapshot:vi.fn(),onStatus:vi.fn()});
+  try {
+    expect(mock.partitions.mock.calls).toEqual([['steam-login-volatile']]);
+    expect((await temp.logout()).state).toBe('idle');
+    expect(mock.partitions).toHaveBeenCalledWith('persist:steam-login');
+    for (const target of [memory,mock.partition]) {
+      expect(target.clearCache).toHaveBeenCalledTimes(1);
+      expect(target.clearStorageData).toHaveBeenCalledTimes(1);
+    }
+  } finally {temp.dispose();}
+});
 
 it('联机导出在两次确认后重新核对内容，禁止未授权字段、换档和覆盖已有文件',async()=>{
   const event = mainEvent();

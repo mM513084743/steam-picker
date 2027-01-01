@@ -77,7 +77,8 @@ export function SavePanel({ profile, games, onOpen }: {
 
   return <div className="tool-stack" data-testid="save-tool">
     <div className="tool-notice"><ShieldCheck size={17} aria-hidden="true" />
-      先退出游戏。备份不加密，恢复会改写本机存档。
+      {getApi().isLinux ? 'Linux 桌面暂不能确认游戏已退出，存档备份和恢复已暂停。' :
+        '先退出游戏。备份不加密，恢复会改写本机存档。'}
       <HelpTip title="本机存档" label="备份和恢复须知">
         只读写你授权的游戏专用目录，不会主动上传。存档可能含个人信息，请勿分享。
         查找 Steam 存档只检查当前账号和所选游戏的 remote 文件夹。其他位置请手动选择。

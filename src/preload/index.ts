@@ -13,6 +13,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: SteamPickerApi = {
+  isLinux: process.platform === 'linux',
   previewDiagnostics: () => ipcRenderer.invoke(IPC.previewDiagnostics),
   saveDiagnostics: token => ipcRenderer.invoke(IPC.saveDiagnostics, token),
   clearDiagnostics: token => ipcRenderer.invoke(IPC.clearDiagnostics, token),

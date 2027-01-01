@@ -151,6 +151,7 @@ async function checkFallbackScripts() {
 async function boot() {
   app = await _electron.launch({
     executablePath,
+    ...(packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
     // Apply the same graphics settings to the candidate and the development app.
     args: [
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).

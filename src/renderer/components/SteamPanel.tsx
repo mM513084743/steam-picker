@@ -139,7 +139,8 @@ export function SteamPanel({ boot, onChanged, welcome = false }: { welcome?: boo
     <HelpTip label="内嵌 Steam 登录说明" title="Steam 登录与隐私">
       <p>密码和验证码只在 Steam 官方登录页输入，抽选器不会读取或保存。</p>
       <p>可同步个人和家庭共享游戏库。读取家庭库、续期登录状态会用到 Steam 未公开的网页接口。Steam 改版后可能需要重新登录，或暂时无法同步。</p>
-      <p>登录 Cookie 保存在这台电脑上，供后台刷新使用。共用电脑请在用完后点「退出并清除登录数据」。</p>
+      <p>{boot.settings.temporaryLogin ? '系统密钥环不可用，本次登录只保留到退出抽选器。' :
+        '登录 Cookie 保存在这台电脑上，供后台刷新使用。'}共用电脑请在用完后点「退出并清除登录数据」。</p>
       {welcome && <p>
         <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">打开 Steam 商店 <ExternalLink size={14} /></a>
         会使用系统浏览器，与这里的登录状态互不影响。
@@ -184,7 +185,7 @@ export function SteamPanel({ boot, onChanged, welcome = false }: { welcome?: boo
   return (
     <div className="steam-panel">
       {welcome && <div className="welcome-safety" id="steam-login-privacy">
-        密码和验证码只在 Steam 官方登录页输入。{privacy}
+        密码和验证码只在 Steam 官方登录页输入。{boot.settings.temporaryLogin && '本次登录仅在运行时有效。'}{privacy}
       </div>}
 
       {welcomeIdle ? (
