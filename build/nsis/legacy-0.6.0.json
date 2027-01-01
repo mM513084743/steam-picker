@@ -1,0 +1,13 @@
+{
+  "resources/app-update.yml": "ab4f78fccda748dbf120ef0ddfec82637569a8fe6759415980a38fe42a1597f8",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/better_sqlite3/better_sqlite3.recipe": "288cf9010592e6cb8e60adadb6e48b5bd4b8f7f3a258ede0121edefdb7967787",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/better_sqlite3/better_sqlite3.tlog/Cl.items.tlog": "a06efa30e32010534edc50667f8b6473e69f7a9ce860c5602fd91d1e81062c51",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/better_sqlite3/better_sqlite3.tlog/better_sqlite3.lastbuildstate": "bc36aac39303821724380f200e8590b43f2f092257c4545d219d7c2de05ad237",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/test_extension/test_extension.recipe": "fd85050271a4897e0505a95b378f1f376a4cdc9cfc2da409e6bc5784bcde51f9",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/test_extension/test_extension.tlog/Cl.items.tlog": "71a6d9198c36ba16cc13428769d84444252f05e866ed0741dfd45661e44be5a2",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/obj/test_extension/test_extension.tlog/test_extension.lastbuildstate": "bc36aac39303821724380f200e8590b43f2f092257c4545d219d7c2de05ad237",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/better_sqlite3.vcxproj": "00ee7cb580ac5ed02af0f16a130a1e9cff65d5e21236eedbb1e20b7900334146",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/better_sqlite3.vcxproj.filters": "23e3e96261b8f5aaa5171b91e0c4861a4c9f0993820f54eeb6f90d8b20d980e5",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/test_extension.vcxproj": "2d187eb40de9fa70724b7ca937854f33769cbc00bc736e49235de4d2210f167e",
+  "resources/app.asar.unpacked/node_modules/better-sqlite3/build/test_extension.vcxproj.filters": "23e3e96261b8f5aaa5171b91e0c4861a4c9f0993820f54eeb6f90d8b20d980e5"
+}

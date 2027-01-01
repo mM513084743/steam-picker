@@ -35,9 +35,11 @@ assert.ok(fs.readFileSync('LICENSE','utf8').includes('PolyForm Noncommercial'));
 const names = ['Setup', 'Portable'].map(kind => 'Steam-Picker-' + version + '-win-x64-' + kind + '.exe');
 const config = path.join(out,'builder.json');
 fs.writeFileSync(config, JSON.stringify({
-  ...build, directories:{...build.directories, output:out},
+  // Updates use our own release check. Do not infer an app-update.yml from the CI remote.
+  ...build, publish:null, directories:{...build.directories, output:out},
   // Only this Windows x64 target can omit the other native prebuilds.
-  files:[...build.files, '!node_modules/better-sqlite3/prebuilds/{darwin-*,linux-*,linuxmusl-*,win32-arm64}.node'],
+  files:[...build.files, '!node_modules/better-sqlite3/build/**/*',
+    '!node_modules/better-sqlite3/prebuilds/{darwin-*,linux-*,linuxmusl-*,win32-arm64}.node'],
   electronDist:path.dirname(require('electron')),
   nsis:{...build.nsis, artifactName:names[0]}, portable:{artifactName:names[1]},
   extraFiles:[notices, 'LICENSE', {from:archive,to:source}],
@@ -50,6 +52,9 @@ for (const [from, to] of [[archive,source],[notices,notices],['LICENSE','LICENSE
 }
 const zip = path.resolve('node_modules/electron-winstaller/vendor/7z-x64.exe');
 const sqlite = 'resources/app.asar.unpacked/node_modules/better-sqlite3/prebuilds';
+for (const file of ['resources/app-update.yml', path.join(sqlite, '..', 'build')]) {
+  assert.ok(!fs.existsSync(path.join(app, file)), 'Unexpected build metadata: ' + file);
+}
 assert.deepEqual(fs.readdirSync(path.join(app,sqlite)).filter(file => file.endsWith('.node')), ['win32-x64.node']);
 const binding = sqlite + '/win32-x64.node';
 assert.equal(digest(path.join(app,binding)), digest('node_modules/better-sqlite3/prebuilds/win32-x64.node'));

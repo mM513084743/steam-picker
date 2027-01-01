@@ -53,6 +53,45 @@ describe('Windows 安装与恢复清单', () => {
     expect(dirs('spReverseDirectories')).toEqual(dirs('spDirectories').reverse());
   });
 
+  it('v0.6.0 正式版独有的 11 份文件逐项固定摘要，旧目录不计入新载荷', async () => {
+    const manifest = await installerManifest(root, uninstaller);
+    const entries = (macro: string) => manifest.split('!macro ' + macro + ' Action\n')[1]
+      .split('!macroend')[0].trimEnd().split('\n').map(line => line.split('"')[1]);
+    const published: Record<string, string> = JSON.parse(readFileSync('build/nsis/legacy-0.6.0.json', 'utf8'));
+    const files = entries('spOld060Files'), dirs = entries('spOld060Directories');
+    expect(files).toHaveLength(11);
+    expect(dirs).toHaveLength(7);
+    expect(entries('spOld060Reverse')).toEqual([...dirs].reverse());
+    expect(manifest).toContain('!define SP_MAX_PREVIOUS_060 100\n');
+    expect(Number(manifest.match(/SP_MAX_TARGET (\d+)/)?.[1])).toBeGreaterThan(100);
+    for (const file of files) {
+      const hash = published[file.replaceAll('\\', '/')];
+      expect(hash).toMatch(/^[a-f0-9]{64}$/);
+      expect(manifest).toContain('"' + file + '" "' + hash + '"');
+      expect(file).not.toMatch(/[?*$]|\.\./);
+      expect(entries('spPayload')).not.toContain(file);
+      const parts = file.split('\\');
+      while (parts.pop() && parts.length) {
+        expect([...entries('spDirectories'), ...dirs]).toContain(parts.join('\\'));
+      }
+    }
+    for (const dir of dirs) {
+      expect(entries('spDirectories')).not.toContain(dir);
+      expect(files.some(file => file.startsWith(dir + '\\'))).toBe(true);
+      const parent = dir.slice(0, dir.lastIndexOf('\\'));
+      expect(dirs.indexOf(parent)).toBeLessThan(dirs.indexOf(dir));
+    }
+  });
+
+  it('已进入新包的路径只按新包校验，不重复计算或清理', async () => {
+    const prior = 'resources/app-update.yml';
+    add(prior, 'current metadata');
+    const manifest = await installerManifest(root, uninstaller);
+    expect(manifest.split('resources\\app-update.yml')).toHaveLength(2);
+    expect(manifest).toContain('"resources\\app-update.yml" "' + sha('current metadata') + '"');
+    expect(manifest).not.toContain('ab4f78fccda748dbf120ef0ddfec82637569a8fe6759415980a38fe42a1597f8');
+  });
+
   it.each(required)('拒绝缺少 %s 的载荷', async name => {
     rmSync(join(root, name));
     await expect(installerManifest(root, uninstaller)).rejects.toThrow('Incomplete Windows build');
