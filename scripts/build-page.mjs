@@ -34,7 +34,7 @@ await build({
   minify: false,
   legalComments: 'none',
   banner: {
-    js: '/* Steam 游戏抽选器 · 控制台导出脚本（v0.2）\n * 用法：登录 https://store.steampowered.com/ 后打开开发者工具 Console，粘贴本文件全部内容并回车。\n * 脚本只向 store.steampowered.com 发送只读请求，不读取密码/令牌，导出完成会自动下载 steam_family_probe_report.json。\n */',
+    js: '/* Steam 游戏抽选器 · 控制台导出脚本（v0.2）\n * 用法：登录 https://store.steampowered.com/ 后打开开发者工具 Console，粘贴本文件全部内容并回车。\n * 脚本使用当前登录状态查询 Steam 商店，登录过期时可能向 login.steampowered.com 请求续期。无需密码或验证码。\n * 自动下载的 steam_family_probe_report.json 含账号和游戏信息，请勿分享或用作诊断报告。\n */',
   },
 });
 
@@ -56,7 +56,7 @@ const USERSCRIPT_HEADER = `// ==UserScript==
 // @name         Steam 家庭库导出（Steam 游戏抽选器）
 // @namespace    steam-picker
 // @version      0.2.0
-// @description  在 Steam 商店页面右下角添加“导出 Steam 家庭库”按钮，下载家庭共享快照 JSON 供 Steam 游戏抽选器导入
+// @description  在 Steam 商店页面添加导出按钮。使用当前登录状态查询游戏库，必要时向 Steam 请求续期。下载的 JSON 含账号和游戏信息，请勿分享。
 // @match        https://store.steampowered.com/*
 // @run-at       document-idle
 // @grant        none

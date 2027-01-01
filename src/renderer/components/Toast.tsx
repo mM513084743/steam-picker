@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { DiagnosticButton, reportInterfaceError } from './DiagnosticReport';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
 type ToastKind = 'info' | 'success' | 'error';
@@ -20,6 +21,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const seq = useRef(0);
 
   const notify = useCallback((message: string, kind: ToastKind = 'info') => {
+    if (kind === 'error') reportInterfaceError('notice');
     const id = ++seq.current;
     setItems((list) => [...list.slice(-3), { id, kind, message }]);
     window.setTimeout(
@@ -44,6 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               )}
             </span>
             <span className="toast-text">{item.message}</span>
+            {item.kind === 'error' && <DiagnosticButton className="toast-diagnostics" short />}
             <button
               type="button"
               className="toast-close"

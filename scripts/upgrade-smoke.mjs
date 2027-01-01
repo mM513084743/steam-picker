@@ -1,4 +1,4 @@
-/** Offline v0.5.9 -> current compatibility check. Uses only synthetic data. */
+/** Offline v0.5.9 upgrade and optional v0.6.0 journal round trip. Synthetic data only. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -6,20 +6,23 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
+import { desktopTarget } from './picker-target.mjs';
 
 // A trailing backslash escapes the closing quote of a Windows Electron argument.
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const previous = '648c25ee38d6840e0731db2826af8725bbf56083';
+const beforeJournal = '1f790f2934dce2ede855c038627f8b2e88f625bf';
 const require = createRequire(import.meta.url);
-const oldSource = file => execFileSync('git', ['show', previous + ':' + file], {
+const oldSource = (revision, file) => execFileSync('git', ['show', revision + ':' + file], {
   cwd: root, encoding: 'utf8', windowsHide: true,
 });
 
 // Pin the old implementation, including its transitive imports. No checkout,
 // edited working tree, network fetch or pre-existing database is needed.
-async function compile(legacy, directory) {
-  const outfile = path.join(directory, legacy ? 'old.cjs' : 'current.cjs');
+async function compile(directory, revision) {
+  const outfile = path.join(directory, (revision ?? 'current') + '.cjs');
   const exports = [
     'export { validateAndNormalizeSnapshot } from "./src/core/snapshot"',
     'export { AppDatabase } from "./src/main/db"',
@@ -28,7 +31,8 @@ async function compile(legacy, directory) {
     'export { emptyGroup } from "./src/core/groups"',
     'export { builtins, defaults, rankPool } from "./src/core/batch"',
     'export { ME, OTHER, makeApp, makeSnapshot } from "./tests/helpers"',
-    ...(legacy ? [] : [
+    ...(revision ? [] : [
+      'export { readActivityReport } from "./src/main/activityReport"',
       'export { SettingsService } from "./src/main/settings"',
       'export { verifyDatabaseCopy } from "./src/main/databaseBackup"',
     ]),
@@ -36,15 +40,15 @@ async function compile(legacy, directory) {
   await build({
     stdin: { contents: exports.join('\n'), resolveDir: root },
     bundle: true, outfile, platform: 'node', format: 'cjs', packages: 'external',
-    plugins: legacy ? [{
-      name: 'v0.5.9',
+    plugins: revision ? [{
+      name: 'release-' + revision,
       setup(api) {
         api.onResolve({ filter: /^\./ }, ({ path: spec, resolveDir }) => {
           const file = path.resolve(resolveDir, spec);
           return { path: file.endsWith('.ts') ? file : file + '.ts', namespace: 'release' };
         });
         api.onLoad({ filter: /.*/, namespace: 'release' }, ({ path: file }) => ({
-          contents: oldSource(path.relative(root, file).split(path.sep).join('/')),
+          contents: oldSource(revision, path.relative(root, file).split(path.sep).join('/')),
           loader: 'ts', resolveDir: path.dirname(file),
         }));
       },
@@ -248,22 +252,34 @@ function checkRollback(old, current, dir, source, seed) {
   console.log('PASS pre-removal recovery and v0.5.9 round trip of dynamic group and legacy edits');
 }
 
+const { values: { desktop, journal } } = parseArgs({
+  options: { desktop: { type: 'boolean' }, journal: { type: 'boolean' } },
+});
+if (!desktop && process.env.PICKER_UPGRADE_EXE !== undefined)
+  throw Error('指定 PICKER_UPGRADE_EXE 时请加 --desktop，以验证该程序。');
+const target = desktop ? desktopTarget(process.env.PICKER_UPGRADE_EXE) : undefined;
+
 // Keep bundled modules under the checkout for native dependency resolution.
 const workspace = fs.mkdtempSync(path.join(root, '.tmp-upgrade-'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-upgrade-'));
 const failures = [];
 try {
-  const prior = JSON.parse(oldSource('package.json'));
+  const prior = JSON.parse(oldSource(previous, 'package.json'));
   assert.equal(prior.version, '0.5.9');
   const pkg = require('../package.json');
   assert.equal(pkg.build.appId, prior.build.appId);
   assert.equal(pkg.productName, prior.productName);
-  const old = await compile(true, workspace);
-  const current = await compile(false, workspace);
+  const old = await compile(workspace, previous);
+  const current = await compile(workspace);
   await upgrade(old, current, dir, 10000);
-  if (process.argv.includes('--desktop')) {
+  if (journal) {
+    assert.equal(JSON.parse(oldSource(beforeJournal, 'package.json')).version, '0.6.0');
+    const { checkJournalUpgrade } = await import('./upgrade-journal.mjs');
+    await checkJournalUpgrade(await compile(workspace, beforeJournal), current, dir);
+  }
+  if (target) {
     const { checkDesktopUpgrade } = await import('./upgrade-desktop.mjs');
-    await checkDesktopUpgrade(root, dir);
+    await checkDesktopUpgrade(root, dir, target);
   }
 } catch (error) {
   failures.push(error);

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const check = resolve('scripts/check-project.mjs');
 
-function preflight(candidate: boolean, download: string, tag = '') {
+function preflight(candidate: boolean, download: string, tag = '', intro = '') {
   const dir = mkdtempSync(join(tmpdir(), 'picker-release-'));
   try {
     const write = (name: string, text: string) => writeFileSync(join(dir, name), text);
@@ -16,7 +16,9 @@ function preflight(candidate: boolean, download: string, tag = '') {
     write('package-lock.json', JSON.stringify({ version: pkg.version, packages: { '': pkg } }));
     write('CHANGELOG.md', [
       '## v1.1.0 · 新版本' + (candidate ? '（开发中，RC1）' : ''),
+      '', intro, '',
       '## v1.0.1 · 未发布功能（开发中）',
+      '本地候选版，尚未发布。公开下载仍为 v1.0.0。',
       '## v1.0.0 · 上一正式版',
     ].join('\n'));
     const prefix = '/releases/download/v' + download + '/';
@@ -45,6 +47,15 @@ describe('候选版与正式版打包检查', () => {
     const result = preflight(true, '1.1.0', 'v1.1.0');
     expect(result.status).not.toBe(0);
     expect(result.errors).toContain('Release notes still marked as development');
+  });
+
+  it('只去掉标题里的开发标记时，正式工作流仍会拦住候选版首段', () => {
+    const intro = '本地候选版，尚未发布。公开下载仍为 v1.0.0。';
+    expect(preflight(true, '1.0.0', '', intro).status).toBe(0);
+    const result = preflight(false, '1.1.0', 'v1.1.0', intro);
+    expect(result.status).not.toBe(0);
+    expect(result.errors).toContain('Release notes still marked as development');
+    expect(preflight(false, '1.1.0', 'v1.1.0', '试用过候选版的玩家请手动换包。').status).toBe(0);
   });
 
   it('正式版接受匹配的标签和下载地址，拒绝旧链接与错误标签', () => {

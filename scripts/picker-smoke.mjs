@@ -1,22 +1,24 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics, checkPouchEdges, captureFailure } from './picker-graphics.mjs';
-import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
+import { graphicsArgs, checkGraphics, checkPouchEdges, captureHiddenWindow, captureFailure } from './picker-graphics.mjs';
+import { accountFixture, checkAccounts, checkPickerAudit, validateAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
 const critical = process.argv[2] === '--critical';
-const packaged = critical ? undefined : process.argv[2];
-if (critical) process.env.PICKER_AUDIT = 'modes,pool,draft,history';
-const executablePath = packaged
-  ? path.resolve(packaged)
-  : createRequire(import.meta.url)('electron');
+if (critical) {
+  assert.equal(process.argv.length, 3, '--critical uses a development-only test entry');
+  process.env.PICKER_AUDIT = 'modes,journal,pool,draft,history';
+}
+validateAudit(process.env);
+const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
+const { executablePath, packaged } = target;
 // Output belongs to the caller. Only the fresh profile created below is disposable.
 const output = process.env.PICKER_OUTPUT
   ? path.resolve(process.env.PICKER_OUTPUT)
@@ -25,6 +27,7 @@ fs.mkdirSync(output, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
 const covers = path.join(dir, 'covers');
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
+const wallAudit = env.PICKER_AUDIT === 'wall';
 delete env.ELECTRON_RUN_AS_NODE;
 let entry = root;
 function snapshot(steamid) {
@@ -59,12 +62,8 @@ async function shot(name) {
     return w.screenshot({ scale: 'css', path: file });
   // DevTools can stall when a window is hidden or WebGL is software-rendered.
   await w.evaluate(async () => { await document.fonts.ready; });
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    const image = await win.webContents.capturePage(undefined, { stayHidden: true });
-    if (image.isEmpty()) throw Error('Empty hidden window capture');
-    return image.toPNG().toString('base64');
-  });
+  const { png, repainted } = await app.evaluate(captureHiddenWindow);
+  if (repainted) console.log('Captured fresh offscreen paint after UnknownVizError:', name);
   fs.writeFileSync(file, Buffer.from(png,'base64'));
 }
 const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
@@ -157,7 +156,8 @@ async function boot() {
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
-        (env.PICKER_DECK || env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
+        (env.PICKER_DECK || wallAudit || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
+          env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
       ...graphicsArgs(env),
@@ -169,14 +169,13 @@ async function boot() {
     timeout: 25000,
   });
   w = await app.firstWindow();
+  await verifyDesktopTarget(app, target, dir);
   w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
   await checkGraphics(env, app, w);
   if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
     if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
   });
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
-  assert.equal(await app.evaluate(({ app }) => app.getVersion()), createRequire(import.meta.url)('../package.json').version);
   await app.evaluate(({ shell, BrowserWindow }) => {
     // Keep desktop clicks out of the synthetic profile during automated navigation.
     const win = BrowserWindow.getAllWindows()[0];
@@ -199,8 +198,6 @@ async function boot() {
 }
 try {
   fs.mkdirSync(covers);
-  // On Windows a missing executable can abort Playwright outside this try/finally.
-  fs.accessSync(executablePath, fs.constants.X_OK);
   if (critical) entry = (await import('./picker-critical.mjs')).criticalEntry(root, dir);
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
@@ -209,7 +206,12 @@ try {
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
-  await w.getByTestId('browser-library').getByText(/安全说明/).waitFor();
+  await w.getByTestId('browser-library').getByText(/只在 Steam 官网登录.*请勿分享/).waitFor();
+  await w.getByTestId('browser-library').getByRole('button', { name:'浏览器导入隐私说明' }).click();
+  const privacyNote = w.getByTestId('browser-library').locator('.ht-popover:popover-open');
+  await privacyNote.getByText(/不上传原文件，也不读取浏览器 Cookie/).waitFor();
+  await w.keyboard.press('Escape');
+  await privacyNote.waitFor({ state:'hidden' });
   await shot('browser-onboarding');
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
   if (process.env.PICKER_IMAGES) {
@@ -221,19 +223,21 @@ try {
         );
       }
   }
-  if (process.env.PICKER_POSTERS) {
+  if (process.env.PICKER_POSTERS && !wallAudit) {
     for (const id of ids.slice(1)) fs.copyFileSync(
       path.join(process.env.PICKER_POSTERS,id+'.jpg'),path.join(covers,'library_600x900-'+id+'.jpg'));
   }
-  if (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS) {
+  const sample = snapshot('76561197960265729');
+  if (wallAudit || (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS)) {
     // Distinct offline prints make stale artwork and stretching visible.
+    const games = JSON.parse(sample).apps.slice(0, wallAudit ? 18 : ids.length);
     const prints = await w.evaluate(names => names.map((name,i) => {
       const canvas = document.createElement('canvas');
       canvas.width = 600;
       canvas.height = 900;
       const ctx = canvas.getContext('2d');
       const gradient = ctx.createLinearGradient(0,0,0,900);
-      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i]);
+      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i % 3]);
       gradient.addColorStop(1,'#141c32');
       ctx.fillStyle = gradient;
       ctx.fillRect(0,0,600,900);
@@ -247,16 +251,16 @@ try {
       ctx.strokeStyle = ctx.fillStyle;
       ctx.lineWidth = 5;
       ctx.stroke();
-      ctx.fillText('0'+(i+1),300,556);
+      ctx.fillText(String(i+1).padStart(2,'0'),300,556);
       return canvas.toDataURL('image/jpeg').split(',')[1];
-    }),names);
-    ids.forEach((id,i) => fs.writeFileSync(path.join(covers,'library_600x900-'+id+'.jpg'),Buffer.from(prints[i],'base64')));
+    }),games.map(game => game.name));
+    games.forEach(({ appid },i) => fs.writeFileSync(path.join(covers,'library_600x900-'+appid+'.jpg'),Buffer.from(prints[i],'base64')));
   }
   // Synthetic accounts, no access to a user's actual snapshots.
   await w.getByTestId('snapshot-file-input').setInputFiles({
     name: 'sample.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(snapshot('76561197960265729')),
+    buffer: Buffer.from(sample),
   });
   await w.getByTestId('snapshot-confirm-import').click();
   await w.getByTestId('images-later').waitFor();
@@ -272,7 +276,13 @@ try {
     Math.random = () => 0;
   });
   if (env.PICKER_AUDIT) {
-    await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    const journal = await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    if (journal) {
+      await app.close();
+      await boot();
+      const { checkJournalRestart } = await import('./picker-journal.mjs');
+      await checkJournalRestart({ w, btn, load, snapshot, shot }, journal);
+    }
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();
@@ -552,11 +562,14 @@ try {
         }
         await resize(1280,760);
       }
-      if (theme === 'endfield') {
-        assert.equal(await w.locator('.pk-num').first().isVisible(), true);
-        const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el=>getComputedStyle(el).color);
-        assert.equal(ink,'rgb(26, 19, 6)');
-      }
+      if (theme === 'endfield') assert.equal(await w.locator('.pk-num').first().isVisible(), true);
+      // pickerStyles.test.ts pins the approved color and contrast. Check the rendered cascade here.
+      const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el => {
+        const swatch = document.createElement('span').style;
+        swatch.color = getComputedStyle(el.closest('.pk-page')).getPropertyValue('--pool-ten-ink');
+        return { actual: getComputedStyle(el).color, expected: swatch.color };
+      });
+      assert.equal(ink.actual, ink.expected, theme + ' ten-draw label color');
       assert.deepEqual(await cards(),original);
     }
     await w.locator('.pk-pick').first().click();

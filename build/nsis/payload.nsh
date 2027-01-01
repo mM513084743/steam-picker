@@ -10,6 +10,8 @@ Var spDir
 Var spItem
 Var spDigest
 Var spStrict
+Var spCheckHash
+Var spPriorVersion
 Var spOk
 Var spUnexpected
 
@@ -67,7 +69,7 @@ Function spInspectFile
     Return
   ${EndIf}
   IntOp $spUnexpected $spUnexpected - 1
-  ${If} $spStrict == 1
+  ${If} $spCheckHash == 1
     ${StdUtils.HashFile} $0 "SHA2-256" "$spItem"
     ${If} $0 != $spDigest
       StrCpy $spOk 0
@@ -88,6 +90,7 @@ FunctionEnd
 
 Function spInspect
   StrCpy $spOk 1
+  StrCpy $spCheckHash $spStrict
   StrCpy $spUnexpected 1 ; root
   StrCpy $spItem $spDir
   Call spInspectDirectory
@@ -95,6 +98,12 @@ Function spInspect
   !insertmacro spPayload spInspectFileEntry
   ${If} $spStrict != 1
     !insertmacro spLegacy spInspectFileEntry
+    ${If} $spPriorVersion == "0.6.0"
+      # Optional in a local v0.6.0, but never accept altered CI files.
+      !insertmacro spOld060Directories spInspectDirEntry
+      StrCpy $spCheckHash 1
+      !insertmacro spOld060Files spInspectFileEntry
+    ${EndIf}
   ${EndIf}
   ${If} $spUnexpected != 0
     StrCpy $spOk 0
@@ -115,6 +124,10 @@ Function spRemovePayload
   ${If} $spOk == 1
     !insertmacro spPayload spDeleteFile
     !insertmacro spLegacy spDeleteFile
+    ${If} $spPriorVersion == "0.6.0"
+      !insertmacro spOld060Files spDeleteFile
+      !insertmacro spOld060Reverse spDeleteDirectory
+    ${EndIf}
     !insertmacro spReverseDirectories spDeleteDirectory
     RMDir "$spDir"
   ${EndIf}

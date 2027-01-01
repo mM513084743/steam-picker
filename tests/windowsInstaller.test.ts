@@ -53,6 +53,50 @@ describe('Windows 安装与恢复清单', () => {
     expect(dirs('spReverseDirectories')).toEqual(dirs('spDirectories').reverse());
   });
 
+  it('v0.6.0 正式版独有的 11 份文件逐项固定摘要，旧目录不计入新载荷', async () => {
+    const manifest = await installerManifest(root, uninstaller);
+    const entries = (macro: string) => manifest.split('!macro ' + macro + ' Action\n')[1]
+      .split('!macroend')[0].trimEnd().split('\n').map(line => line.split('"')[1]);
+    const published: Record<string, string> = JSON.parse(readFileSync('build/nsis/legacy-0.6.0.json', 'utf8'));
+    // Independent of the manifest generator. Extract the published v0.6.0 Setup and
+    // hash the sorted [path, digest] pairs for the 11 CI-only files (C046).
+    const released = Object.keys(published).sort().map(file => [file, published[file]]);
+    expect(sha(JSON.stringify(released))).toBe('f6d7290c3b172473c219b88f97c5c750e06a5f55bc568cf4aad876326374651c');
+    const files = entries('spOld060Files'), dirs = entries('spOld060Directories');
+    expect(files).toHaveLength(11);
+    expect(files.map(file => file.replaceAll('\\', '/')).sort()).toEqual(Object.keys(published).sort());
+    expect(dirs).toHaveLength(7);
+    expect(entries('spOld060Reverse')).toEqual([...dirs].reverse());
+    expect(manifest).toContain('!define SP_MAX_PREVIOUS_060 100\n');
+    expect(Number(manifest.match(/SP_MAX_TARGET (\d+)/)?.[1])).toBeGreaterThan(100);
+    for (const file of files) {
+      const hash = published[file.replaceAll('\\', '/')];
+      expect(hash).toMatch(/^[a-f0-9]{64}$/);
+      expect(manifest).toContain('"' + file + '" "' + hash + '"');
+      expect(file).not.toMatch(/[?*$]|\.\./);
+      expect(entries('spPayload')).not.toContain(file);
+      const parts = file.split('\\');
+      while (parts.pop() && parts.length) {
+        expect([...entries('spDirectories'), ...dirs]).toContain(parts.join('\\'));
+      }
+    }
+    for (const dir of dirs) {
+      expect(entries('spDirectories')).not.toContain(dir);
+      expect(files.some(file => file.startsWith(dir + '\\'))).toBe(true);
+      const parent = dir.slice(0, dir.lastIndexOf('\\'));
+      expect(dirs.indexOf(parent)).toBeLessThan(dirs.indexOf(dir));
+    }
+  });
+
+  it('已进入新包的路径只按新包校验，不重复计算或清理', async () => {
+    const prior = 'resources/app-update.yml';
+    add(prior, 'current metadata');
+    const manifest = await installerManifest(root, uninstaller);
+    expect(manifest.split('resources\\app-update.yml')).toHaveLength(2);
+    expect(manifest).toContain('"resources\\app-update.yml" "' + sha('current metadata') + '"');
+    expect(manifest).not.toContain('ab4f78fccda748dbf120ef0ddfec82637569a8fe6759415980a38fe42a1597f8');
+  });
+
   it.each(required)('拒绝缺少 %s 的载荷', async name => {
     rmSync(join(root, name));
     await expect(installerManifest(root, uninstaller)).rejects.toThrow('Incomplete Windows build');
@@ -95,8 +139,10 @@ describe('Windows 安装器与 electron-builder 的约定', () => {
     expect(fields(hooks, /!insertmacro \$\{Action\} (Str|DWORD) "\$\{(\w+)\}" (\w+)/g)).toEqual(writes);
   });
 
-  it('普通开发机不能运行故障注入，沙盒也必须显式传入安装包和摘要', () => {
-    const result = spawnSync(process.execPath, ['scripts/check-installer-recovery.mjs'], { encoding:'utf8', windowsHide:true });
+  it.each(['recovery', 'same', 'move', 'repair'])('仅允许新沙盒复测 %s，必须显式传入安装包和摘要', mode => {
+    const args = mode === 'recovery' ? [] : ['--upgrade', mode, '--reference', 'win-unpacked'];
+    const result = spawnSync(process.execPath, ['scripts/check-installer-recovery.mjs', ...args],
+      { encoding:'utf8', windowsHide:true });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/Run only in a new x64 Windows Sandbox|Supply old Setup/);
   });

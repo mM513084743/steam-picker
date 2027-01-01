@@ -15,14 +15,17 @@ for (const key of ['dependencies', 'devDependencies']) {
   assert.deepEqual(lock.packages[''][key], pkg[key], 'Run npm install --package-lock-only');
 }
 const notes = read('CHANGELOG.md').split(/^## /m)[1] ?? '';
-assert.ok(notes.split(/\s/)[0] === tag, 'First changelog entry must match ' + tag);
+const [heading, intro = ''] = notes.split(/\r?\n\s*/, 2);
+const development = heading.includes('开发中');
+assert.ok(heading.split(/\s/)[0] === tag, 'First changelog entry must match ' + tag);
 if (process.env.PICKER_RELEASE_TAG) {
   assert.equal(process.env.PICKER_RELEASE_TAG, tag, 'Tag mismatch');
-  assert.ok(!notes.split('\n')[0].includes('开发中'), 'Release notes still marked as development');
+  // The first section is copied verbatim to the GitHub release notes.
+  assert.ok(!development && !intro.includes('尚未发布'), 'Release notes still marked as development');
 }
 const guide = read('README.md');
 // On a development branch keep the public download table pinned to the last published release.
-const downloadVersion = !process.env.PICKER_RELEASE_TAG && notes.split('\n')[0].includes('开发中')
+const downloadVersion = !process.env.PICKER_RELEASE_TAG && development
   ? read('CHANGELOG.md').split(/^## v/m).slice(1).find(entry => !entry.split('\n')[0].includes('开发中'))?.split(/\s/)[0] : version;
 assert.match(downloadVersion, /^\d+\.\d+\.\d+$/);
 for (const name of ['Setup.exe', 'Portable.exe', 'SHA256SUMS.txt']) {

@@ -113,7 +113,7 @@ body[data-theme='balatro'] .pool-banner {
   box-shadow: 0 4px #111b1d;
 }
 
-/* Cover order is visual only. Place the highest weight in the unobstructed centre. */
+/* Cover order is visual only. */
 .pool-illustration, .poster-wall-wrap {
   position: absolute;
   inset: 0;
@@ -126,17 +126,54 @@ body[data-theme='balatro'] .pool-banner {
   position: absolute;
   right: -2%;
   top: 50%;
-  width: max(58cqw, 90cqh);
+  --wall-width: max(58cqw, 90cqh);
+  width: var(--wall-width);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   --gap: clamp(8px, 1.37cqw, 20px);
   gap: var(--gap);
   transform: translateY(-50%) rotate(17deg);
 }
-.wall-card {
+.poster-wall[data-wall-mode='scroll'] {
+  /* Cover the bottom-right corner after rotation without enlarging the cards. */
+  right: min(-2%, calc(1cqw - 50cqh * tan(17deg)));
+  height: max(180%, 760px);
+  grid-template-rows: 100%;
+}
+.wall-col {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.wall-track { animation: pool-wall-glide 48s linear infinite; }
+.wall-col[data-col='1'] .wall-track { animation-delay: -6s; }
+.wall-col[data-col='2'] .wall-track { animation-delay: -12s; }
+.wall-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  /* Include the seam gap in each half of the track. */
+  padding-bottom: var(--gap);
+}
+/* A shared width keeps the three travel distances identical even when grid rounds a track. */
+.wall-group .wall-card { width: calc((var(--wall-width) - 2 * var(--gap)) / 3); }
+@keyframes pool-wall-glide {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -50%, 0); }
+}
+/* Include native popovers and dialogs mounted outside the picker. Pause in place. */
+body:has(dialog:modal, [role='dialog'][aria-modal='true'], .pk-appearance:popover-open) .wall-track,
+.poster-wall[data-wall-hidden='true'] .wall-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .wall-track { animation: none; }
+}
+html[data-perf='low'] .wall-track { animation: none; }
+.poster-wall[data-wall-mode='static'] > .wall-card {
   grid-area: 1 / 2;
-  line-height: 0;
   translate: calc(var(--x) * (100% + var(--gap))) calc(var(--y) * (100% + var(--gap)));
+}
+.wall-card {
+  line-height: 0;
   position: relative;
   aspect-ratio: 2 / 3;
   min-width: 0;
@@ -146,7 +183,7 @@ body[data-theme='balatro'] .pool-banner {
   box-shadow: 0 10px 22px #0006;
   background: #1a202c;
 }
-.pool-print .pk-art, .pool-blank {
+.wall-card .pk-art, .pool-blank {
   width: 100%;
   height: 100%;
   color: #ffffff38;
@@ -893,7 +930,6 @@ body[data-theme='endfield'] .pool-tiers button:enabled { --key-edge: #161616; }
   color: var(--text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-perf='low']) .pool-print { transition: translate 260ms cubic-bezier(.22, 1, .36, 1); }
   html:not([data-perf='low']) .side-nav { transition: background 140ms ease, width 140ms ease; }
   html:not([data-perf='low']) .pool-markers button { transition: width 240ms ease; }
   html:not([data-perf='low']) .pool-markers button::before { transition: background-color 180ms ease; }
@@ -928,6 +964,7 @@ html[data-perf='low'] .pk-page :is(.pool-banner, .pool-banner *, .pool-draw *) {
 html[data-perf='low'] .pool-markers button::before { transition: none; }
 html[data-perf='low'] .pk-page .pool-banner { box-shadow: none; }
 html[data-perf='low'] .pool-print { box-shadow: none; }
+html[data-perf='low'] .wall-card-clone { box-shadow: none; }
 html[data-perf='low'] .pool-tiers button strong {
   text-shadow: 0 -.7px 0 var(--relief-hi, rgba(255, 255, 255, .26)), 0 1.2px 0 var(--relief-lo, rgba(6, 13, 28, .68));
 }

@@ -82,6 +82,15 @@ Function spDiscardEmptyTarget
   ${EndIf}
 FunctionEnd
 
+# Inspect the registered installation twice and again before removal. Keep
+# the previous version's optional paths out of staging and recovery cleanup.
+!macro spVisitPrevious Action
+  StrCpy $spStrict 0
+  StrCpy $spPriorVersion "$spWasDisplayVersion"
+  Call ${Action}
+  StrCpy $spPriorVersion ""
+!macroend
+
 Function spPrepare
   StrCpy $spCreated 0
   ClearErrors
@@ -124,8 +133,11 @@ Function spPrepare
     IfFileExists "$spPrevious\${APP_EXECUTABLE_FILENAME}" 0 unsafe
     IfFileExists "$spPrevious\${UNINSTALL_FILENAME}" 0 unsafe
     IfFileExists "$spPrevious\resources\app.asar" 0 unsafe
-    StrCpy $spStrict 0
-    Call spInspect
+    ${If} $spWasDisplayVersion == "0.6.0"
+      StrLen $0 "$spPrevious"
+      IntCmp $0 ${SP_MAX_PREVIOUS_060} 0 0 unsafe
+    ${EndIf}
+    !insertmacro spVisitPrevious spInspect
     StrCmp $spOk 1 0 unsafe
     ${If} $spPrevious == $INSTDIR
       StrCpy $spInPlace 1
@@ -291,8 +303,7 @@ Function spInstall
     # Files may have been added while we were extracting.
     ${If} $spPrevious != ""
       StrCpy $spDir "$spPrevious"
-      StrCpy $spStrict 0
-      Call spInspect
+      !insertmacro spVisitPrevious spInspect
       StrCmp $spOk 1 0 fail
     ${EndIf}
     ${If} $spInPlace == 1
@@ -350,11 +361,11 @@ Function spFinish
   StrCmp $spOk 1 0 fail
   ${If} $spSaved == 1
     StrCpy $spDir "$spWork\old"
-    Call spRemovePayload
+    !insertmacro spVisitPrevious spRemovePayload
   ${ElseIf} $spPrevious != ""
     # Relocation: old install was never touched before this point.
     StrCpy $spDir "$spPrevious"
-    Call spRemovePayload
+    !insertmacro spVisitPrevious spRemovePayload
   ${EndIf}
   Call spClean
   IfFileExists "$spWork\*.*" 0 +2

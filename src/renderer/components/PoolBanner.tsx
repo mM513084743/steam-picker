@@ -4,10 +4,11 @@ import { currentScene, type Preferences } from '../../core/batch';
 import type { Group } from '../../core/groups';
 import type { GameView } from '../../shared/types';
 import type { createQuoteRotator, SceneCopy } from '../lib/sceneCopy';
-import { adjacentPool, drawTiers, poolArt, type DrawMode, type Pool, type PoolId } from '../lib/poolBanner';
+import { adjacentPool, drawTiers, poolArt, wallColumns, type DrawMode, type Pool, type PoolId } from '../lib/poolBanner';
 import { PosterArt } from '../pages/PickerPanels';
 import { PoolMotif, PoolTitle } from './PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from './PoolModals';
+import { TodaySlip, useAlmanac } from './Almanac';
 import './poolBanner.css';
 
 export function DrawControls({ mode, onMode, onDraw, disabled }: {
@@ -39,6 +40,8 @@ export function DrawControls({ mode, onMode, onDraw, disabled }: {
   );
 }
 
+const motionQuery = '(prefers-reduced-motion: reduce)';
+
 // One bag per scene, isolated from the saved captions of previously drawn batches.
 function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
   rotator: ReturnType<typeof createQuoteRotator>;
@@ -59,7 +62,7 @@ function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
 
   useEffect(() => {
     if (lowPerf || paused || copy.id === 'daily_fortune') return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const motion = window.matchMedia(motionQuery);
     let timer: number | undefined;
     const schedule = () => {
       window.clearInterval(timer);
@@ -83,13 +86,51 @@ function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
   return <span className="quote-text">{line}</span>;
 }
 
+const ScrollingColumns = memo(function ScrollingColumns({ games }: { games: readonly GameView[] }) {
+  return wallColumns(games).map((column, col) => (
+    <div className="wall-col" data-col={col} key={col}>
+      <div className="wall-track">
+        {[false, true].map(clone => (
+          <div className="wall-group" key={Number(clone)}>
+            {column.map((game, row) => (
+              <div className={clone ? 'wall-card wall-card-clone' : 'pool-print wall-card'}
+                data-wall-clone={clone ? '1' : undefined} key={game.appid + '-' + row}>
+                <PosterArt game={game} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  ));
+});
+
 // The first (highest-weight) cover stays in the clear centre even in tiny libraries.
 const slots = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
-const CoverWall = memo(function CoverWall({ games }: { games: GameView[] }) {
+const CoverWall = memo(function CoverWall({ games, lowPerf }: {
+  games: readonly GameView[];
+  lowPerf: boolean;
+}) {
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia(motionQuery).matches);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const motion = window.matchMedia(motionQuery);
+    const updateMotion = () => setReducedMotion(motion.matches);
+    const updateVisibility = () => setHidden(document.hidden);
+    motion.addEventListener('change', updateMotion);
+    document.addEventListener('visibilitychange', updateVisibility);
+    updateMotion();
+    updateVisibility();
+    return () => {
+      motion.removeEventListener('change', updateMotion);
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
+  }, []);
+  const scroll = games.length >= 6 && !lowPerf && !reducedMotion;
   return (
     <div className="pool-wall poster-wall-wrap" aria-hidden="true">
-      <div className="poster-wall">
-        {slots.map(([x, y], i) => (
+      <div className="poster-wall" data-wall-mode={scroll ? 'scroll' : 'static'} data-wall-hidden={hidden}>
+        {scroll ? <ScrollingColumns games={games} /> : slots.map(([x, y], i) => (
           <div className="pool-print wall-card" key={games[i]?.appid ?? 'blank-' + i}
             style={{ '--x': x, '--y': y } as CSSProperties}>
             {games[i] ? <PosterArt game={games[i]} /> : (
@@ -116,7 +157,7 @@ type Props = {
   count: number;
   countLabel: '本轮可抽' | '本轮剩余' | '新一轮可抽';
   busy: boolean;
-  date?: string;
+  date: string;
   onPool: (id: PoolId, group?: number) => void;
   onApply: (prefs: Preferences) => void;
   onOpen: (panel: 'scenes' | 'history' | 'filters' | 'empty') => void;
@@ -128,9 +169,23 @@ export function PoolBanner({
   pools, current, prefs, quotes, groups, games, count, countLabel, busy, date, onPool, onApply, onOpen, children, context,
 }: Props) {
   const [dialog, show] = useState<'directory' | 'confessions' | 'odds' | null>(null);
+  const markers = useRef<HTMLDivElement>(null);
   const close = () => show(null);
   const scene = currentScene(prefs);
   const id = current?.id ?? 'any';
+  const daily = id === 'daily_fortune';
+  const almanac = useAlmanac(daily ? date : undefined);
+  // Midnight and pool switches can remove a focused suggestion. Space on the
+  // unfocused page would draw a batch instead of activating a control.
+  const summaryFocus = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const previous = summaryFocus.current;
+    if (busy || !previous || document.activeElement !== document.body) return;
+    summaryFocus.current = null;
+    const target = previous.isConnected ? previous : markers.current?.querySelector<HTMLButtonElement>('button[aria-current]');
+    target?.focus({ preventScroll: true });
+  }, [almanac, busy, id]);
+
   const { mood, accent, ink, tag, material, prefix, label } = poolArt[id];
   const previous = adjacentPool(pools, current, -1);
   const next = adjacentPool(pools, current, 1);
@@ -145,11 +200,22 @@ export function PoolBanner({
     close();
     if (current?.id !== target || missingGroup) onPool(target);
   };
+  const empty = !count && countLabel !== '新一轮可抽' && (
+    <div className="bl-empty">
+      <strong>没有符合条件的游戏</strong>
+      <button onClick={() => onOpen('filters')}>调整筛选</button>
+      <button onClick={() => onOpen('empty')}>查看原因</button>
+    </div>
+  );
+  const summary = (
+    <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+  );
+  const hints = <div className="pool-context" aria-live="polite">{context}</div>;
   return (
     <>
       <section className="pool-banner" data-pool={current?.id ?? 'custom'} aria-label="卡池海报" tabIndex={-1}
         style={{ '--mood': mood, '--mood-2': accent, '--mood-ink': ink, '--mood-tag': tag } as CSSProperties}>
-        <CoverWall games={games} />
+        <CoverWall games={games} lowPerf={!!prefs.lowPerf} />
         <div className="pool-illustration" aria-hidden="true">
           <div className="fog-layer" />
           <div className="mood-aura" />
@@ -162,7 +228,7 @@ export function PoolBanner({
               <Grid2X2 aria-hidden="true" />卡池目录
             </button>
             <span className="pool-number">{index < 0 ? (missingGroup ? '范围已空' : '自定义') : String(index + 1).padStart(2, '0') + ' / ' + pools.length}</span>
-            <div className="pool-markers">
+            <div className="pool-markers" ref={markers}>
               {pools.map(({ id: key, copy }) => (
                 <button type="button" key={key} aria-current={current?.id === key ? 'page' : undefined}
                   title={copy.name + ' · ' + copy.subtitle} aria-label={copy.name} aria-disabled={busy}
@@ -185,7 +251,7 @@ export function PoolBanner({
             <span className="pool-eyebrow">{current?.copy.subtitle ?? '自定义情景'}</span>
             <span className="pool-style-label" lang="en">{current ? label : 'CUSTOM SCENE'}</span>
           </div>
-          <PoolTitle id={current?.id} name={current?.copy.name ?? scene.name} />
+          <PoolTitle id={current?.id} name={current?.copy.name ?? scene.name} officer={almanac?.officer} />
           <p className="pool-quote quote-box" data-qstyle={material}>
             {prefix && <span className="quote-prefix" aria-hidden="true">{prefix}</span>}
             {current ? <PoolQuote copy={current.copy} date={date} rotator={quotes} lowPerf={!!prefs.lowPerf} paused={!!dialog} /> :
@@ -196,39 +262,45 @@ export function PoolBanner({
           aria-label="下一个卡池" aria-description={next.copy.name} onClick={() => jump(next.id)}>
           <ChevronsRight aria-hidden="true" /><span className="side-nav-hint">{next.copy.name}</span>
         </button>
-        <div className="pool-bottom">
-          <div className="pool-summary bottom-left-card">
-            <div className="bl-head">
-              <span className="bl-tag">卡池范围</span>
-              <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+        <div className="pool-bottom"
+          onFocus={e => { summaryFocus.current = e.target.closest('.pool-summary') ? e.target : null; }}
+          onBlur={e => {
+            // A native dialog can return focus while React events are suspended.
+            if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('dialog')) return;
+            if (e.target.isConnected && !e.target.matches(':disabled')) summaryFocus.current = null;
+          }}>
+          {daily ? (
+            <TodaySlip data={almanac} busy={busy} onJump={jump} onOdds={() => show('odds')}>
+              {summary}
+              {empty}
+              {hints}
+            </TodaySlip>
+          ) : (
+            <div className="pool-summary bottom-left-card">
+              <div className="bl-head">
+                <span className="bl-tag">卡池范围</span>
+                {summary}
+              </div>
+              {id === 'custom_collection' && !!groups?.length &&
+                <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
+                  onMouseDown={e => { if (busy) e.preventDefault(); }}
+                  onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
+                  onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
+                  {missingGroup && <option value="" disabled>请选择分组</option>}
+                  {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>}
+              {missingGroup ? (
+                <div className="bl-empty">
+                  <strong>当前范围内没有本组游戏</strong>
+                  <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
+                </div>
+              ) : empty || <span className="bl-scope" title={scope}>{scope}</span>}
+              {hints}
+              <button type="button" className="pool-details bl-odds-btn" aria-haspopup="dialog" onClick={() => show('odds')}>
+                <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
+              </button>
             </div>
-            {id === 'custom_collection' && !!groups?.length &&
-              <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}
-                onMouseDown={e => { if (busy) e.preventDefault(); }}
-                onKeyDown={e => { if (busy && e.key !== 'Tab') e.preventDefault(); }}
-                onChange={e => { if (!busy) onPool('custom_collection', Number(e.target.value)); }}>
-                {missingGroup && <option value="" disabled>请选择分组</option>}
-                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>}
-            {missingGroup ? (
-              <div className="bl-empty">
-                <strong>当前范围内没有本组游戏</strong>
-                <button disabled={busy} onClick={() => jump('any')}>移除分组范围</button>
-              </div>
-            ) : count || countLabel === '新一轮可抽' ? (
-              <span className="bl-scope" title={scope}>{scope}</span>
-            ) : (
-              <div className="bl-empty">
-                <strong>没有符合条件的游戏</strong>
-                <button onClick={() => onOpen('filters')}>调整筛选</button>
-                <button onClick={() => onOpen('empty')}>查看原因</button>
-              </div>
-            )}
-            <div className="pool-context" aria-live="polite">{context}</div>
-            <button type="button" className="pool-details bl-odds-btn" aria-haspopup="dialog" onClick={() => show('odds')}>
-              <Play fill="currentColor" aria-hidden="true" />卡池详情与概率公示
-            </button>
-          </div>
+          )}
           {children}
         </div>
       </section>
@@ -240,7 +312,8 @@ export function PoolBanner({
       {dialog === 'confessions' && (
         <PoolConfessions onClose={close} onHistory={() => { close(); onOpen('history'); }} />
       )}
-      {dialog === 'odds' && <PoolOdds games={games} equal={prefs.equal} onClose={close} />}
+      {dialog === 'odds' && <PoolOdds games={games} equal={prefs.equal} onClose={close}
+        daily={daily} almanac={almanac} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { HelpTip } from './HelpTip';
 import { maskSteamId } from '../../core/snapshot';
 import { ExternalLink, FileUp, ShieldCheck } from 'lucide-react';
 import { maxBrowserFileSize, profileNumber, readBrowserLibrary, type BrowserPreview } from '../../core/browserLibrary';
@@ -99,10 +100,12 @@ export function BrowserLibrary({ boot, onChanged, open = true, onCommitting }: {
     <div className="alert alert-info">
       <ShieldCheck size={18} />
       <div>
-        <strong>安全说明 · 只在自己的浏览器登录 Steam</strong>
-        <p>无需在本软件输入密码、验证码或 API Key，也不用运行脚本。请认准 store.steampowered.com。</p>
-        <p>文件可能含愿望单等私人信息，请勿分享。软件只在本地读取你拥有的游戏列表，不上传原文件，也不读取浏览器 Cookie。</p>
-        <p>文件在本机导入。勾选联网补全后会向 Steam 发送应用编号、语言和商店地区。封面仍按现有缓存设置加载。</p>
+        <strong>只在 Steam 官网登录，数据文件请勿分享。</strong>
+        <HelpTip label="浏览器导入隐私说明" title="浏览器导入与隐私">
+          <p>在自己的浏览器打开 store.steampowered.com。无需在抽选器里输入密码、验证码或 API Key，也不用运行脚本。</p>
+          <p>文件可能含愿望单等私人信息。抽选器只在本机读取你拥有的游戏列表，不上传原文件，也不读取浏览器 Cookie。</p>
+          <p>勾选联网补全后会向 Steam 发送应用编号、语言和商店地区。封面按现有缓存设置加载。</p>
+        </HelpTip>
       </div>
     </div>
     <div>

@@ -173,6 +173,53 @@ it('升级中途出现表冲突，事务回滚并保留 v2', () => {
   });
 });
 
+it('日课日期校验与整批写入同进同退，重开数据库后按档案恢复，兼容无标记和损坏标记', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-almanac-'));
+  const file = path.join(dir, 'test.db');
+  const prefs = defaults();
+  const at = new Date(2028, 1, 29, 23, 59).getTime() / 1000;
+  const items = rankPool([makeGame({ appid: 10 })], prefs, {}, {}, at).items;
+  const batch: Batch = { key: 'same', at, scene: builtins[0], options: prefs, items, locks: [], count: 1 };
+  const daily = { ...batch, almanacDay: '2028-02-29' };
+  try {
+    const first = new AppDatabase(file);
+    const a = seed(first);
+    let b: number;
+    try {
+      const write = (batch: Batch) => pickerCommand(first, a, { op: 'batch', batch, shown: [10], prefs });
+      expect(() => write({ ...daily, almanacDay: '2028-03-01' })).toThrow('请检查系统日期和时区后重新打开应用');
+      expect(() => write({ ...daily, almanacDay: '2028-02-30' })).toThrow('日课日期无效，请重新抽卡');
+      for (const invalidAt of [at + 0.5, Number.MAX_SAFE_INTEGER, Number.NaN]) {
+        expect(() => write({ ...daily, at: invalidAt })).toThrow('抽卡时间无效，请重新抽卡');
+      }
+      for (const invalid of [
+        { ...daily, scene: builtins[2] },
+        { ...daily, options: { ...prefs, scene: 'story' } },
+        { ...daily, options: { ...prefs, scope: { include: [1], exclude: [], all: false } } },
+      ]) expect(() => write(invalid)).toThrow('情景或分组与日课不符，请重新抽卡');
+      expect(pickerCommand(first, a, { op: 'load' })).toMatchObject({ prefs: null, history: [], recent: {} });
+      for (const table of ['picker_activity', 'picker_new_cards']) {
+        expect(first.raw().prepare('SELECT COUNT(*) FROM ' + table).pluck().get()).toBe(0);
+      }
+      write(daily);
+      b = seed(first, OTHER);
+      pickerCommand(first, b, { op: 'batch', batch, shown: [10] });
+      const insert = first.raw().prepare('INSERT INTO draw_batches VALUES(?,?,?,?)');
+      for (const [key, almanacDay] of [['invalid', '2027-02-29'], ['legacy', undefined]]) {
+        insert.run(b, key, at, JSON.stringify({ ...batch, key, almanacDay }));
+      }
+    } finally { first.close(); }
+    const second = new AppDatabase(file);
+    try {
+      const ordinary = pickerCommand(second, b, { op: 'load' })!.history;
+      expect(ordinary).toHaveLength(3);
+      for (const entry of ordinary) expect(entry).not.toHaveProperty('almanacDay');
+      second.setActiveProfile(a);
+      expect(pickerCommand(second, a, { op: 'load' })!.history).toEqual([daily]);
+    } finally { second.close(); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 it('按本地日期查看超过 200 批的历史，保留卡面和独立事件', () => {
   db = new AppDatabase(':memory:');
   const profile = seed(db);
@@ -182,7 +229,7 @@ it('按本地日期查看超过 200 批的历史，保留卡面和独立事件',
   items[0].rarity = 'UR';
   const insert = db.raw().prepare('INSERT INTO draw_batches VALUES(?,?,?,?)');
   for(let i=0;i<202;i++) insert.run(profile,String(i),at,JSON.stringify({
-    key:String(i),at,items,options:p,scene:builtins[0],locks:[],count:1
+    key:String(i),at,items,options:p,scene:builtins[0],locks:[],count:1,almanacDay:i===0?'2024-02-29':undefined
   }));
   pickerCommand(db,profile,{op:'choose',key:'0',id:10});
   pickerCommand(db,profile,{op:'launch',key:'0',id:10});
@@ -193,6 +240,8 @@ it('按本地日期查看超过 200 批的历史，保留卡面和独立事件',
   const last = pickerCommand(db,profile,{...query,offset:200})!;
   expect(last.history).toHaveLength(2);
   expect(last.history[1].items[0].rarity).toBe('UR');
+  expect(last.history[1].almanacDay).toBe('2024-02-29');
+  expect(last.history[0]).not.toHaveProperty('almanacDay');
   expect(pickerCommand(db,profile,{op:'load',month:'2024-03'})?.history).toHaveLength(0);
   expect(db.raw().prepare('SELECT kind FROM picker_activity ORDER BY rowid').all()).toEqual([{kind:'choose'},{kind:'launch'}]);
 });

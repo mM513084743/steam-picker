@@ -1,7 +1,7 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
 import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
-import { createRequire } from 'node:module';
+import { verifyDesktopTarget } from './picker-target.mjs';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,11 +32,8 @@ async function diagnose(app, session, label) {
   }));
 }
 
-export async function checkDesktopUpgrade(root, dir) {
-  const packaged = process.env.PICKER_UPGRADE_EXE;
-  const require = createRequire(import.meta.url);
-  const executablePath = packaged ? path.resolve(packaged) : require('electron');
-  fs.accessSync(executablePath, fs.constants.X_OK);
+export async function checkDesktopUpgrade(root, dir, target) {
+  const { executablePath, packaged } = target;
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
   // Two thousand draws expose 9,500 cards, still within one 10k round.
   assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 2000);
@@ -68,16 +65,13 @@ export async function checkDesktopUpgrade(root, dir) {
         ...graphicsArgs(env), ...(packaged ? [] : [root])],
     });
     page = await app.firstWindow();
-    const identity = await app.evaluate(({ app }) => [app.isPackaged, app.getVersion()]);
-    assert.deepEqual(identity, [!!packaged, require('../package.json').version], 'unexpected desktop executable');
-    console.log('PASS desktop target', packaged ? 'packaged' : 'development', identity[1]);
+    await verifyDesktopTarget(app, target, profile);
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(25000);
-    assert.equal(await app.evaluate(({ app, shell }) => {
+    await app.evaluate(({ shell }) => {
       shell.openExternal = async () => { throw Error('Unexpected external launch'); };
       globalThis.fetch = async () => new Response(null, { status: 404 });
-      return app.getPath('userData');
-    }), profile);
+    });
     await test('picker-page').waitFor();
     assert.equal(await test('mode-full').count(), 0);
     await checkGraphics(env, app, page);

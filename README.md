@@ -7,23 +7,23 @@
 
 Windows 桌面工具，用来浏览 Steam 自有和家庭共享游戏，按标签、场景与偏好加权抽选，也能整理游戏的中文名。
 
-[v0.6.0](docs/versions/v0.6.0.md) 提供两种用法。想快速选一款，可以在「极简模式」中搜索或点「帮我选」。想按情景挑游戏，可以在「完整模式」里切换卡池，翻看抽卡日历，或从库存概览进入游戏列表。两种模式共用游戏库和抽卡记录。
+[v0.6.1](docs/versions/v0.6.1.md) 中，想马上选一款，可以用「极简模式」搜索或点「帮我选」。在「完整模式」里，还可以按情景切换卡池，看看今天的日课，或按周、月、年回顾抽卡记录。两种模式共用本机游戏库和抽卡记录。
 
 ## 下载与安装
 
 **[查看最新正式版 · Windows x64](https://github.com/mM513084743/steam-picker/releases/latest)**。若下表对应的版本尚无公开附件，请使用最新正式版页面列出的文件。
 
-| v0.6.0 下载 | 怎么选 |
+| v0.6.1 下载 | 怎么选 |
 | --- | --- |
-| [安装版 · Setup.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.6.0/Steam-Picker-0.6.0-win-x64-Setup.exe) | 想通过开始菜单启动，或选择安装目录。 |
-| [便携版 · Portable.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.6.0/Steam-Picker-0.6.0-win-x64-Portable.exe) | 双击即可运行，默认和安装版使用同一份本机档案。 |
+| [安装版 · Setup.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.6.1/Steam-Picker-0.6.1-win-x64-Setup.exe) | 想通过开始菜单启动，或选择安装目录。 |
+| [便携版 · Portable.exe](https://github.com/mM513084743/steam-picker/releases/download/v0.6.1/Steam-Picker-0.6.1-win-x64-Portable.exe) | 双击即可运行，默认和安装版使用同一份本机档案。 |
 
-两种版本选一个即可。EXE 未签名，Windows 可能提示发布者未验证。请从本仓库的发布页下载，并使用 [SHA256SUMS.txt](https://github.com/mM513084743/steam-picker/releases/download/v0.6.0/SHA256SUMS.txt) 核对下载文件。安装版和便携版均附带[第三方软件声明](THIRD-PARTY-NOTICES.txt)。GitHub 自动附带的 `Source code` 是源码压缩包。
+两种版本选一个即可。EXE 未签名，Windows 可能提示发布者未验证。请从本仓库的发布页下载，并使用 [SHA256SUMS.txt](https://github.com/mM513084743/steam-picker/releases/download/v0.6.1/SHA256SUMS.txt) 核对下载文件。安装版和便携版均附带[第三方软件声明](THIRD-PARTY-NOTICES.txt)。GitHub 自动附带的 `Source code` 是源码压缩包。
 
 **升级前**请先退出旧版并[备份档案](#本地数据升级与备份)。旧版中没有绑定档案的 Steam Web API Key 需要重新填写。如果安装器提示恢复未完成，请保留提示列出的目录，暂勿启动程序或覆盖安装。详见[升级失败后的处理方法](docs/RELEASE.md#升级失败与恢复)。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.6.0-win-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.6.1-win-x64-Setup.exe
 ~~~
 
 若下载的是便携版，把命令里的 `Setup.exe` 换成 `Portable.exe`，将输出的哈希与校验文件中同名的一行比对。
@@ -32,9 +32,9 @@ Get-FileHash -Algorithm SHA256 .\Steam-Picker-0.6.0-win-x64-Setup.exe
 
 ## 快速上手
 
-v0.6.0 支持[极简模式](docs/MINIMAL_MODE.md)。新用户首次打开时可直接选择。已有游戏库时，点抽卡页右上角的「极简」。输入游戏名或拼音就能查找和启动，也可以点「帮我选」从当前结果中抽一款。点右上角「完整模式」可切回，软件会记住选择。
+v0.6.1 支持[极简模式](docs/MINIMAL_MODE.md)。新用户首次打开时可直接选择。已有游戏库时，点抽卡页右上角的「极简」。输入游戏名或拼音就能查找和启动，也可以点「帮我选」从当前结果中抽一款。点右上角「完整模式」可切回，软件会记住选择。
 
-1. **导入或同步游戏。** 打开「同步与设置」，可直接点击自动检测到的「本机 Steam 账号免登录快启」，或任选「内嵌 Steam 登录（支持家庭库与单人库，后续免弹窗静默刷新）」、「Steam Web API 直连建库」、「导入快照 JSON（或使用浏览器兜底脚本）」。日常买完新游戏点击顶部「一键全量同步」即可一次完成更新。
+1. **导入或同步游戏。** 完整模式欢迎页可选「通过 Steam 登录同步」或「导入游戏库文件」。密码和验证码只在 Steam 官方页面输入。已有游戏库 JSON 文件时，拖入或选择文件，核对预览后再确认。也可展开浏览器导入和备用导出工具。其他同步方式见「同步与设置」。
 2. **抽卡并选一款。** 在完整模式的「抽卡」页左右切换卡池，或打开「卡池目录」选择情景。选好筛选条件后，直接点「单抽」「三连」「五连」「十连」。可在两种常用模式之间切换。「正常」保留开包动画，「快速」直接出结果。点标题旁的「沉浸开包」可按当前张数抽一次，不改变常用模式。也可在「抽卡偏好」自定义 2–10 款。单击卡面锁定或解锁，换批时保留锁定的游戏。悬停或聚焦后点「就玩这款」确认。筛选和抽卡历史按档案保存。
 3. **补齐图片（可选）。** 打开「同步与设置 → 游戏图片缓存」，先点「扫描本地图片」，再点「下载缺失图片」。可以复用 Steam 客户端缓存中已有的横图、竖版海报和背景，无需先安装这些游戏。
 
@@ -43,7 +43,7 @@ v0.6.0 支持[极简模式](docs/MINIMAL_MODE.md)。新用户首次打开时可�
 
 ### 浏览器导入个人库存
 
-在欢迎页或「同步与设置 → 同步中心」选择「浏览器导入个人库存」。只在自己的浏览器登录 [Steam 商店](https://store.steampowered.com/)，无需内嵌登录、API Key 或脚本。
+在完整模式欢迎页展开「用自己的浏览器导入个人游戏库」，也可从「同步与设置 → 同步中心」进入。只在自己的浏览器中登录 [Steam 商店](https://store.steampowered.com/)，无需内嵌登录、API Key 或脚本。
 
 1. 打开 [Steam 官方数据页](https://store.steampowered.com/dynamicstore/userdata/)，按 Ctrl + S 保存原始 JSON。文件可能含有愿望单等隐私信息，请勿分享。
 2. 在[账户明细](https://store.steampowered.com/account/)核对 17 位 SteamID64，在软件中选择或填写账号并选择文件。文件本身无法证明是哪个账号。
@@ -56,6 +56,7 @@ v0.6.0 支持[极简模式](docs/MINIMAL_MODE.md)。新用户首次打开时可�
 
 | 版本 | 主要变化 |
 | --- | --- |
+| [v0.6.1](CHANGELOG.md) | 新增日课、抽卡回顾、卡池海报墙与本机诊断报告。精简欢迎页，修复从 v0.6.0 安装版升级时的文件识别问题。 |
 | [v0.6.0](CHANGELOG.md) | 新增极简模式、完整模式卡池、库存概览、抽卡日历与组内浏览。升级前先校验新版文件。 |
 | [v0.5.9](CHANGELOG.md) | 优化终末地/莱茵生命浅色主题对比度与苹果流体吸顶/吸底栏，新增免费开源与非商用声明（PolyForm Noncommercial 1.0.0）。 |
 | [v0.5.8](CHANGELOG.md) | 新增浏览器个人库存导入、手动检查更新，修复家庭共享归属与开包音效。 |
@@ -74,14 +75,15 @@ v0.6.0 支持[极简模式](docs/MINIMAL_MODE.md)。新用户首次打开时可�
 - v0.6.0 使用库存条件的动态分组在 v0.5.9 中显示为保存时的手动分组。只查看不会丢失规则。如果在旧版编辑并保存该组，再升级时会保留手动修改，需重新设置动态规则。
 - 更新已有档案时，应用按档案保留最近一次涉及移除的 `before-removal-档案ID.db` 和最近一次普通更新的 `before-update-档案ID.db`。恢复备份会一并回退所有档案，请先退出应用并备份当前 `data`。
 - 导入已有快照可以离线操作；登录和在线同步、下载图片以及从社区来源补全中文名需要联网。清理图片只删除本应用自己的缓存，不会改动 Steam 客户端文件。
-- 发布包不附带账号数据。请勿分享或提交含 SteamID 的快照、API 密钥、数据库、登录会话、日志或个人分析资料。
+- 发布包不附带账号数据。请勿分享含 SteamID 的快照、API 密钥、数据库、登录会话、原始日志或个人分析资料。密码和验证码只在 Steam 官方登录页输入。
+- v0.6.1 新增[本机诊断报告](SECURITY.md#导出诊断报告前)。报错时点「查看诊断」，或在「同步与设置 → 网络代理与高级排障」和极简模式「管理游戏库」中找到它。先核对出错时间和操作，再决定是否另存为文本。抽选器不会自动上传。
 - 登录与 Cookie、API Key、本机读取的文件、联网清单及漏洞报告方式，见 [SECURITY.md](SECURITY.md)（安全与隐私说明）。
 
 ## 本地开发
 
 参与开发请先看[项目导航](PROJECT.md)。开发分支使用 `.node-version` 指定的 Node.js 版本，安装后执行 `npm run doctor` 检查环境、`npm run verify` 验证代码。发行文件制作见[发布流程](docs/RELEASE.md)。
 
-使用 Windows、Node.js 和 npm。要复现本版构建，请在干净的检出中使用 [v0.6.0 发布标签](https://github.com/mM513084743/steam-picker/tree/v0.6.0)。在项目根目录执行以下命令。
+使用 Windows、Node.js 和 npm。要复现本版构建，请在干净的检出中使用 [v0.6.1 发布标签](https://github.com/mM513084743/steam-picker/tree/v0.6.1)。在项目根目录执行以下命令。
 
 ~~~powershell
 npm ci
@@ -91,4 +93,4 @@ npm run build
 npm start
 ~~~
 
-构建后可以运行 npm run smoke:picker，使用合成档案检查抽选功能。npm run dist:dir 生成 Windows 目录版，默认输出到 release。
+构建后可以运行 `npm run smoke:picker`，使用合成档案检查抽选功能。`npm run dist:dir` 和 `npm run dist` 仅供本机调试。候选版验收和正式打包请按[发布手册](docs/RELEASE.md#本地候选版)运行 `npm run release:prepare`。

@@ -15,7 +15,6 @@
   background: currentColor;
   opacity: .26;
 }
-.onboarding .mode-onboarding { float: right; margin: 0 0 8px 18px; }
 html:is([data-mode="minimal"], [data-mode="choose"]) {
   color-scheme: light dark;
   --bg: light-dark(#fff, #15181e);

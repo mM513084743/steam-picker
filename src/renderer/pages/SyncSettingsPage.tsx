@@ -1,3 +1,5 @@
+import { DiagnosticButton } from '../components/DiagnosticReport';
+import { diagnosticLimit } from '../../shared/diagnostics';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { ImageSettings } from './ImageSync';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -65,7 +67,7 @@ function Section({
   id: string;
   icon: ReactNode;
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   children: ReactNode;
   right?: ReactNode;
 }) {
@@ -79,7 +81,7 @@ function Section({
               {title}
               {subtitle && (
                 <HelpTip label={`${title}说明`} title={title}>
-                  <p>{subtitle}</p>
+                  {typeof subtitle === 'string' ? <p>{subtitle}</p> : subtitle}
                 </HelpTip>
               )}
             </h2>
@@ -205,7 +207,7 @@ function OneClickHubPanel({
       id="one-click"
       icon={<Sparkles size={18} />}
       title="一键同步中心"
-      subtitle="一键刷新全部内容：更新游戏库、扫描本机安装、同步隐藏游戏、补齐标签与中文名，并复用本机 Steam 封面。"
+      subtitle="会用本机保留的 Steam 登录状态或当前档案的 API Key 联网更新游戏库，扫描安装、隐藏游戏和封面，补齐标签与中文名。请先核对当前账号。"
       right={
         <button
           type="button"
@@ -236,7 +238,7 @@ function OneClickHubPanel({
           <span className="muted">网络模式</span>
           <strong>
             {boot.settings.proxyMode === 'custom'
-              ? `自定义代理 (${boot.settings.proxyUrl || '未填'})`
+              ? '自定义代理'
               : boot.settings.proxyMode === 'direct'
                 ? '强制直连'
                 : '跟随系统代理'}
@@ -271,10 +273,10 @@ function OneClickHubPanel({
         <div className="summary-box" data-testid="local-accounts-box">
           <div className="row gap-8 wrap align-center" style={{ justifyContent: 'space-between' }}>
             <div>
-              <strong>本机检测到 {localAccounts.length} 个登录过的 Steam 账号（可免登录直接建库）</strong>
-              <div className="muted small">
-                直接读取本机 Steam 客户端的本地记录，无需输入密码或登录凭证就能建立或刷新本地游戏库。
-              </div>
+              <strong>本机检测到 {localAccounts.length} 个 Steam 账号，可免登录建库</strong>
+              <HelpTip label="本机账号读取说明" title="免登录建库">
+                <p>只读取所选账号的本机 Steam 记录，无需密码。请先核对昵称和账号尾号。</p>
+              </HelpTip>
             </div>
           </div>
           <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
@@ -758,10 +760,11 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
         <div className="alias-col">
           <h3>
             <Download size={15} /> 导出全部别名
+            <HelpTip label="别名导出隐私说明" title="分享前请核对">
+              <p>导出的游戏编号、原名和别名可能透露库存或私人备注。请先核对预览。CSV 可用 Excel 打开。</p>
+              <p>复制后请留意剪贴板历史和跨设备同步。</p>
+            </HelpTip>
           </h3>
-          <div className="muted small">
-            导出当前档案的全部中文别名（含来源、是否确认、是否为当前显示别名）。CSV 带 UTF-8 BOM，可直接用 Excel 打开。
-          </div>
           <div className="row gap-8 wrap">
             <button
               type="button"
@@ -1195,7 +1198,11 @@ function ApiKeyPanel({
       id="api"
       icon={<KeyRound size={18} />}
       title="Steam Web API 直连建库与精确时长"
-      subtitle="支持没加入 Steam 家庭的单人账号免登录，通过 SteamID64 + API Key 建立或更新自己的游戏库，同时精确同步游玩时长。"
+      subtitle={<>
+        <p>用同一账号的 SteamID64 和 API Key 建立或更新游戏库，也能同步单人账号的时长。同步时会把这两项发送到 Steam 官方接口。不要把 Key 发给别人，截图前请遮住这两项。</p>
+        <p>每个 Key 只用于授权时选择的账号。如果返回的游戏大多不在当前游戏库中，抽选器会拒绝写入。</p>
+        <p>同步时会核对已保存的家庭库时长。样本不足时保留原设置，时长不符时关闭共享时长信任。</p>
+      </>}
     >
       <div className="info-row">
         <div className="info-pill">
@@ -1217,6 +1224,8 @@ function ApiKeyPanel({
           type="text"
           className="input mono"
           style={{ minWidth: 240 }}
+          aria-label="SteamID64"
+          aria-describedby="api-key-privacy"
           data-testid="api-steamid-input"
           placeholder="17 位 SteamID64（如 76561198...）"
           value={steamidInput}
@@ -1236,11 +1245,17 @@ function ApiKeyPanel({
         ))}
       </div>
 
+      <div className="small muted row gap-8 wrap align-center" style={{ marginBottom: 6 }}>
+        <span id="api-key-privacy">只填自己的 API Key，切勿填密码或验证码。</span>
+        <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">获取 API Key</a>
+      </div>
       <div className="api-key-row">
         <input
           type="password"
           className="input grow mono"
           data-testid="api-key-input"
+          aria-label="Steam Web API Key"
+          aria-describedby="api-key-privacy api-key-storage"
           placeholder={
             canReuse
               ? '留空使用当前档案的授权，或输入新的 API Key'
@@ -1258,6 +1273,7 @@ function ApiKeyPanel({
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
+          aria-describedby="api-key-privacy api-key-storage"
           disabled={syncing || clearing}
           onClick={() => void runSync()}
         >
@@ -1277,19 +1293,21 @@ function ApiKeyPanel({
           disabled={!boot.activeProfile}
           onChange={(e) => setCreateProfile(e.target.checked)}
         />
-        <span>同时把 API 返回的新增游戏写入档案（单人账号无需先导入游戏库文件）</span>
+        <span>将新增游戏写入档案</span>
       </label>
-      <label className="check-row">
-        <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-        <span>
-          记住 API Key（使用系统安全存储加密后保存在本机；不勾选时仅在本次运行期间留在内存，退出即失效）
-        </span>
-      </label>
-      <div className="muted small">
-        Key 在 <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">Steam 社区开发者页面</a> 免费获取，必须与当前档案的 SteamID 属于同一账号。
-        每个 Key 只用于授权时选择的账号。同步时会与之前保存的家庭库时长交叉验证。样本不足时保留原设置，时长不符时关闭共享时长信任。
-        如果 API 返回的游戏大多不在当前游戏库里，会判定为账号不匹配并拒绝写入，避免混入其他账号的数据。
+      <div className="row align-center">
+        <label className="check-row">
+          <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+          <span id="api-key-storage">记住 API Key（本机加密）</span>
+        </label>
+        <HelpTip label="API Key 保存与清除说明" title="记住 API Key">
+          <p>勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。</p>
+          <p>取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
+        </HelpTip>
       </div>
+      {!remember && boot.settings.hasStoredApiKey && (
+        <div className="muted small" role="status">本机仍保留以前的 Key。如需移除，请点「清除所有 API Key」。</div>
+      )}
 
       {summary && (
         <div className={`summary-box ${summary.ok ? 'summary-ok' : 'summary-bad'}`} data-testid="owned-sync-summary">
@@ -1530,7 +1548,7 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
     setBackingUp(true);
     try {
       const res = await api.backupDatabase();
-      if (res.ok && res.path) notify(`数据库已备份到：${res.path}`, 'success');
+      if (res.ok && res.path) notify('已在所选位置备份数据库，请妥善保管。', 'success');
       else if (res.error) notify(res.error, 'error');
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1542,16 +1560,18 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
   const countryKnown = COUNTRIES.some(([code]) => code === boot.settings.storeCountry);
 
   return (
-    <Section id="settings" icon={<Settings2 size={18} />} title="设置与数据" subtitle="商店地区与本地数据库。">
+    <Section id="settings" icon={<Settings2 size={18} />} title="设置与数据">
       <div className="settings-grid">
         <div className="setting-block">
-          <h3>商店地区</h3>
-          <div className="muted small">
-            决定从哪个地区的 Steam 商店取官方中文名、商店类型与标签（同一游戏在不同地区的商店数据可能不同）。
-            默认 US；通过内嵌登录同步成功时会自动记录登录页检测到的地区。手动修改后立即用于下一次同步（不会自动重新同步已有数据）。
-          </div>
+          <h3>商店地区
+            <HelpTip label="商店地区说明" title="商店地区">
+              <p>Steam 返回的官方中文名、商店类型和标签可能随地区变化。默认使用美国区。内嵌登录同步成功后会记住检测到的地区。</p>
+              <p>手动修改不会自动重新同步已有数据。</p>
+            </HelpTip>
+          </h3>
+          <div className="muted small">保存后在下次同步时使用。</div>
           <div className="row gap-8 wrap">
-            <select className="select" value={country} onChange={(event) => setCountry(event.target.value)} aria-label="商店地区">
+            <select className="select" style={{ minWidth: 0 }} value={country} onChange={(event) => setCountry(event.target.value)} aria-label="商店地区">
               {!countryKnown && <option value={boot.settings.storeCountry}>{boot.settings.storeCountry}（当前）</option>}
               {COUNTRIES.map(([code, label]) => (
                 <option key={code} value={code}>
@@ -1561,7 +1581,7 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
             </select>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-sm"
               disabled={savingCountry || country === boot.settings.storeCountry}
               onClick={() => void saveCountry(country)}
             >
@@ -1571,17 +1591,31 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
         </div>
 
         <div className="setting-block">
-          <h3>本地数据库</h3>
-          <div className="muted small">
-            所有账号档案、游戏、别名、标记与抽卡历史都存在本机数据库里，不包含 Steam 密码、Cookie 或 API Key 明文。
-          </div>
-          <div className="mono small db-path">{boot.dbPath}</div>
+          <h3>本地数据库
+            <HelpTip label="数据库备份与位置说明" title="数据库备份与隐私">
+              <p>备份含所有档案的 SteamID、游戏库、备注、抽卡历史和同步摘要，也可能包含加密保存的 API Key。不含 Steam 登录密码或登录 Cookie。</p>
+              <p>请保存到私人文件夹，网盘可能自动同步。反馈故障请用诊断报告。</p>
+              <div>本机路径可能含 Windows 用户名，请勿截图分享。</div>
+              <div className="mono small db-path" style={{ color:'var(--text-2)', background:'var(--bg-2)', userSelect:'text' }}>{boot.dbPath}</div>
+            </HelpTip>
+          </h3>
+          <div className="muted small">备份含所有档案，请勿分享。</div>
           <div className="row gap-8 wrap wrap-anywhere">
             <button type="button" className="btn btn-secondary btn-sm" disabled={backingUp} onClick={() => void backup()}>
               <Database size={14} /> {backingUp ? '正在备份……' : '备份数据库……'}
             </button>
             <span className="muted small">应用版本 v{boot.appVersion}</span>
           </div>
+        </div>
+        <div className="setting-block" data-testid="diagnostic-settings">
+          <h3>本机诊断报告
+            <HelpTip label="本机诊断记录说明" title="诊断记录">
+              <p>按档案保留最近 {diagnosticLimit} 条错误。尚未载入档案时单独记录。重启后可查看，也可手动清空。</p>
+              <p>只记录时间、版本、环节和错误码。报告不含账号、密码、密钥或游戏库。抽选器不会自动上传。</p>
+            </HelpTip>
+          </h3>
+          <div className="muted small">先预览，再决定是否导出。</div>
+          <div className="row gap-8 wrap"><DiagnosticButton /></div>
         </div>
       </div>
     </Section>
@@ -1641,7 +1675,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       id="network"
       icon={<Globe size={18} />}
       title="国内网络与代理设置"
-      subtitle="默认自动继承 Windows 系统代理（兼容 Clash / v2ray / 加速器系统代理），也可手动指定 HTTP 或 SOCKS5 代理端口并测试连通性。"
+      subtitle="默认使用 Windows 系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
       right={
         <button
           type="button"
@@ -1841,7 +1875,6 @@ export function SyncSettingsPage({
                     id="steam"
                     icon={<ShieldCheck size={18} />}
                     title="内嵌 Steam 登录同步（支持家庭共享库与个人游戏库）"
-                    subtitle="登录一次后支持后台免弹窗自动刷新；没加入 Steam 家庭的单人账号会自动同步个人游戏库。"
                   >
                     <SteamPanel boot={boot} onChanged={onChanged} />
                   </Section>
@@ -1862,7 +1895,6 @@ export function SyncSettingsPage({
                   id="steam"
                   icon={<ShieldCheck size={18} />}
                   title="内嵌 Steam 登录同步（支持家庭共享库与个人游戏库）"
-                  subtitle="登录一次后支持后台免弹窗自动刷新；没加入 Steam 家庭的单人账号会自动同步个人游戏库。"
                 >
                   <SteamPanel boot={boot} onChanged={onChanged} />
                 </Section>
@@ -1891,7 +1923,6 @@ export function SyncSettingsPage({
               id="scripts"
               icon={<FileCode2 size={18} />}
               title="浏览器备用导出工具（支持家庭库与个人库）"
-              subtitle="书签脚本 / 油猴脚本 / 控制台脚本：无需在本应用登录，在浏览器登录 Steam 商店后一键导出游戏库 JSON。"
             >
               <FallbackScriptsCard />
             </Section>

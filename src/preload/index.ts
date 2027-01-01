@@ -13,6 +13,10 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: SteamPickerApi = {
+  previewDiagnostics: () => ipcRenderer.invoke(IPC.previewDiagnostics),
+  saveDiagnostics: token => ipcRenderer.invoke(IPC.saveDiagnostics, token),
+  clearDiagnostics: token => ipcRenderer.invoke(IPC.clearDiagnostics, token),
+  reportInterfaceError: kind => ipcRenderer.invoke(IPC.reportInterfaceError, kind),
   activityReport:(id,day,unit)=>ipcRenderer.invoke(IPC.activityReport,id,day,unit),
   gameAlmanac:(day)=>ipcRenderer.invoke(IPC.gameAlmanac,day),
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),

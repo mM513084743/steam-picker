@@ -2,7 +2,7 @@
 // ever used to decide what a new package should contain or may remove.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, mkdtempDisposableSync, readdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, lstatSync, mkdtempDisposableSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -13,6 +13,27 @@ const sqlite = 'resources\\app.asar.unpacked\\node_modules\\better-sqlite3\\preb
 // v0.5.9 shipped these extra prebuilds. Never use a wildcard to remove them.
 const previousOnly = ['darwin-arm64','darwin-x64','linux-arm64','linux-x64',
   'linuxmusl-arm64','linuxmusl-x64','win32-arm64'].map(arch => sqlite + arch + '.node');
+
+// The published v0.6.0 Windows build also shipped CI metadata. Only the
+// exact released bytes are disposable. A local build may not contain them.
+const released060 = JSON.parse(readFileSync(new URL('../build/nsis/legacy-0.6.0.json', import.meta.url), 'utf8'));
+
+function previousLayout(seen) {
+  const files = [], dirs = new Set();
+  for (const [relative, digest] of Object.entries(released060)) {
+    const parts = relative.split('/');
+    assert.ok(parts[0] === 'resources' && parts.every(part => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part))
+      && /^[a-f0-9]{64}$/.test(digest), 'Invalid v0.6.0 installation entry');
+    const name = parts.join('\\');
+    if (seen.has(name.toLowerCase())) continue;
+    files.push([name, digest]);
+    for (let n = 1; n < parts.length; n++) {
+      const dir = parts.slice(0, n).join('\\');
+      if (!seen.has(dir.toLowerCase())) dirs.add(dir);
+    }
+  }
+  return { files, dirs:[...dirs] };
+}
 
 async function hash(file) {
   assert.ok(lstatSync(file).isFile(), 'Expected a regular file: ' + file);
@@ -48,10 +69,13 @@ export async function installerManifest(root, uninstaller) {
   }
   files.set(uninstall, await hash(uninstaller));
   const legacy = previousOnly.filter(name => !files.has(name));
+  const old = previousLayout(seen);
   const max = Math.max(...[...files.keys(), ...legacy].map(name => name.length));
+  const oldMax = Math.max(max, ...old.files.map(([name]) => name.length));
   // Include the backslash, the temporary sibling suffix and the terminating NUL.
-  assert.ok(max < 200, 'Installer payload path too long');
-  const lines = ['!define SP_MAX_TARGET ' + (260 - max - 22)];
+  assert.ok(oldMax < 200, 'Installer payload path too long');
+  const lines = ['!define SP_MAX_TARGET ' + (260 - max - 22),
+    '!define SP_MAX_PREVIOUS_060 ' + (260 - oldMax - 22)];
   function each(name, entries) {
     lines.push('!macro ' + name + ' Action');
     for (const entry of entries) lines.push('  !insertmacro ${Action} "' + entry.join('" "') + '"');
@@ -60,6 +84,9 @@ export async function installerManifest(root, uninstaller) {
   each('spDirectories', dirs.map(dir => [dir]));
   each('spPayload', files);
   each('spLegacy', legacy.map(file => [file, '']));
+  each('spOld060Directories', old.dirs.map(dir => [dir]));
+  each('spOld060Files', old.files);
+  each('spOld060Reverse', old.dirs.reverse().map(dir => [dir]));
   each('spReverseDirectories', dirs.reverse().map(dir => [dir]));
   return lines.join('\n') + '\n';
 }
