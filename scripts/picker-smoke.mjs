@@ -1,7 +1,7 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
 import { graphicsArgs, checkGraphics, checkPouchEdges, captureHiddenWindow, captureFailure } from './picker-graphics.mjs';
-import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
+import { accountFixture, checkAccounts, checkPickerAudit, validateAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -16,11 +16,7 @@ if (critical) {
   assert.equal(process.argv.length, 3, '--critical uses a development-only test entry');
   process.env.PICKER_AUDIT = 'modes,journal,pool,draft,history';
 }
-// The wall needs its own 18-cover fixture and exits after the geometry checks.
-const audit = process.env.PICKER_AUDIT;
-if (audit !== 'wall' && (process.env.PICKER_WALL_LAPS !== undefined ||
-    audit?.split(',').some(item => item.trim() === 'wall')))
-  throw Error('请单独运行 PICKER_AUDIT=wall，其他用例另行运行。');
+validateAudit(process.env);
 const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
 const { executablePath, packaged } = target;
 // Output belongs to the caller. Only the fresh profile created below is disposable.

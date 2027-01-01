@@ -138,7 +138,6 @@ async function checkFallbacks({ w, btn, dir, load, shot, other }, wall, checkSta
 export async function checkPosterWall(ctx) {
   const { w, app, load, shot, bootPicker } = ctx;
   const laps = Number(process.env.PICKER_WALL_LAPS ?? 0);
-  assert.ok(Number.isSafeInteger(laps) && laps >= 0, 'Invalid PICKER_WALL_LAPS');
   const resize = pickerResize(app, w);
   const before = (await load()).history;
   const ids = await w.evaluate(async () => (await window.steamPicker.getLibrary()).games.map(g => g.appid));

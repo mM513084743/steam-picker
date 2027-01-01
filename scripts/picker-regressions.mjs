@@ -7,6 +7,24 @@ const account = '76561197960265729';
 const other = '76561197960265730';
 const gameId = 383870;
 
+// Validate before launching. Unknown names used to run just the shared setup and report success.
+export function validateAudit({ PICKER_AUDIT: audit, PICKER_WALL_LAPS: laps }) {
+  if (audit === 'wall') {
+    if (laps !== undefined && !(Number.isSafeInteger(Number(laps)) && Number(laps) > 0))
+      throw Error('PICKER_WALL_LAPS 应为正整数，省略时只做快速检查。');
+    return;
+  }
+  const cases = audit ? audit.split(',') : [];
+  if (laps !== undefined || cases.some(key => key.trim() === 'wall'))
+    throw Error('请单独运行 PICKER_AUDIT=wall，其他用例另行运行。');
+  if (audit === '1') return;
+  const supported = ['print', 'modes', 'journal', 'pool', 'draft', 'visual', 'immersive', 'group',
+    'history', 'flip', 'undo', 'focus', 'backs', 'scene', 'alias', 'ownership'];
+  for (const key of cases) {
+    if (!supported.includes(key)) throw Error('无法识别的 PICKER_AUDIT 用例 ' + JSON.stringify(key));
+  }
+}
+
 export function accountFixture(dir) {
   const folder = path.join(dir, 'test-steam', 'config');
   fs.mkdirSync(folder, { recursive: true });

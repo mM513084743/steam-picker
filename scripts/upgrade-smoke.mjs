@@ -6,7 +6,9 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
+import { desktopTarget } from './picker-target.mjs';
 
 // A trailing backslash escapes the closing quote of a Windows Electron argument.
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -250,6 +252,13 @@ function checkRollback(old, current, dir, source, seed) {
   console.log('PASS pre-removal recovery and v0.5.9 round trip of dynamic group and legacy edits');
 }
 
+const { values: { desktop, journal } } = parseArgs({
+  options: { desktop: { type: 'boolean' }, journal: { type: 'boolean' } },
+});
+if (!desktop && process.env.PICKER_UPGRADE_EXE !== undefined)
+  throw Error('指定 PICKER_UPGRADE_EXE 时请加 --desktop，以验证该程序。');
+const target = desktop ? desktopTarget(process.env.PICKER_UPGRADE_EXE) : undefined;
+
 // Keep bundled modules under the checkout for native dependency resolution.
 const workspace = fs.mkdtempSync(path.join(root, '.tmp-upgrade-'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-upgrade-'));
@@ -263,14 +272,14 @@ try {
   const old = await compile(workspace, previous);
   const current = await compile(workspace);
   await upgrade(old, current, dir, 10000);
-  if (process.argv.includes('--journal')) {
+  if (journal) {
     assert.equal(JSON.parse(oldSource(beforeJournal, 'package.json')).version, '0.6.0');
     const { checkJournalUpgrade } = await import('./upgrade-journal.mjs');
     await checkJournalUpgrade(await compile(workspace, beforeJournal), current, dir);
   }
-  if (process.argv.includes('--desktop')) {
+  if (target) {
     const { checkDesktopUpgrade } = await import('./upgrade-desktop.mjs');
-    await checkDesktopUpgrade(root, dir);
+    await checkDesktopUpgrade(root, dir, target);
   }
 } catch (error) {
   failures.push(error);

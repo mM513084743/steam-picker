@@ -1,7 +1,7 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
 import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
-import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
+import { verifyDesktopTarget } from './picker-target.mjs';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,8 +32,7 @@ async function diagnose(app, session, label) {
   }));
 }
 
-export async function checkDesktopUpgrade(root, dir) {
-  const target = desktopTarget(process.env.PICKER_UPGRADE_EXE);
+export async function checkDesktopUpgrade(root, dir, target) {
   const { executablePath, packaged } = target;
   const rounds = Number(process.env.PICKER_UPGRADE_DRAWS || 8);
   // Two thousand draws expose 9,500 cards, still within one 10k round.

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const { desktopTarget, verifyDesktopTarget } = require('../scripts/picker-target.mjs');
@@ -31,7 +31,10 @@ it('仅省略路径时使用开发环境，错误参数不能改测其他程序'
 
 it('启动和重启分别核对运行文件、打包状态、版本和隔离档案', async () => {
   const target = desktopTarget(process.execPath);
+  // A mock instance must not print a packaged smoke pass in the full verification log.
+  using log = vi.spyOn(console, 'log').mockImplementation(() => {});
   await verifyDesktopTarget(instance(), target, profile);
+  expect(log).toHaveBeenCalledWith('PASS desktop target', 'packaged', version);
   await expect(verifyDesktopTarget(instance({ exe: resolve('package.json') }), target, profile))
     .rejects.toThrow(/desktop executable/);
   await expect(verifyDesktopTarget(instance({ isPackaged: false }), target, profile))
@@ -54,23 +57,45 @@ it.each([
   expect(result.stderr).toContain('单独运行 PICKER_AUDIT=wall');
 }, 15000);
 
-it.each(['minimal-smoke', 'picker-smoke'])('%s 在创建档案前拒绝不存在的应用路径', name => {
+it.each([
+  { script: 'picker-smoke', args: [], audit: 'pool,jouranl', expected: /PICKER_AUDIT.*jouranl/ },
+  { script: 'picker-smoke', args: [], audit: 'wall', laps: '0', expected: /PICKER_WALL_LAPS.*正整数/ },
+  { script: 'upgrade-smoke', args: ['--jouranl'], expected: /Unknown option.*--jouranl/ },
+  { script: 'upgrade-smoke', args: ['--journal'], expected: /PICKER_UPGRADE_EXE.*--desktop/ },
+])('$script 在启动前拒绝拼错或漏掉的专项参数 $args', ({ script, args, audit, laps, expected }) => {
+  const result = spawnSync(process.execPath, [resolve('scripts', script + '.mjs'), ...args], {
+    env: {
+      ...process.env, PICKER_HEADLESS: '1', PICKER_AUDIT: audit, PICKER_WALL_LAPS: laps,
+      PICKER_UPGRADE_EXE: process.execPath,
+    },
+    encoding: 'utf8', windowsHide: true, timeout: 10000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(expected);
+  expect(result.stdout).not.toContain('PASS');
+}, 15000);
+
+it.each(['minimal-smoke', 'picker-smoke', 'upgrade-smoke'])('%s 在创建档案前拒绝不存在的应用路径', name => {
   const dir = mkdtempSync(join(tmpdir(), 'picker-target-'));
   try {
     const output = join(dir, 'shots');
     const missing = join(dir, '空 目录', 'missing-app.exe');
-    const result = spawnSync(process.execPath, [resolve('scripts', name + '.mjs'), missing], {
+    const upgrade = name === 'upgrade-smoke';
+    const result = spawnSync(process.execPath, [resolve('scripts', name + '.mjs'), upgrade ? '--desktop' : missing], {
       env: {
         ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, SMOKE_KEEP: '1',
         PICKER_OUTPUT: output, PICKER_HEADLESS: '1', PICKER_AUDIT: '', PICKER_WALL_LAPS: undefined,
+        PICKER_UPGRADE_EXE: upgrade ? missing : undefined,
       },
       encoding: 'utf8', windowsHide: true, timeout: 10000,
     });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/ENOENT.*missing-app\.exe/);
+    expect(result.stdout).not.toContain('PASS');
     expect(existsSync(output)).toBe(false);
-    expect(readdirSync(dir).filter(name => /^(?:steam-picker-|picker-minimal-)/.test(name))).toEqual([]);
+    expect(readdirSync(dir).filter(name => /^(?:steam-picker-|picker-minimal-|picker-upgrade-)/.test(name))).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
