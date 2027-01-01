@@ -169,7 +169,7 @@ export function HistoryCalendar({
               onClick={() => onSelect('')}
             >
               <RotateCcw size={12} aria-hidden="true" />
-              <span>查看全部</span>
+              <span>查看整月</span>
             </button>
           )}
         </div>
@@ -178,7 +178,7 @@ export function HistoryCalendar({
       {/* Monthly summary (per-batch counts) */}
       <div className="hc-summary" aria-label="本月批次汇总" aria-busy={days === undefined} data-testid="history-cal-summary">
         <div className="hc-stat">
-          <span className="hc-stat-label">本月抽卡</span>
+          <span className="hc-stat-label">本月抽卡批次</span>
           <strong className="hc-stat-val">{days ? summary.draws : '—'}</strong>
         </div>
         <div className="hc-stat">
@@ -272,7 +272,7 @@ export function HistoryCalendar({
           <button
             type="button"
             className="hc-selected-close"
-            aria-label="清除日期筛选，显示全部记录"
+            aria-label="清除日期筛选，显示所选月份的记录"
             onClick={() => onSelect('')}
           >
             <X size={13} aria-hidden="true" />
@@ -301,8 +301,8 @@ export function HistoryCalendar({
             多
           </span>
           <HelpTip label="日历统计说明" title="日历统计说明">
-            <p>汇总按批次统计；“发起启动”仅指在本应用内发起启动请求的批次，不代表实际游玩记录。</p>
-            <p>再次点击已选日期或点上方“查看全部”即可恢复显示全部历史。</p>
+            <p>汇总按批次统计。「发起启动」只记录在本应用内请求启动的批次，不代表游戏已运行。</p>
+            <p>再次点击已选日期或点「查看整月」，即可显示所选月份的记录。</p>
           </HelpTip>
         </div>
       </div>

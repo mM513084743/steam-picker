@@ -7,9 +7,19 @@ if (!process.env.STEAM_PICKER_USER_DATA || process.env.STEAM_PICKER_TEST_ART !==
 
 const fixture = globalThis.pickerFixture = { writes: [] };
 const register = ipcMain.handle.bind(ipcMain);
+const pending = new Set(['picker:command', 'picker:activity-report', 'picker:almanac']);
 ipcMain.handle = (channel, handler) => {
-  if (channel !== 'picker:command') return register(channel, handler);
-  ipcMain.handle = register;
+  if (!pending.delete(channel)) return register(channel, handler);
+  if (!pending.size) ipcMain.handle = register;
+  if (channel !== 'picker:command') {
+    return register(channel, (...args) => {
+      if (fixture.rejectNext === channel) {
+        fixture.rejectNext = null;
+        throw Error('模拟读取失败');
+      }
+      return handler(...args);
+    });
+  }
   return register(channel, async (event, id, command) => {
     const op = command?.op;
     if (['batch', 'prefs', 'choose', 'locks', 'launch'].includes(op)) fixture.writes.push(op);

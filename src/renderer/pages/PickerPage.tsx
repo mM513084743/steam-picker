@@ -1042,9 +1042,9 @@ function Picker({
         ) : poster ? (
           <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={collections}
             games={featured} count={nextPool.length} countLabel={countLabel} date={today} busy={busy}
-            onPool={switchPool} onApply={value => apply(value, false)} onOpen={open}
+            onPool={switchPool} onApply={apply} onOpen={open}
             context={
-              lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，切换卡池或更改抽卡条件将开始新一轮</span>
+              lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，抽卡条件变化时开始新一轮</span>
                 : !cards.length && pos >= 0 ? <>
                     <span>本批已没有可选游戏</span>
                     {pos > 0 && <button onClick={() => visit(pos - 1)}>上一批</button>}
@@ -1399,7 +1399,7 @@ function Picker({
               games={candidates}
               meta={meta}
               now={now}
-              apply={value => apply(value, tab !== 'scenes' && almanacActive)}
+              apply={(value, pickedScene) => apply(value, almanacActive && !pickedScene)}
               onDraw={value => drawNow(value.size, value)}
               drawBusy={busy || revealing}
               locks={activeLocks}

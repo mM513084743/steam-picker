@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Snowflake, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../core/batch';
 import { lastStoredDay, reportPeriod, type ReportUnit } from '../../core/reportPeriod';
@@ -44,6 +44,7 @@ export function reportWindow(day: string, unit: ReportUnit, today: string) {
 export function HistoryReport({ profile, today, ...actions }: Props) {
   const [unit, setUnit] = useState<ReportUnit>('week');
   const [cursor, setCursor] = useState<string>();
+  const activePeriod = useRef<HTMLButtonElement>(null);
   const day = cursor && cursor < today ? cursor : today;
   const { previous, next, label } = reportWindow(day, unit, today);
   return (
@@ -51,7 +52,7 @@ export function HistoryReport({ profile, today, ...actions }: Props) {
       <div className="hr-head">
         <div className="hr-switch" role="group" aria-label="选择回顾周期">
           {units.map(([key, text]) =>
-            <button key={key} aria-pressed={unit === key} onClick={() => {
+            <button key={key} ref={unit === key ? activePeriod : undefined} aria-pressed={unit === key} onClick={() => {
               setUnit(key);
               setCursor(undefined);
             }}>{text}</button>)}
@@ -69,7 +70,8 @@ export function HistoryReport({ profile, today, ...actions }: Props) {
           </button>
         </div>
       </div>
-      <ReportPage key={[profile, unit, day].join('/')} {...actions} profile={profile} day={day} unit={unit} />
+      <ReportPage key={[profile, unit, day].join('/')} {...actions} profile={profile} day={day} unit={unit}
+        focusPeriod={() => activePeriod.current?.focus({ preventScroll: true })} />
     </section>
   );
 }
@@ -92,8 +94,8 @@ export function loadReport({ profile, day, unit }: Query, deliver: (result: Resu
 }
 
 // Keying the page by the entire query also clears the old profile's view
-// before paint. Retrying leaves the navigation controls mounted and focused.
-function ReportPage({ profile, day, unit, ...actions }: Query & Actions) {
+// before paint. Focus a persistent control before removing the retry button.
+function ReportPage({ profile, day, unit, focusPeriod, ...actions }: Query & Actions & { focusPeriod: () => void }) {
   const [result, setResult] = useState<Result>();
   const [attempt, retry] = useState(0);
   // The drawer may have been opened while a choice or launch was still saving.
@@ -102,7 +104,11 @@ function ReportPage({ profile, day, unit, ...actions }: Query & Actions) {
   if ('error' in result) return (
     <div className="hr-card hr-blank" role="alert">
       回顾读取失败 · {result.error}
-      <button onClick={() => { setResult(undefined); retry(n => n + 1); }}>重试</button>
+      <button type="button" onClick={() => {
+        focusPeriod();
+        setResult(undefined);
+        retry(n => n + 1);
+      }}>重试</button>
     </div>
   );
   return <ReportBody {...actions} report={result.data} day={day} />;
@@ -112,7 +118,7 @@ function Funnel({ totals }: Pick<Report, 'totals'>) {
   const steps = [
     ['抽到新卡', totals.newCards, '张', '覆盖 ' + totals.drawnGames + ' 款'],
     ['拍板选定', totals.choices, '次', '定下 ' + totals.chosenGames + ' 款'],
-    ['发起启动', totals.launchRequests, '次', '涉及 ' + totals.requestedGames + ' 款 · 仅记发起'],
+    ['发起启动', totals.launchRequests, '次', '涉及 ' + totals.requestedGames + ' 款'],
   ] as const;
   const max = Math.max(1, totals.newCards, totals.choices, totals.launchRequests);
   return (
@@ -123,6 +129,7 @@ function Funnel({ totals }: Pick<Report, 'totals'>) {
           <span className="hr-note">{note}</span>
           <i aria-hidden="true"><i style={{ width: n / max * 100 + '%' }} /></i>
         </div>)}
+      <span className="hr-note">仅记发起的请求，不代表游戏已运行。</span>
     </div>
   );
 }
@@ -229,6 +236,7 @@ function LuckyStamp({ luckiest, day, onCalendar }: Pick<Report, 'luckiest'> & Ca
         {lunar && <span className="hr-note">农历{lunarDate(lunar)} · {lunar.officer}日</span>}
         <div className="hr-badges">{(['UR', 'SSR', 'SR'] as const).map((grade, i) =>
           <span key={grade} data-slice={i}>{grade} {luckiest[grade]}</span>)}</div>
+        <span className="hr-note">依次比较 UR、SSR、SR 张数，持平时取最早一天。</span>
         {luckiest.day >= firstDay && <button onClick={() => onCalendar(luckiest.day, true)}>翻看当天日历 →</button>}
       </> : <>
         <span className="hr-note">本期暂无 SR 及以上记录</span>
@@ -288,7 +296,7 @@ export function ReportBody({ report, day, custom, onCalendar, onDaily, busy, ...
     <div className="hr-card hr-blank">
       <h3>这一页还空着</h3>
       <span>本机该周期暂无抽卡记录，不代表你在 Steam 上没玩过游戏。</span>
-      <button disabled={busy} onClick={onDaily}>去「日课宜忌」抽一发</button>
+      <button disabled={busy} onClick={onDaily}>打开「日课宜忌」</button>
       <SnapshotNotes observations={observations} />
     </div>
   );
@@ -299,7 +307,7 @@ export function ReportBody({ report, day, custom, onCalendar, onDaily, busy, ...
         <section className="hr-card hr-stamp hr-ice">
           <h3><Snowflake aria-hidden="true" />吃灰破冰</h3>
           <div><strong>{starts.length}</strong> 款 <b>0h → 开玩</b></div>
-          <span className="hr-note">基于本地快照观测</span>
+          <span className="hr-note">本机首次记录到游玩时长从零开始增加</span>
         </section>
       </div>
       <div className="hr-pair">
@@ -309,7 +317,7 @@ export function ReportBody({ report, day, custom, onCalendar, onDaily, busy, ...
       </div>
       <div className="hr-pair hr-collections">
         <Distribution title="最爱逛的卡池" unit="批" rows={sceneSlices(scenes, custom)}
-          note={unattributedSceneCards ? '另有旧版未归因情景卡 ' + unattributedSceneCards + ' 张' : undefined} />
+          note={'按有新卡的批次数统计。' + (unattributedSceneCards ? '另有旧版未归因情景卡 ' + unattributedSceneCards + ' 张。' : '')} />
         <section className="hr-card">
           <h3>赛博忏悔常客</h3>
           {oftenPassed.length ? <GameRows rows={oftenPassed} {...games} /> :

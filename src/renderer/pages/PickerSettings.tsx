@@ -65,7 +65,7 @@ export function Settings({
   games: GameView[];
   store: PickState;
   now: number;
-  apply: (p: Preferences) => void;
+  apply: (p: Preferences, pickedScene?: boolean) => void;
   onDraw: (p: Preferences) => void;
   drawBusy: boolean;
   locks: number[];
@@ -75,6 +75,8 @@ export function Settings({
   const [p, set] = useState(initial),
     [search, find] = useState(''),
     [editing, edit] = useState<Scenario | null>(null);
+  // Both full-library posters use 'any'. Only an explicit scene choice selects the ordinary poster.
+  const [pickedScene, setPickedScene] = useState(false);
   const [advanced, advancedMode] = useState(false);
   const size = p.size < 2 ? 4 : p.size;
   const f = p.filters;
@@ -90,7 +92,7 @@ export function Settings({
   const chosenTags = new Set([...f.tagIds, ...f.excludeTagIds]);
   const available = meta.tags.filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()));
   const active = currentScene(p);
-  const choose = (s: Scenario) => apply({ ...p, scene: s.id, size: s.size || p.size });
+  const choose = (s: Scenario) => apply({ ...p, scene: s.id, size: s.size || p.size }, true);
   const start = (s: Scenario, copy = true) =>
     edit({ ...s, id: copy ? crypto.randomUUID() : s.id, name: copy ? s.name + ' 副本' : s.name });
   const update = (patch: Partial<Scenario>) => editing && edit({ ...editing, ...patch });
@@ -107,7 +109,8 @@ export function Settings({
   const [title, setTitle] = useState('');
   const scope = p.scope ?? { include: [], exclude: [], all: false };
   const ids = [...scope.include, ...scope.exclude];
-  const reset = () =>
+  const reset = () => {
+    setPickedScene(false);
     put({
       filters: emptyFilters,
       minScore: undefined,
@@ -116,6 +119,7 @@ export function Settings({
       scope: undefined,
       goal: 'any',
     });
+  };
   return (
     <>
       {tab === 'filters' && (
@@ -124,14 +128,14 @@ export function Settings({
           <details>
             <summary>为什么有 {games.length - preview.items.length} 款不参与？</summary>
             <p>暂停推荐 {preview.snoozed} 款 · 冷却中 {preview.blocked} 款 · 其他筛选和游戏状态限制 {games.length - preview.items.length - preview.snoozed - preview.blocked} 款</p>
-            <p>应用筛选后开始新一轮，已抽过的游戏可再次出现。</p>
+            <p>筛选条件变化时开始新一轮，已抽过的游戏可再次出现。</p>
           </details>
           <div className="pk-tags">
             {[...builtins, ...p.custom].map((s) => (
               <button
                 className={p.scene === s.id ? 'marked' : ''}
                 key={s.id}
-                onClick={() => put({ scene: s.id })}
+                onClick={() => { setPickedScene(true); put({ scene: s.id }); }}
               >
                 {s.name}
               </button>
@@ -738,11 +742,11 @@ export function Settings({
           className="pk-primary"
           disabled={!!editing && !editing.name.trim()}
           onClick={() => {
-            if (!editing) return apply(p);
+            if (!editing) return apply(p, pickedScene);
             const custom = p.custom.some((s) => s.id === editing.id)
               ? p.custom.map((s) => (s.id === editing.id ? editing : s))
               : [...p.custom, editing];
-            apply({ ...p, custom, scene: editing.id, size: editing.size || p.size });
+            apply({ ...p, custom, scene: editing.id, size: editing.size || p.size }, true);
           }}
         >
           {editing ? '保存并应用' : tab === 'filters' ? '应用筛选' : '保存设置'}

@@ -68,10 +68,15 @@ describe('日课与回顾共用本地日历日', () => {
     expect(unavailable).toContain('黄历暂不可用，仍可正常抽卡');
     expect(unavailable).toContain('完整黄历与概率');
     expect(unavailable).not.toContain('1901');
+    expect(unavailable).not.toContain('点「宜」');
     const data = gameAlmanac('2027-01-01');
+    expect(slip(data)).toContain('宜忌不改概率，点「宜」只换池');
     const buttons = slip(data, true).match(/<button[^>]+aria-description="切换到该卡池，不会直接抽卡"[^>]*>/g);
     expect(buttons).toHaveLength(data.recommended.length);
-    for (const button of buttons!) expect(button).toContain('disabled');
+    for (const button of buttons!) {
+      expect(button).toContain('disabled');
+      expect(button).toContain('title="切换到该卡池，不会直接抽卡"');
+    }
   });
 
   it('日期必须是真实公历日，日历签条范围外仍允许返回首池', () => {
@@ -81,7 +86,8 @@ describe('日课与回顾共用本地日历日', () => {
       const slip = renderToStaticMarkup(createElement(CalendarSlip, {
         day: key, selected: true, busy: false, onDaily: vi.fn(),
       }));
-      expect(slip).toContain('看今日首池');
+      expect(slip).toContain('看今日的「日课宜忌」');
+      expect(slip).toContain('该日期超出黄历范围');
       expect(slip).not.toContain('正在读取');
     }
   });

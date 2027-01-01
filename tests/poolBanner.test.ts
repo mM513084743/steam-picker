@@ -41,7 +41,7 @@ describe('海报与卡池目录', () => {
     const decorations: Record<PoolId, string[]> = {
       any: ['art-ornament', '归藏'], stock: ['逾期未玩', 'BILL #00H · PAID IN FULL · 立即兑现'],
       relax: ['breeze-svg', '悠然'], story: ['ink-mount', '入戏'], fast: ['slash-svg', '高能'],
-      brain: ['art-frame', 'SEC·06', 'SOLVER'], daily_fortune: ['diamond-bg', '大吉'],
+      brain: ['art-frame', 'SEC·06', 'SOLVER'], daily_fortune: ['diamond-bg'],
       custom_collection: ['wax-seal', '亲选'], explore: ['compass-svg'], build: ['hazard-bar'],
       round: ['inf-badge', '∞'], rediscover: ['film-strip'], coop: ['CO-OP ×4'],
       ready: ['ready-dot', 'READY'], hard: ['ember-line'],
@@ -57,6 +57,7 @@ describe('海报与卡池目录', () => {
       expect(motif).toMatch(/<(path|rect|circle) /);
       const title = renderToStaticMarkup(createElement(PoolTitle, { id, name: copy.name }));
       expect(title).toContain('>' + copy.name + '</h2>');
+      if (id === 'daily_fortune') expect(title).not.toMatch(/talisman|大吉/);
       for (const mark of decorations[id]) expect(title).toContain(mark);
       expect(art.label).toMatch(/^[A-Z &]+$/);
       labels.add(art.label);
@@ -138,6 +139,22 @@ describe('海报与卡池目录', () => {
       expect(odds(true)).toContain('闭日也可正常抽卡');
       expect(odds(false)).not.toContain('今日完整黄历');
       expect(odds(true).split('pool-disclosure')[1]).toEqual(odds(false).split('pool-disclosure')[1]);
+    }
+  });
+
+  it.each([
+    [false, '本轮剩余', 15, '智能加权'],
+    [true, '新一轮可抽', 18, '完全随机'],
+  ] as const)('日课摘要与普通全库共用实际方式和数量 %s %s', (equal, countLabel, count, mode) => {
+    const { pools } = poolDirectory(games, groups);
+    for (const current of pools.slice(0, 2)) {
+      const html = renderToStaticMarkup(createElement(PoolBanner, {
+        pools, current, prefs: { ...defaults(), equal }, quotes: createQuoteRotator(),
+        games: [], groups, busy: false, count, countLabel, date: '2027-01-01',
+        onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null,
+      }));
+      expect(html).toContain(mode + ' · ' + countLabel + ' <b>' + count + '</b> 款');
+      expect(html.match(/class="bl-count"/g)).toHaveLength(1);
     }
   });
 

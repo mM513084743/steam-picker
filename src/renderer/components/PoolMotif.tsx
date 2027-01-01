@@ -127,7 +127,7 @@ const titles: Record<PoolId, (heading: ReactNode, officer?: string) => ReactNode
       <rect x="14" y="14" width="52" height="52" transform="rotate(45 40 40)" fill="#b42318" stroke="#fde047" strokeWidth="1.5" opacity="0.72" />
     </svg>
     {heading}
-    <span aria-hidden="true" className="talisman">{officer ? officer + '日' : '大吉'}</span>
+    {officer && <span aria-hidden="true" className="talisman">{officer}日</span>}
   </>,
   custom_collection: heading => <>
     <svg aria-hidden="true" className="wax-seal" viewBox="0 0 50 50" fill="none">

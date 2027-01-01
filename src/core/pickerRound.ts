@@ -7,8 +7,9 @@ import { localDay, rollRarity } from './cardRarity';
 
 // Switching the number of cards or their presentation never resets locks or the round.
 export function drawRules(cfg: Preferences) {
-  const { lowPerf, sound, motion, pack, revealSpeed, foilMode, backdrop, custom, plans, badge, size, ...other } = cfg;
-  return JSON.stringify([other, currentScene(cfg)]);
+  // A saved shortcut can omit its default goal in JSON. Both forms use the scene's own goal.
+  const { lowPerf, sound, motion, pack, revealSpeed, foilMode, backdrop, custom, plans, badge, size, goal = 'any', ...other } = cfg;
+  return JSON.stringify([other, goal, currentScene(cfg)]);
 }
 
 // Preview and submit must agree on which old cards the new rules still allow.

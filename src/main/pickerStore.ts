@@ -185,7 +185,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           throw Error('这一批已经失效，请重新抽卡');
         if (b.almanacDay !== undefined && (b.scene.id !== 'any' || !allowsAlmanac(b.options) ||
             !Number.isSafeInteger(b.at) || b.almanacDay !== localDay(new Date(b.at * 1000))))
-          throw Error('日课日期与本批抽卡记录不符，请重新抽卡');
+          throw Error('日课日期与本批抽卡记录不符，请检查系统日期和时区后重新打开应用。');
         if (cmd.prefs !== undefined) savePreferences(cmd.prefs);
         // The user can draw just before midnight and the IPC can arrive just after.
         // Use the same instant as the daily quote for the batch and all its views.

@@ -62,6 +62,16 @@ describe('历史日历的本地月份与手动定位', () => {
     expect(feb.html).not.toContain('这段时间没有抽卡记录');
   });
 
+  it('清除单日筛选只回到所选月份，按钮与无障碍说明范围一致', () => {
+    const page = drawer(calendarView('2026-12-31', true), '2027-02-01');
+    expect(page.html).toContain('本月抽卡批次');
+    expect(page.html).toContain('查看整月');
+    expect(page.html).toContain('清除日期筛选，显示所选月份的记录');
+    expect(page.html).not.toContain('显示全部记录');
+    page.grid.onSelect('');
+    expect(page.cursor()).toMatchObject({ tab:'calendar', month:'2026-12', date:'', offset:0 });
+  });
+
   it('手选月份、日期、回顾定位和翻页跨月重开仍保留，回到本月后重新跟随', () => {
     const view: View = { ...initialHistoryView(), tab: 'calendar' };
     const first = drawer(view, today, { profile: 1, view, month: '2027-01', archive: { data: { ...empty, more: true } } });

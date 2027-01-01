@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Batch, type Item, type PickState } from '../src/core/batch';
 import {
-  advanceRound, applyBatch, planDraw, rankDrawDraft, restorePreferences, roundPool, sampleWithLocks, visibleBatch,
+  advanceRound, applyBatch, drawRules, planDraw, rankDrawDraft, restorePreferences, roundPool, sampleWithLocks, visibleBatch,
 } from '../src/core/pickerRound';
 import { makeGame } from './helpers';
 
@@ -31,6 +31,15 @@ describe('带锁卡保存偏好并抽卡', () => {
     expect(next.shown).toEqual([4, 5]);
     expect(cards.map(i => i.id)).toEqual([1, 2, 3]);
     expect(recent).toEqual({ 1: { view: now }, 2: { view: now }, 3: { view: now } });
+  });
+
+  it('快捷组合省略默认目标时沿用本轮，真正更换目标或情景时重开', () => {
+    const stored = JSON.parse(JSON.stringify({ ...original, goal: undefined }));
+    expect(drawRules(stored)).toBe(drawRules({ ...original, goal: 'any' }));
+    expect(drawRules(stored)).not.toBe(drawRules({ ...original, goal: 'new' }));
+    expect(drawRules(stored)).not.toBe(drawRules({ ...original, scene: 'story' }));
+    const next = rankDrawDraft(library, stored, { ...stored, goal: 'any' }, store, now, [1, 2]);
+    expect(next.locks).toEqual([1, 2]);
   });
 
   it('只改张数、外观或权重时，不因锁卡自身已展示而取消锁定', () => {

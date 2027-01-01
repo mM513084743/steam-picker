@@ -25,6 +25,16 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
 
   await bootPicker({ scene:'any', pack:'forest', equal:true, lowPerf:true, cooling:'off', votes:{} });
   const before = (await load()).history.length;
+  const expectFailure = op => app.evaluate((_, op) => { globalThis.pickerFixture.rejectNext = op; }, op);
+  await w.locator('.al-today .al-date').waitFor();
+  await expectFailure('picker:almanac');
+  await w.reload();
+  await w.locator('.al-today [role="status"]').filter({ hasText:'黄历暂不可用' }).waitFor();
+  assert.equal(await w.locator('.pool-banner .talisman, .al-today .al-line button').count(), 0);
+  assert.match(await w.locator('.al-today .bl-count').innerText(), /完全随机/);
+  assert.ok(await btn('完整黄历与概率').isEnabled());
+  console.log('PASS almanac failure hides suggestions and seal, keeps draw summary and odds');
+
   const next = btn('下一个卡池');
   await w.locator('.pool-banner[data-pool="daily_fortune"]').waitFor();
   await next.click();
@@ -93,7 +103,21 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   }
   console.log('PASS switching all six themes preserves the current cards, grades and history');
 
-  const expectFailure = op => app.evaluate((_, op) => { globalThis.pickerFixture.rejectNext = op; }, op);
+  await btn('抽卡历史').click();
+  await btn('回顾').click();
+  await w.locator('.hr-funnel').waitFor();
+  await expectFailure('picker:activity-report');
+  await btn('本月').press('Enter');
+  await w.locator('.hr-blank[role="alert"]').filter({ hasText:'模拟读取失败' }).waitFor();
+  await btn('重试').press('Enter');
+  await w.locator('.hr-funnel').waitFor();
+  assert.ok(await btn('本月').evaluate(el => el === document.activeElement), 'Retry should focus the selected unit');
+  await btn('最近记录').click();
+  await w.keyboard.press('Escape');
+  await w.locator('dialog:modal').waitFor({ state:'hidden' });
+  assert.deepEqual((await load()).history, saved.history);
+  console.log('PASS failed monthly report, keyboard retry and preserved period focus');
+
   const current = saved.history[0];
   const originalIds = current.items.map(item => item.id);
   const card = w.getByTestId('pick-card');

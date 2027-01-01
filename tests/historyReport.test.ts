@@ -1,4 +1,4 @@
-import { createElement, useState } from 'react';
+import { createElement, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtins } from '../src/core/batch';
@@ -12,7 +12,7 @@ import { makeGame } from './helpers';
 
 vi.mock('react', async original => {
   const react = await original<typeof import('react')>();
-  return { ...react, useState: vi.fn(react.useState) };
+  return { ...react, useState: vi.fn(react.useState), useRef: vi.fn(react.useRef) };
 });
 
 afterEach(() => {
@@ -74,11 +74,15 @@ describe('回顾的本地日期与纯公历翻页', () => {
     const nextPage = (today: string, cursor?: string) => {
       const setCursor = vi.fn();
       vi.mocked(useState).mockReturnValueOnce([unit, vi.fn()]).mockReturnValueOnce([cursor, setCursor]);
+      const focus = vi.fn();
+      vi.mocked(useRef).mockReturnValueOnce({ current: { focus } });
       const view = HistoryReport({
         profile: 1, today, custom: [], byId: new Map(), busy: false,
         onCalendar: vi.fn(), onDetail: vi.fn(), onDaily: vi.fn(),
       });
       const [head, page] = view.props.children;
+      page.props.focusPeriod();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
       const next = head.props.children[1].props.children[2];
       if (!next.props.disabled) next.props.onClick();
       return { query: page.props.day, setCursor };
@@ -99,7 +103,7 @@ describe('回顾的本地日期与纯公历翻页', () => {
       expect(supportsAlmanac(key)).toBe(false);
       expect(renderToStaticMarkup(createElement(CalendarSlip, {
         day: key, selected: true, busy: false, onDaily: vi.fn(),
-      }))).toContain('黄历支持 1901 至 2100 年');
+      }))).toContain('该日期超出黄历范围（1901–2100 年）');
     }
     const leap = gameAlmanac('2025-07-26');
     expect(lunarDate(leap)).toBe('闰六月初二');
@@ -123,10 +127,12 @@ describe('回顾手账', () => {
   it('四项全空才显示空页，启动与快照破冰独立于抽卡计数', () => {
     const r = fixture();
     expect(render(r)).toContain('本机该周期暂无抽卡记录，不代表你在 Steam 上没玩过游戏');
-    expect(render(r)).toContain('去「日课宜忌」抽一发');
+    expect(render(r)).toContain('打开「日课宜忌」');
+    expect(render(r)).not.toContain('抽一发');
     for (const key of ['choices', 'launchRequests', 'newCards'] as const) {
       const html = render({ ...r, totals: { ...r.totals, [key]: 1 } });
-      expect(html).toContain('仅记发起');
+      expect(html).toContain('仅记发起的请求，不代表游戏已运行');
+      expect(html).toContain('本机首次记录到游玩时长从零开始增加');
       expect(html).toContain('本期暂无 SR 及以上记录');
       expect(html).toContain('打开月历看看');
       expect(html).not.toContain('翻看当天日历');
@@ -160,6 +166,19 @@ describe('回顾手账', () => {
     }
   });
 
+  it('只单列前五个卡池，其余按批次合并，新卡张数不参与占比', () => {
+    const r = fixture();
+    r.totals.newCards = 9;
+    r.scenes = ['daily_fortune', 'any', 'brain', 'fast', 'relax', 'stock', 'story']
+      .map((scene, i) => ({ scene, batches: 1, cards: i === 0 ? 3 : 1 }));
+    const html = render(r);
+    expect(html).toContain('日课宜忌 1 批，占 14.3%');
+    expect(html).toContain('其他卡池 2 批，占 28.6%');
+    expect(html).not.toContain('纸上山河');
+    r.scenes = r.scenes.slice(0, 5);
+    expect(render(r)).not.toContain('其他卡池');
+  });
+
   it('未知等级、缺情景与删库分别回退，卡池按批数，最欧按日', () => {
     const r = fixture();
     r.totals.newCards = 9;
@@ -171,7 +190,7 @@ describe('回顾手账', () => {
     const html = render(r);
     for (const text of ['N 3 张，占 60%', '另有旧版或未标等级 4 张（不混入 N 卡）',
       '另有旧版未归因情景卡 3 张', '已删情景', '纸上山河 1 批', '周末短篇', '翻看当天日历',
-      '2026-12-31', 'AppID 2', '库内游戏 详情']) expect(html).toContain(text);
+      '依次比较 UR、SSR、SR 张数', '按有新卡的批次数统计', '2026-12-31', 'AppID 2', '库内游戏 详情']) expect(html).toContain(text);
     expect(html).not.toMatch(/opaque-deleted-id|AppID 2 详情/);
   });
 

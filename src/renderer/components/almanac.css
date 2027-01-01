@@ -180,9 +180,17 @@ body[data-theme] .pk-page .al-slip .pool-details {
 .pk-page .al-today :is(.al-head, .al-line, .al-foot) { gap: .35em; }
 .pk-page .al-today .al-line { padding-left: 1.6em; }
 .pk-page .al-today .al-line > b { margin-left: -1.35em; }
+.pk-page .al-today .bl-count {
+  color: var(--journal-note);
+  font-size: max(.93em, 12px);
+  font-variant-numeric: tabular-nums;
+}
+.pk-page .al-today .bl-count b { color: var(--journal-ink); }
+.pk-page .al-today .al-foot > span { min-width: 0; flex: 1 1 auto; }
+.pk-page .al-today .al-foot .pool-details { flex: none; white-space: nowrap; margin-left: auto; }
 .pk-page .al-today :is(.bl-empty, .pool-context) { font-size: 1em; }
 .pk-page .al-today .bl-empty button { padding: 2px 5px; }
 @container (width < 970px) {
-  .pk-page .pool-banner .al-today { padding-inline: 15px 7px; }
+  .pk-page .pool-banner .al-today { gap: .34em; padding: .6em 7px .5em 15px; }
   .pk-page .al-today .al-foot { font-size: 11.5px; }
 }

@@ -167,6 +167,9 @@ export function PoolBanner({
       <button onClick={() => onOpen('empty')}>查看原因</button>
     </div>
   );
+  const summary = (
+    <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+  );
   const hints = <div className="pool-context" aria-live="polite">{context}</div>;
   return (
     <>
@@ -228,6 +231,7 @@ export function PoolBanner({
           }}>
           {daily ? (
             <TodaySlip data={almanac} busy={busy} onJump={jump} onOdds={() => show('odds')}>
+              {summary}
               {empty}
               {hints}
             </TodaySlip>
@@ -235,7 +239,7 @@ export function PoolBanner({
             <div className="pool-summary bottom-left-card">
               <div className="bl-head">
                 <span className="bl-tag">卡池范围</span>
-                <span className="bl-count">{prefs.equal ? '完全随机' : '智能加权'} · {countLabel} <b>{count}</b> 款</span>
+                {summary}
               </div>
               {id === 'custom_collection' && !!groups?.length &&
                 <select aria-label="切换自定义分组" aria-disabled={busy} value={missingGroup ? '' : prefs.scope?.include[0]}

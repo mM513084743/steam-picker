@@ -70,7 +70,7 @@ function AlmanacLines({ data, onJump, busy }: {
           const text = (pool?.copy.name ?? '自由抽卡') + ' · ' + item.label;
           return pool && onJump
             ? <button key={item.scene} type="button" disabled={busy} onClick={() => onJump(pool.id)}
-                aria-description="切换到该卡池，不会直接抽卡">
+                title="切换到该卡池，不会直接抽卡" aria-description="切换到该卡池，不会直接抽卡">
                 <span aria-hidden="true">★</span>{text}
               </button>
             : <span key={item.scene}>{text}</span>;
@@ -78,7 +78,7 @@ function AlmanacLines({ data, onJump, busy }: {
       </div>
       <div className="al-line al-avoid">
         <b>忌</b><span>{data.taboo.label}</span>
-        <span>冲 {getSceneCopy(data.clashScene)?.name ?? '自由抽卡'}</span>
+        <span title="「冲」仅供娱乐，仍可从这个卡池抽卡">冲 {getSceneCopy(data.clashScene)?.name ?? '自由抽卡'}</span>
       </div>
     </>
   );
@@ -86,7 +86,7 @@ function AlmanacLines({ data, onJump, busy }: {
 
 function AlmanacStatus({ data, day }: { data: AlmanacResult; day?: string }) {
   return <span role="status">{data === undefined ? '正在读取黄历…' :
-    day && !supportsAlmanac(day) ? '黄历支持 1901 至 2100 年' : '黄历暂不可用，仍可正常抽卡'}</span>;
+    day && !supportsAlmanac(day) ? '该日期超出黄历范围（1901–2100 年）' : '黄历暂不可用，仍可正常抽卡'}</span>;
 }
 
 export function TodaySlip({ data, onJump, busy, onOdds, children }: {
@@ -101,7 +101,7 @@ export function TodaySlip({ data, onJump, busy, onOdds, children }: {
       {data && <AlmanacLines data={data} busy={busy} onJump={onJump} />}
       {children}
       <div className="al-foot">
-        <span>趣味参考，不改概率与候选</span>
+        <span>{data ? '宜忌不改概率，点「宜」只换池' : '黄历不影响抽卡概率'}</span>
         <button type="button" className="pool-details" onClick={onOdds} aria-haspopup="dialog">
           <span aria-hidden="true">▶</span>完整黄历与概率
         </button>
@@ -118,7 +118,7 @@ export function FullAlmanac({ data }: { data: AlmanacResult }) {
         {data ? <AlmanacDate data={data} /> : <AlmanacStatus data={data} />}
       </div>
       {data && <AlmanacLines data={data} />}
-      <div className="al-foot">离线历法推算与游戏改编，不改筛选、候选与真实概率，闭日也可正常抽卡。</div>
+      <div className="al-foot">黄历在本机生成。宜忌和「冲」仅供娱乐，不改变候选游戏或抽卡概率，闭日也可正常抽卡。</div>
     </section>
   );
 }
@@ -135,7 +135,7 @@ export function CalendarSlip({ day, selected, busy, onDaily }: {
         {data ? <AlmanacDate data={data} /> : <AlmanacStatus data={data} day={day} />}
       </div>
       {data && <AlmanacLines data={data} />}
-      <button type="button" disabled={busy} onClick={onDaily}>看今日首池 →</button>
+      <button type="button" disabled={busy} onClick={onDaily}>看今日的「日课宜忌」→</button>
     </section>
   );
 }

@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 
 export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }) {
+  const standalone = process.env.PICKER_AUDIT === 'journal';
   const initial = await load();
-  await bootPicker({ pack:'forest', scene:'any', lowPerf:true, cooling:'off' });
+  const journalPrefs = { pack:'forest', scene:'any', lowPerf:true, cooling:'off', goal:undefined };
+  await bootPicker(journalPrefs);
   const daily = w.locator('.pool-banner[data-pool="daily_fortune"]');
   const pick = daily.locator('.al-today .al-line button').first();
   await pick.waitFor();
@@ -44,11 +46,55 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   const marker = target.locator('.pool-markers button[aria-current="page"][aria-disabled="false"]');
   await marker.waitFor();
   assert.ok(await focused(marker), 'the disappearing suggestion must leave focus on its destination');
-  await target.locator('.pool-markers').getByRole('button', { name:'日课宜忌' }).press('Enter');
+  if (standalone && !initial.history.length) {
+    await btn('抽卡历史').click();
+    await btn('回顾').click();
+    await btn('打开「日课宜忌」').press('Enter');
+    await w.locator('dialog:modal').waitFor({ state:'hidden' });
+    assert.equal((await report('week')).totals.newCards, 0);
+  } else {
+    await target.locator('.pool-markers').getByRole('button', { name:'日课宜忌' }).press('Enter');
+  }
   await pick.waitFor();
   assert.deepEqual((await load()).history, initial.history, 'reading or following a suggestion must not draw');
 
   const cardsIn = (data, scene) => data.scenes.find(row => row.scene === scene)?.cards ?? 0;
+  // A settings save is not a request to switch between the two full-library posters.
+  const manage = async () => {
+    await btn('卡池目录').click();
+    await btn('情景管理').click();
+    await btn('保存设置').waitFor();
+  };
+  const closePanel = () => w.locator('dialog:modal').waitFor({ state:'hidden' });
+  const original = await load();
+  await manage();
+  await btn('保存设置').press('Enter');
+  await closePanel();
+  assert.equal(await w.locator('.pool-banner').getAttribute('data-pool'), 'daily_fortune', 'no-op scene save');
+  assert.deepEqual((await load()).prefs, original.prefs);
+  await manage();
+  await w.locator('.pk-stack').filter({ hasText:'自由抽卡' }).first().click();
+  await ordinary.waitFor();
+  await ordinary.locator('.pool-markers').getByRole('button', { name:'日课宜忌' }).click();
+  await pick.waitFor();
+  await btn('筛选').click();
+  await btn('自由抽卡').click();
+  await btn('应用筛选').click();
+  await ordinary.waitFor();
+  await ordinary.locator('.pool-markers').getByRole('button', { name:'日课宜忌' }).click();
+  await pick.waitFor();
+  await btn('筛选').click();
+  await w.locator('summary').filter({ hasText:'首页快捷组合' }).click();
+  await w.getByPlaceholder('例如 下班半小时').fill('日课回归');
+  await btn('保存当前组合').click();
+  await btn('应用筛选').click();
+  await closePanel();
+  await pick.waitFor();
+  // Reload the serialized shortcut. An omitted goal and an explicit default have identical rules.
+  await bootPicker(journalPrefs);
+  await pick.waitFor();
+  assert.deepEqual((await load()).history, original.history);
+
   const before = await report('week');
   const batch = await draw(3);
   assert.equal(batch.scene.id, 'any');
@@ -56,9 +102,43 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   assert.equal(batch.almanacDay, day);
   const dayBanner = w.locator('.pk-scene-banner[data-scene="daily_fortune"]');
   const caption = await dayBanner.locator('.pk-scene-quote').innerText();
+  if (standalone) {
+    await w.locator('.pk-pick').first().click();
+    await w.locator('.pk-pick[aria-pressed=true]').waitFor();
+  }
   await btn('换卡池').click();
-  await daily.locator('.pool-markers').getByRole('button', { name:'万游归藏' }).press('Enter');
-  await w.locator('.pool-banner[data-pool="any"]').waitFor();
+  const savedBatch = (await load()).history[0];
+  const available = await w.getByTestId('candidate-count').innerText();
+  assert.equal(await daily.locator('.bl-count b').innerText(), await w.locator('.candidate-num').innerText());
+  await btn('卡池目录').click();
+  await btn('日课回归').press('Enter');
+  await closePanel();
+  assert.equal(await w.locator('.pool-banner').getAttribute('data-pool'), 'daily_fortune', 'compatible shortcut');
+  assert.equal(await w.getByTestId('candidate-count').innerText(), available, 'shortcut must not reset the round');
+  assert.ok(await btn('返回本批').isVisible());
+  assert.deepEqual((await load()).history[0], savedBatch);
+  const chooseOrdinary = () => daily.locator('.pool-markers').getByRole('button', { name:'万游归藏' }).press('Enter');
+  if (standalone) {
+    await manage();
+    await btn('保存设置').click();
+    await closePanel();
+    await pick.waitFor();
+    await daily.getByText('已锁定 1 款，抽卡条件变化时开始新一轮').waitFor();
+    await shot('journal-daily-locked');
+  }
+  await chooseOrdinary();
+  await ordinary.waitFor();
+  assert.equal(await w.getByTestId('candidate-count').innerText(), available);
+  if (standalone) {
+    await ordinary.getByText('已锁定 1 款，抽卡条件变化时开始新一轮').waitFor();
+    await btn('返回本批').click();
+    await dayBanner.waitFor();
+    await btn('全部解锁').click();
+    await btn('全部解锁').waitFor({ state:'hidden' });
+    await btn('换卡池').click();
+    await chooseOrdinary();
+    await ordinary.waitFor();
+  }
   const general = await draw(1);
   assert.equal(general.scene.id, 'any');
   assert.equal(general.almanacDay, undefined);
@@ -79,6 +159,8 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   const width = px => w.waitForFunction(n => document.querySelector('dialog.pk-panel:modal')?.offsetWidth === n, px);
   const action = name => panel.getByRole('button', { name, exact:true });
   await btn('抽卡历史').press('Enter');
+  // Opening the empty report earlier leaves that tab selected when the drawer reopens.
+  await action('最近记录').press('Enter');
   await width(540);
   await action('回顾').press('Space');
   await width(660);
@@ -130,6 +212,9 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
     await panel.locator('.hc-summary[aria-busy="false"]').waitFor();
     assert.ok(await focused(dayCell(to)), 'calendar focus after ' + key);
   }
+  await action('查看整月').press('Enter');
+  await panel.locator('.hc-summary[aria-busy="false"]').waitFor();
+  assert.equal(await panel.locator('.hc-day.is-selected').count(), 0);
   await action('回顾').press('Enter');
   await width(660);
   await action('最近记录').press('Enter');
@@ -139,11 +224,11 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   await panel.waitFor({ state:'detached' });
   assert.ok(await focused(btn('抽卡历史')));
   assert.deepEqual((await load()).history, saved, 'report, chart and calendar navigation must be read-only');
-  if (process.env.PICKER_AUDIT === 'journal' && process.env.PICKER_LAYOUT === '1') {
+  if (standalone && process.env.PICKER_LAYOUT === '1') {
     await checkJournalLayout({ w, app, bootPicker, btn, shot });
     assert.deepEqual((await load()).history, saved, 'theme previews must not record new draws');
   }
-  await bootPicker(initial.prefs ?? {});
+  await bootPicker({ ...initial.prefs, plans: initial.prefs?.plans, goal: initial.prefs?.goal });
   console.log('PASS C042 daily almanac, suggestion, report attribution and periods, charts, calendar and drawer focus');
   return { saved, caption };
 }
@@ -174,14 +259,16 @@ async function checkJournalLayout({ w, app, bootPicker, btn, shot }) {
     };
     for (const [width,height] of [[1280,720],[1080,680]]) {
       await resize(width,height);
-      await inspect(pack + ' ' + width, '.al-today, .al-today .al-line, .al-today button, .al-foot');
+      await inspect(pack + ' ' + width, '.al-today, .al-today .al-line, .al-today .bl-count, .al-today button, .al-foot');
+      assert.ok(await w.locator('.al-today').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+        pack + ' ' + width + ' daily summary must fit without scrolling');
       const tiles = await w.locator('.pool-tiers button, .al-today button').evaluateAll(nodes =>
         nodes.filter(el => !el.checkVisibility() || el.getBoundingClientRect().bottom > innerHeight)
           .map(el => el.innerText));
       assert.deepEqual(tiles, [], pack + ' hidden controls');
       await shot('journal-' + pack + '-daily-' + width);
     }
-    const ratios = [await contrast('.al-today .al-foot > span')];
+    const ratios = [await contrast('.al-today .al-foot > span'), await contrast('.al-today .bl-count')];
     await btn('完整黄历与概率').click();
     await w.locator('.al-full .al-date').waitFor();
     await inspect(pack, '.al-full, .al-full .al-line, .pool-rates');
