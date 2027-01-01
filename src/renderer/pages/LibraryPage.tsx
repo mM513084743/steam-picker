@@ -11,7 +11,7 @@ import { cleanError, getApi } from '../api';
 import { initialPreferences } from './pickerLegacy';
 import { useLibraryGroups } from './LibraryGroups';
 import { searchRank } from '../../core/librarySearch';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ChevronRight,
@@ -27,6 +27,8 @@ import type { GameView, LibraryResponse } from '../../shared/types';
 import { formatPlaytime, isNonGame, storeTypeLabel } from '../lib/format';
 import { GameCover } from '../components/GameCover';
 import { InstalledBadge, OwnerBadges, OwnershipBadge, UserBadges } from '../components/GameBadges';
+
+const LibraryTools = lazy(() => import('./LibraryTools'));
 
 type SourceFilter = 'all' | 'owned' | 'family';
 type StatusFilter =
@@ -51,7 +53,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'installed', label: '已安装' },
   { value: 'uninstalled', label: '未安装' },
   { value: 'cloud-yes', label: '支持 Steam 云存档' },
-  { value: 'cloud-no', label: '已确认无 Steam 云存档' },
+  { value: 'cloud-no', label: '本人确认无 Steam 云存档' },
   { value: 'cloud-unknown', label: '云存档支持情况未知' },
   { value: 'completed', label: '已通关' },
   { value: 'blacklisted', label: '永久排除' },
@@ -112,7 +114,7 @@ export function LibraryPage({
   const [tab, setTab] = useState<LibraryTab>(() => {
     try {
       const saved = localStorage.getItem(modeKey);
-      return saved === '1' ? 'overview' : saved === 'explore' ? 'explore' : 'list';
+      return saved === '1' ? 'overview' : saved === 'explore' || saved === 'tools' ? saved : 'list';
     } catch { return 'list'; }
   });
   const overview = tab === 'overview';
@@ -345,10 +347,14 @@ export function LibraryPage({
     <div className={'library-page' + (suspended ? ' library-suspended' : '')} aria-hidden={suspended} data-testid="library-page">
       <header className="page-head library-head">
         <h1><LibraryBig size={24} className="text-blue" /> 游戏库</h1>
-        {!listing && <div className="overview-scope">统计范围 {groups.selector}</div>}
+        {!listing && tab !== 'tools' && <div className="overview-scope">统计范围 {groups.selector}</div>}
         <LibraryTabs active={tab} onChange={changeMode} />
       </header>
-      {tab === 'explore' ? (
+      {tab === 'tools' ? (
+        <Suspense fallback={<div className="xp-state" role="status">正在打开工具箱…</div>}>
+          <LibraryTools library={library} onOpen={onOpenGame} />
+        </Suspense>
+      ) : tab === 'explore' ? (
         <ExplorationReport profile={profile} games={scoped} ready={scopeReady} failed={groups.failed}
           scanned={!!library.install?.ok} suspended={suspended} refreshKey={refreshKey}
           pick={pick} error={error} now={now} onOpen={openSlice} />

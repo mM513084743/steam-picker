@@ -1,11 +1,7 @@
 import type { Cloud } from './saves/manifest';
 
-// Store support and the local sync switch are independent. An absent store
-// category is not explicit evidence that cloud support is missing.
-export function reconcileCloud(manifest: Cloud, store: Cloud): Cloud {
-  if (manifest === 'unknown') return store;
-  return store === 'unknown' || store === manifest ? manifest : 'unknown';
-}
+import { reconcileCloud } from '../core/cloud';
+export { reconcileCloud } from '../core/cloud';
 export const deckStates = { verified: '已验证', playable: '可玩', unsupported: '不支持', unknown: '未验证' };
 export type Support = {
   manifest: Cloud;

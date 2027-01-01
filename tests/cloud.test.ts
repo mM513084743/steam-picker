@@ -49,6 +49,26 @@ describe('Steam 云存档', () => {
     expect(mergeMetadata(store,{...live,updated:10999})).toBe(store);
   });
 
+  it('does not revive old detail features after a newer inventory update without categories', () => {
+    for (const base of [{updated:20}, {positive:90,updated:20}]) {
+      const metadata = mergeMetadata(base,{updated:9000,metadata:{features:['云存档']}});
+      expect(cloudInfo({metadata})).toMatchObject({support:'unknown',source:'商店未标注'});
+    }
+  });
+
+  it('invalidates obsolete checks when another profile refreshes global support', () => {
+    db.setCloudCheck(id,17,'no');
+    const old = id;
+    id = create(OTHER);
+    sync([23]);
+    sync([]);
+    db.setActiveProfile(old);
+    expect(cloudInfo(db.getLibrary(old).games[0]).support).toBe('unknown');
+    db.setCloudCheck(old,17,'no');
+    db.deleteProfile(old);
+    expect(db.raw().prepare('SELECT * FROM cloud_checks').all()).toHaveLength(0);
+  });
+
   it('refuses invalid requests, stale profiles and other games', () => {
     for (const appid of [0,-5,1.1,'17',18,480,NaN,0x100000000])
       expect(() => db.setCloudCheck(id,appid,'no')).toThrow();

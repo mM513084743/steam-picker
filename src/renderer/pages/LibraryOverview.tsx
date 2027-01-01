@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   BookmarkPlus,
   Compass,
+  Wrench,
   Dices,
   LayoutDashboard,
   List,
@@ -51,6 +52,7 @@ const libraryViews = [
   ['list', '游戏列表', List],
   ['overview', '游戏库概览', LayoutDashboard],
   ['explore', '探索报告', Compass],
+  ['tools', '工具箱', Wrench],
 ] as const;
 export type LibraryTab = typeof libraryViews[number][0];
 

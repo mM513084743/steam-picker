@@ -764,7 +764,7 @@ export class AppDatabase {
         if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify({developers:[],publishers:[],artwork:{},...item.metadata}), syncedAt);
         else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{\"developers\":[],\"publishers\":[],\"artwork\":{}}', ?)").run(appid,syncedAt);
         if (storeCloud(item.metadata))
-          this.db.prepare('DELETE FROM cloud_checks WHERE profile_id=? AND appid=?').run(profileId, appid);
+          this.db.prepare('DELETE FROM cloud_checks WHERE appid=?').run(appid);
         updateGame.run(name, name, item.type, item.visible, syncedAt, syncedAt, profileId, appid);
         updated++;
         delTags.run(appid);

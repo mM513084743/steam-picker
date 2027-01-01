@@ -1188,6 +1188,11 @@ async function checkOverview() {
   assert.ok(current[0].items.every(g => ids.slice(1).includes(g.id)));
   await test('return-library').click();
   await test('library-exploration').waitFor();
+  const expectedDrawn = await w.evaluate(async () => {
+    const api = window.steamPicker;
+    return (await api.exploration((await api.getBootstrap()).activeProfile.id)).filter(row => row.views).length;
+  });
+  assert.equal(Number(await test('explore-drawn').locator('strong').innerText()),expectedDrawn);
   await test('library-tab-list').click();
   await test('library-status').selectOption('cloud-yes');
   await test('game-card-383870').locator('[data-cloud="yes"]').waitFor();
@@ -1217,6 +1222,69 @@ async function checkOverview() {
   await test('cloud-panel').locator('[data-cloud="unknown"]').waitFor();
   await w.locator('.drawer-close').click();
   await test('game-card-413150').waitFor({state:'detached'});
+  await test('library-tab-tools').click();
+  await test('save-tool').waitFor();
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(),'sp-game-save-'));
+  const saveFile = path.join(fixture,'slot.sav');
+  fs.writeFileSync(saveFile,'original');
+  const settings = await app.evaluate(({dialog}, fixture) => {
+    globalThis.restoreSaveDialogs = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox};
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[fixture]});
+    dialog.showMessageBox = async () => ({response:1});
+    // Isolate the Windows flag as well. Do not read the tester's Steam settings.
+    if (process.platform === 'win32') {
+      const child = process.getBuiltinModule('node:child_process');
+      const original = child.execFileSync;
+      globalThis.restoreSaveDialogs.child = original;
+      child.execFileSync = (exe,args,options) => {
+        if (String(exe).toLowerCase().endsWith('reg.exe') && args?.at(-1) === 'Running') {
+          if (!args[1].endsWith('\\Apps\\413150')) throw Error('Unexpected AppID');
+          return '    Running    REG_DWORD    0x0\r\n';
+        }
+        return original(exe,args,options);
+      };
+    }
+    return process.platform;
+  },fixture);
+  try {
+    const save = test('save-tool');
+    await w.getByLabel('搜索存档游戏').fill('413150');
+    await save.getByRole('button',{name:'选择存档文件夹'}).click();
+    await save.getByText('待预览',{exact:false}).waitFor();
+    await save.getByRole('button',{name:'预览备份'}).click();
+    if (settings === 'win32') {
+      await save.getByRole('button',{name:/备份 1 款/}).click();
+      await save.getByText('已备份 1 款',{exact:false}).waitFor();
+      fs.writeFileSync(saveFile,'updated');
+      await save.getByRole('button',{name:'备份记录'}).click();
+      await save.getByRole('button',{name:'预览恢复'}).click();
+      await save.getByText(/将覆盖/).waitFor();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-restore');
+      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await save.getByRole('button',{name:'预览回滚'}).click();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await save.getByText(/已处理 1 个文件/).waitFor();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      await save.getByRole('button',{name:'移出本次'}).click();
+    } else {
+      await save.getByText('游戏正在运行或状态未知').waitFor();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+    }
+    if (env.PICKER_OVERVIEW_ONLY) await shot('save-tools');
+    assert.ok(await test('library-tools').evaluate(e => e.scrollWidth <= e.clientWidth + 1));
+  } finally {
+    await app.evaluate(({dialog})=>{
+      const old = globalThis.restoreSaveDialogs;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      if (old.child) process.getBuiltinModule('node:child_process').execFileSync = old.child;
+      delete globalThis.restoreSaveDialogs;
+    });
+    fs.rmSync(fixture,{recursive:true,force:true});
+  }
+  console.log('PASS local save grants and state gate');
   await test('library-tab-overview').click();
   console.log('PASS library overview, exploration and cloud checks');
 }

@@ -4,7 +4,7 @@
 
 ## 接下来做什么
 
-开发版已增加[探索报告](contracts/activity.md#探索报告)和[云存档标记](contracts/storage.md#云存档标记)。按[任务板](../TASKS.md)继续 C056 至 C060。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
+开发版已增加[探索报告](contracts/activity.md#探索报告)、[云存档标记与本机备份](contracts/storage.md)。按[任务板](../TASKS.md)继续 C057 至 C060。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
 
 ## 版本与交付边界
 
@@ -13,7 +13,7 @@
 | Windows x64 正式版 | [v0.6.1](https://github.com/mM513084743/steam-picker/releases/tag/v0.6.1) · `194c980`。日课、回顾、海报墙、本机诊断和欢迎页精简均已发布。[C049 核验](versions/v0.6.1.md#c049-发布核验)覆盖公开附件、构建来源、升级恢复、20 个沙盒场景及新旧版更新。EXE 无 Windows 发布者签名。 |
 | `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 已在 `c8419dc` 合入，包含发布后的开发命令、工作流、验收脚本与文档。C050 日常验证至 `ce497c2`，C051 整理至 `6be849d`，C052 脚本与测试至 `d9f3447`，验收记录至 `780c742`。接手先核对实际检出和远端差异。客户端版本号仍是 0.6.1。 |
 | 官网与下载 | [PickDeck](https://pickdeck.online/download/) 独立部署。首页与下载页沿用 GitHub 公告，[W7](WEBSITE.md#w7-github-更新公告) 记录同版夸克链接与复验范围。 |
-| 实验与候选 | [离线实验室](LAB_PREVIEW.md)使用合成样本。存档写入、好友授权、报价服务、MCP 和保底等按[后续清单](../ROADMAP.md)另行评估。 |
+| 实验与候选 | [离线实验室](LAB_PREVIEW.md)使用合成样本。自动备份、好友授权、报价服务、MCP 和保底等按[后续清单](../ROADMAP.md)另行评估。 |
 
 ## 证据和未测项
 

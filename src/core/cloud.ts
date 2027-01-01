@@ -13,8 +13,15 @@ export function cloudInfo(game: Game) {
   const manual = game.cloudCheck?.value;
   const support: CloudSupport = store ? 'yes' : manual === 'yes' || manual === 'no' ? manual : 'unknown';
   const label = support === 'yes' ? '支持 Steam 云存档' :
-    support === 'no' ? '已确认无 Steam 云存档' : 'Steam 云存档支持情况未知';
+    support === 'no' ? '本人确认无 Steam 云存档' : 'Steam 云存档支持情况未知';
   const source = store ? 'Steam 商店标注' : support !== 'unknown' ? '本人确认' :
-    Array.isArray(game.metadata?.features) ? '商店未标注' : '暂无商店资料';
+    game.metadata ? '商店未标注' : '暂无商店资料';
   return { support, label, source, store, title: label + ' · ' + source + '。本机同步状态请在 Steam 中查看。' };
+}
+
+// Store support and the local sync switch are independent. An absent store
+// category is not explicit evidence that cloud support is missing.
+export function reconcileCloud(manifest: CloudSupport, store: CloudSupport): CloudSupport {
+  if (manifest === 'unknown') return store;
+  return store === 'unknown' || store === manifest ? manifest : 'unknown';
 }

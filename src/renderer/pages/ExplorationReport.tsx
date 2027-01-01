@@ -53,7 +53,7 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
         <div>
           <h2>游玩进度 <HelpTip label="游玩进度怎么算" title="按当前游戏库统计">
             按游戏去重，跳过已知的非游戏和测试应用。时长大于零算玩过，只有明确为零才算没玩过。
-            数据取自上次同步，家庭共享游戏也可能计入。
+            总数包含时长未知的游戏。游戏库概览的玩过比例只统计时长已知的游戏。数据取自上次同步，包含家庭共享游戏。
           </HelpTip></h2>
           <div className="xp-lead"><strong data-testid="explore-total">{played.games.length} / {total}</strong> 款玩过</div>
           <Breakdown played={played.games.length} zero={zero.games.length} unknown={unknown.games.length} />
@@ -88,7 +88,7 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
           </p>
           <div className="xp-actions">
             <button className={'lo-btn' + (item === primary ? ' lo-btn-primary' : '')}
-              disabled={!drawable || suspended} onClick={() => onOpen(slice, true)}
+              title="立即抽一批并记入抽卡历史" disabled={!drawable || suspended} onClick={() => onOpen(slice, true)}
               aria-label={'从「' + slice.title + '」抽一批'}>
               <Dices size={15} aria-hidden />抽一批
             </button>
@@ -102,7 +102,7 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
     </div>
     <section className="xp-tags">
       <h2>常见标签 <HelpTip label="标签怎么统计">
-        显示游戏最多的 6 个标签。一款游戏可以有多个标签，同一标签下只计一次。
+        游玩进度的统计方式与上方相同。显示游戏最多的 6 个标签。一款游戏可以有多个标签，同一标签下只计一次。
         {report.missingTags > 0 && '另有 ' + report.missingTags + ' 款游戏没有可用标签。'}
       </HelpTip></h2>
       {!tags.length ? <p>这个范围里还没有标签，同步标签后再来看看。</p> :

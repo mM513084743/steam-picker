@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { registerSaveIpc } from './saves/ipc';
 import { registerDiagnosticIpc } from './diagnosticIpc';
 import { unlinkDiagnosticKey } from './diagnosticProfiles';
 import { exceptionCode, failedResult, stageFor } from './diagnosticCodes';
@@ -8,6 +9,7 @@ import { createInsights, requestInsight } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
+import { storeCloud } from '../core/cloud';
 import { readActivityReport, readExploration } from './activityReport';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
@@ -242,6 +244,7 @@ function emptyOwnedSummary(error: string): OwnedSyncSummary {
 
 export function registerIpc(ctx: AppContext): void {
   registerDiagnosticIpc(ctx);
+  registerSaveIpc(ctx);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     const stage = stageFor(channel);
     ipcMain.handle(channel, async (_event, ...args) => {
@@ -450,7 +453,11 @@ export function registerIpc(ctx: AppContext): void {
     ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
     return ctx.db.getGameDetail(active.id, appid);
   });
-  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind));
+  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind),
+    (id, data, now) => {
+      if (storeCloud(data.metadata)) ctx.db.raw().prepare(`DELETE FROM cloud_checks WHERE appid=?
+        AND NOT EXISTS (SELECT 1 FROM store_metadata WHERE appid=? AND updated>=?)`).run(id,id,Math.floor(now/1000));
+    });
   handle(IPC.insight,(id,kind,refresh)=>insights(requireActiveProfile(ctx).id,asInt(id),kind,refresh===true));
   handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
     const active = requireActiveProfile(ctx);

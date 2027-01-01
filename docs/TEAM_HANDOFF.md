@@ -10,7 +10,7 @@
 |---|---|---|
 | Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。先检查文档中的本地改动，交付只包含本轮差异。 |
 | Gemini | `steam-picker-ui` · `ui/integration` | 海报墙 `8063ca1` 已合入 `a71ee90`，主线修复至 `635407a`。另有两份旧原型未跟踪。保留原型，先对照主线后来改动，再确定新任务基线。 |
-| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `1bf2abb` | 当前目录干净，停在 C047 复核点。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
+| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `b6fc2ff` | 已核对 C054–55，进入工作前检查当前提交。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
 
 ## 分支与基线

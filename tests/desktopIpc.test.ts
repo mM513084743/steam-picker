@@ -29,7 +29,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   dialog: mock.dialog,
-  app: { userAgentFallback: '', quit:mock.quit, getPath:() => os.tmpdir() },
+  app: { userAgentFallback: '', quit:mock.quit, getAppPath:() => process.cwd(), getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
   session: { fromPartition: () => mock.partition },
   safeStorage: {
@@ -567,4 +567,28 @@ it('S5 · 本机账号先脱敏，只有用户选定的账号能读取个人记�
       expect(JSON.stringify(fallback)).not.toMatch(/7656\d{13}/);
     } finally { reads.mockRestore(); }
   } finally { fs.rmSync(root, { force:true, recursive:true }); }
+});
+
+it('routes only valid exploration and cloud operations for the active game and profile', async () => {
+  expect(await call(IPC.exploration,profileId)).toEqual([]);
+  await call(IPC.setCloudCheck,profileId,100,'no');
+  expect(db.getLibrary(profileId).games.find(g => g.appid === 100)?.cloudCheck?.value).toBe('no');
+  db.raw().prepare("UPDATE games SET store_type='dlc' WHERE appid=101").run();
+  for (const [id,value] of [[480,'no'],[101,'no'],[102,'yes'],[100,1],['100','yes']])
+    await expect(call(IPC.setCloudCheck,profileId,id,value)).rejects.toThrow();
+  db.applyStoreItems(profileId,[{appid:100,type:'game',name:'fixture',tagids:[],visible:1,metadata:{features:['云存档']}}],10);
+  await expect(call(IPC.setCloudCheck,profileId,100,'no')).rejects.toThrow('商店');
+  db.importSnapshot(snapshot(OTHER,100), {source:'test'});
+  await expect(call(IPC.setCloudCheck,profileId,100,'yes')).rejects.toThrow('切换');
+  await expect(call(IPC.exploration,profileId)).rejects.toThrow('切换');
+});
+
+it('keeps save grants on the trusted main frame', async () => {
+  const mainFrame = {};
+  const sender = {mainFrame};
+  const window = {webContents:sender,isDestroyed:()=>false};
+  ctx.getMainWindow = () => window as any;
+  const run = (frame: unknown) => mock.handlers.get(IPC.saves)!({sender,senderFrame:frame},profileId,{op:'list'});
+  await expect(run({})).rejects.toThrow('主窗口');
+  await expect(run(mainFrame)).resolves.toEqual({rows:[]});
 });
