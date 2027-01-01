@@ -123,7 +123,7 @@ try {
   assert.match(await page.locator('#steam-login-privacy').innerText(), /密码和验证码/);
   const methods = test('onboarding').locator('.onboarding-grid > section');
   assert.deepEqual(await methods.locator('.step-badge').allTextContents(), ['1', '2']);
-  assert.deepEqual(await methods.getByRole('heading').allTextContents(), ['通过 Steam 登录同步', '导入游戏库文件（推荐）']);
+  assert.deepEqual(await methods.getByRole('heading').allTextContents(), ['通过 Steam 登录同步', '导入游戏库文件']);
   const login = button('打开 Steam 登录窗口');
   assert.ok(await login.evaluate(el => el.classList.contains('btn-primary')));
   for (const action of [login, button('选择 JSON 文件')]) {
