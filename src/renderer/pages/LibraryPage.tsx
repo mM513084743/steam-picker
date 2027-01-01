@@ -1,3 +1,6 @@
+import { CloudBadge } from '../components/CloudSupport';
+import { cloudInfo } from '../../core/cloud';
+import { isGameLike } from '../../core/picker';
 import { ExplorationReport } from './ExplorationReport';
 import type { ExplorationSlice } from '../../core/exploration';
 import { LibraryOverview, LibraryTabs, LibraryDrawBar, treasureLabel, type LibraryTab } from './LibraryOverview';
@@ -37,6 +40,7 @@ type StatusFilter =
   | 'unplayable'
   | 'missingZh'
   | 'tagsMissing'
+  | 'cloud-yes' | 'cloud-no' | 'cloud-unknown'
   | 'nonGame';
 type SortBy = 'name' | 'playtime' | 'lastPlayed' | 'appid' | 'acquired' | 'disk';
 type ViewMode = 'grid' | 'list';
@@ -46,6 +50,9 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'playable', label: '可玩' },
   { value: 'installed', label: '已安装' },
   { value: 'uninstalled', label: '未安装' },
+  { value: 'cloud-yes', label: '支持 Steam 云存档' },
+  { value: 'cloud-no', label: '已确认无 Steam 云存档' },
+  { value: 'cloud-unknown', label: '云存档支持情况未知' },
   { value: 'completed', label: '已通关' },
   { value: 'blacklisted', label: '永久排除' },
   { value: 'excluded', label: '暂不支持家庭共享' },
@@ -191,6 +198,11 @@ export function LibraryPage({
       if (sourceFilter === 'owned' && !g.ownedByMe) return false;
       if (sourceFilter === 'family' && !g.familyOnly) return false;
       switch (statusFilter) {
+        case 'cloud-yes':
+        case 'cloud-no':
+        case 'cloud-unknown':
+          if (!isGameLike(g) || 'cloud-' + cloudInfo(g).support !== statusFilter) return false;
+          break;
         case 'playable':
           if (!g.playable) return false;
           break;
@@ -530,7 +542,10 @@ function GameCard({ game, onOpen }: { game: GameView; onOpen: (appid: number) =>
         {flag && <div className="card-flag">{flag}</div>}
       </div>
       <div className="game-card-body">
-        <div className="game-card-name">{game.name}</div>
+        <div className="game-card-heading">
+          <div className="game-card-name">{game.name}</div>
+          <CloudBadge game={game} />
+        </div>
         <div className="game-card-sub">
           <span className={game.playtimeSource === 'unknown' ? 'text-dim-italic' : ''}>
             {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
@@ -571,6 +586,7 @@ export function GameListRow({ game, onOpen }: { game: GameView; onOpen: (appid: 
         <div className="badge-row">
           <OwnerBadges game={game} />
           <InstalledBadge game={game} />
+          <CloudBadge game={game} />
           <UserBadges game={game} />
           {flag && <span className="badge badge-dim">{flag}</span>}
         </div>

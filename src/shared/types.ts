@@ -101,6 +101,7 @@ export interface StoreMetadata {
   updated?: number;
 }
 export interface GameView {
+  cloudCheck?: { value: 'yes' | 'no'; checkedAt: number };
   metadata?: StoreMetadata;
   appid: number;
   /** 最终显示名：手动/导入别名 > Steam 简中名 > 家庭网关名 */

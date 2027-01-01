@@ -23,7 +23,7 @@ const channelGroups: Partial<Record<Stage, string[]>> = {
   BACKUP: [IPC.backupDatabase], NETWORK: [IPC.testNetwork], SETTINGS: [IPC.updateSettings, IPC.nameSettings],
   LAUNCH: [IPC.launchGame], REPORT: [IPC.exploration, IPC.activityReport, IPC.gameAlmanac, IPC.pickerHistory],
   IMAGES: [IPC.images, IPC.coverStats, IPC.clearCoverCache],
-  GAME: [IPC.gameDetail, IPC.insight, IPC.setUserState],
+  GAME: [IPC.setCloudCheck, IPC.gameDetail, IPC.insight, IPC.setUserState],
   DRAW: [IPC.pickerDraw, IPC.pickerPreview, IPC.batchCommand, IPC.pickerMeta],
   ALIAS: [IPC.setAlias, IPC.deleteAlias, IPC.previewAliasImport, IPC.importAliases, IPC.exportAliases,
     IPC.nameQueue, IPC.nameProbe, IPC.nameAccept, IPC.nameSetStatus, IPC.nameClear],

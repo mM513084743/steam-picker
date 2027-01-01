@@ -59,7 +59,7 @@ it('restores explicit sharing and opens older copies without inventing missing l
   const oldFile = path.join(dir, 'pre-license.db');
   fs.copyFileSync(target, oldFile);
   const legacy = new Database(oldFile);
-  try { legacy.exec('DROP TABLE shared_licenses'); } finally { legacy.close(); }
+  try { legacy.exec('DROP TABLE shared_licenses; DROP TABLE cloud_checks'); } finally { legacy.close(); }
   for (const file of [target, oldFile]) {
     verifyDatabaseCopy(file, 3);
     const restored = new AppDatabase(file);
@@ -73,11 +73,11 @@ it('restores explicit sharing and opens older copies without inventing missing l
   }
 });
 
-it('rejects a malformed optional sharing table before replacing an existing file', async () => {
+it.each(['shared_licenses', 'cloud_checks'])('rejects a malformed optional %s before replacing an existing file', async (table) => {
   await app.backupTo(target);
   const malformed = new Database(target);
   try {
-    malformed.exec('DROP TABLE shared_licenses; CREATE TABLE shared_licenses(appid INTEGER PRIMARY KEY)');
+    malformed.exec(`DROP TABLE ${table}; CREATE TABLE ${table}(appid INTEGER PRIMARY KEY)`);
   } finally { malformed.close(); }
   const before = fs.readFileSync(target);
   expect(() => verifyDatabaseCopy(target, 3)).toThrow('数据库结构不匹配');

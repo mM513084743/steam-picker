@@ -1,3 +1,4 @@
+import { storeCloud } from '../core/cloud';
 import { mergeMetadata } from '../shared/ratings';
 import { localDay } from '../core/cardRarity';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
@@ -126,6 +127,10 @@ export class AppDatabase {
         day TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY (profile_id,day))`);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
+      this.db.exec(`CREATE TABLE IF NOT EXISTS cloud_checks (
+        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        appid INTEGER NOT NULL, value TEXT NOT NULL CHECK(value IN ('yes','no')),
+        checked_at INTEGER NOT NULL, PRIMARY KEY(profile_id,appid))`);
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
       // Older builds could save a failed scan alongside stale manifests. Do not
       // include those installs in the compatibility snapshots created below.
@@ -758,6 +763,8 @@ export class AppDatabase {
         const name = (item.name ?? '').trim().slice(0, 300);
         if (item.metadata) this.db.prepare('INSERT OR REPLACE INTO store_metadata VALUES (?, ?, ?)').run(appid, JSON.stringify({developers:[],publishers:[],artwork:{},...item.metadata}), syncedAt);
         else this.db.prepare("INSERT OR IGNORE INTO store_metadata VALUES (?, '{\"developers\":[],\"publishers\":[],\"artwork\":{}}', ?)").run(appid,syncedAt);
+        if (storeCloud(item.metadata))
+          this.db.prepare('DELETE FROM cloud_checks WHERE profile_id=? AND appid=?').run(profileId, appid);
         updateGame.run(name, name, item.type, item.visible, syncedAt, syncedAt, profileId, appid);
         updated++;
         delTags.run(appid);
@@ -996,6 +1003,11 @@ export class AppDatabase {
       tagsByApp.set(appid, list);
     }
 
+    const checks = new Map<number, GameView['cloudCheck']>();
+    for (const row of this.db.prepare('SELECT appid,value,checked_at FROM cloud_checks WHERE profile_id=?')
+      .all(profileId) as {appid:number;value:string;checked_at:number}[]) {
+      if (row.value === 'yes' || row.value === 'no') checks.set(row.appid, { value: row.value, checkedAt: row.checked_at });
+    }
     const metadata = new Map<number, GameView['metadata']>();
     for (const row of this.db.prepare('SELECT m.* FROM store_metadata m JOIN games g ON m.appid=g.appid WHERE g.profile_id=? AND length(m.payload)>2').all(profileId) as {appid:number;payload:string;updated:number}[]) {
       try { metadata.set(row.appid, {...JSON.parse(row.payload),updated:row.updated}); } catch { /* Ignore damaged optional cache. */ }
@@ -1030,6 +1042,7 @@ export class AppDatabase {
       const unknownTime = !ownerCount && row.playtime_source !== 'api';
       games.push({
         metadata: metadata.get(appid),
+        cloudCheck: checks.get(appid),
         appid,
         name: displayName,
         nameOriginal,
@@ -1128,6 +1141,21 @@ export class AppDatabase {
     s.tagsMissing = s.total - s.tagsSynced;
     s.gamesWithoutTags = s.total - s.gamesWithTags;
     return s;
+  }
+
+  setCloudCheck(profile: unknown, appid: unknown, value: unknown): void {
+    if (typeof profile !== 'number' || !profile || this.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
+    if (typeof appid !== 'number' || !Number.isSafeInteger(appid) || appid < 1 || appid > 0xffffffff ||
+        appid === 480 || (value !== 'yes' && value !== 'no' && value !== 'unknown'))
+      throw Error('云存档确认参数无效');
+    const game = this.getLibrary(profile).games.find(g => g.appid === appid);
+    if (!game || (game.storeType && game.storeType !== 'game')) throw Error('游戏不在当前游戏库');
+    if (value === 'unknown') {
+      this.db.prepare('DELETE FROM cloud_checks WHERE profile_id=? AND appid=?').run(profile, appid);
+      return;
+    }
+    if (storeCloud(game.metadata)) throw Error('商店已标注支持云存档，请刷新游戏库');
+    this.db.prepare('INSERT OR REPLACE INTO cloud_checks VALUES (?, ?, ?, unixepoch())').run(profile, appid, value);
   }
 
   getGameDetail(profileId: number, appid: number): GameDetail | null {

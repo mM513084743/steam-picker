@@ -443,6 +443,7 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // -------------------------------------------------------- games / alias
+  handle(IPC.setCloudCheck, (id, appid, value) => ctx.db.setCloudCheck(id, appid, value));
   handle(IPC.setUserState, (rawAppid, rawPatch): GameDetail | null => {
     const active = requireActiveProfile(ctx);
     const appid = asInt(rawAppid, 0);

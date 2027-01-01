@@ -190,7 +190,7 @@ async function boot() {
     globalThis.fetch = async (url) => {
       if(String(url).includes('GetItems')){
         const {ids}=JSON.parse(new URL(url).searchParams.get('input_json'));
-        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:[22,23,30]}}))}});
+        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:appid===383870?[22,23,30]:[22,30]}}))}});
       }
       return new Response(null,{status:404});
     };
@@ -1135,6 +1135,7 @@ async function checkOverview() {
       return Response.json({ response: { store_items: ids.map(({appid}) => ({
         appid, type:0, success:1, visible:true, tagids:[1,2,3,4,5,6].filter(tag => appid % tag === 0),
         basic_info:{developers:[], publishers:[]},
+        categories:{feature_categoryids: appid === 383870 ? [23] : [22]},
       })) }});
     };
   });
@@ -1187,8 +1188,37 @@ async function checkOverview() {
   assert.ok(current[0].items.every(g => ids.slice(1).includes(g.id)));
   await test('return-library').click();
   await test('library-exploration').waitFor();
+  await test('library-tab-list').click();
+  await test('library-status').selectOption('cloud-yes');
+  await test('game-card-383870').locator('[data-cloud="yes"]').waitFor();
+  assert.equal(await w.locator('.game-card').count(),1);
+  await test('library-status').selectOption('cloud-unknown');
+  await test('library-search').fill('413150');
+  await test('game-card-413150').locator('[data-cloud="unknown"]').waitFor();
+  const openCloud = async () => {
+    await test('game-card-413150').click();
+    await w.locator('.showcase aside button').last().click();
+    await test('cloud-panel').waitFor();
+  };
+  await openCloud();
+  await test('cloud-panel').getByRole('combobox').selectOption('no');
+  await test('cloud-panel').locator('[data-cloud="no"]').waitFor();
+  if (env.PICKER_OVERVIEW_ONLY) {
+    await w.locator('.drawer-overlay').evaluate(el => Promise.allSettled(
+      el.getAnimations({subtree:true}).filter(a => a.effect.getTiming().iterations !== Infinity).map(a=>a.finished)));
+    await shot('cloud-detail');
+  }
+  await w.locator('.drawer-close').click();
+  await test('game-card-413150').waitFor({ state:'detached' });
+  await test('library-status').selectOption('cloud-no');
+  await test('game-card-413150').locator('[data-cloud="no"]').waitFor();
+  await openCloud();
+  await test('cloud-panel').getByRole('combobox').selectOption('unknown');
+  await test('cloud-panel').locator('[data-cloud="unknown"]').waitFor();
+  await w.locator('.drawer-close').click();
+  await test('game-card-413150').waitFor({state:'detached'});
   await test('library-tab-overview').click();
-  console.log('PASS library overview and exploration');
+  console.log('PASS library overview, exploration and cloud checks');
 }
 
 async function checkShelf() {

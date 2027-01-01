@@ -34,6 +34,7 @@ export const IPC = {
   pickerDraw: 'picker:draw',
   pickerHistory: 'picker:history',
 
+  setCloudCheck: 'game:cloud-check',
   setUserState: 'game:set-user-state',
   insight: 'game:insight',
   gameDetail: 'game:detail',

@@ -4,7 +4,7 @@
 
 ## 接下来做什么
 
-开发版已增加[探索报告](contracts/activity.md#探索报告)。按[任务板](../TASKS.md)继续 C055 至 C060。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
+开发版已增加[探索报告](contracts/activity.md#探索报告)和[云存档标记](contracts/storage.md#云存档标记)。按[任务板](../TASKS.md)继续 C056 至 C060。Steam Deck 暂缓，等林另行讨论。正式版与官网保持不变。
 
 ## 版本与交付边界
 
