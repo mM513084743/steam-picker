@@ -133,7 +133,7 @@ describe('回顾手账', () => {
       const html = render({ ...r, totals: { ...r.totals, [key]: 1 } });
       expect(html).toContain('仅记发起的请求，不代表游戏已运行');
       expect(html).toContain('零时长破冰');
-      expect(html).toContain('本机首次记录到游玩时长从零开始增加');
+      expect(html).toContain('本机首次记录到游玩时长从零增加');
       expect(html).toContain('本期暂无 SR 及以上记录');
       expect(html).toContain('打开月历看看');
       expect(html).not.toContain('翻看当天日历');

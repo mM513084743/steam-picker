@@ -312,6 +312,13 @@ async function checkJournalLayout({ w, app, bootPicker, btn, shot }) {
     await panel.getByRole('button', { name:'回顾', exact:true }).click();
     await panel.locator('.hr-funnel').waitFor();
     await inspect(pack, '.hr-report, .hr-head, .hr-card, .hr-nav, .hr-section-head, .hr-legend');
+    const noteFits = await panel.locator('.hr-ice .hr-note').evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = range.getClientRects();
+      return lines.length > 0 && lines[lines.length - 1].top - lines[0].top < 2;
+    });
+    assert.ok(noteFits, pack + ' icebreaker note should fit on one line');
     await shot('journal-' + pack + '-report');
     ratios.push(await contrast('.hr-funnel strong'), await contrast('.hr-ice .hr-note'));
     const visible = await panel.locator('.hr-report > :last-child').evaluate(async section => {
