@@ -32,11 +32,19 @@
 
 ## 分支和可验证的交接
 
-- 开始时运行 `git fetch origin` 和 `npm run doctor`。UI 新任务先比较 `origin/develop` 和本地 `develop`，确认实际交付基线。已有进行中任务继续使用原工作树，先点清未提交与新增文件。原型目录独立保留。
+- 接手先按[分支与基线](TEAM_HANDOFF.md#分支与基线)核对当前检出。比较远端时先运行 `git fetch origin`，离线时注明使用的是缓存。UI 新任务核对本地 `develop` 与 `origin/develop` 的差异。已有进行中任务继续使用原工作树，先点清未提交与新增文件。原型目录独立保留。
 - Codex 与 Gemini 先确认[接口契约](contracts/README.md)，包括合成样例、缺数据和回退。双方各自在任务分支提交，公共类型与 IPC 由 Codex 管理。完整原型素材留本地，只集成经确认的文件。
-- 交付前执行 `npm run verify`，随后 `npm run handoff -- origin/develop`。后者只输出本地 Git 摘要，需补全[交接模板](../HANDOFF.md)中的真实验收与风险。待处理条目不包含在已提交差异里。
+- 本地迭代按 [C050](ENGINEERING.md#c050-按改动选检查) 选择检查，代码集成前执行 `npm run doctor` 和 `npm run verify`。交接用下表选择 `handoff` 的参数。脚本从共同祖先统计到 HEAD，仅列出未提交条目数。另附来源工作树、未跟踪文件、实际验收与[未测风险](../HANDOFF.md)。
 - 大肥鱼按[只读审查模板](REVIEW.md)审查实际差异，在修复后复核同一组发现。人工复核结论和自动检查分别记录。上下文、额度或人员不足时明确标注，保留下一次交接信息。
 - 功能通过 PR 合入 develop，阶段集成后由 develop 向 main 发 PR。两条分支都运行 Windows verification。单维护者仓库不强制要求另一 GitHub 账号批准。分支保护独立于仓库文件，维护者在 GitHub Settings 核对实际状态。
+
+| 需要核对的内容 | 建议命令 |
+|---|---|
+| 本次任务从哪里开始 | `npm run handoff -- <开工时的提交>` |
+| UI 或审校分支交给 WSL 主开发 | 在交付树执行 `npm run handoff -- develop`，确认同一仓库的本地引用 |
+| 向 GitHub 的 develop 或 main 提交 PR | 按目标分支选 `npm run handoff -- origin/develop` 或 `npm run handoff -- origin/main` |
+
+[交接脚本](../scripts/handoff.mjs)不传参数时，`develop` 对比 `origin/main`，其余检出默认对比 `origin/develop`。明确指定目标可避免把本地尚未推送的其他任务混进摘要。
 
 ## 中文文案审校
 

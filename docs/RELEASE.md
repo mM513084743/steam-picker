@@ -95,7 +95,9 @@ C040-2 开发版的 [Windows 脚本](../build/windows-installer.nsh)适用于 el
 
 #### 在新沙盒复测恢复
 
-在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、上一正式版 v0.6.0 安装器及本轮安装器。脚本按公开的文件摘要识别 v0.6.0 和 v0.5.9，核对各自的文件数和登记版本。用已核对来源的本轮 SHA-256 替换示例参数。只在沙盒内执行。
+**以下恢复与成功升级命令复现的是 C049 的 v0.6.0 → v0.6.1。** 当前脚本按摘要识别 v0.5.9 和 v0.6.0 两种旧包，`--upgrade` 只接受 v0.6.0。下次以 v0.6.1 作为旧版时，先按[正式附件](versions/v0.6.1.md#正式附件)核对来源、摘要、安装文件数和新旧清单差异，更新并验证脚本中的基线、旧文件检查及场景前提。仅替换命令里的版本号会被脚本拒绝。
+
+在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、v0.6.0 正式安装器及 v0.6.1 安装器。用核过来源的 v0.6.1 安装器 SHA-256 替换示例参数。只在沙盒内执行。
 
 ~~~powershell
 .\node.exe .\check-installer-recovery.mjs .\Steam-Picker-0.6.0-win-x64-Setup.exe .\Steam-Picker-0.6.1-win-x64-Setup.exe '本轮安装包的SHA256'
