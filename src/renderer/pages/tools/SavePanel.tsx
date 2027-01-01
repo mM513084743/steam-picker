@@ -45,6 +45,11 @@ export function SavePanel({ profile, games, onOpen }: {
   const label = (id: number) => all.get(id)?.name || 'AppID ' + id;
   const byId = (id: number) => rows.find(row => row.appid === id);
   const display = (row: SaveRow) => row.folders.map((name,i) => (i+1) + ' · ' + name).join(' / ');
+  // Revoke the precise ticket on cancellation, changing scope, or unmount.
+  // A late cleanup from one preview must never invalidate its replacement.
+  useEffect(() => () => {
+    if (ticket) void getApi().saves(profile,{op:'cancel',ticket}).catch(()=>{});
+  },[ticket,profile]);
   const clearPreview = () => {
     setData({rows:rows.map(({appid,cloud,folders}) => ({appid,cloud,folders,status:'idle'}))});
     setError('');

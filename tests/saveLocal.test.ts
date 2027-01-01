@@ -236,6 +236,145 @@ describe('local save grants and archive lifecycle', () => {
     expect((await list()).some(v => v.pending)).toBe(false);
   });
 
+  it('recovers the staged-but-not-linked window after renaming the host, leaving foreign files untouched', async()=>{
+    write('kept.sav','kept'); write('new.sav','old');
+    await choose(); await backup();
+    const [version] = await list();
+    fs.unlinkSync(path.join(game,'new.sav'));
+    const stage = path.join(game,'.picker-publish');
+    const link = fs.linkSync, rm = fs.rmSync;
+    const linking = vi.spyOn(fs,'linkSync').mockImplementation((source,dest)=>{
+      if (String(dest) === path.join(game,'new.sav')) throw Error('模拟中断');
+      link(source,dest);
+    });
+    const cleanup = vi.spyOn(fs,'rmSync').mockImplementation((file,options)=>{
+      if (path.dirname(String(file)) === stage) throw Error('模拟文件占用');
+      rm(file,options);
+    });
+    await expect(restore(version.id)).rejects.toThrow('恢复中断');
+    linking.mockRestore();cleanup.mockRestore();
+    expect(fs.readdirSync(stage)).toHaveLength(1);
+    expect(fs.existsSync(path.join(game,'new.sav'))).toBe(false);
+    const foreign = 'f'.repeat(64)+'-00000000-0000-4000-8000-000000000000';
+    fs.writeFileSync(path.join(stage,foreign),'unclaimed');
+    const moved = path.join(root,'app-new');
+    fs.renameSync(host.userData,moved);
+    host.deviceId = 'renamed';
+    host.userData = moved;
+    controller = new SaveController(host);
+    await choose();
+    const undo = (await list()).find(x=>x.pending)!;
+    expect(undo).toBeDefined();
+    await restore(undo.id);
+    expect(fs.readdirSync(stage)).toEqual([foreign]);
+    expect(fs.readFileSync(path.join(stage,foreign),'utf8')).toBe('unclaimed');
+    expect((await scan()).rows[0]).toMatchObject({status:'ready',count:1});
+    fs.writeFileSync(path.join(stage,'unrelated.txt'),'user');
+    expect((await scan()).rows[0].status).toBe('failed');
+    expect(fs.readFileSync(path.join(stage,'unrelated.txt'),'utf8')).toBe('user');
+  });
+
+  it('falls back on a volume without hard links, cleans its stage and never overwrites a new competing file',async()=>{
+    write('a.sav','a');write('b.sav','b');
+    await choose();await backup();
+    const [version] = await list();
+    const link = fs.linkSync;
+    let race = false;
+    vi.spyOn(fs,'linkSync').mockImplementation((src,dest)=>{
+      if (String(dest) === path.join(game,'a.sav')) {
+        if (race) write('a.sav','concurrent');
+        throw Object.assign(Error('unsupported'),{code:'ENOTSUP'});
+      }
+      link(src,dest);
+    });
+    fs.unlinkSync(path.join(game,'a.sav'));
+    await restore(version.id);
+    expect(read('a.sav')).toBe('a');
+    expect(fs.existsSync(path.join(game,'.picker-publish'))).toBe(false);
+    const undo = (await list()).find(x=>x.kind === 'rollback')!;
+    await restore(undo.id);
+    expect(fs.existsSync(path.join(game,'a.sav'))).toBe(false);
+    race = true;
+    await expect(restore(version.id)).rejects.toThrow();
+    expect(read('a.sav')).toBe('concurrent');
+    expect(read('b.sav')).toBe('b');
+    expect(fs.existsSync(path.join(game,'.picker-publish'))).toBe(false);
+  });
+
+  it('retains the recovery journal on a partial exclusive write',async()=>{
+    write('a.sav','original');
+    await choose();await backup();
+    const [version] = await list();
+    fs.unlinkSync(path.join(game,'a.sav'));
+    const link = fs.linkSync, flush = fs.fsyncSync;
+    let fail = false;
+    const unavailable = vi.spyOn(fs,'linkSync').mockImplementation((src,dest)=>{
+      if (String(dest) === path.join(game,'a.sav')) {
+        fail = true;
+        throw Object.assign(Error('unsupported'),{code:'EPERM'});
+      }
+      link(src,dest);
+    });
+    const failure = vi.spyOn(fs,'fsyncSync').mockImplementation(fd=>{
+      if (fail) throw Error('模拟磁盘写入中断');
+      return flush(fd);
+    });
+    await expect(restore(version.id)).rejects.toThrow('恢复中断');
+    unavailable.mockRestore();failure.mockRestore();
+    const pending = (await list()).find(item=>item.pending)!;
+    expect(pending).toBeDefined();
+    expect((await inspect(pending.id)).preview!.remove).toHaveLength(1);
+    await restore(pending.id);
+    expect(fs.existsSync(path.join(game,'a.sav'))).toBe(false);
+  });
+
+  it('checks free space on the actual destination and bounds state probes in multi-file restores',async()=>{
+    for(let n=0;n<48;n++) write(n+'.sav','original');
+    await choose();
+    const statfs = fs.statfsSync;
+    const space = vi.spyOn(fs,'statfsSync').mockImplementation(((file:string)=>{
+      const result = statfs(file);
+      return file === game ? {...result,bavail:0} : result;
+    }) as typeof fs.statfsSync);
+    expect((await backup()).rows[0].status).toBe('saved');
+    expect(space.mock.calls.every(([file])=>file !== game)).toBe(true);
+    const [version] = await list();
+    write('0.sav','new');
+    await expect(restore(version.id)).rejects.toThrow('目标盘剩余空间不足');
+    expect(read('0.sav')).toBe('new');
+    space.mockRestore();
+    const stats = vi.spyOn(fs,'statfsSync');
+    const state = vi.spyOn(host,'state');
+    await restore(version.id);
+    expect(read('0.sav')).toBe('original');
+    expect(state.mock.calls.length).toBeLessThan(16);
+    expect(stats.mock.calls.filter(([file])=>file === game)).toHaveLength(1);
+    expect(fs.readdirSync(game)).toHaveLength(48);
+  });
+
+  it('expires and cancels single-use tickets and checks the current cloud state without reloading a library per game',async()=>{
+    await choose();write('1.sav','one');
+    await choose(folder('two'),20); fs.writeFileSync(path.join(selected,'2.sav'),'two');
+    await choose(folder('three'),30); fs.writeFileSync(path.join(selected,'3.sav'),'three');
+    const cancelled = await scan();
+    await act({op:'cancel',ticket:cancelled.ticket!});
+    await expect(act({op:'backup',ticket:cancelled.ticket!})).rejects.toThrow('失效');
+    const old = await scan();
+    const clock = vi.spyOn(Date,'now').mockReturnValue(Date.now()+301000);
+    await expect(act({op:'backup',ticket:old.ticket!})).rejects.toThrow('失效');
+    clock.mockRestore();
+    const review = await scan();
+    await act({op:'cancel',ticket:old.ticket!});
+    const library = vi.spyOn(app,'getLibrary');
+    const result = await act({op:'backup',ticket:review.ticket!});
+    expect(result.rows.map(r=>r.status)).toEqual(['saved','saved','saved']);
+    expect(library).toHaveBeenCalledTimes(1);
+    const pending = await inspect((await list())[0].id);
+    host.confirm = async()=>{app.setCloudCheck(profile,10,'yes');return true;};
+    await expect(act({op:'restore',ticket:pending.ticket!})).rejects.toThrow('失效');
+    expect(read('1.sav')).toBe('one');
+  });
+
   it('does not accept renderer paths or arbitrary archive names and never grants a stale dialog', async () => {
     await expect(controller.run(profile,{op:'preview',appid:10,version:'../../backup.zip'})).rejects.toThrow();
     await expect(controller.run(profile,{op:'delete'})).rejects.toThrow();

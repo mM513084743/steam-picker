@@ -1,4 +1,4 @@
-import { storeCloud } from '../core/cloud';
+import { cloudInfo, storeCloud } from '../core/cloud';
 import { mergeMetadata } from '../shared/ratings';
 import { localDay } from '../core/cardRarity';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
@@ -938,6 +938,39 @@ export class AppDatabase {
     `).get(profileId, appid, mode === 'run' ? 1 : 0);
   }
 
+  private cloudFacts(profileId: number, appid?: number) {
+    const args = appid === undefined ? [profileId] : [profileId,appid];
+    const where = appid === undefined ? '' : ' AND appid=?';
+    const gameWhere = appid === undefined ? '' : ' AND g.appid=?';
+    const checks = new Map<number, GameView['cloudCheck']>();
+    for (const row of this.db.prepare('SELECT appid,value,checked_at FROM cloud_checks WHERE profile_id=?'+where)
+      .all(...args) as {appid:number;value:string;checked_at:number}[]) {
+      if (row.value === 'yes' || row.value === 'no') checks.set(row.appid, { value: row.value, checkedAt: row.checked_at });
+    }
+    const metadata = new Map<number, GameView['metadata']>();
+    for (const row of this.db.prepare('SELECT m.* FROM store_metadata m JOIN games g ON m.appid=g.appid WHERE g.profile_id=? AND length(m.payload)>2'+gameWhere).all(...args) as {appid:number;payload:string;updated:number}[]) {
+      try { metadata.set(row.appid, {...JSON.parse(row.payload),updated:row.updated}); } catch { /* Ignore damaged optional cache. */ }
+    }
+    for (const row of this.db.prepare(
+      "SELECT i.appid,i.payload,i.updated FROM game_insights i JOIN games g ON i.appid=g.appid WHERE g.profile_id=? AND i.kind='total'"+gameWhere
+    ).all(...args) as {appid:number;payload:string;updated:number}[]) {
+      try {
+        metadata.set(row.appid, mergeMetadata(metadata.get(row.appid), {...JSON.parse(row.payload),updated:row.updated}));
+      } catch { /* Ignore damaged optional cache. */ }
+    }
+    return { checks, metadata };
+  }
+
+  // Revalidate one game's save authorization after the modal and after
+  // compression without materializing every tag and cover in a large library.
+  saveSupport(profileId: number, appid: number) {
+    const game = this.db.prepare('SELECT store_type FROM games WHERE profile_id=? AND appid=?')
+      .get(profileId,appid) as {store_type:string|null}|undefined;
+    if (!game || appid === 480 || (game.store_type && game.store_type !== 'game')) return null;
+    const {checks,metadata} = this.cloudFacts(profileId,appid);
+    return cloudInfo({metadata:metadata.get(appid),cloudCheck:checks.get(appid)}).support;
+  }
+
   getLibrary(profileId: number): LibraryResponse {
     const profile = this.getProfile(profileId);
     if (!profile) throw new Error('账号档案不存在');
@@ -1003,22 +1036,7 @@ export class AppDatabase {
       tagsByApp.set(appid, list);
     }
 
-    const checks = new Map<number, GameView['cloudCheck']>();
-    for (const row of this.db.prepare('SELECT appid,value,checked_at FROM cloud_checks WHERE profile_id=?')
-      .all(profileId) as {appid:number;value:string;checked_at:number}[]) {
-      if (row.value === 'yes' || row.value === 'no') checks.set(row.appid, { value: row.value, checkedAt: row.checked_at });
-    }
-    const metadata = new Map<number, GameView['metadata']>();
-    for (const row of this.db.prepare('SELECT m.* FROM store_metadata m JOIN games g ON m.appid=g.appid WHERE g.profile_id=? AND length(m.payload)>2').all(profileId) as {appid:number;payload:string;updated:number}[]) {
-      try { metadata.set(row.appid, {...JSON.parse(row.payload),updated:row.updated}); } catch { /* Ignore damaged optional cache. */ }
-    }
-    for (const row of this.db.prepare(
-      "SELECT i.appid,i.payload,i.updated FROM game_insights i JOIN games g ON i.appid=g.appid WHERE g.profile_id=? AND i.kind='total'"
-    ).all(profileId) as {appid:number;payload:string;updated:number}[]) {
-      try {
-        metadata.set(row.appid, mergeMetadata(metadata.get(row.appid), {...JSON.parse(row.payload),updated:row.updated}));
-      } catch { /* Ignore damaged optional cache. */ }
-    }
+    const { checks, metadata } = this.cloudFacts(profileId);
     const games: GameView[] = [];
     const shared = this.sharedLicenses(profileId);
     for (const row of gameRows) {

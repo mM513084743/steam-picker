@@ -9,13 +9,15 @@ import { matches, safePart, type Plan } from './paths';
 export class PublicationPending extends Error {}
 
 const staging = '.picker-publish';
+const stageFile = /^[a-f0-9]{64}-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+export const stageId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const stageKey = (relative: string, bytes: Buffer) =>
   sha(Buffer.from(JSON.stringify([relative, sha(bytes)]))) + '-';
 
 // All files are relative to the checked root. The laboratory always supplies
 // a fresh temporary root. The desktop adapter validates each user grant first.
 export class GuardedDirectory {
-  constructor(readonly root: string) {}
+  constructor(readonly root: string, private readonly gameFolder = false) {}
 
   private stageDir(create = false) {
     const folder = path.join(this.root, staging);
@@ -65,6 +67,7 @@ export class GuardedDirectory {
       )
         continue;
       fs.rmSync(temp, { force: true });
+      this.dropEmptyStage();
       return;
     }
   }
@@ -108,9 +111,33 @@ export class GuardedDirectory {
     }
   }
 
-  hasStagingFiles() {
+  private dropEmptyStage() {
+    if (!this.gameFolder) return;
+    try {
+      const dir = this.stageDir();
+      if (dir) fs.rmdirSync(dir); // Only an empty directory can be removed.
+    } catch { /* A busy or non-empty staging directory is safe to leave. */ }
+  }
+
+  // A process may exit before linking its private stage. Only a nonce recorded
+  // in the recovery journal authorizes cleanup. Never remove unrelated names,
+  // earlier unclaimed stages, links, or directories. Scans stay read-only.
+  checkStages(retire?: string) {
+    if (retire && !stageId.test(retire)) throw Error('临时写入标识无效');
     const dir = this.stageDir();
-    return !!dir && fs.readdirSync(dir).length > 0;
+    if (!dir) return;
+    const names = fs.readdirSync(dir);
+    if (names.length > 512) throw Error('临时目录过大');
+    for (const name of names) {
+      const ours = retire && stageFile.test(name) && name.endsWith('-' + retire);
+      if (retire && !ours) continue;
+      const temp = path.join(dir,name);
+      const st = fs.lstatSync(temp);
+      if (!stageFile.test(name) || !st.isFile() || st.nlink !== 1 || st.size > maxZip ||
+          st.dev !== fs.lstatSync(this.root).dev) throw Error('临时目录有无法确认的文件，请检查存档文件夹');
+      if (ours) fs.unlinkSync(temp);
+    }
+    if (retire) this.dropEmptyStage();
   }
 
   kind(relative: string) {
@@ -158,16 +185,23 @@ export class GuardedDirectory {
     }
   }
 
-  write(relative: string, bytes: Buffer, replace = false) {
+  write(relative: string, bytes: Buffer, replace = false, nonce?: string) {
+    if (nonce !== undefined && !stageId.test(nonce)) throw Error('临时写入标识无效');
     if (bytes.length > maxZip) throw Error('文件过大');
     const target = this.entry(relative);
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     this.entry(relative);
-    const temp = path.join(this.stageDir(true)!, stageKey(relative, bytes) + randomUUID());
-    let linked = false,
+    const createdStage = !this.stageDir();
+    const temp = path.join(this.stageDir(true)!, stageKey(relative, bytes) + (nonce ?? randomUUID()));
+    let created = false, linked = false,
       renamed = false;
     try {
-      fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600, flush: true });
+      const fd = fs.openSync(temp,'wx',0o600);
+      created = true;
+      try {
+        fs.writeFileSync(fd,bytes);
+        fs.fsyncSync(fd);
+      } finally { fs.closeSync(fd); }
       if (!fs.readFileSync(temp).equals(bytes)) throw Error('临时文件校验失败');
       if (replace) {
         fs.renameSync(temp, this.entry(relative));
@@ -175,18 +209,37 @@ export class GuardedDirectory {
       } else {
         // Publish without replacing an entry created by another writer.
         if (fs.existsSync(this.entry(relative))) throw Error('目标已存在');
-        fs.linkSync(temp, this.entry(relative));
-        linked = true;
+        try {
+          fs.linkSync(temp, this.entry(relative));
+          linked = true;
+        } catch (cause) {
+          const code = (cause as NodeJS.ErrnoException).code;
+          if (!this.gameFolder || !nonce || !['ENOSYS','ENOTSUP','EOPNOTSUPP','EPERM','EINVAL'].includes(code ?? ''))
+            throw cause;
+          // FAT/exFAT may not support hard links. Exclusive creation never
+          // replaces a racing writer. A partial write MUST keep its journal.
+          const out = fs.openSync(this.entry(relative),'wx',0o600);
+          linked = true;
+          try {
+            try {
+              fs.writeFileSync(out,bytes);
+              fs.fsyncSync(out);
+            } finally { fs.closeSync(out); }
+          } catch (error) {
+            throw new PublicationPending('新文件未能完整写入，请按记录回滚', {cause:error});
+          }
+        }
       }
     } finally {
-      if (!renamed) {
+      if (created && !renamed) {
         try {
           fs.rmSync(temp, { force: true });
         } catch (cause) {
-          if (linked) throw new PublicationPending('写入已完成，临时链接尚未清理', { cause });
+          if (linked || nonce) throw new PublicationPending('临时文件尚未清理', { cause });
           throw cause;
         }
       }
+      if (createdStage) this.dropEmptyStage();
     }
   }
 

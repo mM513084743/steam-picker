@@ -32,6 +32,24 @@ function directory(root: string) {
   return [info.dev, info.ino, info.birthtimeNs].join(':');
 }
 
+// Keep the device key with this backup collection. Migrate the original
+// hashed host key once so that renaming a PC never strands an active journal.
+export function saveDevice(root: string, initial: string) {
+  directory(root);
+  const store = new GuardedDirectory(root);
+  const file = 'device-v1';
+  const saved = store.read(file,64);
+  const name = saved?.toString('ascii') ?? 'pc-' + key(initial).slice(0,16);
+  if (!/^pc-[a-f0-9]{16}$/.test(name)) throw Error('本机存档设备标识无效');
+  if (!saved) {
+    // Never silently bypass an existing journal under another device key.
+    const journal = sha(Buffer.from(JSON.stringify([canonical(name)]))) + '.json';
+    if (store.list('recovery').some(item=>item !== journal)) throw Error('有其他设备待恢复的存档，请先检查原备份目录');
+    store.write(file,Buffer.from(name));
+  }
+  return name;
+}
+
 export type FolderGrant = { path: string; slot: string; identity: string };
 export function grantFolder(selected: string, options: {
   protected: string[]; broad: string[]; steamRoot?: string | null; steamRemote?: string;
@@ -95,7 +113,7 @@ export class LocalSaveFiles implements SaveStorage {
       const folder = this.grants.find(g => g.slot === slot);
       if (!folder) throw Error('未授权这个存档目录');
       assertFolder(folder);
-      return { store: new GuardedDirectory(folder.path), file: saveName(parts.join('/')) };
+      return { store: new GuardedDirectory(folder.path,true), file: saveName(parts.join('/')) };
     }
     const [kind, name, ...other] = rel.slice(this.base.length + 1).split('/');
     if (/^recovery\/[a-f0-9]{64}\.json$/.test(rel) ||
@@ -122,10 +140,10 @@ export class LocalSaveFiles implements SaveStorage {
     const { store, file } = this.route(rel);
     store.assertExactCase(file);
   }
-  write(rel: string, data: Buffer, replace = false) {
+  write(rel: string, data: Buffer, replace = false, nonce?: string) {
     const { store, file } = this.route(rel);
     if (replace && store === this.vault) throw Error('备份不可覆盖');
-    store.write(file, data, replace);
+    store.write(file, data, replace, nonce);
   }
   remove(rel: string) {
     const { store, file } = this.route(rel);
@@ -140,13 +158,13 @@ export class LocalSaveFiles implements SaveStorage {
     for (const loc of plan.locations) {
       const folder = this.grants.find(g => g.slot === loc.pattern);
       if (!folder || loc.anchor !== 'manual' || loc.folder + '/' !== this.prefix) throw Error('存档目录不匹配');
-      const dir = new GuardedDirectory(folder.path);
+      const dir = new GuardedDirectory(folder.path,true);
       const walk = (parent: string) => {
         assertFolder(folder);
         for (const name of dir.list(parent)) {
           if (++visits > 2048) throw Error('扫描范围过大');
           if (!parent && name === '.picker-publish') {
-            if (dir.hasStagingFiles()) throw Error('存在未完成的存档写入');
+            dir.checkStages();
             continue;
           }
           const rel = parent ? parent + '/' + name : name;
@@ -189,11 +207,37 @@ export class LocalSaveFiles implements SaveStorage {
     }
     return result.sort((a,b) => b.savedAt - a.savedAt);
   }
+  retireStages(nonce: string) {
+    this.guard();
+    for (const grant of this.grants) {
+      assertFolder(grant);
+      new GuardedDirectory(grant.path,true).checkStages(nonce);
+    }
+  }
+  // Backup ZIPs and recovery records use the vault. A full source drive
+  // must not prevent a read-only backup to another drive.
   available() {
     this.guard();
-    return Math.min(...[this.root, ...this.grants.map(g => g.path)].map(root => {
+    const stats = fs.statfsSync(this.root);
+    return stats.bavail * stats.bsize;
+  }
+  checkDestinations(writes: Map<string,number>) {
+    this.guard();
+    const volumes = new Map<string,{root:string;bytes:number}>();
+    for (const [rel,size] of writes) {
+      if (!rel.startsWith(this.prefix)) throw Error('存档目录不匹配');
+      const [slot] = segments(rel.slice(this.prefix.length));
+      const grant = this.grants.find(g=>g.slot === slot);
+      if (!grant) throw Error('未授权这个存档目录');
+      const device = grant.identity.split(':')[0];
+      const volume = volumes.get(device) ?? {root:grant.path,bytes:0};
+      volume.bytes += size;
+      volumes.set(device,volume);
+    }
+    for (const grant of this.grants) assertFolder(grant);
+    for (const {root,bytes} of volumes.values()) {
       const stats = fs.statfsSync(root);
-      return stats.bavail * stats.bsize;
-    }));
+      if (stats.bavail * stats.bsize < bytes) throw Error('存档目标盘剩余空间不足');
+    }
   }
 }

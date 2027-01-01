@@ -7,7 +7,7 @@ import { isGameLike } from '../../core/picker';
 import type { GameView, Profile } from '../../shared/types';
 import type { SaveCommand, SaveReply, SaveRow } from '../../shared/saves';
 import { sha } from './archive';
-import { grantFolder, LocalSaveFiles, contains, type FolderGrant } from './localFiles';
+import { grantFolder, LocalSaveFiles, contains, saveDevice, type FolderGrant } from './localFiles';
 import { planLocations } from './paths';
 import { validId } from './manifest';
 import { SaveWorkflow, type State, type ArchiveRef, type Request } from './workflow';
@@ -89,6 +89,10 @@ export class SaveController {
       };
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('存档命令无效');
       const cmd = input as SaveCommand;
+      if (cmd.op === 'cancel') {
+        if (this.approval && this.approval.ticket === cmd.ticket) this.approval = undefined;
+        return {rows:[]};
+      }
       const prior = this.approval;
       this.approval = undefined;
       const result = await this.perform(cmd, active, check, prior);
@@ -125,7 +129,7 @@ export class SaveController {
       const request: Request = {
         game:{appid:id,title:g.name,cloud:'unknown',rules:[],registry:false,ambiguous:false},
         device:{
-          name:'pc-' + sha(Buffer.from(host.deviceId)).slice(0,16),
+          name:saveDevice(root,host.deviceId),
           platform:process.platform === 'win32' ? 'windows' : 'linux',
           osUser:accountKey.slice(0,32), account, installDir:String(id), manual:folders.map(f => f.slot),
         },
@@ -133,7 +137,20 @@ export class SaveController {
       };
       const plan = planLocations(request.game,request.device);
       const files = new LocalSaveFiles(root,plan,folders,check);
-      const workflow = new SaveWorkflow(files, appid => { check(); return host.state(appid); }, () => files.available());
+      let last = -Infinity;
+      let state:State = 'unknown';
+      const workflow = new SaveWorkflow(files, (appid,consecutive) => {
+        check();
+        // Always sample at phase boundaries. Throttle only the tight loop of
+        // synchronous writes. Slow writes still recheck the Steam flag.
+        if (!consecutive || performance.now() - last > 350) {
+          if (host.db.saveSupport(profile.id,appid) !== request.confirmedCloud)
+            throw Error('游戏或云存档标记已变化，请重新预览');
+          state = host.state(appid);
+          last = performance.now();
+        }
+        return state;
+      }, () => files.available());
       return {appid:id,folders,workflow,files,request};
     };
     const submit = () => ({ticket:randomUUID(), expires:Date.now()+timeLimit});
@@ -234,8 +251,7 @@ export class SaveController {
     };
     const updated = (auth: Authorization) => {
       check();
-      const latest = library().get(auth.appid);
-      return latest && cloudInfo(latest).support === auth.request.confirmedCloud;
+      return host.db.saveSupport(profile.id,auth.appid) === auth.request.confirmedCloud;
     };
     if (prior.op === 'backup') {
       const detail = prior.items.map(({auth}) =>

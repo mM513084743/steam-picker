@@ -5,7 +5,7 @@ export type SaveCommand =
   | { op: 'list' }
   | { op: 'pick' | 'locate' | 'forget' | 'versions'; appid: number }
   | { op: 'scan'; scope: SaveScope; selected?: number[] }
-  | { op: 'backup' | 'restore'; ticket: string }
+  | { op: 'backup' | 'restore' | 'cancel'; ticket: string }
   | { op: 'preview' | 'reveal'; appid: number; version: string };
 export type SaveRow = {
   appid: number;

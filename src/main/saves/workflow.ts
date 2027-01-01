@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { canonical, decodeArchive, encodeArchive, maxBytes, maxZip, sha, type Snapshot } from './archive';
 import { type Cloud, type SaveGame } from './manifest';
 import { planLocations, resolveKey, type Plan, type Device, safePart } from './paths';
-import { type GuardedDirectory, PublicationPending } from './directory';
+import { type GuardedDirectory, PublicationPending, stageId } from './directory';
 import { reconcileCloud } from '../../core/cloud';
 
 export type SaveStorage = Pick<GuardedDirectory, 'root' | 'read' | 'write' | 'remove' | 'collect' | 'assertExactCase'> & {
   record?: (ref: ArchiveRef) => void;
+  checkDestinations?: (writes: Map<string,number>) => void;
+  retireStages?: (nonce: string) => void;
 };
 
 export type State = 'running' | 'stopped' | 'unknown';
@@ -63,16 +65,16 @@ export class RecoveryRequired extends Error {
 export class SaveWorkflow {
   constructor(
     private storage: SaveStorage,
-    private state: (id: number) => State,
+    private state: (id: number, consecutive?: boolean) => State,
     private remaining = () => {
       const s = fs.statfsSync(storage.root);
       return s.bavail * s.bsize;
     },
   ) {}
 
-  private safe(id: number, bytes = 0) {
-    if (this.state(id) !== 'stopped') throw Error('游戏正在运行或状态未知');
-    if (this.remaining() < bytes) throw Error('剩余空间不足');
+  private safe(id: number, bytes = 0, consecutive = false) {
+    if (this.state(id,consecutive) !== 'stopped') throw Error('游戏正在运行或状态未知');
+    if (bytes > 0 && this.remaining() < bytes) throw Error('剩余空间不足');
   }
 
   private async publish(plan: Plan, snapshot: Snapshot, check: () => void) {
@@ -256,7 +258,7 @@ export class SaveWorkflow {
   }
 
   // A new workflow can discover interrupted work. This never authorizes a restore.
-  pendingRecovery(plan: Plan): ArchiveRef | null {
+  pendingRecovery(plan: Plan): (ArchiveRef & { nonce?: string }) | null {
     const data = this.storage.read(this.journal(plan), 4096);
     if (!data) return null;
     const ref = JSON.parse(data.toString());
@@ -265,6 +267,7 @@ export class SaveWorkflow {
     const prefix = ['archives', plan.device.account, plan.appid, 'rollback', ''].join('/');
     if (
       ref?.kind !== 'rollback' ||
+      (ref.nonce !== undefined && (typeof ref.nonce !== 'string' || !stageId.test(ref.nonce))) ||
       typeof ref.relative !== 'string' ||
       !ref.relative.startsWith(prefix) ||
       !/^[a-f0-9]{64}$/.test(ref.sha256)
@@ -299,11 +302,17 @@ export class SaveWorkflow {
     assertRecovery();
     const { preview, before, incoming, targets } = await this.inspect(plan, ref);
     if (confirmation.token !== preview.token) throw Error('预览已过期，请重新确认');
-    this.safe(plan.appid, preview.bytes + preview.rollbackBytes);
+    const capacity = this.storage.checkDestinations;
+    this.safe(plan.appid, capacity ? 0 : preview.bytes + preview.rollbackBytes);
     const rollback = await this.publish(plan, before, () => {});
     const check = await this.preview(plan, ref);
     if (check.token !== preview.token) throw Error('目标已变化，请重新确认');
-    this.safe(plan.appid, preview.bytes);
+    if (capacity) {
+      // The rollback archive already exists. Account for the current free
+      // space on each destination, including folders sharing one volume.
+      capacity.call(this.storage,new Map(incoming.files.map(f=>[targets.get(f.key)!,f.bytes.length])));
+    }
+    this.safe(plan.appid, capacity ? 0 : preview.bytes);
     const original = new Map(before.files.map((f) => [f.key, f.bytes]));
     const written = new Map(incoming.files.map((f) => [f.key, f.bytes]));
     const assertCurrent = (key: string, expected: Buffer | undefined) => {
@@ -314,9 +323,11 @@ export class SaveWorkflow {
     // pending rollback across a failed recovery attempt, including process exit.
     const pending = assertRecovery();
     const journal = this.journal(plan);
+    const nonce = pending ? pending.nonce : this.storage.retireStages ? randomUUID() : undefined;
+    if (pending && nonce) this.storage.retireStages?.(nonce);
     if (!pending) {
       try {
-        this.storage.write(journal, Buffer.from(JSON.stringify(rollback)));
+        this.storage.write(journal, Buffer.from(JSON.stringify({...rollback,nonce})));
       } catch (error) {
         if (error instanceof PublicationPending) throw new RecoveryRequired(rollback, error);
         throw error;
@@ -325,17 +336,17 @@ export class SaveWorkflow {
     const touched: string[] = [];
     try {
       for (const { key, bytes } of incoming.files) {
-        this.safe(plan.appid, bytes.length);
+        this.safe(plan.appid, capacity ? 0 : bytes.length, true);
         const path = targets.get(key)!;
         assertCurrent(key, original.get(key));
-        this.storage.write(path, bytes, original.has(key));
+        this.storage.write(path, bytes, original.has(key),nonce);
         touched.push(key);
         if (!this.storage.read(path)?.equals(bytes)) throw Error('恢复校验失败');
       }
       // Only a locally created rollback contains previously absent entries.
       for (const key of incoming.absent) {
         if (!original.has(key)) continue;
-        this.safe(plan.appid);
+        this.safe(plan.appid,0,true);
         assertCurrent(key, original.get(key));
         this.storage.remove(targets.get(key)!);
         touched.push(key);
@@ -344,12 +355,13 @@ export class SaveWorkflow {
     } catch (error) {
       if (error instanceof PublicationPending) throw new RecoveryRequired(pending ?? rollback, error);
       try {
+        this.safe(plan.appid);
         for (const key of touched.reverse()) {
-          this.safe(plan.appid);
+          this.safe(plan.appid,0,true);
           const old = original.get(key),
             dest = targets.get(key)!;
           assertCurrent(key, written.get(key));
-          if (old) this.storage.write(dest, old, true);
+          if (old) this.storage.write(dest, old, written.has(key),nonce);
           else this.storage.remove(dest);
         }
       } catch (cause) {
