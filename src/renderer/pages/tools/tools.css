@@ -48,3 +48,17 @@
   .tool-stack { gap: 10px; }
   .tool-card { padding: 14px 16px; }
 }
+
+.tool-value-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); }
+.tool-number { display: block; margin: 3px 0; font-size: clamp(18px,1.65vw,26px); line-height: 1.35; overflow-wrap: anywhere; }
+.tool-identifiers, .tool-files pre {
+  color: var(--text); background: var(--bg-2); padding: 10px 12px; font-size: 13px;
+  border: 1px solid var(--line); max-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto;
+}
+.tool-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: right; }
+.tool-table td, .tool-table th { padding: 8px 4px; overflow-wrap: anywhere; font-size: 13px; }
+.tool-table th { color: var(--muted); font-weight: 500; }
+.tool-table td { border-top: 1px solid var(--line); }
+.tool-table :is(td,th):first-child { text-align: left; width: 50%; }
+.tool-table .tool-link { font-weight: 500; }
+.tool-table tr:hover { background: var(--t-hover, var(--bg-2)); }

@@ -18,7 +18,7 @@ import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
   quit: vi.fn(),
-  dialog: { showMessageBox:vi.fn(), showErrorBox:vi.fn(), showSaveDialog:vi.fn() },
+  dialog: { showOpenDialog:vi.fn(), showMessageBox:vi.fn(), showErrorBox:vi.fn(), showSaveDialog:vi.fn() },
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<any>>(),
   partition: {
     setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(),
@@ -100,6 +100,76 @@ afterEach(() => {
   vi.useRealTimers();
   steam.dispose();
   db.close();
+});
+
+function mainEvent() {
+  const sender = {mainFrame:{},send:vi.fn()};
+  const win = {webContents:sender,isDestroyed:()=>false};
+  ctx.getMainWindow = () => win as any;
+  return {sender,senderFrame:sender.mainFrame};
+}
+
+it('估值限制主窗口、本人编号和确认范围，取消、缺价或错误保留旧结果，换档清空缓存', async () => {
+  const event = mainEvent();
+  const run = (cmd:object, from:unknown = event) => mock.handlers.get(IPC.prices)!(from,profileId,cmd);
+  const read = {op:'read',region:'CN'};
+  const query = {...read,op:'query',source:'steam',scope:'owned',ids:[100,101]};
+  expect(await run(read)).toBeNull();
+  await expect(run(query,{...event,senderFrame:{}})).rejects.toThrow(/主窗口/);
+  for (const ids of [[100],[100,999],[100,100]]) await expect(run({...query,ids})).rejects.toThrow(/范围/);
+  await expect(run({...query,key:apiKey})).rejects.toThrow(/无效/);
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
+  expect(await run(query)).toBeNull();
+  expect(fetchImpl).not.toHaveBeenCalled();
+  fetchImpl.mockResolvedValueOnce(Response.json({response:{store_items:[
+    {appid:101,success:1,visible:true,type:0,is_free:true}]}}));
+  const first = await run(query);
+  expect(first.owned.current).toEqual({minor:0,count:1,missing:1});
+  expect(await run({...read,region:'HK'})).toBeNull();
+  expect(event.sender.send).toHaveBeenCalled();
+  expect(mock.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({defaultId:0,cancelId:0});
+  await expect(run(query)).rejects.toThrow(/可用的报价/);
+  expect(await run(read)).toEqual(first);
+  const wait = deferred<{response:number}>();
+  mock.dialog.showMessageBox.mockReturnValueOnce(wait.promise);
+  const outstanding = run(query);
+  await expect(run(query)).rejects.toThrow(/进行/);
+  await run({op:'cancel'});
+  wait.resolve({response:1});
+  await expect(outstanding).rejects.toThrow(/停止/);
+  expect(await run(read)).toEqual(first);
+  mock.dialog.showMessageBox.mockImplementationOnce(async()=>{
+    db.importSnapshot(snapshot(OTHER,500),{source:'embedded'});
+    db.setActiveProfile(profileId);
+    return {response:1};
+  });
+  await expect(run(query)).rejects.toThrow(/已变更/);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  expect(await run(read)).toBeNull();
+});
+
+it('本机报价只打开对话框选中的 JSON，不触发网络，取消不会丢失已有报价', async()=>{
+  const event = mainEvent();
+  const run = (op:string) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN'});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-local-price-'));
+  try {
+    const file = path.join(dir,'测试价格.json');
+    const prices = [{appid:100,current:7,low:1.1},{appid:999,current:123}];
+    fs.writeFileSync(file,JSON.stringify({format:'steam-picker-prices-v1',source:'本地记录',country:'CN',
+      currency:'CNY',collectedAt:new Date().toISOString(),prices}));
+    mock.dialog.showOpenDialog.mockResolvedValueOnce({canceled:false,filePaths:[file]})
+      .mockResolvedValueOnce({canceled:true}).mockResolvedValue({canceled:false,filePaths:[file]});
+    const saved = await run('file');
+    expect(saved.owned).toMatchObject({games:2,current:{minor:700,count:1},low:{minor:110}});
+    expect(await run('file')).toEqual(saved);
+    fs.writeFileSync(file,'not-json');
+    await expect(run('file')).rejects.toThrow(/^无法读取文件/);
+    expect(await run('read')).toEqual(saved);
+    expect(await run('clear')).toBeNull();
+    expect(await run('read')).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
 it('启动失败时先显示完整的单条预览，默认退出且不会写入文件或带出旧记录和错误原文', async () => {

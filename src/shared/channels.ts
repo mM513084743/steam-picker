@@ -34,6 +34,7 @@ export const IPC = {
   pickerDraw: 'picker:draw',
   pickerHistory: 'picker:history',
 
+  prices: 'library:prices',
   saves: 'game:saves',
   setCloudCheck: 'game:cloud-check',
   setUserState: 'game:set-user-state',
@@ -74,6 +75,7 @@ export const IPC = {
 } as const;
 
 export const EVENTS = {
+  priceProgress: 'event:price-progress',
   tagSyncProgress: 'event:tag-sync-progress',
   steamStatus: 'event:steam-status',
   nameProbeProgress: 'event:name-probe-progress',

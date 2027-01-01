@@ -46,6 +46,8 @@ const api: SteamPickerApi = {
   draw: (filters, options) => ipcRenderer.invoke(IPC.pickerDraw, filters, options),
   getHistory: () => ipcRenderer.invoke(IPC.pickerHistory),
 
+  prices: (id, cmd) => ipcRenderer.invoke(IPC.prices, id, cmd),
+  onPriceProgress: listener => subscribe(EVENTS.priceProgress, listener),
   saves: (id, cmd) => ipcRenderer.invoke(IPC.saves, id, cmd),
   setCloudCheck: (id, appid, value) => ipcRenderer.invoke(IPC.setCloudCheck, id, appid, value),
   setUserState: (appid, patch) => ipcRenderer.invoke(IPC.setUserState, appid, patch),

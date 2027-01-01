@@ -352,6 +352,7 @@ export function Showcase({
                   创意工坊 ↗
                 </a>
               )}
+              <a href={'https://steamdb.info/app/' + id + '/'} target="_blank" rel="noreferrer">SteamDB 价格记录 ↗</a>
               <a
                 href={'https://www.protondb.com/app/' + id}
                 target="_blank"

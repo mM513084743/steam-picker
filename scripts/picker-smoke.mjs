@@ -1285,8 +1285,72 @@ async function checkOverview() {
     fs.rmSync(fixture,{recursive:true,force:true});
   }
   console.log('PASS local save grants and state gate');
+  await checkPrices();
   await test('library-tab-overview').click();
   console.log('PASS library overview, exploration and cloud checks');
+}
+
+async function checkPrices() {
+  const test = key => w.getByTestId(key);
+  const file = path.join(dir,'本地报价.json');
+  fs.writeFileSync(file,JSON.stringify({format:'steam-picker-prices-v1',source:'隔离测试',country:'CN',currency:'CNY',
+    collectedAt:new Date().toISOString(),prices:[{appid:383870,current:0,low:0},{appid:413150,current:10.99,low:3.5}]}));
+  await app.evaluate(({dialog},file)=>{
+    globalThis.valueMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,request:globalThis.fetch,count:0};
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]});
+    dialog.showMessageBox = async (_win,opts) => ({response:opts.title === '确认联网查询' && opts.defaultId === 0 ? 1 : 0});
+    globalThis.fetch = async (url,init) => {
+      if (!String(url).startsWith('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/'))
+        throw Error('Unexpected mock request');
+      const input = JSON.parse(new URL(url).searchParams.get('input_json'));
+      globalThis.valueMocks.count++;
+      if (init.credentials !== 'omit' || input.context.country_code !== 'CN') throw Error('Unexpected pricing data');
+      return Response.json({response:{store_items:input.ids.map(({appid})=>({
+        appid,type:0,item_type:0,success:1,visible:true,is_free:appid === 383870,
+      }))}});
+    };
+  },file);
+  try {
+    await test('tools-value').click();
+    const panel = test('price-tool');
+    await panel.getByRole('button',{name:'查看发送清单'}).click();
+    await panel.locator('.tool-identifiers').filter({hasText:/383870/}).waitFor();
+    await w.getByLabel('报价来源').selectOption('file');
+    await panel.getByRole('button',{name:'导入报价'}).click();
+    await test('price-report').filter({hasText:/本地文件.*隔离测试.*CNY/}).waitFor();
+    assert.match(await panel.locator('.tool-number').first().innerText(),/10\.99/);
+    await w.getByLabel('筛选报价明细').selectOption('free');
+    await panel.getByRole('button',{name:/看火人/}).waitFor();
+    assert.equal(await panel.locator('tbody tr').count(),1);
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-file');
+    await w.getByLabel('报价地区').selectOption('DE');
+    await test('price-report').waitFor({state:'detached'});
+    await w.getByLabel('报价地区').selectOption('CN');
+    await test('price-report').waitFor();
+    await w.getByLabel('报价来源').selectOption('itad');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await panel.getByRole('alert').filter({hasText:/密钥/}).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+    await w.getByLabel('报价来源').selectOption('steam');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await w.getByText(/Steam 商店 · CNY/).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    assert.match(await panel.locator('.tool-number').first().innerText(),/0\.00/);
+    assert.equal(await panel.locator('.tool-number').nth(1).innerText(),'—');
+    assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-steam');
+    await panel.getByRole('button',{name:'清除本区报价'}).click();
+    await test('price-report').waitFor({state:'detached'});
+    console.log('PASS local price privacy, currency and coverage');
+  } finally {
+    await app.evaluate(({dialog})=>{
+      const old = globalThis.valueMocks;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      globalThis.fetch = old.request;
+      delete globalThis.valueMocks;
+    });
+  }
 }
 
 async function checkShelf() {

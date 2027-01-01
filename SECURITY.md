@@ -126,6 +126,7 @@ Steam 游戏抽选器（以下简称“本软件”）需要读取你的 Steam �
 |---|---|---|---|
 | `store.steampowered.com`、`login.steampowered.com`、`steamcommunity.com` | 登录、读取家庭库、游戏详情与评价 | Steam 登录 Cookie（仅限 Steam 自家域名） | 登录或同步时 |
 | `api.steampowered.com` | Web API 建库、标签与商店信息 | 建库或更新时长会发送 API Key 和 SteamID64。查询商店资料会发送游戏编号、语言或地区 | 使用对应功能时 |
+| `api.isthereanydeal.com` | 开发版库存估值，可选 | 选定游戏编号、地区和本次填写的 IsThereAnyDeal 密钥 | 确认向该服务查询时 |
 | Steam 商店和 Web API | 连通性测试 | 测试请求，无需 API Key 或 SteamID | 点击测试按钮时 |
 | `*.steamstatic.com` 等 Steam 图片 CDN | 下载游戏封面 | 图片地址 | 下载缺失图片时 |
 | `api.xiaoheihe.cn`（小黑盒） | 补全中文名 | 仅 AppID | 你在「中文名补全」中主动运行时 |
@@ -138,6 +139,10 @@ Steam 游戏抽选器（以下简称“本软件”）需要读取你的 Steam �
 - 商店总体评价、近期评价和详情也使用软件的网络设置。自定义代理仅接受不带账号和密码的地址。旧版不安全的代理地址会从当前设置中移除。设置失败时尝试恢复原配置，无法恢复则暂停软件的联网请求。已有的旧备份仍可能包含原地址，请妥善保管。
 
 ---
+
+## 开发版 · 库存估值
+
+[库存估值](docs/contracts/prices.md)默认不联网。Steam 商店查询只发送自有游戏的 AppID 和地区等固定参数。选择 IsThereAnyDeal 时还会发送它需要的游戏编号和你提供的专用密钥，**不要填 Steam 密码、验证码或 Steam Web API Key**。密钥只在本次请求中使用，不写进配置或日志。发送前可以查看清单并取消。停止查询不能撤回已发送的编号。只想离线估算时可导入自己的报价文件。
 
 ## 导出诊断报告前
 

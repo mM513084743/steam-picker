@@ -78,6 +78,8 @@ export interface SteamPickerApi extends DiagnosticApi {
   draw(filters: PickerFilters, options: PickerOptions): Promise<DrawResult>;
   getHistory(): Promise<DrawHistoryItem[]>;
 
+  prices(profile: number, action: import('./value').PriceAction): Promise<import('./value').PriceReport|null>;
+  onPriceProgress(listener: (progress: import('./value').PriceProgress) => void): () => void;
   saves(profile: number, command: import('./saves').SaveCommand): Promise<import('./saves').SaveReply>;
   setCloudCheck(profile: number, appid: number, value: import('../core/cloud').CloudSupport): Promise<void>;
   setUserState(appid: number, patch: UserStatePatch): Promise<GameDetail | null>;

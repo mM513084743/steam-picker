@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Archive } from 'lucide-react';
+import { ChartColumn, Archive } from 'lucide-react';
 import type { LibraryResponse } from '../../shared/types';
 import { isGameLike } from '../../core/picker';
+import { ValuePanel } from './tools/ValuePanel';
 import { SavePanel } from './tools/SavePanel';
 import './tools/tools.css';
 
-const toolTabs = [['saves','存档备份',Archive]] as const;
+const toolTabs = [['saves','存档备份',Archive],['value','库存估值',ChartColumn]] as const;
 type Tab = typeof toolTabs[number][0];
 
 // Full-mode tools share one working area. Keep one primary action per step,
@@ -23,6 +24,7 @@ export default function LibraryTools({ library, onOpen }: {
       </button>)}
     </div>
     <div className="tool-body" key={active}>
+      {active === 'value' && <ValuePanel profile={library.profile.id} games={games} onOpen={onOpen} />}
       {active === 'saves' && <SavePanel profile={library.profile.id} games={games} onOpen={onOpen} />}
     </div>
   </div>;

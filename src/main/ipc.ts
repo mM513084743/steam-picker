@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { registerPriceIpc } from './priceIpc';
 import { registerSaveIpc } from './saves/ipc';
 import { registerDiagnosticIpc } from './diagnosticIpc';
 import { unlinkDiagnosticKey } from './diagnosticProfiles';
@@ -245,6 +246,7 @@ function emptyOwnedSummary(error: string): OwnedSyncSummary {
 export function registerIpc(ctx: AppContext): void {
   registerDiagnosticIpc(ctx);
   registerSaveIpc(ctx);
+  registerPriceIpc(ctx);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     const stage = stageFor(channel);
     ipcMain.handle(channel, async (_event, ...args) => {

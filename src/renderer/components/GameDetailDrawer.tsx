@@ -253,6 +253,10 @@ export function GameDetailDrawer({
                 >
                   <ExternalLink size={14} /> 商店页面
                 </a>
+                <a className="btn btn-ghost" href={'https://steamdb.info/app/' + game.appid + '/'}
+                  target="_blank" rel="noreferrer">
+                  <ExternalLink size={14} /> SteamDB 价格记录
+                </a>
                 <a
                   className="btn btn-ghost"
                   href={`https://www.protondb.com/app/${game.appid}`}
