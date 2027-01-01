@@ -26,7 +26,11 @@ for (const [name, version] of Object.entries({...app.dependencies,...app.devDepe
   }
 }
 if (!process.exitCode) {
-  if (!fs.existsSync(require('electron'))) throw Error('Electron missing');
+  // Resolve and load the native binary before slow tests. Node mode opens no window or profile.
+  execFileSync(require('electron'), ['-e', 'if (!process.versions.electron) process.exit(1)'], {
+    env:{ ...process.env, ELECTRON_RUN_AS_NODE:'1' }, windowsHide:true,
+    stdio:['ignore','ignore','inherit'], timeout:15000,
+  });
   new (require('better-sqlite3'))(':memory:').close();
 }
 await import('./check-project.mjs');
