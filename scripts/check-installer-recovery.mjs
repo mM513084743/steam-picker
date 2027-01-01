@@ -38,8 +38,11 @@ const compare = fileURLToPath(new URL('./check-windows-payload.mjs', import.meta
 const current = upgrade && JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 if (upgrade) {
   assert.equal(prior.version, '0.6.0', 'Upgrade checks require the official v0.6.0 Setup');
-  assert.ok(fs.lstatSync(compare).isFile() && fs.lstatSync(reference).isDirectory());
-  assert.ok(fs.lstatSync(join(reference, 'resources', 'app.asar')).isFile(), 'Supply the matching Windows payload');
+  const info = file => fs.lstatSync(file, { throwIfNoEntry:false });
+  assert.ok(info(compare)?.isFile(), 'Include scripts/check-windows-payload.mjs');
+  const required = [current.productName + '.exe', 'd3dcompiler_47.dll', 'vulkan-1.dll', join('resources', 'app.asar')];
+  assert.ok(info(reference)?.isDirectory() && required.every(file => info(join(reference, file))?.isFile()),
+    'Supply the matching Windows payload');
 }
 
 const guid = 'ff17b57e-e638-591a-a625-c5322331c386';
