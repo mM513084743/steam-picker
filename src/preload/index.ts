@@ -17,6 +17,7 @@ const api: SteamPickerApi = {
   saveDiagnostics: token => ipcRenderer.invoke(IPC.saveDiagnostics, token),
   clearDiagnostics: token => ipcRenderer.invoke(IPC.clearDiagnostics, token),
   reportInterfaceError: kind => ipcRenderer.invoke(IPC.reportInterfaceError, kind),
+  exploration:id=>ipcRenderer.invoke(IPC.exploration,id),
   activityReport:(id,day,unit)=>ipcRenderer.invoke(IPC.activityReport,id,day,unit),
   gameAlmanac:(day)=>ipcRenderer.invoke(IPC.gameAlmanac,day),
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),

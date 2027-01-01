@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookmarkPlus,
+  Compass,
   Dices,
   LayoutDashboard,
   List,
@@ -46,39 +47,26 @@ function calcBarPercent(count: number, max: number): number {
   return Math.max(3, Math.min(100, Math.round((count / max) * 100)));
 }
 
-export function LibraryTabs({
-  overview,
-  onChange,
-}: {
-  overview: boolean;
-  onChange: (v: boolean) => void;
+const libraryViews = [
+  ['list', '游戏列表', List],
+  ['overview', '游戏库概览', LayoutDashboard],
+  ['explore', '探索报告', Compass],
+] as const;
+export type LibraryTab = typeof libraryViews[number][0];
+
+export function LibraryTabs({ active, onChange }: {
+  active: LibraryTab;
+  onChange: (tab: LibraryTab) => void;
 }) {
   return (
     <div className="lo-tabs" role="group" aria-label="游戏库视图切换" data-testid="library-mode-tabs">
-      <button
-        type="button"
-        className="lo-tab"
-        aria-pressed={!overview}
-        data-testid="library-tab-list"
-        onClick={() => {
-          if (overview) onChange(false);
-        }}
-      >
-        <List size={14} aria-hidden="true" />
-        <span>游戏列表</span>
-      </button>
-      <button
-        type="button"
-        className="lo-tab"
-        aria-pressed={overview}
-        data-testid="library-tab-overview"
-        onClick={() => {
-          if (!overview) onChange(true);
-        }}
-      >
-        <LayoutDashboard size={14} aria-hidden="true" />
-        <span>游戏库概览</span>
-      </button>
+      {libraryViews.map(([key, label, Icon]) => (
+        <button type="button" className="lo-tab" key={key} aria-pressed={active === key}
+          data-testid={'library-tab-' + key} onClick={() => onChange(key)}>
+          <Icon size={14} aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+      ))}
     </div>
   );
 }

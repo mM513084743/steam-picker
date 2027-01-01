@@ -1120,8 +1120,75 @@ async function checkOverview() {
   assert.equal(await w.locator('[data-metric-key="disk"] .lo-kpi-val').innerText(),'—');
   assert.equal(await w.locator('.lo-volumes').count(),0);
   assert.equal(await w.locator('[data-metric-key="idle"]').count(),0);
+  await test('library-tab-explore').click();
+  await test('explore-pool-zero').waitFor();
+  assert.equal(await test('explore-pool-installed').count(),0);
+  await app.evaluate(() => {
+    globalThis.overviewFetch = globalThis.fetch;
+    globalThis.fetch = async input => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('GetTagList')) return Response.json({ response: {
+        tags: ['休闲','动作','角色扮演','策略','独立','模拟经营'].map((name,i) => ({ name, tagid: i+1 })),
+      }});
+      if (!url.pathname.includes('GetItems')) return new Response(null,{status:404});
+      const { ids } = JSON.parse(url.searchParams.get('input_json'));
+      return Response.json({ response: { store_items: ids.map(({appid}) => ({
+        appid, type:0, success:1, visible:true, tagids:[1,2,3,4,5,6].filter(tag => appid % tag === 0),
+        basic_info:{developers:[], publishers:[]},
+      })) }});
+    };
+  });
+  try {
+    const sync = await w.evaluate(() => window.steamPicker.syncTags(true));
+    assert.equal(sync.succeeded,18,JSON.stringify(sync));
+  } finally {
+    await app.evaluate(() => { globalThis.fetch = globalThis.overviewFetch; delete globalThis.overviewFetch; });
+  }
   assert.ok(await scan(steamRoot));
-  console.log('PASS library overview');
+  await w.reload();
+  await test('nav-library').click();
+  await test('explore-pool-installed').waitFor();
+  assert.match(await test('explore-total').innerText(),/\/ 18$/);
+  const group = w.getByLabel('游戏库分组');
+  await group.selectOption(String(groupId));
+  await w.waitForFunction(() => document.querySelector('[data-testid="explore-total"]')?.innerText.endsWith('/ 1'));
+  assert.ok(await test('explore-pool-installed').getByRole('button').first().isDisabled());
+  await group.selectOption('0');
+  await w.waitForFunction(() => document.querySelector('[data-testid="explore-total"]')?.innerText.endsWith('/ 18'));
+  if (env.PICKER_OVERVIEW_ONLY) {
+    for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
+      await w.evaluate(t => { document.body.dataset.theme = document.documentElement.dataset.theme = t; },theme);
+      await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await w.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition &&
+        a.effect.target.closest('.xp-report, .library-head')));
+      assert.ok(await w.locator('.xp-report, .xp-options section, .library-head').evaluateAll(nodes =>
+        nodes.every(n => n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().right <= innerWidth)),theme);
+      await shot('exploration-' + theme);
+    }
+  }
+  const rows = w.locator('.xp-table button');
+  assert.equal(await rows.count(),6);
+  await rows.first().click();
+  assert.equal(await test('library-subset').innerText(),'休闲');
+  await test('library-tab-explore').click();
+  await test('explore-zero').click();
+  await test('library-subset').waitFor();
+  assert.equal(await test('library-save-dynamic-group').count(),0);
+  await group.selectOption(String(groupId));
+  await test('library-subset').waitFor({state:'detached'});
+  await group.selectOption('0');
+  await test('library-tab-explore').click();
+  const startDraw = test('explore-pool-installed').getByRole('button').first();
+  const prev = (await load()).history.length;
+  await startDraw.click();
+  await waitForBatch(2);
+  const current = (await load()).history;
+  assert.equal(current.length, prev+1);
+  assert.ok(current[0].items.every(g => ids.slice(1).includes(g.id)));
+  await test('return-library').click();
+  await test('library-exploration').waitFor();
+  await test('library-tab-overview').click();
+  console.log('PASS library overview and exploration');
 }
 
 async function checkShelf() {

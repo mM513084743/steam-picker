@@ -5,12 +5,12 @@
 ## 发布后的跟进
 
 - [ ] 独立低配机后补，重点看固定主题显存、软件渲染和降级体验。保留原机缺件记录，下次复现再取证。其他待核实项、复现条件和下一次升级测试准备见[任务板](TASKS.md#待跟进)。
-- [v0.6.1 已发布](docs/versions/v0.6.1.md#c049-发布核验)。日课与回顾、海报墙均已交付。库存探索报告与真实游玩判定仍需单独设计。
+- [v0.6.1 已发布](docs/versions/v0.6.1.md#c049-发布核验)。日课与回顾、海报墙均已交付。[探索报告](docs/contracts/activity.md#探索报告)已进入开发版。只有同步得到的时长可用于区分玩过和未玩。
 
 ## 已有数据或实验 · 尚待排期
 
 - [C031 离线实验室](docs/LAB_PREVIEW.md)使用合成数据。存档、联机、估值、兼容性和只读助手的真实接入仍见下文。
-- [ ] 库存探索报告另行设计，沿用[活动记录](docs/contracts/activity.md)对抽卡、选定、发起启动与实际游玩的区分。
+- [x] C054 探索报告按当前分组统计，可回到列表或抽选，沿用[活动记录](docs/contracts/activity.md)对抽卡、选定、发起启动与实际游玩的区分。
 - [ ] 保底仅供[核心专项](docs/CORE_LAB.md)模拟。真实接入前确认阈值、计数边界及对历史和锁卡的影响。卡池公示沿用当前规则。
 - [ ] SteamOS 实机、游戏模式、手柄和大屏导航分别验收。补测[软件渲染与开包压力](docs/KNOWN_ISSUES.md)，避免以 WSL 结果推断掌机体验。
 - [ ] [官网](docs/WEBSITE.md)与桌面端独立维护。客户端改名、首次使用时的官网入口和数据迁移方案待定。
@@ -30,7 +30,7 @@
 - [ ] 价格统计优先评估 [IsThereAnyDeal 官方接口](https://docs.isthereanydeal.com/)，支持玩家配置自己的 Key。实施前核实申请开放状态、使用条款、AppID 映射、地区币种与批量限额。可参考 [Steam_Buff 价格模块](https://github.com/SuCaiJun/Steam_Buff/blob/main/store/api/providers/isthereanydeal.js)。
 - [ ] 统计自有游戏、未玩子集的现价估值和历史低价估值，标明来源、样本量和时间。实际支出需独立的交易数据。SteamDB 先做单款外链，正式数据接口与授权以[官方说明](https://steamdb.info/faq/)为准。
 - [ ] ProtonDB 单款外链已随 v0.6.0 发布。下一步评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
-- [ ] Steam 原生 Linux 支持、Deck 验证和 ProtonDB 评级单独展示。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
+- [ ] 普通 Linux 桌面按 C059 推进。Steam Deck 暂缓，待林另行讨论。Steam 原生 Linux 支持与 ProtonDB 评级分开。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
 
 ## 后续开发 · 好友动态与联机抽选（待排期）
 

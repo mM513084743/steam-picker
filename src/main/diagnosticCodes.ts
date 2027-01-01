@@ -21,7 +21,7 @@ const channelGroups: Partial<Record<Stage, string[]>> = {
     IPC.steamDiscardPending, IPC.steamStatus],
   GROUP: [IPC.groups, IPC.collections], UPDATE: [IPC.checkUpdate],
   BACKUP: [IPC.backupDatabase], NETWORK: [IPC.testNetwork], SETTINGS: [IPC.updateSettings, IPC.nameSettings],
-  LAUNCH: [IPC.launchGame], REPORT: [IPC.activityReport, IPC.gameAlmanac, IPC.pickerHistory],
+  LAUNCH: [IPC.launchGame], REPORT: [IPC.exploration, IPC.activityReport, IPC.gameAlmanac, IPC.pickerHistory],
   IMAGES: [IPC.images, IPC.coverStats, IPC.clearCoverCache],
   GAME: [IPC.gameDetail, IPC.insight, IPC.setUserState],
   DRAW: [IPC.pickerDraw, IPC.pickerPreview, IPC.batchCommand, IPC.pickerMeta],

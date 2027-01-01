@@ -7,7 +7,7 @@ type Metric = { key: string; label: string; count: number; hint?: string; value?
 
 export function timeBucket(game: GameView) {
   const t = game.playtimeMinutes;
-  if (game.playtimeSource === 'unknown' || t == null || t < 0) return 'unknown';
+  if (game.playtimeSource === 'unknown' || t == null || !Number.isFinite(t) || t < 0) return 'unknown';
   return t === 0 ? 'zero' : t < 120 ? 'trial' : t < 600 ? 'short' : 'long';
 }
 

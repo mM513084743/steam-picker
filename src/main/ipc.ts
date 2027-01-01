@@ -8,7 +8,7 @@ import { createInsights, requestInsight } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
-import { readActivityReport } from './activityReport';
+import { readActivityReport, readExploration } from './activityReport';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
@@ -390,6 +390,7 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // --------------------------------------------------------------- picker
+  handle(IPC.exploration, id => readExploration(ctx.db, id));
   handle(IPC.activityReport, (id, day, unit) => {
     if (typeof id !== 'number' || typeof day !== 'string' ||
         (unit !== 'week' && unit !== 'month' && unit !== 'year')) throw Error('统计参数无效');

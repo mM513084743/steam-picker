@@ -5,6 +5,7 @@ export const IPC = {
   saveDiagnostics: 'diagnostics:save',
   clearDiagnostics: 'diagnostics:clear',
   reportInterfaceError: 'diagnostics:interface-error',
+  exploration:'picker:exploration',
   activityReport:'picker:activity-report',
   gameAlmanac:'picker:almanac',
   batchCommand:'picker:command',
