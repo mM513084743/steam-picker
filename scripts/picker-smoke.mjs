@@ -13,7 +13,7 @@ const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
 const critical = process.argv[2] === '--critical';
 const packaged = critical ? undefined : process.argv[2];
-if (critical) process.env.PICKER_AUDIT = 'modes,pool,draft,history';
+if (critical) process.env.PICKER_AUDIT = 'modes,journal,pool,draft,history';
 const executablePath = packaged
   ? path.resolve(packaged)
   : createRequire(import.meta.url)('electron');
@@ -153,7 +153,8 @@ async function boot() {
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
-        (env.PICKER_DECK || env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
+        (env.PICKER_DECK || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
+          env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
       ...graphicsArgs(env),
@@ -268,7 +269,13 @@ try {
     Math.random = () => 0;
   });
   if (env.PICKER_AUDIT) {
-    await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    const journal = await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    if (journal) {
+      await app.close();
+      await boot();
+      const { checkJournalRestart } = await import('./picker-journal.mjs');
+      await checkJournalRestart({ w, btn, load, snapshot, shot }, journal);
+    }
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();

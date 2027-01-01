@@ -197,6 +197,12 @@ export async function checkPickerAudit(ctx) {
       webgl2 ? '(WebGL 2)' : '(fallback)');
   }
 
+  if (run('journal')) {
+    const { checkJournal } = await import('./picker-journal.mjs');
+    const journal = await checkJournal({ w, app, bootPicker, btn, draw, load, shot });
+    if (process.env.PICKER_AUDIT === 'journal') return journal;
+  }
+
   if (run('pool')) {
     await bootPicker({pack:'forest', scene:'any'});
     const banner = w.locator('.pool-banner');

@@ -73,7 +73,7 @@ async function sampleFrame(app, rect, xs, ys) {
 }
 
 // Sample the rendered backdrop behind the text, including gradients and translucent layers.
-async function textContrast(app, w, locator) {
+export async function textContrast(app, w, locator) {
   const {ink, opacity} = await colors(locator);
   const rect = await locator.evaluate(el => {
     const range = document.createRange();
@@ -92,8 +92,8 @@ async function textContrast(app, w, locator) {
   }
 }
 
-export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, history }) {
-  const resize = async (width, height) => {
+export function pickerResize(app, w) {
+  return async (width, height) => {
     // On Windows the hidden native frame can round requested dimensions by 1–2 pixels.
     const size = (x,y) => app.evaluate(({BrowserWindow}, args) => {
       const win = BrowserWindow.getAllWindows()[0];
@@ -118,6 +118,10 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     });
   };
+}
+
+export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, history }) {
+  const resize = pickerResize(app, w);
   const tile = w.getByTestId('pick-card').first();
   const waitMotion = async () => {
     await w.evaluate(async () => {
