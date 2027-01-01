@@ -210,10 +210,16 @@ export async function checkPickerAudit(ctx) {
     const before = (await load()).history.length;
     assert.equal(await banner.locator('.pool-markers button').count(), 14);
     assert.equal(await banner.getAttribute('data-pool'), 'daily_fortune');
-    assert.equal(await banner.locator('.pool-print').count(), 9);
+    const wall = banner.locator('.poster-wall');
+    const reduced = await w.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    assert.equal(await wall.getAttribute('data-wall-mode'), reduced ? 'static' : 'scroll');
+    assert.equal(await wall.locator('.pool-print').count(), reduced ? 9 : 18);
+    assert.equal(await wall.locator('[data-wall-clone="1"]').count(), reduced ? 0 : 18);
     await btn('卡池目录').click();
+    assert.equal(await wall.getAttribute('data-wall-paused'), 'true');
     await w.locator('dialog:modal [data-pool-id="stock"]').click();
     await w.locator('.pool-banner[data-pool="stock"]').waitFor();
+    assert.equal(await wall.getAttribute('data-wall-paused'), String(await w.evaluate(() => document.hidden)));
     const previous = btn('上一个卡池');
     await previous.focus();
     await w.keyboard.press('Space');

@@ -4,7 +4,7 @@ import { currentScene, type Preferences } from '../../core/batch';
 import type { Group } from '../../core/groups';
 import type { GameView } from '../../shared/types';
 import type { createQuoteRotator, SceneCopy } from '../lib/sceneCopy';
-import { adjacentPool, drawTiers, poolArt, type DrawMode, type Pool, type PoolId } from '../lib/poolBanner';
+import { adjacentPool, drawTiers, poolArt, wallColumns, type DrawMode, type Pool, type PoolId } from '../lib/poolBanner';
 import { PosterArt } from '../pages/PickerPanels';
 import { PoolMotif, PoolTitle } from './PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from './PoolModals';
@@ -40,6 +40,8 @@ export function DrawControls({ mode, onMode, onDraw, disabled }: {
   );
 }
 
+const motionQuery = '(prefers-reduced-motion: reduce)';
+
 // One bag per scene, isolated from the saved captions of previously drawn batches.
 function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
   rotator: ReturnType<typeof createQuoteRotator>;
@@ -60,7 +62,7 @@ function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
 
   useEffect(() => {
     if (lowPerf || paused || copy.id === 'daily_fortune') return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const motion = window.matchMedia(motionQuery);
     let timer: number | undefined;
     const schedule = () => {
       window.clearInterval(timer);
@@ -84,13 +86,52 @@ function PoolQuote({ copy, date, lowPerf, paused, rotator }: {
   return <span className="quote-text">{line}</span>;
 }
 
+const ScrollingColumns = memo(function ScrollingColumns({ games }: { games: readonly GameView[] }) {
+  return wallColumns(games).map((column, col) => (
+    <div className="wall-col" data-col={col} key={col}>
+      <div className="wall-track">
+        {[false, true].map(clone => (
+          <div className="wall-group" key={Number(clone)}>
+            {column.map((game, row) => (
+              <div className={clone ? 'wall-card wall-card-clone' : 'pool-print wall-card'}
+                data-wall-clone={clone ? '1' : undefined} key={game.appid + '-' + row}>
+                <PosterArt game={game} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  ));
+});
+
 // The first (highest-weight) cover stays in the clear centre even in tiny libraries.
 const slots = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
-const CoverWall = memo(function CoverWall({ games }: { games: GameView[] }) {
+const CoverWall = memo(function CoverWall({ games, lowPerf, paused }: {
+  games: readonly GameView[];
+  lowPerf: boolean;
+  paused: boolean;
+}) {
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia(motionQuery).matches);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const motion = window.matchMedia(motionQuery);
+    const updateMotion = () => setReducedMotion(motion.matches);
+    const updateVisibility = () => setHidden(document.hidden);
+    motion.addEventListener('change', updateMotion);
+    document.addEventListener('visibilitychange', updateVisibility);
+    updateMotion();
+    updateVisibility();
+    return () => {
+      motion.removeEventListener('change', updateMotion);
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
+  }, []);
+  const scroll = games.length >= 6 && !lowPerf && !reducedMotion;
   return (
     <div className="pool-wall poster-wall-wrap" aria-hidden="true">
-      <div className="poster-wall">
-        {slots.map(([x, y], i) => (
+      <div className="poster-wall" data-wall-mode={scroll ? 'scroll' : 'static'} data-wall-paused={paused || hidden}>
+        {scroll ? <ScrollingColumns games={games} /> : slots.map(([x, y], i) => (
           <div className="pool-print wall-card" key={games[i]?.appid ?? 'blank-' + i}
             style={{ '--x': x, '--y': y } as CSSProperties}>
             {games[i] ? <PosterArt game={games[i]} /> : (
@@ -117,6 +158,7 @@ type Props = {
   count: number;
   countLabel: '本轮可抽' | '本轮剩余' | '新一轮可抽';
   busy: boolean;
+  paused?: boolean;
   date: string;
   onPool: (id: PoolId, group?: number) => void;
   onApply: (prefs: Preferences) => void;
@@ -126,7 +168,7 @@ type Props = {
 };
 
 export function PoolBanner({
-  pools, current, prefs, quotes, groups, games, count, countLabel, busy, date, onPool, onApply, onOpen, children, context,
+  pools, current, prefs, quotes, groups, games, count, countLabel, busy, paused = false, date, onPool, onApply, onOpen, children, context,
 }: Props) {
   const [dialog, show] = useState<'directory' | 'confessions' | 'odds' | null>(null);
   const markers = useRef<HTMLDivElement>(null);
@@ -175,7 +217,7 @@ export function PoolBanner({
     <>
       <section className="pool-banner" data-pool={current?.id ?? 'custom'} aria-label="卡池海报" tabIndex={-1}
         style={{ '--mood': mood, '--mood-2': accent, '--mood-ink': ink, '--mood-tag': tag } as CSSProperties}>
-        <CoverWall games={games} />
+        <CoverWall games={games} lowPerf={!!prefs.lowPerf} paused={paused || dialog !== null} />
         <div className="pool-illustration" aria-hidden="true">
           <div className="fog-layer" />
           <div className="mood-aura" />

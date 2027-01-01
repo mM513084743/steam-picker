@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Item } from '../src/core/batch';
@@ -12,10 +12,15 @@ import { TodaySlip } from '../src/renderer/components/Almanac';
 import { PoolMotif, PoolTitle } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, batchSceneName, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, type PoolId,
+  activePool, adjacentPool, batchSceneName, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, wallColumns, type PoolId,
 } from '../src/renderer/lib/poolBanner';
 import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
+
+vi.mock('react', async original => {
+  const react = await original<typeof import('react')>();
+  return { ...react, useState: vi.fn(react.useState) };
+});
 
 const groups = [
   { ...emptyGroup(), id: 4, name: '周末玩', members: [1, 2] },
@@ -258,6 +263,90 @@ describe('海报与卡池目录', () => {
     expect(html).not.toContain('权重靠前');
     expect(html).not.toContain('游戏 1');
     expect(html).toContain('游戏 2');
+  });
+});
+
+describe('卡池背景海报墙', () => {
+  const covers = Array.from({ length: 18 }, (_, i) => makeGame({ appid: i + 1 }));
+  const { pools } = poolDirectory(covers);
+  function banner(count: number, lowPerf = false, paused = false) {
+    return renderToStaticMarkup(createElement(PoolBanner, {
+      pools, current: pools[0], prefs: { ...defaults(), lowPerf }, quotes: createQuoteRotator(),
+      games: covers.slice(0, count), busy: false, paused, count, countLabel: '本轮可抽', date: '2027-01-01',
+      onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null,
+    }));
+  }
+
+  it('扩展至十八张仍按基础权重稳定选取，同权重保留原顺序', () => {
+    const raw = Array.from({ length: 32 }, (_, i) => item(i, i % 4 + 1));
+    const saved = structuredClone(raw);
+    const top = leadingGames(raw, 18);
+    expect(top).toEqual([...saved].sort((a, b) => b.weight - a.weight).slice(0, 18));
+    expect(top.slice(0, 9)).toEqual(leadingGames(raw));
+    expect(leadingGames(raw, 0)).toEqual([]);
+    expect(raw).toEqual(saved);
+  });
+
+  it.each([6, 7, 9, 12, 13, 15, 17, 18])('%i 款按顺序轮询分三列，补齐六张，首尾衔接也不相邻重复', count => {
+    const input = covers.slice(0, count);
+    const saved = structuredClone(input);
+    const columns = wallColumns(input);
+    expect(columns).toHaveLength(3);
+    for (const [col, column] of columns.entries()) {
+      expect(column).toHaveLength(6);
+      const dealt = saved.filter((_, i) => i % 3 === col);
+      expect(column.slice(0, dealt.length)).toEqual(dealt);
+      column.forEach((game, i) => expect(game.appid).not.toBe(column[(i + 1) % column.length].appid));
+    }
+    expect(input).toEqual(saved);
+  });
+
+  it.each([6, 18])('%i 款生成三条轨道，副本与主组同序且不计入主卡', count => {
+    const html = banner(count);
+    expect(html).toContain('class="pool-wall poster-wall-wrap" aria-hidden="true"');
+    expect(html).toContain('data-wall-mode="scroll" data-wall-paused="false"');
+    expect(html.match(/class="wall-track"/g)).toHaveLength(3);
+    expect(html.match(/class="pool-print wall-card"/g)).toHaveLength(18);
+    expect(html.match(/class="wall-card wall-card-clone" data-wall-clone="1"/g)).toHaveLength(18);
+    const groups = html.split('class="wall-group"').slice(1).map(group =>
+      [...group.matchAll(/src="steamcover:\/\/poster\/(\d+)"/g)].map(match => Number(match[1])));
+    expect(groups).toEqual(wallColumns(covers.slice(0, count)).flatMap(column => {
+      const ids = column.map(game => game.appid);
+      return [ids, ids];
+    }));
+  });
+
+  it.each([[0, false], [3, false], [5, false], [18, true]] as const)(
+    '%i 款、低性能 %s 保留九个静态槽和缺图纹样，不生成轨道或副本', (count, lowPerf) => {
+      const html = banner(count, lowPerf);
+      expect(html).toContain('data-wall-mode="static"');
+      expect(html.match(/class="pool-print wall-card"/g)).toHaveLength(9);
+      expect(html.match(/class="pool-blank"/g) ?? []).toHaveLength(Math.max(0, 9 - count));
+      expect(html).not.toMatch(/wall-track|wall-clone|wall-group/);
+    });
+
+  it('外部面板和卡池内弹窗都暂停巡航，保留原有轨道', () => {
+    expect(banner(18, false, true)).toContain('data-wall-mode="scroll" data-wall-paused="true"');
+    for (const dialog of ['directory', 'odds', 'confessions']) {
+      vi.mocked(useState).mockReturnValueOnce([dialog, vi.fn()]);
+      const html = banner(18);
+      expect(html).toContain('<dialog');
+      expect(html).toContain('data-wall-mode="scroll" data-wall-paused="true"');
+    }
+  });
+
+  it('首次渲染即遵守系统减少动态和后台可见性设置', () => {
+    try {
+      vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+      const reduced = banner(18);
+      expect(reduced).toContain('data-wall-mode="static"');
+      expect(reduced).not.toMatch(/wall-track|wall-clone/);
+      vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+      vi.stubGlobal('document', { hidden: true });
+      expect(banner(18)).toContain('data-wall-mode="scroll" data-wall-paused="true"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
