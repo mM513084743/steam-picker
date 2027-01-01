@@ -122,8 +122,11 @@ try {
   await test('mode-full').click();
   assert.match(await page.locator('#steam-login-privacy').innerText(), /密码和验证码/);
   await page.locator('#steam-login-privacy').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
-  await shot('steam-login-safety');
-  await test('onboarding').getByRole('heading', { name:'通过 Steam 登录同步', exact:true }).waitFor();
+  const methods = test('onboarding').locator('.onboarding-grid > section');
+  assert.deepEqual(await methods.locator('.step-badge').allTextContents(), ['1', '2']);
+  assert.deepEqual(await methods.getByRole('heading').allTextContents(), ['通过 Steam 登录同步', '导入游戏库文件（推荐）']);
+  await methods.first().getByRole('link', { name:'打开 Steam 商店' }).press('Tab');
+  assert.ok(await methods.last().getByRole('button', { name:'游戏库文件隐私说明' }).evaluate(el => el === document.activeElement));
   await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/, /Steam 未公开的网页接口/], 'steam-login-help');
   await shot('steam-login-safety');
   await test('nav-sync').click();

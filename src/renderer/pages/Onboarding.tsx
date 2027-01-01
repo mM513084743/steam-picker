@@ -79,17 +79,17 @@ export function Onboarding({
         <section className="card">
           <div className="card-title-row">
             <div className="step-badge">1</div>
-            <h2>导入游戏库文件（推荐）</h2>
+            <h2>通过 Steam 登录同步</h2>
           </div>
-          <SnapshotImporter onImported={onChanged} />
+          <SteamPanel boot={boot} onChanged={onChanged} />
         </section>
 
         <section className="card">
           <div className="card-title-row">
             <div className="step-badge">2</div>
-            <h2>通过 Steam 登录同步</h2>
+            <h2>导入游戏库文件（推荐）</h2>
           </div>
-          <SteamPanel boot={boot} onChanged={onChanged} />
+          <SnapshotImporter onImported={onChanged} />
         </section>
       </div>
 
