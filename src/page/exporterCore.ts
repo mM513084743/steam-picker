@@ -33,7 +33,7 @@ function showPanel(title: string, lines: string[], kind: 'info' | 'success' | 'e
   }
   const hint = document.createElement('div');
   hint.style.cssText = 'margin-top:14px;font-size:12px;color:#8aa0b5;';
-  hint.textContent = 'Steam 抽选器 · 只向 store.steampowered.com 发送只读请求，不读取密码。';
+  hint.textContent = '脚本向 Steam 商店查询游戏库，登录过期时可能向 Steam 请求续期。无需密码或验证码。JSON 含账号和游戏信息，请勿分享。';
   panel.appendChild(hint);
   const btn = document.createElement('button');
   btn.textContent = kind === 'info' ? '请稍候……' : '关闭';
@@ -135,7 +135,7 @@ export async function runExporter(): Promise<FamilySnapshot | null> {
         ...(ownerUnknown ? [`另有 ${ownerUnknown} 款归属未知，已计入总数。`] : []),
         '已下载 steam_family_probe_report.json。',
         '请回到 Steam 游戏抽选器，在「同步与设置 → 游戏库文件导入」中导入该文件。',
-        '文件包含家庭成员 SteamID，请勿公开上传。',
+        '文件可能含家庭成员的 SteamID，请勿作为诊断报告发送。',
       ],
       'success',
     );

@@ -90,8 +90,9 @@ export function FallbackScriptsCard() {
   return (
     <div className="scripts-card">
       <div className="muted small">
-        如果内嵌登录窗口无法使用（Steam 要求验证码、人机验证或网络受限），可以在自己常用的浏览器登录 Steam 商店后，用下列任意一种方式导出游戏清单，再回到这里导入。
-        脚本只向 <code>store.steampowered.com</code> 发送只读的家庭共享查询，不读取密码、登录凭证或 Cookie，也不上传到任何第三方。
+        <strong>只在自己的浏览器登录 Steam 后使用，切勿运行陌生人发来的脚本。</strong>
+        脚本会用当前登录状态向 Steam 商店查询游戏库。登录过期时可能向 Steam 官方登录服务请求续期。无需填写密码、验证码或复制 Cookie。
+        导出的 JSON 含账号和游戏信息，仅供本人导入，请勿作为故障日志分享。
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}

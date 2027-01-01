@@ -1,6 +1,7 @@
 /* Steam 游戏抽选器 · 控制台导出脚本（v0.2）
  * 用法：登录 https://store.steampowered.com/ 后打开开发者工具 Console，粘贴本文件全部内容并回车。
- * 脚本只向 store.steampowered.com 发送只读请求，不读取密码/令牌，导出完成会自动下载 steam_family_probe_report.json。
+ * 脚本使用当前登录状态查询 Steam 商店，登录过期时可能向 login.steampowered.com 请求续期。无需密码或验证码。
+ * 自动下载的 steam_family_probe_report.json 含账号和游戏信息，请勿分享或用作诊断报告。
  */
 "use strict";
 (() => {
@@ -230,6 +231,7 @@
         name: firstString(app, 6),
         sort_as: firstString(app, 7),
         owner_steamids: ownerSteamIds,
+        ...ownerSteamIds.length ? {} : { owner_unknown: true },
         owned_by_me: ownerSteamIds.includes(mySteamId),
         exclude_reason: Number(firstVarint(app, 10, 0n)),
         rt_time_acquired: Number(firstVarint(app, 11, 0n)),
@@ -400,13 +402,14 @@
     }
     const apps = best.apps;
     const own = apps.filter((a) => a.owned_by_me);
-    const familyOnly = apps.filter((a) => !a.owned_by_me);
+    const familyOnly = apps.filter((a) => !a.owned_by_me && a.owner_steamids.length > 0);
     const playableFamilyOnly = familyOnly.filter((a) => a.exclude_reason === 0);
     const excluded = apps.filter((a) => a.exclude_reason !== 0);
     const summary = {
       total_apps: apps.length,
       owned_by_me: own.length,
       family_only: familyOnly.length,
+      owner_unknown: apps.length - own.length - familyOnly.length,
       playable_family_only: playableFamilyOnly.length,
       excluded_or_unavailable: excluded.length,
       member_count: group.members.length,
@@ -503,6 +506,24 @@
   function hasCjk(text) {
     return !!text && /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(text);
   }
+  function previewCounts(apps, steamid) {
+    let owned = 0;
+    let familyOnly = 0;
+    let ownerUnknown = 0;
+    let familyPlayable = 0;
+    let sharingExcluded = 0;
+    for (const app of apps) {
+      const isMine = app.owner_steamids.includes(steamid);
+      if (isMine) owned++;
+      else if (!app.owner_steamids.length && app.family_shared !== true) ownerUnknown++;
+      else {
+        familyOnly++;
+        if (app.exclude_reason === 0) familyPlayable++;
+        else sharingExcluded++;
+      }
+    }
+    return { total: apps.length, owned, familyOnly, ownerUnknown, familyPlayable, sharingExcluded };
+  }
 
   // src/page/browserHelpers.ts
   var STEAM_ID_RE = /^7656\d{13}$/;
@@ -578,7 +599,7 @@
     }
     const hint = document.createElement("div");
     hint.style.cssText = "margin-top:14px;font-size:12px;color:#8aa0b5;";
-    hint.textContent = "Steam \u62BD\u9009\u5668 \xB7 \u53EA\u5411 store.steampowered.com \u53D1\u9001\u53EA\u8BFB\u8BF7\u6C42\uFF0C\u4E0D\u8BFB\u53D6\u5BC6\u7801\u3002";
+    hint.textContent = "\u811A\u672C\u5411 Steam \u5546\u5E97\u67E5\u8BE2\u6E38\u620F\u5E93\uFF0C\u767B\u5F55\u8FC7\u671F\u65F6\u53EF\u80FD\u5411 Steam \u8BF7\u6C42\u7EED\u671F\u3002\u65E0\u9700\u5BC6\u7801\u6216\u9A8C\u8BC1\u7801\u3002JSON \u542B\u8D26\u53F7\u548C\u6E38\u620F\u4FE1\u606F\uFF0C\u8BF7\u52FF\u5206\u4EAB\u3002";
     panel.appendChild(hint);
     const btn = document.createElement("button");
     btn.textContent = kind === "info" ? "\u8BF7\u7A0D\u5019\u2026\u2026" : "\u5173\u95ED";
@@ -665,19 +686,17 @@
         };
       }
       downloadReport(report);
-      const total = report.apps.length;
-      const owned = report.apps.filter((a) => a.owner_steamids.includes(steamId)).length;
-      const familyOnly = total - owned;
-      const familyPlayable = report.apps.filter((a) => !a.owner_steamids.includes(steamId) && a.exclude_reason === 0).length;
+      const { total, owned, familyOnly, familyPlayable, ownerUnknown } = previewCounts(report.apps, steamId);
       const zh = report.apps.filter((a) => hasCjk(a.name)).length;
-      console.log("[Steam\u62BD\u9009\u5668] \u5BFC\u51FA\u5B8C\u6210\uFF1A", { total, owned, familyOnly, familyPlayable, zh });
+      console.log("[Steam\u62BD\u9009\u5668] \u5BFC\u51FA\u5B8C\u6210\uFF1A", { total, owned, familyOnly, familyPlayable, ownerUnknown, zh });
       showPanel(
         "\u5BFC\u51FA\u5B8C\u6210",
         [
           `\u5171 ${total} \u6B3E\u6E38\u620F\uFF1A\u81EA\u5DF1\u62E5\u6709 ${owned} \u6B3E\uFF0C\u5BB6\u5EAD\u5171\u4EAB ${familyOnly} \u6B3E\uFF08\u5176\u4E2D\u53EF\u73A9 ${familyPlayable} \u6B3E\uFF09\u3002`,
+          ...ownerUnknown ? [`\u53E6\u6709 ${ownerUnknown} \u6B3E\u5F52\u5C5E\u672A\u77E5\uFF0C\u5DF2\u8BA1\u5165\u603B\u6570\u3002`] : [],
           "\u5DF2\u4E0B\u8F7D steam_family_probe_report.json\u3002",
           "\u8BF7\u56DE\u5230 Steam \u6E38\u620F\u62BD\u9009\u5668\uFF0C\u5728\u300C\u540C\u6B65\u4E0E\u8BBE\u7F6E \u2192 \u6E38\u620F\u5E93\u6587\u4EF6\u5BFC\u5165\u300D\u4E2D\u5BFC\u5165\u8BE5\u6587\u4EF6\u3002",
-          "\u6587\u4EF6\u5305\u542B\u5BB6\u5EAD\u6210\u5458 SteamID\uFF0C\u8BF7\u52FF\u516C\u5F00\u4E0A\u4F20\u3002"
+          "\u6587\u4EF6\u53EF\u80FD\u542B\u5BB6\u5EAD\u6210\u5458\u7684 SteamID\uFF0C\u8BF7\u52FF\u4F5C\u4E3A\u8BCA\u65AD\u62A5\u544A\u53D1\u9001\u3002"
         ],
         "success"
       );
