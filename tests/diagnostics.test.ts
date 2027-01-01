@@ -3,6 +3,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticJournal } from '../src/main/diagnostics';
+import { diagnosticIndex } from '../src/main/diagnosticProfiles';
 import { randomUUID } from 'node:crypto';
 import { exceptionCode, failedResult, stageFor, stages } from '../src/main/diagnosticCodes';
 import { diagnosticLimit } from '../src/shared/diagnostics';
@@ -151,7 +152,10 @@ describe('本机诊断记录', () => {
     log.record('DRAW');
     const temp = file + '.' + randomUUID() + '.tmp';
     const orphan = join(dir, 'diagnostics-' + randomUUID() + '.json');
-    const unrelated = [file + '.private.tmp', join(dir, 'diagnostics-other.json'), join(dir, 'report.txt')];
+    const unrelated = [
+      file + '.private.tmp', join(dir, 'diagnostics-other.json'),
+      join(dir, 'diagnostics-1.json'), join(dir, 'report.txt'),
+    ];
     for (const name of [temp, orphan, ...unrelated]) fs.writeFileSync(name, '[]');
     expect(log.cleanup()).toBe(true);
     expect(fs.existsSync(temp) || fs.existsSync(orphan)).toBe(false);
@@ -160,6 +164,15 @@ describe('本机诊断记录', () => {
     fs.writeFileSync(temp, '[]');
     expect(log.forget(1, keys[1])).toBe(true);
     expect(fs.existsSync(temp) || fs.existsSync(file)).toBe(false);
+  });
+
+  it('数据库尚未打开时保留磁盘上的档案记录和暂存文件', () => {
+    const temp = file + '.' + randomUUID() + '.tmp';
+    for (const name of [file, temp]) fs.writeFileSync(name, secret);
+    const starting = new DiagnosticJournal(dir, '0.6.1', diagnosticIndex(() => null));
+    expect(starting.cleanup()).toBe(true);
+    expect(starting.preview()).toMatchObject({ scope:'device', count:0, cleanupPending:false });
+    for (const name of [file, temp]) expect(read(name)).toBe(secret);
   });
 
   it('无法确认档案时不清理磁盘，不复用登录前记录，出错信息只在内存中可见', () => {
