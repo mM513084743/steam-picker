@@ -276,7 +276,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
             中文名补全
             <HelpTip label="中文名补全说明与隐私" title="中文名补全说明">
               <p>对缺少中文名的游戏，从公开接口查找社区译名候选。<strong>候选永远不会自动写入</strong>——只有你逐条确认后才会成为别名，且不会覆盖手动别名与 Steam 官方中文名。</p>
-              <p>隐私：请求只携带 AppID 与游戏原名，不发送 SteamID、Steam 家庭、游戏库清单或任何账号凭据；结果缓存在本机数据库。</p>
+              <p>查询结果缓存在本机。不会发送 SteamID、家庭成员信息、完整游戏库或登录凭据。</p>
             </HelpTip>
           </h1>
         </div>
@@ -300,6 +300,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
       </div>
 
       <div className="card name-toolbar">
+        <p className="muted small">联网补全会向你选择的来源发送游戏编号或原名，可能透露你查询过哪些游戏。不会发送账号或密钥。</p>
         <div className="name-toolbar-row">
           <div className="row gap-8">
             <span className="muted small">查询来源</span>

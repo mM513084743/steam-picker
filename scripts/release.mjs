@@ -73,7 +73,7 @@ for (const name of names) {
   run(process.execPath, ['scripts/check-windows-payload.mjs', app, unpacked]);
   sums.push(digest(exe)+'  '+name);
 }
-for (const smoke of ['picker-smoke.mjs', 'minimal-smoke.mjs']) {
+for (const smoke of ['picker-smoke.mjs', 'minimal-smoke.mjs', 'check-diagnostics.mjs']) {
   run(process.execPath, [path.join('scripts', smoke), path.join(app, productName + '.exe')]);
 }
 const deliver = path.join(out,'deliver');

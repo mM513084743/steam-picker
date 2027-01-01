@@ -1,6 +1,10 @@
 /** IPC 通道名（主进程 / preload 共用）。 */
 
 export const IPC = {
+  previewDiagnostics: 'diagnostics:preview',
+  saveDiagnostics: 'diagnostics:save',
+  clearDiagnostics: 'diagnostics:clear',
+  reportInterfaceError: 'diagnostics:interface-error',
   activityReport:'picker:activity-report',
   gameAlmanac:'picker:almanac',
   batchCommand:'picker:command',

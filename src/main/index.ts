@@ -6,21 +6,15 @@ import pageScript from 'virtual:page-script';
 import { EVENTS } from '../shared/channels';
 import type { FallbackScripts, FamilySnapshot, ScanInstallResult } from '../shared/types';
 import type { AppContext } from './context';
+import { DiagnosticJournal } from './diagnostics';
+import { offerStartupReport } from './diagnosticIpc';
+import { exceptionCode } from './diagnosticCodes';
 import { CoverCache } from './coverCache';
 import { AppDatabase, type ImportSnapshotResult } from './db';
 import { buildBootstrap, registerIpc } from './ipc';
 import { findSteamRoot, scanInstalledGames } from './installScanner';
 import { SettingsService } from './settings';
 import { SteamSession } from './steamSession';
-
-// 主进程兜底：未捕获异常 / 未处理的 Promise 拒绝默认会让进程直接退出（窗口闪一下就关）。
-// 这里改为记录完整堆栈并保持应用存活，避免“打开完自己就关了”却看不到任何原因。
-process.on('unhandledRejection', (reason) => {
-  console.error('[steam-picker] unhandledRejection:', reason instanceof Error ? (reason.stack ?? reason.message) : reason);
-});
-process.on('uncaughtException', (error) => {
-  console.error('[steam-picker] uncaughtException:', error instanceof Error ? (error.stack ?? error.message) : error);
-});
 
 // 自定义封面缓存协议必须在 app ready 之前注册。
 protocol.registerSchemesAsPrivileged([
@@ -46,6 +40,21 @@ let mainWindow: BrowserWindow | null = null;
 let imageCache: CoverCache | undefined;
 let db: AppDatabase | null = null;
 let steam: SteamSession | null = null;
+const diagnostics = new DiagnosticJournal(app.getPath('userData'), app.getVersion(), () => {
+  try {
+    return { id:db?.getActiveProfile()?.id ?? 0, revision:db?.profileRevision ?? 0 };
+  } catch { return { id:0, revision:-1 }; }
+});
+
+// Full stacks can contain URLs, credentials, game titles and local paths.
+process.on('unhandledRejection', () => {
+  diagnostics.record('MAIN', 'REJECTION');
+  console.error('[steam-picker] unhandledRejection');
+});
+process.on('uncaughtException', error => {
+  diagnostics.record('MAIN', exceptionCode(error));
+  console.error('[steam-picker] uncaughtException');
+});
 
 function openExternalSafe(rawUrl: string): void {
   try {
@@ -105,14 +114,12 @@ function createMainWindow(): BrowserWindow {
       openExternalSafe(url);
     }
   });
-  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl) => {
-    console.error(`[steam-picker] 主窗口加载失败：${errorCode} ${errorDescription} ${validatedUrl}`);
+  win.webContents.on('did-fail-load', (_event, errorCode, _description, _url, mainFrame) => {
+    if (mainFrame && errorCode !== -3) diagnostics.record('WINDOW');
   });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error(`[steam-picker] 渲染进程异常退出：${details.reason}（exitCode ${details.exitCode}）`);
-  });
-  void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch((error: unknown) => {
-    console.error('[steam-picker] 加载 renderer/index.html 失败：', error instanceof Error ? (error.stack ?? error.message) : error);
+  win.webContents.on('render-process-gone', () => diagnostics.record('RENDER', 'EXIT'));
+  void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch(() => {
+    diagnostics.record('WINDOW');
   });
   return win;
 }
@@ -227,10 +234,14 @@ if (gotLock) {
       await steamSession.applyProxy(mode, proxyUrl);
     };
     try { await settings.configureProxy(applyNetworkProxy, undefined, undefined, true); }
-    catch { console.warn('[steam-picker] 代理未生效，已暂停联网请求。'); }
+    catch {
+      diagnostics.record('NETWORK');
+      console.warn('[steam-picker] 代理未生效，已暂停联网请求。');
+    }
 
     const ctx: AppContext = {
       db: database,
+      diagnostics,
       settings,
       locateSteam,
       fetchImpl: fetchLike,
@@ -262,7 +273,7 @@ if (gotLock) {
     try {
       ctx.scanAndStoreInstall();
     } catch (error) {
-      console.error('[steam-picker] 启动扫描 Steam 安装状态失败：', error instanceof Error ? error.message : error);
+      diagnostics.record('LOCAL', exceptionCode(error));
     }
 
     registerIpc(ctx);
@@ -271,6 +282,12 @@ if (gotLock) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+  }).catch(async (error: unknown) => {
+    try {
+      if (app.isReady()) await offerStartupReport(diagnostics, error);
+      else diagnostics.record('START', exceptionCode(error));
+    } catch { /* Even the native dialog may be unavailable. Do not leak the original error. */ }
+    finally { app.quit(); }
   });
 
   app.on('window-all-closed', () => {

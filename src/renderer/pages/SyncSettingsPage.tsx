@@ -1,3 +1,4 @@
+import { DiagnosticButton } from '../components/DiagnosticReport';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { ImageSettings } from './ImageSync';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -205,7 +206,7 @@ function OneClickHubPanel({
       id="one-click"
       icon={<Sparkles size={18} />}
       title="一键同步中心"
-      subtitle="一键刷新全部内容：更新游戏库、扫描本机安装、同步隐藏游戏、补齐标签与中文名，并复用本机 Steam 封面。"
+      subtitle="会用本机保留的 Steam 登录状态或当前档案的 API Key 联网更新游戏库，扫描安装、隐藏游戏和封面，补齐标签与中文名。请先核对当前账号。"
       right={
         <button
           type="button"
@@ -273,7 +274,7 @@ function OneClickHubPanel({
             <div>
               <strong>本机检测到 {localAccounts.length} 个登录过的 Steam 账号（可免登录直接建库）</strong>
               <div className="muted small">
-                直接读取本机 Steam 客户端的本地记录，无需输入密码或登录凭证就能建立或刷新本地游戏库。
+                只读取所选账号的本机 Steam 记录，建立或刷新本地游戏库，无需密码。请先核对昵称和账号尾号。
               </div>
             </div>
           </div>
@@ -760,7 +761,7 @@ function AliasPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () =>
             <Download size={15} /> 导出全部别名
           </h3>
           <div className="muted small">
-            导出当前档案的全部中文别名（含来源、是否确认、是否为当前显示别名）。CSV 带 UTF-8 BOM，可直接用 Excel 打开。
+            导出内容含游戏编号、原名和你填写的别名，可能透露库存或私人备注。分享前请核对预览。CSV 可用 Excel 打开。
           </div>
           <div className="row gap-8 wrap">
             <button
@@ -1217,6 +1218,8 @@ function ApiKeyPanel({
           type="text"
           className="input mono"
           style={{ minWidth: 240 }}
+          aria-label="SteamID64"
+          aria-describedby="api-key-privacy"
           data-testid="api-steamid-input"
           placeholder="17 位 SteamID64（如 76561198...）"
           value={steamidInput}
@@ -1236,11 +1239,17 @@ function ApiKeyPanel({
         ))}
       </div>
 
+      <p className="small muted" id="api-key-privacy">
+        <strong>这里只填自己的 Steam Web API Key，切勿填密码或验证码。</strong>
+        同步时会把 Key 和 SteamID64 发送到 Steam 官方接口。不要把 Key 发给别人，截图前请遮住这两项。
+      </p>
       <div className="api-key-row">
         <input
           type="password"
           className="input grow mono"
           data-testid="api-key-input"
+          aria-label="Steam Web API Key"
+          aria-describedby="api-key-privacy api-key-storage"
           placeholder={
             canReuse
               ? '留空使用当前档案的授权，或输入新的 API Key'
@@ -1258,6 +1267,7 @@ function ApiKeyPanel({
           type="button"
           className="btn btn-primary"
           data-testid="sync-owned-button"
+          aria-describedby="api-key-privacy api-key-storage"
           disabled={syncing || clearing}
           onClick={() => void runSync()}
         >
@@ -1281,8 +1291,9 @@ function ApiKeyPanel({
       </label>
       <label className="check-row">
         <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-        <span>
-          记住 API Key（使用系统安全存储加密后保存在本机；不勾选时仅在本次运行期间留在内存，退出即失效）
+        <span id="api-key-storage">
+          记住 API Key（用系统加密后保存在本机）。不勾选时，新填的 Key 只在本次运行中使用。
+          取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。
         </span>
       </label>
       <div className="muted small">
@@ -1530,7 +1541,7 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
     setBackingUp(true);
     try {
       const res = await api.backupDatabase();
-      if (res.ok && res.path) notify(`数据库已备份到：${res.path}`, 'success');
+      if (res.ok && res.path) notify('已在所选位置备份数据库，请妥善保管。', 'success');
       else if (res.error) notify(res.error, 'error');
     } catch (error) {
       notify(cleanError(error), 'error');
@@ -1573,7 +1584,8 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
         <div className="setting-block">
           <h3>本地数据库</h3>
           <div className="muted small">
-            所有账号档案、游戏、别名、标记与抽卡历史都存在本机数据库里，不包含 Steam 密码、Cookie 或 API Key 明文。
+            备份含所有档案的 SteamID、游戏库、备注、抽卡历史和同步摘要，也可能包含加密保存的 API Key。不会备份 Steam 密码或登录 Cookie。请保存到私人文件夹，网盘可能自动同步。
+            <strong>请勿分享数据库。反馈故障请用诊断报告。</strong>
           </div>
           <div className="mono small db-path">{boot.dbPath}</div>
           <div className="row gap-8 wrap wrap-anywhere">
@@ -1582,6 +1594,14 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
             </button>
             <span className="muted small">应用版本 v{boot.appVersion}</span>
           </div>
+        </div>
+        <div className="setting-block" data-testid="diagnostic-settings">
+          <h3>本机诊断报告</h3>
+          <p className="muted small">
+            出错时只在本机记录时间、版本、环节和错误码，重启后仍可查看。报告不含账号、密码、密钥或游戏库。
+            先预览，再选择保存或清空。抽选器不会自动发送。
+          </p>
+          <div className="row gap-8 wrap"><DiagnosticButton /></div>
         </div>
       </div>
     </Section>
@@ -1641,7 +1661,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       id="network"
       icon={<Globe size={18} />}
       title="国内网络与代理设置"
-      subtitle="默认自动继承 Windows 系统代理（兼容 Clash / v2ray / 加速器系统代理），也可手动指定 HTTP 或 SOCKS5 代理端口并测试连通性。"
+      subtitle="默认使用 Windows 系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
       right={
         <button
           type="button"

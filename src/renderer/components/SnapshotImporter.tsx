@@ -113,6 +113,10 @@ export function SnapshotImporter({ onImported, onCommitting }: {
 
   return (
     <div className="snapshot-importer">
+      <p className="small muted">
+        只导入自己导出的 JSON。文件可能含 SteamID、游戏清单和家庭成员编号，请勿公开分享。
+        文件在本机预览，确认后才更新档案。请勿粘贴密码、验证码、Cookie 或 API Key。
+      </p>
       <input
         ref={fileInputRef}
         type="file"
@@ -288,9 +292,6 @@ export function SnapshotImporter({ onImported, onCommitting }: {
             <button type="button" className="btn btn-ghost" disabled={importing} onClick={reset}>
               取消
             </button>
-          </div>
-          <div className="muted small">
-            提示：文件中包含 SteamID 等隐私信息，只保存在本机数据库；请不要公开分享这个文件。
           </div>
         </div>
       )}

@@ -13,6 +13,7 @@ type Control = {
   send: (a: ImageAction, value?: boolean) => Promise<ImageStatus | undefined>;
 };
 const Context = createContext<Control | null>(null);
+const downloadPrivacy = '下载时会向 Steam 图片服务器请求带有游戏编号的图片，可能透露你查看过哪些游戏。无需密码或 API Key。';
 const labels = {
   idle: '空闲',
   paused: '已暂停',
@@ -70,6 +71,7 @@ export function ImageProvider({
               所有账号共 {s.total} 款游戏。已复用 Steam 本地图片 {s.steamFiles} 张，补齐其余图片预计还需{' '}
               {estimate?.extra}，补齐后本软件共占约 {estimate?.total}。下载时可正常抽卡。
             </p>
+            <p className="muted small">{downloadPrivacy}</p>
             <label>
               <input
                 type="radio"
@@ -148,6 +150,7 @@ export function ImageSettings() {
             <h2>游戏图片缓存</h2>
             <span className="muted small">
               优先复用 Steam 本地图片，所有账号共用。下方仅统计本软件的占用，清理不会删除 Steam 原图。
+              {downloadPrivacy}
             </span>
           </div>
         </div>

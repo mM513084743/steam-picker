@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppContext } from '../src/main/context';
 import type { FetchLike } from '../src/core/familyGateway';
 import { AppDatabase } from '../src/main/db';
+import { DiagnosticJournal } from '../src/main/diagnostics';
+import { offerStartupReport } from '../src/main/diagnosticIpc';
 import { registerIpc } from '../src/main/ipc';
 import { SettingsService } from '../src/main/settings';
 import { SteamSession } from '../src/main/steamSession';
@@ -13,6 +15,7 @@ import { IPC } from '../src/shared/channels';
 import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
+  dialog: { showMessageBox:vi.fn(), showErrorBox:vi.fn(), showSaveDialog:vi.fn() },
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<any>>(),
   partition: {
     setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(),
@@ -22,7 +25,8 @@ const mock = vi.hoisted(() => ({
   script: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { userAgentFallback: '' },
+  dialog: mock.dialog,
+  app: { userAgentFallback: '', getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
   session: { fromPartition: () => mock.partition },
   safeStorage: {
@@ -93,6 +97,106 @@ afterEach(() => {
   vi.useRealTimers();
   steam.dispose();
   db.close();
+});
+
+it('启动失败时先显示完整的单条预览，默认退出且不会写入文件或带出旧记录和错误原文', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-startup-'));
+  try {
+    const journal = new DiagnosticJournal(dir, '0.6.1', () => ({ id:0, revision:-1 }));
+    journal.record('STEAM');
+    const cause = Object.assign(Error('private-value ' + ME), { code:'SQLITE_CANTOPEN' });
+    const { showMessageBox, showErrorBox, showSaveDialog } = mock.dialog;
+    showMessageBox.mockResolvedValueOnce({ response:0 }).mockResolvedValue({ response:1 });
+    await offerStartupReport(journal, cause);
+    expect(showSaveDialog).not.toHaveBeenCalled();
+    expect(showMessageBox.mock.calls[0][0]).toMatchObject({ defaultId:0, cancelId:0 });
+    const dest = path.join(dir, '故障报告.txt');
+    showSaveDialog.mockResolvedValueOnce({ canceled:true }).mockResolvedValue({ canceled:false, filePath:dest });
+    await offerStartupReport(journal, cause);
+    expect(fs.existsSync(dest)).toBe(false);
+    await offerStartupReport(journal, cause);
+    const actual = fs.readFileSync(dest, 'utf8');
+    const preview = showMessageBox.mock.calls[2][0].detail;
+    expect(preview).toContain('抽选器不会自动上传');
+    expect(preview).toContain('密码、验证码');
+    expect(preview).not.toContain('private-value');
+    expect(preview).not.toContain(ME);
+    expect(preview.endsWith(actual)).toBe(true);
+    expect(actual).toContain('START/SQLITE_CANTOPEN');
+    expect(actual).not.toContain('STEAM/FAILED');
+    expect(showErrorBox).not.toHaveBeenCalled();
+    await offerStartupReport(journal, cause);
+    expect(showErrorBox).toHaveBeenCalledOnce();
+    expect(fs.readFileSync(dest, 'utf8')).toBe(actual);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  } finally { fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
+it('诊断只允许主窗口主框架访问，格式错误不回显输入，档案切换和删除都会使旧预览失效', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-ipc-report-'));
+  const mainFrame = {}, sender = { mainFrame };
+  const owner = { sender, senderFrame:mainFrame };
+  ctx.getMainWindow = () => ({ isDestroyed:() => false, webContents:sender } as any);
+  ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', () => ({
+    id: db.getActiveProfile()?.id ?? 0, revision: db.profileRevision,
+  }));
+  const invoke = (channel: string, event: unknown = owner, ...args: unknown[]) =>
+    mock.handlers.get(channel)!(event, ...args);
+  try {
+    for (const channel of [IPC.previewDiagnostics, IPC.saveDiagnostics, IPC.clearDiagnostics, IPC.reportInterfaceError]) {
+      expect(() => invoke(channel, { ...owner, sender:{} })).toThrow(/主窗口/);
+      expect(() => invoke(channel, { ...owner, senderFrame:{} })).toThrow(/主窗口/);
+    }
+    const canary = 'not-a-key-or-password';
+    await invoke(IPC.reportInterfaceError, owner, canary);
+    expect((await invoke(IPC.previewDiagnostics)).count).toBe(0);
+    const failure = await call(IPC.previewSnapshot, canary + ME);
+    expect(failure.ok).toBe(false);
+    expect(failure.errors.join('')).not.toContain(canary);
+    expect(failure.errors.join('')).not.toContain(ME);
+    await invoke(IPC.reportInterfaceError, owner, 'promise', canary);
+    await expect(call(IPC.activityReport, -1, 'bad-date', 'invalid')).rejects.toThrow();
+    const first = await invoke(IPC.previewDiagnostics);
+    expect(first.text).toContain('IMPORT/FAILED');
+    expect(first.text).toContain('UI/REJECTION');
+    expect(first.text).toContain('REPORT/EXCEPTION');
+    expect(first.text).not.toContain(canary);
+    expect(first.text).not.toContain(ME);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const secondId = db.importSnapshot(snapshot(OTHER, 500), { source:'embedded' }).profileId;
+    expect((await invoke(IPC.saveDiagnostics, owner, first.token)).status).toBe('expired');
+    expect((await invoke(IPC.previewDiagnostics)).count).toBe(0);
+    await call(IPC.deleteProfile, profileId);
+    expect(db.getActiveProfile()?.id).toBe(secondId);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  } finally { fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
+it('档案已删除但诊断文件无法清除时明确告知，保留无关文件', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-ipc-forget-'));
+  const file = path.join(dir, 'diagnostics-' + profileId + '.json');
+  try {
+    fs.mkdirSync(file);
+    ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', () => ({
+      id: db.getActiveProfile()?.id ?? 0, revision: db.profileRevision,
+    }));
+    const result = await call(IPC.deleteProfile, profileId);
+    expect(result.diagnosticCleanupFailed).toBe(true);
+    expect(db.getProfile(profileId)).toBe(null);
+    expect(fs.statSync(file).isDirectory()).toBe(true);
+  } finally { fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
+it('外部请求返回时档案已变化，失败不会记入新档案', async () => {
+  const gate = deferred<Response>();
+  fetchImpl.mockImplementation(() => gate.promise);
+  const record = vi.fn();
+  ctx.diagnostics = { record } as unknown as DiagnosticJournal;
+  const result = call(IPC.testNetwork);
+  db.importSnapshot(snapshot(OTHER, 600), { source:'embedded' });
+  gate.resolve(new Response(null, { status:503 }));
+  expect((await result).ok).toBe(false);
+  expect(record).not.toHaveBeenCalled();
 });
 
 it('D2 · 拒绝移除立即停止整个一键同步，无回退、写入、安装扫描或更新地区', async () => {

@@ -5,6 +5,7 @@ import { clearFilters, eligibleForMinimal, minimalLibrary, minimalSearch, newRou
   showPickFirst, type MinimalFilters } from '../core/minimal';
 import type { GameView } from '../shared/types';
 import { getApi, cleanError } from './api';
+import { DiagnosticButton } from './components/DiagnosticReport';
 import { BrowserLibrary } from './components/BrowserLibrary';
 import { GameCover } from './components/GameCover';
 import { MinimalView } from './components/MinimalView';
@@ -190,6 +191,7 @@ export default function MinimalWorkspace({
             {profile && <button className="lite-button" type="button" data-testid="minimal-rescan" disabled={busy}
               onClick={() => void perform(async () => { await scanInstall(); show(null); })}>
               <RefreshCw size={16} />重新扫描已安装游戏</button>}
+            <DiagnosticButton className="lite-button" />
             <div>检查更新 <UpdateCheck version={boot.appVersion} inline /></div>
           </div>
         </Modal>
@@ -199,7 +201,6 @@ export default function MinimalWorkspace({
         <BrowserLibrary boot={boot} onChanged={imported} onCommitting={setImporting} />
       </Modal>}
       {panel === 'snapshot' && <Modal title="导入游戏库文件" onClose={close}>
-        <p className="lite-safety">只选择你自己导出的 JSON 快照。文件在本机读取，确认后会更新对应账号的游戏清单。</p>
         <SnapshotImporter onImported={imported} onCommitting={setImporting} />
       </Modal>}
     </main>

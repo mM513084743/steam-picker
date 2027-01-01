@@ -1,0 +1,67 @@
+.diagnostics {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  color: var(--text);
+}
+
+.diagnostics .alert {
+  align-items: flex-start;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.diagnostics p {
+  margin: 0;
+}
+
+.diagnostics .alert p {
+  margin-top: 4px;
+}
+
+.diagnostic-preview {
+  margin: 0;
+  max-height: min(31vh, 320px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg-2);
+  font: 13px/1.65 Consolas, "Microsoft YaHei UI", monospace;
+  user-select: text;
+}
+
+.diagnostic-status, .diagnostic-count {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.diagnostic-status:empty {
+  display: none;
+}
+
+.diagnostics .btn-danger-ghost {
+  color: var(--red);
+}
+
+.diagnostics .btn[aria-disabled="true"] {
+  color: var(--muted);
+  background: var(--panel-2);
+  border-color: var(--line);
+  cursor: default;
+}
+
+.toast-diagnostics {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

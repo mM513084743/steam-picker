@@ -1,4 +1,5 @@
 /** preload 暴露到 window.steamPicker 的 API 类型。 */
+import type { DiagnosticApi } from './diagnostics';
 import type { BrowserPreview } from '../core/browserLibrary';
 import type {
   AliasExportResult,
@@ -46,7 +47,7 @@ import type {
   UserStatePatch,
 } from './types';
 
-export interface SteamPickerApi {
+export interface SteamPickerApi extends DiagnosticApi {
   activityReport(profileId:number, day:string, unit:import('../core/reportPeriod').ReportUnit):
     ReturnType<typeof import('../main/activityReport').readActivityReport>;
   gameAlmanac(day:string):Promise<ReturnType<typeof import('../core/gameAlmanac').gameAlmanac>>;
@@ -66,7 +67,7 @@ export interface SteamPickerApi {
   clearCoverCache(): Promise<CoverCacheStats>;
 
   switchProfile(profileId: number): Promise<BootstrapData>;
-  deleteProfile(profileId: number): Promise<BootstrapData>;
+  deleteProfile(profileId: number): Promise<BootstrapData & { diagnosticCleanupFailed?: true }>;
   setPlaytimeTrusted(profileId: number, trusted: boolean): Promise<BootstrapData>;
   previewSnapshot(text: string): Promise<SnapshotPreview>;
   importSnapshot(text: string): Promise<SnapshotImportResult>;

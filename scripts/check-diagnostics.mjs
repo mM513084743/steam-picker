@@ -1,0 +1,209 @@
+// Offline Electron privacy checks, using disposable data and intercepted OS dialogs.
+import { _electron } from 'playwright-core';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { captureHiddenWindow, graphicsArgs } from './picker-graphics.mjs';
+import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+const target = desktopTarget(...process.argv.slice(2));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-report-'));
+const env = { ...process.env, STEAM_PICKER_TEST_ART:'1', STEAM_PICKER_USER_DATA:profile, PICKER_HEADLESS:'1' };
+delete env.ELECTRON_RUN_AS_NODE;
+const canary = 'fixture-never-export';
+const account = '76561197960265729';
+const key = '0123456789abcdef'.repeat(2);
+const dest = path.join(profile, '测试报告.txt');
+let app, page;
+const errors = [];
+const test = id => page.getByTestId(id);
+const button = name => page.getByRole('button', { name, exact:true });
+const modal = () => test('diagnostics');
+const original = () => test('diagnostic-preview').textContent();
+const preview = () => test('diagnostic-preview').waitFor();
+const checkPrivate = text => {
+  for (const value of [canary, key, account, profile, 'C:\\Users\\', 'https://', 'Cookie=', 'Authorization:']) {
+    assert.ok(!text.includes(value), 'Sensitive field present in diagnostics');
+  }
+};
+async function shot(name) {
+  if (!env.PICKER_OUTPUT) return;
+  const file = path.resolve(env.PICKER_OUTPUT, name + '.png');
+  fs.mkdirSync(path.dirname(file), { recursive:true });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const { png } = await app.evaluate(captureHiddenWindow);
+  fs.writeFileSync(file, Buffer.from(png, 'base64'));
+}
+async function start() {
+  app = await _electron.launch({
+    executablePath:target.executablePath, cwd:root, env, timeout:30000,
+    args:[...graphicsArgs(env), '--force-device-scale-factor=1', '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding', ...(target.packaged ? [] : [root])],
+  });
+  page = await app.firstWindow();
+  await verifyDesktopTarget(app, target, profile);
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', error => errors.push(error.name));
+  await app.evaluate(({ BrowserWindow, dialog, shell }, file) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setFocusable(false);
+    win.setSize(1080, 680);
+    win.webContents.setBackgroundThrottling(false);
+    globalThis.reportRequests = 0;
+    globalThis.reportSaves = 0;
+    globalThis.fetch = async () => { globalThis.reportRequests++; return new Response(null, { status:503 }); };
+    shell.openExternal = async () => { throw Error('No external links in this test'); };
+    dialog.showSaveDialog = async () => {
+      globalThis.reportSaves++;
+      return globalThis.reportSaves === 1 ? { canceled:true } : { canceled:false, filePath:file };
+    };
+  }, dest);
+}
+async function settings() {
+  await test('nav-sync').click();
+  await test('sync-tab-advanced').click();
+  await test('diagnostic-settings').waitFor();
+}
+async function open() {
+  await test('diagnostic-settings').getByTestId('open-diagnostics').click();
+  await preview();
+}
+async function close() {
+  await page.keyboard.press('Escape');
+  await modal().waitFor({ state:'detached' });
+}
+async function save(status) {
+  await button('另存为文本……').click();
+  await modal().getByRole('status').filter({ hasText:status }).waitFor();
+}
+async function stop() {
+  const running = app;
+  app = null;
+  if (running) await running.close();
+}
+
+try {
+  await start();
+  await test('mode-full').click();
+  await test('onboarding').waitFor();
+  await page.locator('#steam-login-privacy').getByText(/密码和验证码/).waitFor();
+  await page.locator('#steam-login-privacy').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
+  await shot('steam-login-safety');
+  await test('nav-sync').click();
+  await test('source-method-api').click();
+  assert.equal(await test('api-key-input').getAttribute('type'), 'password');
+  assert.match(await page.locator('#api-key-privacy').innerText(), /切勿填密码或验证码/);
+  assert.match(await page.locator('#api-key-storage').innerText(), /清除所有 API Key/);
+  await test('api-key-input').fill(key);
+  await test('api-key-input').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
+  await shot('api-safety');
+  await test('source-method-snapshot').click();
+  assert.match(await page.locator('.snapshot-importer').innerText(), /请勿粘贴密码/);
+  await test('source-method-browser').click();
+  assert.match(await test('browser-library').innerText(), /请勿分享/);
+  await settings();
+  assert.match(await test('sync-page').innerText(), /请勿分享数据库/);
+  assert.match(await test('sync-page').innerText(), /请勿作为故障日志分享/);
+  await test('diagnostic-settings').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
+  await shot('backup-safety');
+  await open();
+  assert.match(await original(), /暂无错误记录/);
+  await shot('report-empty');
+  await close();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.testid), 'open-diagnostics');
+  console.log('PASS pre-login privacy notices, no-profile report and focus return');
+
+  const response = await page.evaluate(text => window.steamPicker.previewSnapshot(text), canary + ' ' + account + ' key=' + key);
+  assert.equal(response.ok, false);
+  checkPrivate(JSON.stringify(response));
+  await test('test-network-button').click();
+  await page.locator('.toast-error .toast-diagnostics').last().click();
+  await preview();
+  const text = await original();
+  checkPrivate(text);
+  assert.match(text, /IMPORT\/FAILED/);
+  assert.match(text, /NETWORK\/FAILED/);
+  assert.match(await modal().innerText(), /不会自动上传/);
+  assert.match(await modal().innerText(), /密码、验证码、Cookie、API Key/);
+  assert.match(await modal().innerText(), /网盘可能自动同步/);
+  assert.match(await modal().innerText(), /请勿附上登录截图/);
+  assert.doesNotMatch(text, /UI\/NOTICE/);
+  assert.equal(await app.evaluate(() => globalThis.reportSaves), 0);
+  await save('已取消');
+  assert.equal(fs.existsSync(dest), false);
+  await page.evaluate(() => window.steamPicker.reportInterfaceError('promise'));
+  assert.equal(await original(), text);
+  await save('已保存预览');
+  assert.equal(fs.readFileSync(dest, 'utf8'), text);
+  await button('刷新预览').click();
+  await test('diagnostic-preview').filter({ hasText:'UI/REJECTION' }).waitFor();
+  await save('同名文件已存在');
+  assert.equal(fs.readFileSync(dest, 'utf8'), text);
+  await close();
+  assert.equal(await app.evaluate(() => globalThis.reportRequests), 2);
+  checkPrivate(fs.readFileSync(path.join(profile, 'diagnostics-0.json'), 'utf8'));
+  console.log('PASS actual failure → preview → canceled, frozen export, refresh and non-overwrite');
+  await stop();
+
+  await start();
+  await settings();
+  await open();
+  assert.match(await original(), /NETWORK\/FAILED/);
+  for (let i = 0; i < 36; i++) {
+    await page.evaluate(k => window.steamPicker.reportInterfaceError(k), i % 2 ? 'promise' : 'exception');
+  }
+  await button('刷新预览').click();
+  await modal().getByText(/最近 30 条/).waitFor();
+  assert.equal((await original()).trim().split('\n').length, 33);
+  const themes = ['forest', 'prism', 'balatro', 'endfield', 'rhine', 'apple'];
+  for (const theme of themes) {
+    const layout = await modal().evaluate(async (el, name) => {
+      document.documentElement.dataset.theme = document.body.dataset.theme = name;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.allSettled(el.getAnimations({ subtree:true })
+        .filter(a => a instanceof CSSTransition).map(a => a.finished));
+      const body = el.closest('.modal-body'), pre = el.querySelector('pre');
+      return {
+        fits:body.scrollHeight <= body.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
+        scroll:pre.scrollHeight > pre.clientHeight, width:innerWidth, height:innerHeight,
+        buttons:[...el.querySelectorAll('button')].every(btn => btn.getBoundingClientRect().bottom <= innerHeight),
+      };
+    }, theme);
+    assert.ok(layout.fits && layout.scroll && layout.buttons, theme + ' ' + JSON.stringify(layout));
+    await shot('report-' + theme);
+  }
+  await button('清空记录').click();
+  await button('保留记录').click();
+  assert.match(await modal().innerText(), /最近 30 条/);
+  await button('清空记录').click();
+  await button('确认清空').click();
+  await modal().getByText(/暂无错误记录/).waitFor();
+  assert.equal(fs.existsSync(path.join(profile, 'diagnostics-0.json')), false);
+  assert.equal(fs.readFileSync(dest, 'utf8'), text);
+  await close();
+  console.log('PASS restart, all six themes at 1080×680, 30 entries, confirmation and clear');
+  await test('nav-picker').click();
+  await test('enter-minimal').click();
+  await test('minimal-manage').click();
+  const manage = page.getByRole('dialog', { name:'管理游戏库' });
+  await manage.getByTestId('open-diagnostics').click();
+  await preview();
+  assert.match(await original(), /暂无错误记录/);
+  await shot('minimal-report');
+  await close();
+  assert.equal(await manage.getByTestId('open-diagnostics').evaluate(el => el === document.activeElement), true);
+  assert.equal(await app.evaluate(() => globalThis.reportRequests), 0);
+  assert.deepEqual(errors, []);
+  console.log('PASS minimal management nested dialog, no uploads or uncaught page errors');
+} catch (error) {
+  if (page && app) await shot('failed-step').catch(() => {});
+  throw error;
+} finally {
+  await stop();
+  fs.rmSync(profile, { recursive:true, force:true, maxRetries:5, retryDelay:300 });
+}

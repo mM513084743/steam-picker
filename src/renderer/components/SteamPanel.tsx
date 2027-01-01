@@ -131,6 +131,10 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
 
   return (
     <div className="steam-panel">
+      <p className="small muted" id="steam-login-privacy">
+        <strong>密码和验证码只在 Steam 官方登录页输入。</strong>抽选器不会读取或保存它们。同步会读取个人和家庭共享游戏库。
+        登录 Cookie 保存在这台电脑上，供下次同步使用。共用电脑请在用完后点「退出并清除登录数据」。
+      </p>
       <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
         <span className={`status-dot status-dot-${status.state}`} />
         <div className="steam-status-main">
@@ -157,7 +161,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
           {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           后台自动刷新（免弹窗）
         </button>
-        <button type="button" className="btn btn-secondary" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
+        <button type="button" className="btn btn-secondary" aria-describedby="steam-login-privacy" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
           {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
           {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
         </button>

@@ -4,11 +4,13 @@ import type { FetchLike } from '../core/familyGateway';
 import type { FamilySnapshot, FallbackScripts, ProxyMode, ScanInstallResult } from '../shared/types';
 import type { AppDatabase, ImportSnapshotResult } from './db';
 import type { CoverCache } from './coverCache';
+import type { DiagnosticJournal } from './diagnostics';
 import type { SettingsService } from './settings';
 import type { SteamSession } from './steamSession';
 
 export interface AppContext {
   db: AppDatabase;
+  diagnostics: DiagnosticJournal;
   settings: SettingsService;
   locateSteam: () => string | null;
   fetchImpl: FetchLike;

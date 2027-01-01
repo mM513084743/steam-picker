@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { registerDiagnosticIpc } from './diagnosticIpc';
+import { exceptionCode, failedResult, stageFor } from './diagnosticCodes';
 import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
 import { createInsights, requestInsight } from './insights';
@@ -164,8 +166,9 @@ function parseSnapshotText(text: unknown):
   let raw: unknown;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
-  } catch (error) {
-    return { ok: false, errors: [`不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`] };
+  } catch {
+    // V8 syntax errors can quote a password or token pasted into the wrong field.
+    return { ok: false, errors: ['不是有效的 JSON。请选择自己导出的游戏库文件，或粘贴完整的 JSON 内容。'] };
   }
   const validation = validateAndNormalizeSnapshot(raw);
   if (!validation.ok) return { ok: false, errors: validation.errors };
@@ -237,8 +240,22 @@ function emptyOwnedSummary(error: string): OwnedSyncSummary {
 }
 
 export function registerIpc(ctx: AppContext): void {
+  registerDiagnosticIpc(ctx);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
-    ipcMain.handle(channel, async (_event, ...args) => fn(...args));
+    const stage = stageFor(channel);
+    ipcMain.handle(channel, async (_event, ...args) => {
+      const revision = ctx.db.profileRevision;
+      try {
+        const result = await fn(...args);
+        if (stage && ctx.db.profileRevision === revision && failedResult(result)) {
+          ctx.diagnostics?.record(stage);
+        }
+        return result;
+      } catch (error) {
+        if (stage && ctx.db.profileRevision === revision) ctx.diagnostics?.record(stage, exceptionCode(error));
+        throw error;
+      }
+    });
   };
 
   // ------------------------------------------------------------ bootstrap
@@ -328,14 +345,16 @@ export function registerIpc(ctx: AppContext): void {
     ctx.db.setActiveProfile(asInt(rawId, 0));
     return buildBootstrap(ctx);
   });
-  handle(IPC.deleteProfile, (rawId): BootstrapData => {
+  handle(IPC.deleteProfile, (rawId): BootstrapData & { diagnosticCleanupFailed?: true } => {
     const deleting = asInt(rawId, 0);
     ctx.db.raw().transaction(() => {
       ctx.db.deleteProfile(deleting);
       ctx.settings.clearApiKey(deleting);
     })();
+    const cleanupFailed = ctx.diagnostics?.forget(deleting) === false;
     if (ctx.steam.getPendingAccount()) ctx.steam.discardPendingReport();
-    return buildBootstrap(ctx);
+    const boot = buildBootstrap(ctx);
+    return cleanupFailed ? { ...boot, diagnosticCleanupFailed:true } : boot;
   });
   handle(IPC.setPlaytimeTrusted, (rawId, rawTrusted): BootstrapData => {
     const profileId = asInt(rawId, 0);

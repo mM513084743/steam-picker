@@ -62,8 +62,8 @@ export function Onboarding({
           <div className="feature-card">
             <HardDrive size={19} />
             <div>
-              <strong>数据只在本机</strong>
-              <span>所有数据只存在你的电脑里；不读取密码，不导出登录凭证或 Cookie。</span>
+              <strong>档案保存在本机</strong>
+              <span>同步时会联系 Steam。密码和验证码只在 Steam 官方页面输入，抽选器不会读取或保存它们。</span>
             </div>
           </div>
         </div>
