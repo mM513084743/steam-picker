@@ -116,10 +116,10 @@ function DiagnosticReport({ close }: { close: () => void }) {
         <div className="alert alert-info">
           <ShieldCheck size={18} aria-hidden="true" />
           <div>
-            <strong id="diagnostic-privacy">请先核对预览。报告不含账号、密码或密钥，不会自动上传。</strong>
+            <strong id="diagnostic-privacy">请核对时间和操作。报告不含账号、密码或密钥，不会自动上传。</strong>
             <HelpTip label="诊断报告隐私说明" title="导出前请核对">
               <p>{diagnosticPrivacy.fields}</p>
-              <p>另存时只写入下方文字，不覆盖已有文件。新错误会在刷新后显示。</p>
+              <p>另存时只写入预览的文字，不覆盖已有文件。刷新后可看新错误。记录不会自动过期，可随时清空。</p>
               <p>{diagnosticPrivacy.sharing}</p>
             </HelpTip>
           </div>
@@ -128,6 +128,9 @@ function DiagnosticReport({ close }: { close: () => void }) {
           </span>}
         </div>
         {preview && <>
+          {preview.cleanupPending && <p role="alert">
+            部分旧记录未能清除。请检查数据目录权限或关闭占用文件的程序，再点「刷新预览」重试。
+          </p>}
           {preview.storage !== 'local' && <p role="alert">
             {preview.storage === 'unreadable' ? '旧记录无法读取。这里只显示本次记录，退出后会丢失。清空时也会删除无法读取的旧记录。' :
               '部分记录只保存在内存里，退出后可能丢失。'}

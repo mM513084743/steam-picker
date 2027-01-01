@@ -176,6 +176,7 @@ export class SettingsService {
       steamRootOverride: this.getSteamRootOverride(),
       apiKeyState,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
+      hasStoredApiKey: !!this.db.getMeta(API_KEY_META),
       proxyMode: this.getProxyMode(),
       proxyError: this.proxyIssue || undefined,
       proxyUrl: this.getProxyUrl(),

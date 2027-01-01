@@ -3,6 +3,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticJournal } from '../src/main/diagnostics';
+import { randomUUID } from 'node:crypto';
 import { exceptionCode, failedResult, stageFor, stages } from '../src/main/diagnosticCodes';
 import { diagnosticLimit } from '../src/shared/diagnostics';
 import { IPC } from '../src/shared/channels';
@@ -11,12 +12,17 @@ const secret = 'fixture-only-value';
 const wrong = '76561197960265729';
 let dir: string, file: string, log: DiagnosticJournal;
 let id: number, revision: number;
-const open = (build = '0.6.1') => new DiagnosticJournal(dir, build, () => ({ id, revision }));
+const keys = [null, randomUUID(), randomUUID()];
+const open = (build = '0.6.1') => new DiagnosticJournal(dir, build, {
+  scope: () => ({ id, revision }),
+  key: n => keys[n],
+  liveKeys: () => new Set([keys[1]!, keys[2]!]),
+});
 const read = (name = file) => fs.readFileSync(name, 'utf8');
 
 beforeEach(() => {
   dir = fs.mkdtempSync(join(os.tmpdir(), 'sp-diagnostics-'));
-  file = join(dir, 'diagnostics-1.json');
+  file = join(dir, 'diagnostics-' + keys[1] + '.json');
   id = 1;
   revision = 0;
   log = open();
@@ -112,7 +118,7 @@ describe('本机诊断记录', () => {
     expect(open().preview().count).toBe(30);
     expect(log.preview().text).not.toContain('LAUNCH');
     expect(JSON.parse(read())).toHaveLength(diagnosticLimit);
-    expect(fs.readdirSync(dir)).toEqual(['diagnostics-1.json']);
+    expect(fs.readdirSync(dir)).toEqual(['diagnostics-' + keys[1] + '.json']);
   });
 
   it.each([secret, '[]'.repeat(10_000), '{"bad":"data"}',
@@ -139,6 +145,34 @@ describe('本机诊断记录', () => {
     expect(log.clear(preview.token).status).toBe('failed');
     expect(read()).toBe(secret);
     expect(read(join(dir, 'other'))).toBe(secret);
+  });
+
+  it('清理中断的临时文件，仅移除格式匹配的孤立记录，不触碰其他文件或有效档案', () => {
+    log.record('DRAW');
+    const temp = file + '.' + randomUUID() + '.tmp';
+    const orphan = join(dir, 'diagnostics-' + randomUUID() + '.json');
+    const unrelated = [file + '.private.tmp', join(dir, 'diagnostics-other.json'), join(dir, 'report.txt')];
+    for (const name of [temp, orphan, ...unrelated]) fs.writeFileSync(name, '[]');
+    expect(log.cleanup()).toBe(true);
+    expect(fs.existsSync(temp) || fs.existsSync(orphan)).toBe(false);
+    expect(read()).toContain('DRAW');
+    for (const name of unrelated) expect(read(name)).toBe('[]');
+    fs.writeFileSync(temp, '[]');
+    expect(log.forget(1, keys[1])).toBe(true);
+    expect(fs.existsSync(temp) || fs.existsSync(file)).toBe(false);
+  });
+
+  it('无法确认档案时不清理磁盘，不复用登录前记录，出错信息只在内存中可见', () => {
+    fs.writeFileSync(file, secret);
+    const disconnected = new DiagnosticJournal(dir, '0.6.1', {
+      scope: () => ({ id:-1, revision:-1 }),
+      key: () => null,
+      liveKeys: () => { throw Error('unavailable'); },
+    });
+    disconnected.record('LIBRARY');
+    expect(disconnected.preview()).toMatchObject({ storage:'memory', cleanupPending:true, count:1 });
+    expect(read()).toBe(secret);
+    expect(fs.readdirSync(dir)).toHaveLength(1);
   });
 
   it('磁盘不可写时仍能预览，不让诊断失败覆盖操作结果', () => {
@@ -207,6 +241,12 @@ describe('用户预览后主动另存', () => {
     expect(await log.save(token, async () => join(dir, 'export.db'))).toEqual({ status:'invalid' });
     expect(await log.save(token, async () => join(dir, 'missing', secret + '.txt'))).toEqual({ status:'failed' });
     expect(await log.save(token, async () => { throw Error(secret); })).toEqual({ status:'failed' });
+    if (process.platform === 'win32') {
+      for (const bad of ['CON.txt', 'nul.txt', 'AUX.txt', 'COM1.txt', 'LPT9.txt', 'x:other.txt']) {
+        expect((await log.save(token, async () => join(dir, bad))).status).toBe('invalid');
+      }
+      expect((await log.save(token, async () => '\\\\invalid\\share\\report.txt')).status).toBe('invalid');
+    }
     expect(fs.readdirSync(dir)).toEqual([secret + '.txt']);
   });
 });

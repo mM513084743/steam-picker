@@ -62,6 +62,8 @@ export interface AppSettings {
   steamRootOverride: string;
   /** 只有当前档案可以直接使用的密钥才为 true。 */
   hasApiKey: boolean;
+  /** Whether the settings store still holds an encrypted key, regardless of which profile can use it. */
+  hasStoredApiKey: boolean;
   apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;

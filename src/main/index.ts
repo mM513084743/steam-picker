@@ -7,7 +7,8 @@ import { EVENTS } from '../shared/channels';
 import type { FallbackScripts, FamilySnapshot, ScanInstallResult } from '../shared/types';
 import type { AppContext } from './context';
 import { DiagnosticJournal } from './diagnostics';
-import { offerStartupReport } from './diagnosticIpc';
+import { diagnosticIndex } from './diagnosticProfiles';
+import { offerStartupReport, watchWindowStartup } from './diagnosticIpc';
 import { exceptionCode } from './diagnosticCodes';
 import { CoverCache } from './coverCache';
 import { AppDatabase, type ImportSnapshotResult } from './db';
@@ -37,14 +38,11 @@ if (!gotLock) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let quitting = false;
 let imageCache: CoverCache | undefined;
 let db: AppDatabase | null = null;
 let steam: SteamSession | null = null;
-const diagnostics = new DiagnosticJournal(app.getPath('userData'), app.getVersion(), () => {
-  try {
-    return { id:db?.getActiveProfile()?.id ?? 0, revision:db?.profileRevision ?? 0 };
-  } catch { return { id:0, revision:-1 }; }
-});
+const diagnostics = new DiagnosticJournal(app.getPath('userData'), app.getVersion(), diagnosticIndex(() => db));
 
 // Full stacks can contain URLs, credentials, game titles and local paths.
 process.on('unhandledRejection', () => {
@@ -114,13 +112,8 @@ function createMainWindow(): BrowserWindow {
       openExternalSafe(url);
     }
   });
-  win.webContents.on('did-fail-load', (_event, errorCode, _description, _url, mainFrame) => {
-    if (mainFrame && errorCode !== -3) diagnostics.record('WINDOW');
-  });
-  win.webContents.on('render-process-gone', () => diagnostics.record('RENDER', 'EXIT'));
-  void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch(() => {
-    diagnostics.record('WINDOW');
-  });
+  const handleFailure = watchWindowStartup(win, diagnostics, () => quitting);
+  void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch(handleFailure);
   return win;
 }
 
@@ -179,6 +172,7 @@ if (gotLock) {
       }) === 1
     );
     const database = db;
+    diagnostics.cleanup();
     const settings = new SettingsService(database);
     const initialGlobalFetch = globalThis.fetch;
     const fetchLike = async (input: string, init?: RequestInit) => {
@@ -295,6 +289,7 @@ if (gotLock) {
   });
 
   app.on('before-quit', () => {
+    quitting = true;
     try {
       steam?.dispose();
     } catch {

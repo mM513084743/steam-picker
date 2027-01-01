@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { diagnosticLimit, type DiagnosticPreview, type DiagnosticResult } from '../shared/diagnostics';
 import { stages, reasons, type Stage, type Reason } from './diagnosticCodes';
+import { validKey, type DiagnosticIndex } from './diagnosticProfiles';
 
 type Entry = { minute: number; stage: Stage; code: Reason; version: string };
-type Scope = { id: number; revision: number };
+type Scope = ReturnType<DiagnosticIndex['scope']>;
 type Bucket = { rows: Entry[]; storage: DiagnosticPreview['storage']; lastSpecific?: number };
 const validVersion = (s: unknown): s is string => typeof s === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s);
 const validCodes = (stage: Stage, code: Reason) =>
@@ -54,21 +55,47 @@ function writeReport(file: string, text: string): DiagnosticResult {
   }
 }
 
-// A profile's local row number selects a file. It is never part of a record or an export.
-// Zero is reserved for failures before a profile exists. No dependency on SQLite writes.
+// Numeric IDs select in-memory buckets only. On disk each profile has a random file key.
+// Zero is reserved for pre-login events. Profile lookup failures stay in memory.
 export class DiagnosticJournal {
   private readonly buckets = new Map<number, Bucket>();
   private previewed?: Scope & { token: string; text: string; bucket: Bucket; rows: Entry[] };
   private saving = false;
   private readonly version: string;
 
-  constructor(private readonly root: string, version: string, private readonly scope: () => Scope) {
+  constructor(private readonly root: string, version: string, private readonly index: DiagnosticIndex) {
     this.version = validVersion(version) ? version : '0.0.0';
   }
 
-  private file(id: number) {
-    if (!Number.isSafeInteger(id) || id < 0) throw Error('Invalid profile');
-    return path.join(this.root, 'diagnostics-' + id + '.json');
+  private file(id: number, create = false) {
+    const key = id === 0 ? '0' : this.index.key(id, create);
+    if (!key || (key !== '0' && !validKey(key))) return null;
+    return path.join(this.root, 'diagnostics-' + key + '.json');
+  }
+
+  // Retry interrupted deletions and writes on startup and on explicit preview. Never recurse
+  // or follow links, and never guess what to remove if reading the database failed.
+  cleanup(only?: string): boolean {
+    try {
+      const live = only === undefined ? this.index.liveKeys() : null;
+      if (only === undefined && !live) return true;
+      let complete = true;
+      for (const name of fs.readdirSync(this.root)) {
+        const match = /^diagnostics-([a-f0-9-]+)\.json(?:\.([a-f0-9-]+)\.tmp)?$/.exec(name);
+        if (!match) continue;
+        const [, key, temp] = match;
+        if ((key !== '0' && !validKey(key)) || (temp && !validKey(temp))) continue;
+        if (only === undefined ? !temp && (key === '0' || live?.has(key)) : only !== key) continue;
+        try {
+          const file = path.join(this.root, name);
+          const info = fs.lstatSync(file, { throwIfNoEntry:false });
+          if (!info) continue;
+          if (!info.isFile() || info.nlink !== 1) { complete = false; continue; }
+          fs.unlinkSync(file);
+        } catch { complete = false; }
+      }
+      return complete;
+    } catch { return false; }
   }
 
   private bucket(id: number) {
@@ -77,8 +104,8 @@ export class DiagnosticJournal {
     const bucket: Bucket = { rows:[], storage:'local' };
     try {
       const file = this.file(id);
-      const info = fs.lstatSync(file, { throwIfNoEntry:false });
-      if (info) {
+      const info = file && fs.lstatSync(file, { throwIfNoEntry:false });
+      if (file && info) {
         if (!info.isFile() || info.nlink !== 1 || info.size > 16_384) throw Error('Invalid journal');
         bucket.rows = parse(fs.readFileSync(file, 'utf8'));
       }
@@ -91,7 +118,7 @@ export class DiagnosticJournal {
     // Never let a recording failure change a user's operation or cause another exception.
     try {
       if (!validCodes(stage, code)) return;
-      const { id } = this.scope();
+      const { id } = this.index.scope();
       const bucket = this.bucket(id);
       const now = Date.now();
       // A failure returned by IPC often produces an immediate error toast. Keep the specific code.
@@ -104,7 +131,9 @@ export class DiagnosticJournal {
           previous.version === this.version) return;
       bucket.rows = [...bucket.rows, { minute, stage, code, version:this.version }].slice(-diagnosticLimit);
       if (bucket.storage === 'unreadable') return;
-      const file = this.file(id);
+      bucket.storage = 'memory';
+      const file = this.file(id, true);
+      if (!file) return;
       const temp = file + '.' + randomUUID() + '.tmp';
       let created = false;
       try {
@@ -124,19 +153,21 @@ export class DiagnosticJournal {
 
   preview(latestOnly = false): DiagnosticPreview {
     if (this.saving) throw Error('Save in progress');
-    const scope = this.scope();
+    const scope = this.index.scope();
+    const cleanupPending = !latestOnly && !this.cleanup();
     const bucket = this.bucket(scope.id);
     const rows = latestOnly ? bucket.rows.slice(-1) : bucket.rows;
     const text = formatReport(rows, this.version);
     const token = randomUUID();
     this.previewed = { ...scope, token, text, bucket, rows };
-    return { token, text, count:rows.length, scope:scope.id ? 'profile' : 'device', storage:bucket.storage };
+    return { token, text, count:rows.length, scope:scope.id > 0 ? 'profile' : 'device',
+      storage:bucket.storage, cleanupPending };
   }
 
   private current(token: unknown) {
     const active = this.previewed;
     if (!active || active.token !== token) return;
-    const scope = this.scope();
+    const scope = this.index.scope();
     return active.id === scope.id && active.revision === scope.revision ? active : undefined;
   }
 
@@ -161,15 +192,15 @@ export class DiagnosticJournal {
     return this.forget(active.id) ? { status:'cleared' } : { status:'failed' };
   }
 
-  forget(id: number) {
-    if (this.previewed?.id === id) this.previewed = undefined;
+  forget(id: number, deletedKey?: string | null) {
     try {
-      const file = this.file(id);
-      const info = fs.lstatSync(file, { throwIfNoEntry:false });
-      if (info && (!info.isFile() || info.nlink !== 1)) return false;
-      if (info) fs.unlinkSync(file);
-      this.buckets.delete(id);
-      return true;
+      const key = deletedKey === undefined ? (id === 0 ? '0' : this.index.key(id, false)) : deletedKey;
+      const complete = !key || this.cleanup(key);
+      if (complete || deletedKey !== undefined) {
+        if (this.previewed?.id === id) this.previewed = undefined;
+        this.buckets.delete(id);
+      }
+      return complete;
     } catch { return false; }
   }
 }

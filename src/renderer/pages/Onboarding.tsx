@@ -32,6 +32,7 @@ export function Onboarding({
             <p><strong>1. 哪些游戏能玩？</strong>部分游戏不支持家庭共享，只有家庭成员拥有时会标为不可玩、不参与抽卡；你自己买的仍然可以正常玩。</p>
             <p><strong>2. 家庭共享时长默认未知：</strong>家庭共享游戏的游玩时长不一定属于你本人，默认不参与“没玩过 / 少于 2 小时”筛选；确认是自己玩的，可在「同步与设置」里开启「把家庭共享时长算作我的」。</p>
             <p><strong>3. 多账号彼此独立：</strong>每个 Steam 账号都有独立档案，游戏、改名、永久排除、已通关和抽卡记录互不干扰。</p>
+            <p><strong>4. 去哪里登录？</strong>密码和验证码只在 Steam 官方页面输入。抽选器不会读取或保存这两项。登录状态可在「同步与设置」中清除。</p>
           </HelpTip>
         </h1>
         <p className="hero-sub">
@@ -86,7 +87,7 @@ export function Onboarding({
         <section className="card">
           <div className="card-title-row">
             <div className="step-badge">2</div>
-            <h2>或通过 Steam 登录同步（实验性）</h2>
+            <h2>通过 Steam 登录同步</h2>
           </div>
           <SteamPanel boot={boot} onChanged={onChanged} />
         </section>

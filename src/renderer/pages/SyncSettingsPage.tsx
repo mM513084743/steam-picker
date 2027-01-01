@@ -1305,6 +1305,9 @@ function ApiKeyPanel({
           <p>取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
         </HelpTip>
       </div>
+      {!remember && boot.settings.hasStoredApiKey && (
+        <div className="muted small" role="status">本机仍保留以前的 Key。如需移除，请点「清除所有 API Key」。</div>
+      )}
 
       {summary && (
         <div className={`summary-box ${summary.ok ? 'summary-ok' : 'summary-bad'}`} data-testid="owned-sync-summary">

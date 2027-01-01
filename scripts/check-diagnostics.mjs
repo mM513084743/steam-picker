@@ -123,7 +123,8 @@ try {
   assert.match(await page.locator('#steam-login-privacy').innerText(), /密码和验证码/);
   await page.locator('#steam-login-privacy').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
   await shot('steam-login-safety');
-  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/], 'steam-login-help');
+  await test('onboarding').getByRole('heading', { name:'通过 Steam 登录同步', exact:true }).waitFor();
+  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/, /Steam 未公开的网页接口/], 'steam-login-help');
   await shot('steam-login-safety');
   await test('nav-sync').click();
   await test('source-method-api').click();
@@ -134,6 +135,7 @@ try {
   const remember = page.getByRole('checkbox', { name:/记住 API Key/ });
   await help('API Key 保存与清除说明', [/清除所有 API Key/, /只在本次运行中使用/], 'api-storage-help', true);
   assert.equal(await remember.isChecked(), false);
+  assert.doesNotMatch(await test('sync-page').innerText(), /本机仍保留/);
   await test('api-key-input').fill(key);
   await test('api-key-input').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
   await shot('api-safety');
@@ -176,7 +178,7 @@ try {
   assert.match(text, /NETWORK\/FAILED/);
   assert.match(await modal().innerText(), /不会自动上传/);
   assert.doesNotMatch(await modal().innerText(), /网盘可能自动同步/);
-  await help('诊断报告隐私说明', [/密码、验证码、Cookie、API Key/, /网盘可能自动同步/, /请勿附上登录截图/], 'report-help', true);
+  await help('诊断报告隐私说明', [/密码、验证码、Cookie、API Key/, /网盘可能自动同步/, /请勿附上登录截图/, /不会自动过期/], 'report-help', true);
   assert.equal(await original(), text);
   assert.doesNotMatch(text, /UI\/NOTICE/);
   assert.equal(await app.evaluate(() => globalThis.reportSaves), 0);

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { registerDiagnosticIpc } from './diagnosticIpc';
+import { unlinkDiagnosticKey } from './diagnosticProfiles';
 import { exceptionCode, failedResult, stageFor } from './diagnosticCodes';
 import { browserLibrary } from './browserLibrary';
 import { checkUpdate } from './checkUpdate';
@@ -347,11 +348,12 @@ export function registerIpc(ctx: AppContext): void {
   });
   handle(IPC.deleteProfile, (rawId): BootstrapData & { diagnosticCleanupFailed?: true } => {
     const deleting = asInt(rawId, 0);
-    ctx.db.raw().transaction(() => {
+    const key = ctx.db.raw().transaction(() => {
       ctx.db.deleteProfile(deleting);
       ctx.settings.clearApiKey(deleting);
+      return unlinkDiagnosticKey(ctx.db, deleting);
     })();
-    const cleanupFailed = ctx.diagnostics?.forget(deleting) === false;
+    const cleanupFailed = ctx.diagnostics?.forget(deleting, key) === false;
     if (ctx.steam.getPendingAccount()) ctx.steam.discardPendingReport();
     const boot = buildBootstrap(ctx);
     return cleanupFailed ? { ...boot, diagnosticCleanupFailed:true } : boot;

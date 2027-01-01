@@ -7,7 +7,9 @@ import type { AppContext } from '../src/main/context';
 import type { FetchLike } from '../src/core/familyGateway';
 import { AppDatabase } from '../src/main/db';
 import { DiagnosticJournal } from '../src/main/diagnostics';
-import { offerStartupReport } from '../src/main/diagnosticIpc';
+import { diagnosticIndex } from '../src/main/diagnosticProfiles';
+import { offerStartupReport, watchWindowStartup } from '../src/main/diagnosticIpc';
+import { EventEmitter } from 'node:events';
 import { registerIpc } from '../src/main/ipc';
 import { SettingsService } from '../src/main/settings';
 import { SteamSession } from '../src/main/steamSession';
@@ -15,6 +17,7 @@ import { IPC } from '../src/shared/channels';
 import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
+  quit: vi.fn(),
   dialog: { showMessageBox:vi.fn(), showErrorBox:vi.fn(), showSaveDialog:vi.fn() },
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<any>>(),
   partition: {
@@ -26,7 +29,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   dialog: mock.dialog,
-  app: { userAgentFallback: '', getPath:() => os.tmpdir() },
+  app: { userAgentFallback: '', quit:mock.quit, getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
   session: { fromPartition: () => mock.partition },
   safeStorage: {
@@ -102,7 +105,7 @@ afterEach(() => {
 it('启动失败时先显示完整的单条预览，默认退出且不会写入文件或带出旧记录和错误原文', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-startup-'));
   try {
-    const journal = new DiagnosticJournal(dir, '0.6.1', () => ({ id:0, revision:-1 }));
+    const journal = new DiagnosticJournal(dir, '0.6.1', diagnosticIndex(() => null));
     journal.record('STEAM');
     const cause = Object.assign(Error('private-value ' + ME), { code:'SQLITE_CANTOPEN' });
     const { showMessageBox, showErrorBox, showSaveDialog } = mock.dialog;
@@ -125,10 +128,50 @@ it('启动失败时先显示完整的单条预览，默认退出且不会写入�
     expect(actual).toContain('START/SQLITE_CANTOPEN');
     expect(actual).not.toContain('STEAM/FAILED');
     expect(showErrorBox).not.toHaveBeenCalled();
+    expect(showSaveDialog.mock.calls[0][0].properties).toContain('dontAddToRecent');
+    showMessageBox.mockResolvedValueOnce({ response:1 }).mockResolvedValueOnce({ response:0 });
     await offerStartupReport(journal, cause);
-    expect(showErrorBox).toHaveBeenCalledOnce();
+    expect(showErrorBox).not.toHaveBeenCalled();
+    expect(showMessageBox.mock.calls.at(-1)?.[0].message).toContain('未保存诊断报告');
     expect(fs.readFileSync(dest, 'utf8')).toBe(actual);
     expect(fetchImpl).not.toHaveBeenCalled();
+  } finally { fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
+it.each(['WINDOW','RENDER'])('启动窗口 %s 失败只提供一次原生预览，正常关闭、已加载和非主框架不触发', async stage => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-window-'));
+  try {
+    const journal = new DiagnosticJournal(dir, '0.6.1', diagnosticIndex(() => db));
+    const watch = (events: EventEmitter, quitting = false) => watchWindowStartup({
+      webContents:events, isDestroyed:() => false,
+    } as any, journal, () => quitting);
+    const exiting = new EventEmitter();
+    watch(exiting, true);
+    exiting.emit('render-process-gone');
+    const loaded = new EventEmitter();
+    watch(loaded);
+    loaded.emit('did-finish-load');
+    loaded.emit('render-process-gone');
+    expect(journal.preview().text).toContain('RENDER/EXIT');
+    const current = new EventEmitter();
+    const onReject = watch(current);
+    current.emit('did-fail-load', null, -3, '', '', true);
+    current.emit('did-fail-load', null, -2, '', '', false);
+    onReject({ errno:-3 });
+    expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+    mock.dialog.showMessageBox.mockResolvedValue({ response:0 });
+    if (stage === 'RENDER') current.emit('render-process-gone');
+    else current.emit('did-fail-load', null, -2, ME, 'file:///private-value', true);
+    onReject(Error('private-value'));
+    current.emit('render-process-gone');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mock.quit).toHaveBeenCalledOnce();
+    expect(mock.dialog.showMessageBox).toHaveBeenCalledOnce();
+    const detail = mock.dialog.showMessageBox.mock.calls[0][0].detail;
+    expect(detail).toContain(stage + '/');
+    expect(detail).not.toContain('private-value');
+    expect(detail).not.toContain(ME);
+    expect(mock.dialog.showSaveDialog).not.toHaveBeenCalled();
   } finally { fs.rmSync(dir, { recursive:true, force:true }); }
 });
 
@@ -137,9 +180,7 @@ it('诊断只允许主窗口主框架访问，格式错误不回显输入，档�
   const mainFrame = {}, sender = { mainFrame };
   const owner = { sender, senderFrame:mainFrame };
   ctx.getMainWindow = () => ({ isDestroyed:() => false, webContents:sender } as any);
-  ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', () => ({
-    id: db.getActiveProfile()?.id ?? 0, revision: db.profileRevision,
-  }));
+  ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', diagnosticIndex(() => db));
   const invoke = (channel: string, event: unknown = owner, ...args: unknown[]) =>
     mock.handlers.get(channel)!(event, ...args);
   try {
@@ -174,17 +215,60 @@ it('诊断只允许主窗口主框架访问，格式错误不回显输入，档�
 
 it('档案已删除但诊断文件无法清除时明确告知，保留无关文件', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-ipc-forget-'));
-  const file = path.join(dir, 'diagnostics-' + profileId + '.json');
+  const index = diagnosticIndex(() => db);
+  const file = path.join(dir, 'diagnostics-' + index.key(profileId, true) + '.json');
   try {
     fs.mkdirSync(file);
-    ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', () => ({
-      id: db.getActiveProfile()?.id ?? 0, revision: db.profileRevision,
-    }));
+    ctx.diagnostics = new DiagnosticJournal(dir, '0.6.1', index);
     const result = await call(IPC.deleteProfile, profileId);
     expect(result.diagnosticCleanupFailed).toBe(true);
     expect(db.getProfile(profileId)).toBe(null);
     expect(fs.statSync(file).isDirectory()).toBe(true);
+    expect(index.key(profileId, false)).toBeNull();
+    expect(ctx.diagnostics.preview().cleanupPending).toBe(true);
+    fs.rmdirSync(file);
+    fs.writeFileSync(file, '[]');
+    const restarted = new DiagnosticJournal(dir, '0.6.1', diagnosticIndex(() => db));
+    expect(restarted.cleanup()).toBe(true);
+    expect(fs.existsSync(file)).toBe(false);
+    expect(restarted.preview().cleanupPending).toBe(false);
   } finally { fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
+it('从旧备份恢复后复用档案序号，保留原有档案的记录，新档案不会看到其他账号的记录', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-ipc-restore-'));
+  const backup = path.join(dir, 'earlier.db');
+  const index = diagnosticIndex(() => db);
+  const journal = new DiagnosticJournal(dir, '0.6.1', index);
+  let restored: AppDatabase | null = null;
+  try {
+    expect(journal.preview().count).toBe(0);
+    expect(index.key(profileId, false)).toBeNull();
+    journal.record('GROUP');
+    await db.backupTo(backup);
+    const oldId = db.importSnapshot(snapshot(OTHER, 501), { source:'embedded' }).profileId;
+    journal.record('DRAW');
+    const firstKey = index.key(oldId, false)!;
+    expect(firstKey).toBeTruthy();
+    const oldFile = path.join(dir, 'diagnostics-' + firstKey + '.json');
+    expect(fs.existsSync(oldFile)).toBe(true);
+    restored = new AppDatabase(backup);
+    const renewed = diagnosticIndex(() => restored);
+    const next = new DiagnosticJournal(dir, '0.6.1', renewed);
+    expect(next.preview().text).toContain('GROUP/FAILED');
+    expect(fs.existsSync(oldFile)).toBe(false);
+    const newId = restored.importSnapshot(snapshot('76561197960265731', 502), { source:'embedded' }).profileId;
+    expect(newId).toBe(oldId);
+    next.record('SYNC');
+    expect(renewed.key(newId, false)).not.toBe(firstKey);
+    expect(next.preview().text).not.toContain('DRAW/');
+    expect(next.preview().count).toBe(1);
+    expect(next.preview().text).toContain('SYNC/FAILED');
+    expect(next.preview().text).not.toContain(firstKey);
+  } finally {
+    restored?.close();
+    fs.rmSync(dir, { recursive:true, force:true });
+  }
 });
 
 it('外部请求返回时档案已变化，失败不会记入新档案', async () => {
@@ -293,13 +377,13 @@ it('S1 · 后台同步尚在读取时退出，迟到的结果不能重新登录�
 it.each([false, true])('S2 · 授权状态可见且只供当前档案复用（持久化 %s）', async remember => {
   const opts = {expectedProfileId: profileId, steamid:ME, apiKey, remember, createProfile:true};
   expect(await call(IPC.syncOwned, opts)).toMatchObject({ok:true});
-  expect(settings.getSettings()).toMatchObject({apiKeyState:remember?'stored':'session', hasApiKey:true});
+  expect(settings.getSettings()).toMatchObject({apiKeyState:remember?'stored':'session', hasApiKey:true, hasStoredApiKey:remember});
   expect(JSON.stringify(await call(IPC.bootstrap))).not.toContain(apiKey);
   expect(settings.resolveApiKey(ME)).toBe(apiKey);
   const id = db.importSnapshot(snapshot(OTHER, 100), {source:'embedded'}).profileId;
   expect(settings.resolveApiKey(OTHER)).toBeNull();
   expect(settings.resolveApiKey(ME)).toBeNull();
-  expect(settings.getSettings()).toMatchObject({apiKeyState:'other', hasApiKey:false});
+  expect(settings.getSettings()).toMatchObject({apiKeyState:'other', hasApiKey:false, hasStoredApiKey:remember});
   fetchImpl.mockClear();
   expect((await call(IPC.syncOwned, {expectedProfileId:id, steamid:OTHER})).ok).toBe(false);
   expect((await call(IPC.syncOwned, opts)).ok).toBe(false);
@@ -318,9 +402,9 @@ it('S2 · 旧版未绑定密钥不复用，清除同时撤销两种授权', asyn
   expect(settings.getSettings()).toMatchObject({apiKeyState:'legacy', hasApiKey:false});
   expect(settings.resolveApiKey(ME)).toBeNull();
   settings.useApiKeyThisSession(apiKey, profileId);
-  expect(settings.getSettings().apiKeyState).toBe('session');
+  expect(settings.getSettings()).toMatchObject({ apiKeyState:'session', hasStoredApiKey:true });
   await call(IPC.clearApiKey);
-  expect(settings.getSettings().apiKeyState).toBe('none');
+  expect(settings.getSettings()).toMatchObject({ apiKeyState:'none', hasStoredApiKey:false });
   expect(settings.resolveApiKey(ME)).toBeNull();
   expect(db.getMeta('apiKeyEncrypted')).toBeNull();
 });

@@ -12,6 +12,7 @@ export interface DiagnosticPreview {
   token: string;
   text: string;
   count: number;
+  cleanupPending: boolean;
   storage: 'local' | 'memory' | 'unreadable';
   scope: 'profile' | 'device';
 }

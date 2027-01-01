@@ -143,7 +143,7 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
             )}
             <HelpTip label="内嵌 Steam 登录说明" title="Steam 登录与隐私">
               <p>密码和验证码只在 Steam 官方登录页输入，抽选器不会读取或保存。</p>
-              <p>同步会读取个人和家庭共享游戏库。没加入 Steam 家庭也能同步个人游戏库。</p>
+              <p>可同步个人和家庭共享游戏库。读取家庭库、续期登录状态会用到 Steam 未公开的网页接口。Steam 改版后可能需要重新登录，或暂时无法同步。</p>
               <p>登录 Cookie 保存在这台电脑上，供「后台自动刷新」使用。共用电脑请在用完后点「退出并清除登录数据」。</p>
             </HelpTip>
           </div>
