@@ -675,8 +675,11 @@ try {
     assert.equal(pack.items.length, 10);
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
     await w.getByRole('group', {name:'切换沉浸开包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
-    await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
+    const rhine = immersiveFrame().locator('html[data-pack-theme="rhine"]');
+    await rhine.waitFor();
     await openImmersiveCards(pack);
+    // The initial flag requests 3D. Check the actual mode after the model loads or falls back.
+    assert.equal(await rhine.getAttribute('data-vessel3d'), env.PICKER_NO_GPU === '1' ? '0' : '1');
     await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
     await w.waitForTimeout(900);
     assert.ok(await immersiveFrame().locator('.card[data-card-id]').evaluateAll(cards =>
