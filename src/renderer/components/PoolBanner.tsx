@@ -107,10 +107,9 @@ const ScrollingColumns = memo(function ScrollingColumns({ games }: { games: read
 
 // The first (highest-weight) cover stays in the clear centre even in tiny libraries.
 const slots = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
-const CoverWall = memo(function CoverWall({ games, lowPerf, paused }: {
+const CoverWall = memo(function CoverWall({ games, lowPerf }: {
   games: readonly GameView[];
   lowPerf: boolean;
-  paused: boolean;
 }) {
   const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia(motionQuery).matches);
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
@@ -130,7 +129,7 @@ const CoverWall = memo(function CoverWall({ games, lowPerf, paused }: {
   const scroll = games.length >= 6 && !lowPerf && !reducedMotion;
   return (
     <div className="pool-wall poster-wall-wrap" aria-hidden="true">
-      <div className="poster-wall" data-wall-mode={scroll ? 'scroll' : 'static'} data-wall-paused={paused || hidden}>
+      <div className="poster-wall" data-wall-mode={scroll ? 'scroll' : 'static'} data-wall-hidden={hidden}>
         {scroll ? <ScrollingColumns games={games} /> : slots.map(([x, y], i) => (
           <div className="pool-print wall-card" key={games[i]?.appid ?? 'blank-' + i}
             style={{ '--x': x, '--y': y } as CSSProperties}>
@@ -158,7 +157,6 @@ type Props = {
   count: number;
   countLabel: '本轮可抽' | '本轮剩余' | '新一轮可抽';
   busy: boolean;
-  paused?: boolean;
   date: string;
   onPool: (id: PoolId, group?: number) => void;
   onApply: (prefs: Preferences) => void;
@@ -168,7 +166,7 @@ type Props = {
 };
 
 export function PoolBanner({
-  pools, current, prefs, quotes, groups, games, count, countLabel, busy, paused = false, date, onPool, onApply, onOpen, children, context,
+  pools, current, prefs, quotes, groups, games, count, countLabel, busy, date, onPool, onApply, onOpen, children, context,
 }: Props) {
   const [dialog, show] = useState<'directory' | 'confessions' | 'odds' | null>(null);
   const markers = useRef<HTMLDivElement>(null);
@@ -217,7 +215,7 @@ export function PoolBanner({
     <>
       <section className="pool-banner" data-pool={current?.id ?? 'custom'} aria-label="卡池海报" tabIndex={-1}
         style={{ '--mood': mood, '--mood-2': accent, '--mood-ink': ink, '--mood-tag': tag } as CSSProperties}>
-        <CoverWall games={games} lowPerf={!!prefs.lowPerf} paused={paused || dialog !== null} />
+        <CoverWall games={games} lowPerf={!!prefs.lowPerf} />
         <div className="pool-illustration" aria-hidden="true">
           <div className="fog-layer" />
           <div className="mood-aura" />

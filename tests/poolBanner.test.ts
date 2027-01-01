@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createElement, useState } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Item } from '../src/core/batch';
@@ -16,11 +16,6 @@ import {
 } from '../src/renderer/lib/poolBanner';
 import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
-
-vi.mock('react', async original => {
-  const react = await original<typeof import('react')>();
-  return { ...react, useState: vi.fn(react.useState) };
-});
 
 const groups = [
   { ...emptyGroup(), id: 4, name: '周末玩', members: [1, 2] },
@@ -269,10 +264,10 @@ describe('海报与卡池目录', () => {
 describe('卡池背景海报墙', () => {
   const covers = Array.from({ length: 18 }, (_, i) => makeGame({ appid: i + 1 }));
   const { pools } = poolDirectory(covers);
-  function banner(count: number, lowPerf = false, paused = false) {
+  function banner(count: number, lowPerf = false) {
     return renderToStaticMarkup(createElement(PoolBanner, {
       pools, current: pools[0], prefs: { ...defaults(), lowPerf }, quotes: createQuoteRotator(),
-      games: covers.slice(0, count), busy: false, paused, count, countLabel: '本轮可抽', date: '2027-01-01',
+      games: covers.slice(0, count), busy: false, count, countLabel: '本轮可抽', date: '2027-01-01',
       onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null,
     }));
   }
@@ -287,7 +282,7 @@ describe('卡池背景海报墙', () => {
     expect(raw).toEqual(saved);
   });
 
-  it.each([6, 7, 9, 12, 13, 15, 17, 18])('%i 款按顺序轮询分三列，补齐六张，首尾衔接也不相邻重复', count => {
+  it.each([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])('%i 款按顺序轮询分三列，补齐六张，首尾衔接也不相邻重复', count => {
     const input = covers.slice(0, count);
     const saved = structuredClone(input);
     const columns = wallColumns(input);
@@ -304,7 +299,7 @@ describe('卡池背景海报墙', () => {
   it.each([6, 18])('%i 款生成三条轨道，副本与主组同序且不计入主卡', count => {
     const html = banner(count);
     expect(html).toContain('class="pool-wall poster-wall-wrap" aria-hidden="true"');
-    expect(html).toContain('data-wall-mode="scroll" data-wall-paused="false"');
+    expect(html).toContain('data-wall-mode="scroll" data-wall-hidden="false"');
     expect(html.match(/class="wall-track"/g)).toHaveLength(3);
     expect(html.match(/class="pool-print wall-card"/g)).toHaveLength(18);
     expect(html.match(/class="wall-card wall-card-clone" data-wall-clone="1"/g)).toHaveLength(18);
@@ -325,16 +320,6 @@ describe('卡池背景海报墙', () => {
       expect(html).not.toMatch(/wall-track|wall-clone|wall-group/);
     });
 
-  it('外部面板和卡池内弹窗都暂停巡航，保留原有轨道', () => {
-    expect(banner(18, false, true)).toContain('data-wall-mode="scroll" data-wall-paused="true"');
-    for (const dialog of ['directory', 'odds', 'confessions']) {
-      vi.mocked(useState).mockReturnValueOnce([dialog, vi.fn()]);
-      const html = banner(18);
-      expect(html).toContain('<dialog');
-      expect(html).toContain('data-wall-mode="scroll" data-wall-paused="true"');
-    }
-  });
-
   it('首次渲染即遵守系统减少动态和后台可见性设置', () => {
     try {
       vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
@@ -343,7 +328,7 @@ describe('卡池背景海报墙', () => {
       expect(reduced).not.toMatch(/wall-track|wall-clone/);
       vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
       vi.stubGlobal('document', { hidden: true });
-      expect(banner(18)).toContain('data-wall-mode="scroll" data-wall-paused="true"');
+      expect(banner(18)).toContain('data-wall-mode="scroll" data-wall-hidden="true"');
     } finally {
       vi.unstubAllGlobals();
     }

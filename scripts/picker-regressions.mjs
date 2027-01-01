@@ -50,6 +50,10 @@ export async function checkPickerAudit(ctx) {
     await test('picker-page').waitFor();
     await w.evaluate(() => { Math.random = () => 0; });
   };
+  if (process.env.PICKER_AUDIT === 'wall') {
+    const { checkPosterWall } = await import('./picker-wall.mjs');
+    return checkPosterWall({ w, app, load, shot, bootPicker });
+  }
   const immersive = async n => {
     const trigger = btn('沉浸开包');
     assert.equal(await trigger.getAttribute('title'), '3D 沉浸撕包 · 当前 ' + n + ' 连');
@@ -212,14 +216,35 @@ export async function checkPickerAudit(ctx) {
     assert.equal(await banner.getAttribute('data-pool'), 'daily_fortune');
     const wall = banner.locator('.poster-wall');
     const reduced = await w.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const checkTracks = async paused => {
+      const state = await wall.evaluate(el => ({
+        hidden: document.hidden,
+        tracks: [...el.querySelectorAll('.wall-track')].map(track => track.getAnimations()[0]?.playState),
+      }));
+      assert.deepEqual(state.tracks, reduced ? [] : Array(3).fill(paused || state.hidden ? 'paused' : 'running'));
+    };
     assert.equal(await wall.getAttribute('data-wall-mode'), reduced ? 'static' : 'scroll');
     assert.equal(await wall.locator('.pool-print').count(), reduced ? 9 : 18);
     assert.equal(await wall.locator('[data-wall-clone="1"]').count(), reduced ? 0 : 18);
+    await checkTracks(false);
+    await btn('外观').click();
+    await w.locator('.pk-appearance:popover-open').waitFor();
+    await checkTracks(true);
+    await w.keyboard.press('Escape');
+    await w.locator('.pk-appearance:popover-open').waitFor({ state:'hidden' });
+    await checkTracks(false);
+    // This dialog is rendered outside the picker. The desktop fixture intercepts the update request.
+    await w.getByRole('button', { name:/^检查更新，当前版本/ }).click();
+    await w.getByRole('dialog', { name:'检查更新失败' }).waitFor();
+    await checkTracks(true);
+    await w.keyboard.press('Escape');
+    await w.locator('dialog:modal').waitFor({ state:'detached' });
+    await checkTracks(false);
     await btn('卡池目录').click();
-    assert.equal(await wall.getAttribute('data-wall-paused'), 'true');
+    await checkTracks(true);
     await w.locator('dialog:modal [data-pool-id="stock"]').click();
     await w.locator('.pool-banner[data-pool="stock"]').waitFor();
-    assert.equal(await wall.getAttribute('data-wall-paused'), String(await w.evaluate(() => document.hidden)));
+    await checkTracks(false);
     const previous = btn('上一个卡池');
     await previous.focus();
     await w.keyboard.press('Space');
@@ -229,16 +254,21 @@ export async function checkPickerAudit(ctx) {
     assert.deepEqual(await w.locator('dialog:modal .pool-rates td').allTextContents(),
       ['1.0%', '4.0%', '13.0%', '32.0%', '50.0%']);
     assert.equal(await w.locator('.pool-leaders li').count(), 4);
+    await checkTracks(true);
     await w.keyboard.press('Escape');
     await w.locator('dialog').waitFor({state:'detached'});
     assert.ok(await btn('卡池详情与概率公示').evaluate(el => el === document.activeElement));
     assert.equal(await w.locator('#confession-hint').innerText(), '跳过游戏的趣味规则');
     await btn('赛博忏悔录').click();
+    await checkTracks(true);
     await w.locator('dialog:modal .pool-confession-intro button').click();
     await w.getByRole('dialog',{name:'抽卡历史'}).waitFor();
+    await checkTracks(true);
     await w.keyboard.press('Escape');
     await w.locator('dialog').waitFor({state:'detached'});
+    await checkTracks(false);
     assert.equal((await load()).history.length, before);
+    console.log('PASS poster wall pauses inside and outside the picker, resumes without drawing');
     const ten = await draw(10);
     const confirmations = await w.locator('.pk-confirm-card').evaluateAll(nodes =>
       nodes.map(node => [node.textContent, node.getAttribute('aria-label')]));

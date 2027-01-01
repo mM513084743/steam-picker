@@ -161,7 +161,9 @@ body[data-theme='balatro'] .pool-banner {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(0, -50%, 0); }
 }
-.poster-wall[data-wall-paused='true'] .wall-track { animation-play-state: paused; }
+/* Include native popovers and dialogs mounted outside the picker. Pause in place. */
+body:has(dialog:modal, [role='dialog'][aria-modal='true'], .pk-appearance:popover-open) .wall-track,
+.poster-wall[data-wall-hidden='true'] .wall-track { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .wall-track { animation: none; }
 }
@@ -170,7 +172,6 @@ html[data-perf='low'] .wall-track { animation: none; }
   grid-area: 1 / 2;
   translate: calc(var(--x) * (100% + var(--gap))) calc(var(--y) * (100% + var(--gap)));
 }
-.poster-wall[data-wall-mode='static'] .pk-poster { transition: none; }
 .wall-card {
   line-height: 0;
   position: relative;

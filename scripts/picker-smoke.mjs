@@ -25,6 +25,7 @@ fs.mkdirSync(output, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
 const covers = path.join(dir, 'covers');
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
+const wallAudit = env.PICKER_AUDIT === 'wall';
 delete env.ELECTRON_RUN_AS_NODE;
 let entry = root;
 function snapshot(steamid) {
@@ -153,7 +154,7 @@ async function boot() {
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
-        (env.PICKER_DECK || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
+        (env.PICKER_DECK || wallAudit || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
           env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
@@ -218,19 +219,21 @@ try {
         );
       }
   }
-  if (process.env.PICKER_POSTERS) {
+  if (process.env.PICKER_POSTERS && !wallAudit) {
     for (const id of ids.slice(1)) fs.copyFileSync(
       path.join(process.env.PICKER_POSTERS,id+'.jpg'),path.join(covers,'library_600x900-'+id+'.jpg'));
   }
-  if (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS) {
+  const sample = snapshot('76561197960265729');
+  if (wallAudit || (env.PICKER_SHELF_ONLY && !env.PICKER_POSTERS)) {
     // Distinct offline prints make stale artwork and stretching visible.
+    const games = JSON.parse(sample).apps.slice(0, wallAudit ? 18 : ids.length);
     const prints = await w.evaluate(names => names.map((name,i) => {
       const canvas = document.createElement('canvas');
       canvas.width = 600;
       canvas.height = 900;
       const ctx = canvas.getContext('2d');
       const gradient = ctx.createLinearGradient(0,0,0,900);
-      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i]);
+      gradient.addColorStop(0,['#ae4536','#195242','#194263'][i % 3]);
       gradient.addColorStop(1,'#141c32');
       ctx.fillStyle = gradient;
       ctx.fillRect(0,0,600,900);
@@ -244,16 +247,16 @@ try {
       ctx.strokeStyle = ctx.fillStyle;
       ctx.lineWidth = 5;
       ctx.stroke();
-      ctx.fillText('0'+(i+1),300,556);
+      ctx.fillText(String(i+1).padStart(2,'0'),300,556);
       return canvas.toDataURL('image/jpeg').split(',')[1];
-    }),names);
-    ids.forEach((id,i) => fs.writeFileSync(path.join(covers,'library_600x900-'+id+'.jpg'),Buffer.from(prints[i],'base64')));
+    }),games.map(game => game.name));
+    games.forEach(({ appid },i) => fs.writeFileSync(path.join(covers,'library_600x900-'+appid+'.jpg'),Buffer.from(prints[i],'base64')));
   }
   // Synthetic accounts, no access to a user's actual snapshots.
   await w.getByTestId('snapshot-file-input').setInputFiles({
     name: 'sample.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(snapshot('76561197960265729')),
+    buffer: Buffer.from(sample),
   });
   await w.getByTestId('snapshot-confirm-import').click();
   await w.getByTestId('images-later').waitFor();
