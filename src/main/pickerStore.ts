@@ -39,6 +39,23 @@ function encode(x: unknown) {
   if (!value || value.length > 256000) throw Error('抽卡配置过大，请减少自定义内容后重试');
   return value;
 }
+
+function validateDailyBatch({ almanacDay, scene, options, at }: Batch) {
+  if (almanacDay === undefined) return;
+  if (scene.id !== 'any' || !allowsAlmanac(options))
+    throw Error('本批抽卡的情景或分组与日课不符，请重新抽卡。');
+  try { parseCalendarDay(almanacDay); }
+  catch { throw Error('日课日期无效，请重新抽卡。'); }
+
+  const invalidTime = '本批抽卡时间无效，请重新抽卡。';
+  if (!Number.isSafeInteger(at)) throw Error(invalidTime);
+  let drawnOn: string;
+  try { drawnOn = localDay(new Date(at * 1000)); }
+  catch { throw Error(invalidTime); }
+  if (drawnOn !== almanacDay)
+    throw Error('日课日期与本批抽卡记录不符，请检查系统日期和时区后重新打开应用。');
+}
+
 export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): PickState | null {
   if (!profile || app.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
   const db = app.raw(),
@@ -183,9 +200,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
             !Array.isArray(cmd.shown) || new Set(cmd.shown).size !== cmd.shown.length ||
             !cmd.shown.every(id => Number.isSafeInteger(id) && id > 0 && cards.has(id)))
           throw Error('这一批已经失效，请重新抽卡');
-        if (b.almanacDay !== undefined && (b.scene.id !== 'any' || !allowsAlmanac(b.options) ||
-            !Number.isSafeInteger(b.at) || b.almanacDay !== localDay(new Date(b.at * 1000))))
-          throw Error('日课日期与本批抽卡记录不符，请检查系统日期和时区后重新打开应用。');
+        validateDailyBatch(b);
         if (cmd.prefs !== undefined) savePreferences(cmd.prefs);
         // The user can draw just before midnight and the IPC can arrive just after.
         // Use the same instant as the daily quote for the batch and all its views.

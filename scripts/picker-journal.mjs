@@ -67,6 +67,39 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   };
   const closePanel = () => w.locator('dialog:modal').waitFor({ state:'hidden' });
   const original = await load();
+  if (standalone) {
+    const saveDaily = async (button, reason) => {
+      await btn(button).click();
+      await closePanel();
+      assert.equal(await w.locator('.pool-banner').getAttribute('data-pool'), 'daily_fortune', reason);
+    };
+    await btn('抽卡偏好').click();
+    await saveDaily('保存设置', 'unchanged weights');
+    await btn('抽卡偏好').click();
+    await btn('恢复默认偏好').click();
+    await saveDaily('保存设置', 'default preferences');
+    await btn('筛选').click();
+    await btn('自由抽卡').click();
+    await btn('重置筛选和情景').click();
+    await saveDaily('应用筛选', 'reset discarded the scene choice');
+    await btn('筛选').click();
+    await w.locator('.pk-tags button').nth(1).click();
+    await w.locator('summary').filter({ hasText:'兼容旧版预设' }).click();
+    await w.locator('button[data-testid^="preset-"]').first().click();
+    await saveDaily('应用筛选', 'legacy preset superseded the scene choice');
+    await manage();
+    await btn('＋ 新建情景').click();
+    await w.getByPlaceholder('例如 周五晚上').fill('日课切换测试');
+    await btn('保存并应用').click();
+    await closePanel();
+    const { prefs, history } = await load();
+    assert.equal(prefs.custom.find(s => s.id === prefs.scene)?.name, '日课切换测试');
+    assert.equal(await daily.count(), 0);
+    assert.deepEqual(history, original.history);
+    await bootPicker({ ...original.prefs, ...journalPrefs });
+    await pick.waitFor();
+    console.log('PASS daily weights, defaults, filter reset, legacy preset and explicit custom scene');
+  }
   await manage();
   await btn('保存设置').press('Enter');
   await closePanel();
@@ -119,6 +152,7 @@ export async function checkJournal({ w, app, bootPicker, btn, draw, load, shot }
   assert.deepEqual((await load()).history[0], savedBatch);
   const chooseOrdinary = () => daily.locator('.pool-markers').getByRole('button', { name:'万游归藏' }).press('Enter');
   if (standalone) {
+    await daily.getByText('已锁定 1 款，抽卡条件变化时开始新一轮').waitFor();
     await manage();
     await btn('保存设置').click();
     await closePanel();

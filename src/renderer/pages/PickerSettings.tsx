@@ -309,7 +309,8 @@ export function Settings({
                 key={t.id}
                 data-testid={'preset-' + t.id}
                 title={t.description}
-                onClick={() =>
+                onClick={() => {
+                  setPickedScene(false);
                   put({
                     scene: 'any',
                     filters: {
@@ -320,8 +321,8 @@ export function Settings({
                       install: t.install,
                       mode: t.mode,
                     },
-                  })
-                }
+                  });
+                }}
               >
                 {t.label}
                 {t.missingTags.length ? '（缺部分标签）' : ''}

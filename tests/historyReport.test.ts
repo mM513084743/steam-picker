@@ -110,7 +110,7 @@ describe('回顾的本地日期与纯公历翻页', () => {
     expect(lunarDate({ ...leap, lunarMonth: '六' })).toBe('闰六月初二');
     const full = (key: string) => renderToStaticMarkup(createElement(FullAlmanac, { data: gameAlmanac(key) }));
     expect(full('2027-01-05')).toContain('小寒');
-    expect(full('2027-01-09')).toContain('闭日也可正常抽卡');
+    expect(full('2027-01-09')).toContain('宜忌和「冲」仅供娱乐，不改变候选游戏或抽卡概率，闭日也可正常抽卡');
   });
 });
 
@@ -132,6 +132,7 @@ describe('回顾手账', () => {
     for (const key of ['choices', 'launchRequests', 'newCards'] as const) {
       const html = render({ ...r, totals: { ...r.totals, [key]: 1 } });
       expect(html).toContain('仅记发起的请求，不代表游戏已运行');
+      expect(html).toContain('零时长破冰');
       expect(html).toContain('本机首次记录到游玩时长从零开始增加');
       expect(html).toContain('本期暂无 SR 及以上记录');
       expect(html).toContain('打开月历看看');

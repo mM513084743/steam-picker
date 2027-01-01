@@ -305,7 +305,7 @@ export function ReportBody({ report, day, custom, onCalendar, onDaily, busy, ...
       <div className="hr-pair">
         <Funnel totals={totals} />
         <section className="hr-card hr-stamp hr-ice">
-          <h3><Snowflake aria-hidden="true" />吃灰破冰</h3>
+          <h3><Snowflake aria-hidden="true" />零时长破冰</h3>
           <div><strong>{starts.length}</strong> 款 <b>0h → 开玩</b></div>
           <span className="hr-note">本机首次记录到游玩时长从零开始增加</span>
         </section>

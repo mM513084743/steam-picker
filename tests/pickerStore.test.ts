@@ -187,15 +187,20 @@ it('日课日期校验与整批写入同进同退，重开数据库后按档案�
     let b: number;
     try {
       const write = (batch: Batch) => pickerCommand(first, a, { op: 'batch', batch, shown: [10], prefs });
+      expect(() => write({ ...daily, almanacDay: '2028-03-01' })).toThrow('请检查系统日期和时区后重新打开应用');
+      expect(() => write({ ...daily, almanacDay: '2028-02-30' })).toThrow('日课日期无效，请重新抽卡');
+      for (const invalidAt of [at + 0.5, Number.MAX_SAFE_INTEGER, Number.NaN]) {
+        expect(() => write({ ...daily, at: invalidAt })).toThrow('抽卡时间无效，请重新抽卡');
+      }
       for (const invalid of [
-        { ...daily, almanacDay: '2028-03-01' },
-        { ...daily, almanacDay: '2028-02-30' },
         { ...daily, scene: builtins[2] },
         { ...daily, options: { ...prefs, scene: 'story' } },
         { ...daily, options: { ...prefs, scope: { include: [1], exclude: [], all: false } } },
-      ]) expect(() => write(invalid)).toThrow('日课日期');
+      ]) expect(() => write(invalid)).toThrow('情景或分组与日课不符，请重新抽卡');
       expect(pickerCommand(first, a, { op: 'load' })).toMatchObject({ prefs: null, history: [], recent: {} });
-      expect(first.raw().prepare('SELECT COUNT(*) FROM picker_new_cards').pluck().get()).toBe(0);
+      for (const table of ['picker_activity', 'picker_new_cards']) {
+        expect(first.raw().prepare('SELECT COUNT(*) FROM ' + table).pluck().get()).toBe(0);
+      }
       write(daily);
       b = seed(first, OTHER);
       pickerCommand(first, b, { op: 'batch', batch, shown: [10] });

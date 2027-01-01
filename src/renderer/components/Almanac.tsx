@@ -78,7 +78,7 @@ function AlmanacLines({ data, onJump, busy }: {
       </div>
       <div className="al-line al-avoid">
         <b>忌</b><span>{data.taboo.label}</span>
-        <span title="「冲」仅供娱乐，仍可从这个卡池抽卡">冲 {getSceneCopy(data.clashScene)?.name ?? '自由抽卡'}</span>
+        <span title="「冲」仅供娱乐，仍可从这个卡池抽卡">冲 {getSceneCopy(data.clashScene)?.name ?? '自由抽卡'}（仍可抽）</span>
       </div>
     </>
   );

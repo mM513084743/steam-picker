@@ -71,6 +71,7 @@ describe('日课与回顾共用本地日历日', () => {
     expect(unavailable).not.toContain('点「宜」');
     const data = gameAlmanac('2027-01-01');
     expect(slip(data)).toContain('宜忌不改概率，点「宜」只换池');
+    expect(slip(data)).toMatch(/>冲 [^<]+（仍可抽）<\/span>/);
     const buttons = slip(data, true).match(/<button[^>]+aria-description="切换到该卡池，不会直接抽卡"[^>]*>/g);
     expect(buttons).toHaveLength(data.recommended.length);
     for (const button of buttons!) {
