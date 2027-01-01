@@ -15,6 +15,11 @@ export function registerSaveIpc(ctx: AppContext) {
     if (!win || win.isDestroyed() || event.sender !== win.webContents ||
         !event.senderFrame || event.senderFrame !== win.webContents.mainFrame)
       throw Error('只允许从主窗口管理存档');
+    // No trustworthy per-game running signal is available on Linux yet.
+    // Decline requests before opening a folder dialog or walking a save tree.
+    if (process.platform==='linux' && (!cmd || typeof cmd!=='object' || !('op' in cmd) ||
+        !['list','versions','reveal','cancel'].some(op=>cmd.op===op)))
+      throw Error('Linux 桌面暂不支持存档备份和恢复');
     if (busy) throw Error('正在处理存档，请稍候');
     const owner = event.senderFrame;
     if (!controller || owner !== active) {

@@ -210,15 +210,21 @@ it('好友清单隔离于库存和其他档案，只有确认后才持久化或�
     mock.dialog.showOpenDialog.mockResolvedValue({canceled:false,filePaths:[file]});
     fs.writeFileSync(file,JSON.stringify({...list,steamid:ME}));
     await expect(run('import')).rejects.toThrow(/字段/);
-    fs.writeFileSync(file,JSON.stringify(list));
+    const withRecent = {...list,games:[{appid:100},{appid:900,minutes:60,recent:12}]};
+    fs.writeFileSync(file,JSON.stringify(withRecent));
     expect(await run('import')).toEqual({list});
+    expect(JSON.parse(fs.readFileSync(file,'utf8'))).toEqual(withRecent);
     expect(await run('load')).toEqual({});
     expect(db.getLibrary(profileId).games.map(g=>g.appid)).toEqual([100,101]);
     await expect(run('save',{squad:{...squad,members:[{...member,path:'private'}]}})).rejects.toThrow();
     mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
     expect(await run('save',{squad})).toEqual({});
     expect(await run('load')).toEqual({});
-    expect(await run('save',{squad})).toEqual({saved:true});
+    const inbound = {...squad,members:[{...member,list:withRecent}]};
+    expect(await run('save',{squad:inbound})).toEqual({saved:true});
+    const record = db.raw().prepare('SELECT payload FROM party_squads WHERE profile_id=?').get(profileId) as {payload:string};
+    expect(JSON.parse(record.payload)).toEqual(squad);
+    expect(record.payload).not.toContain('recent');
     const other = db.importSnapshot(snapshot(OTHER,102),{source:'test'}).profileId;
     await expect(run('load')).rejects.toThrow(/档案/);
     expect(await run('load',{},other)).toEqual({});
@@ -230,7 +236,7 @@ it('好友清单隔离于库存和其他档案，只有确认后才持久化或�
     db.deleteProfile(profileId);
     expect(db.raw().prepare('SELECT * FROM party_squads').all()).toEqual([]);
     expect(fetchImpl).not.toHaveBeenCalled();
-    expect(fs.readFileSync(file,'utf8')).toBe(JSON.stringify(list));
+    expect(fs.readFileSync(file,'utf8')).toBe(JSON.stringify(withRecent));
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
@@ -800,6 +806,14 @@ it('keeps save grants on the trusted main frame', async () => {
   const run = (frame: unknown) => mock.handlers.get(IPC.saves)!({sender,senderFrame:frame},profileId,{op:'list'});
   await expect(run({})).rejects.toThrow('主窗口');
   await expect(run(mainFrame)).resolves.toEqual({rows:[]});
+  if (process.platform==='linux') {
+    for (const op of ['pick','locate','scan','backup','preview','restore']) {
+      const invoke = mock.handlers.get(IPC.saves)!;
+      await expect(invoke({sender,senderFrame:mainFrame},profileId,{op,appid:100})).rejects.toThrow('Linux');
+    }
+    expect(mock.dialog.showOpenDialog).not.toHaveBeenCalled();
+    expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  }
 });
 
 it('本机助手只接受活动档案的主框架，授权和复制需各自确认，状态不带凭据',async()=>{

@@ -14,10 +14,10 @@ C059 针对普通 Linux x86-64 桌面，仅供开发验收。开发包沿用源�
 - 自动查找常见原生、XDG、Flatpak 和 Snap 路径。未找到时，在「本机 Steam 安装扫描」中填写含 `steamapps` 的根目录，例如 `~/.local/share/Steam` 或 `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`。路径区分大小写。外置库需要先挂载。软链接指向同一实际目录时只扫描一次。
 - 安装和启动游戏由系统的 Steam 链接处理程序接手。应用不会直接执行查到的 Steam 脚本或游戏程序。成功发出请求并不保证游戏已启动。游戏兼容性需另行核对。
 - 未检测到可用系统密钥环时，Steam Web API Key 只在本次运行中使用，内嵌 Steam 登录只保留在内存会话中。「退出并清除登录数据」也会尝试清除旧登录记录。请勿分享数据库、登录目录、存档或含个人游戏清单的文件。
-- 游戏存档的备份和恢复还依赖 Windows 的进程状态信号，Linux 下暂不写入。游戏库数据库备份是独立功能。Steam Deck 已暂缓，普通桌面测试不代表掌机、游戏模式、手柄或 Proton 兼容性。
+- 游戏存档的备份和恢复还依赖 Windows 的进程状态信号，Linux 下仅可查看备份记录和显示已有文件，不能选择目录、备份、恢复或回滚。游戏库数据库备份是独立功能。Steam Deck 已暂缓，普通桌面测试不代表掌机、游戏模式、手柄或 Proton 兼容性。
 
 ## 源码验收
 
-在 Linux x64 的独立检出中按项目说明安装依赖。`npm run dist:linux -- --verify` 构建后使用本机安装的 Electron 和原生 SQLite 组件，在独立的 `release-linux/build-*` 目录生成压缩包和 SHA-256。验证选项只解压刚生成的包，使用临时 HOME 和合成档案启动两次。也可以用 `npm run test:linux -- /绝对路径/steam-picker` 检查自己构建的可信解压目录。
+在 Linux x64 的独立检出中按项目说明安装依赖。`npm run dist:linux -- --verify` 构建后使用本机安装的 Electron 和原生 SQLite 组件，在独立的 `release-linux/build-*` 目录生成压缩包和 SHA-256。验证选项只解压刚生成的包，检查项目许可证、第三方声明及 Electron 和 Chromium 许可文件，使用临时 HOME 和合成档案启动两次。也可以用 `npm run test:linux -- /绝对路径/steam-picker` 检查自己构建的可信解压目录。
 
 已在 Ubuntu 24.04 的 WSLg 环境验证沙盒启动、无密钥环时的保护、中文路径、清单扫描、重复路径、重启持久化和 Steam 链接参数。使用临时运行库搜索路径和中文字体配置。链接由测试替身捕获。本轮未验证独立 Linux 实机、真实 Steam 客户端登录、桌面密钥环写入、游戏运行或发行版原生安装。

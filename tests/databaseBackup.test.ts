@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { checkedSquad } from '../src/core/party';
 import { AppDatabase } from '../src/main/db';
 import { verifyDatabaseCopy } from '../src/main/databaseBackup';
 import { ME, OTHER, makeApp, makeSnapshot } from './helpers';
@@ -52,6 +53,26 @@ it('exports a standalone WAL-consistent copy, then rehearses recovery away from 
   expect(fs.readdirSync(dir).some((file) => file.startsWith('.tmp-picker'))).toBe(false);
 });
 
+it('preserves an explicitly saved local team only in its original profile across backup and reopen',async()=>{
+  const first = app.importSnapshot(snapshot(),opts).profileId;
+  const other = app.importSnapshot(snapshot(OTHER),opts).profileId;
+  const squad = checkedSquad({mode:'any',ownership:'all',members:[{
+    label:'本地称呼',active:true,list:{format:'pickdeck-party-1',date:'2027-01-01',
+      games:[{appid:70,installed:false,minutes:0},{appid:71}]},
+  }]});
+  app.raw().prepare('INSERT INTO party_squads(profile_id,payload) VALUES (?,?)').run(first,JSON.stringify(squad));
+  await app.backupTo(target);
+  app.raw().exec('DELETE FROM party_squads');
+  verifyDatabaseCopy(target,3);
+  const restored = new AppDatabase(target);
+  try {
+    const read = restored.raw().prepare('SELECT payload FROM party_squads WHERE profile_id=?');
+    expect(read.get(other)).toBeUndefined();
+    const row = read.get(first) as {payload:string};
+    expect(checkedSquad(JSON.parse(row.payload))).toEqual(squad);
+  } finally { restored.close(); }
+});
+
 it('restores explicit sharing and opens older copies without inventing missing licenses', async () => {
   const shared = makeApp({ appid: 70, owner_steamids: [], owned_by_me: false, owner_unknown: true, family_shared: true });
   const { profileId } = app.importSnapshot(makeSnapshot(ME, [shared]), opts);
@@ -59,7 +80,7 @@ it('restores explicit sharing and opens older copies without inventing missing l
   const oldFile = path.join(dir, 'pre-license.db');
   fs.copyFileSync(target, oldFile);
   const legacy = new Database(oldFile);
-  try { legacy.exec('DROP TABLE shared_licenses; DROP TABLE cloud_checks'); } finally { legacy.close(); }
+  try { legacy.exec('DROP TABLE shared_licenses; DROP TABLE cloud_checks; DROP TABLE party_squads'); } finally { legacy.close(); }
   for (const file of [target, oldFile]) {
     verifyDatabaseCopy(file, 3);
     const restored = new AppDatabase(file);
@@ -73,7 +94,7 @@ it('restores explicit sharing and opens older copies without inventing missing l
   }
 });
 
-it.each(['shared_licenses', 'cloud_checks'])('rejects a malformed optional %s before replacing an existing file', async (table) => {
+it.each(['shared_licenses', 'cloud_checks', 'party_squads'])('rejects a malformed optional %s before replacing an existing file', async (table) => {
   await app.backupTo(target);
   const malformed = new Database(target);
   try {

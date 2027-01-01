@@ -1250,9 +1250,18 @@ async function checkOverview() {
   try {
     const save = test('save-tool');
     await w.getByLabel('搜索存档游戏').fill('413150');
-    await save.getByRole('button',{name:'选择存档文件夹'}).click();
-    await save.getByText('待预览',{exact:false}).waitFor();
-    await save.getByRole('button',{name:'预览备份'}).click();
+    if (settings==='linux') {
+      await save.getByText(/存档备份和恢复已暂停/).waitFor();
+      for (const name of ['选择存档文件夹','查找 Steam 存档'])
+        assert.ok(await save.getByRole('button',{name}).isDisabled());
+      assert.equal(await test('save-folders').count(),0);
+      await save.getByRole('button',{name:'备份记录'}).click();
+      await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
+    } else {
+      await save.getByRole('button',{name:'选择存档文件夹'}).click();
+      await save.getByText('待预览',{exact:false}).waitFor();
+      await save.getByRole('button',{name:'预览备份'}).click();
+    }
     if (settings === 'win32') {
       await save.getByRole('button',{name:/备份 1 款/}).click();
       await save.getByText('已备份 1 款',{exact:false}).waitFor();
@@ -1270,7 +1279,7 @@ async function checkOverview() {
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:'移出本次'}).click();
     } else {
-      await save.getByText('游戏正在运行或状态未知').waitFor();
+      if (settings!=='linux') await save.getByText('游戏正在运行或状态未知').waitFor();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
     }
     if (env.PICKER_OVERVIEW_ONLY) await shot('save-tools');

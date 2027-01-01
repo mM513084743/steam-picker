@@ -65,6 +65,17 @@ try {
     assert.ok(mode & 0o100);
   }
   fs.copyFileSync(path.join(root,'docs','LINUX_DESKTOP.md'),path.join(folder,'README-Linux.md'));
+  const notices = ['LICENSE','THIRD-PARTY-NOTICES.txt'];
+  for (const file of notices) fs.copyFileSync(path.join(root,file),path.join(folder,file),fs.constants.COPYFILE_EXCL);
+  function checkNotices(dir) {
+    for (const file of [...notices,'LICENSE.electron.txt','LICENSES.chromium.html']) {
+      const info = fs.lstatSync(path.join(dir,file));
+      assert.ok(info.isFile() && info.size>0,'Missing license or notice: '+file);
+    }
+    for (const file of notices)
+      assert.ok(fs.readFileSync(path.join(dir,file)).equals(fs.readFileSync(path.join(root,file))),file);
+  }
+  checkNotices(folder);
   execFileSync('tar',['--sort=name','--owner=0','--group=0','--numeric-owner','-czf',tarball,'-C',temporary,base]);
   const hash = createHash('sha256');
   for await (const chunk of fs.createReadStream(tarball)) hash.update(chunk);
@@ -76,6 +87,7 @@ try {
     execFileSync('sha256sum',['--check','SHA256SUMS.txt'],{cwd:output,stdio:'inherit'});
     // Only unpack the archive produced in this process. Never run a supplied download.
     execFileSync('tar',['-xzf',tarball,'-C',dest]);
+    checkNotices(path.join(dest,base));
     execFileSync(process.execPath,['scripts/linux-smoke.mjs',path.join(dest,base,'steam-picker')],{stdio:'inherit'});
   }
   console.log('Linux development archive',tarball);

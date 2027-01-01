@@ -23,6 +23,7 @@ function files(title: string, names?: string[]) {
 export function SavePanel({ profile, games, onOpen }: {
   profile: number; games: GameView[]; onOpen: (id: number) => void;
 }) {
+  const paused = getApi().isLinux;
   const [query,setQuery] = useState('');
   const [chosen,setChosen] = useState(0);
   const [scope,setScope] = useState<SaveScope>('all');
@@ -77,15 +78,15 @@ export function SavePanel({ profile, games, onOpen }: {
 
   return <div className="tool-stack" data-testid="save-tool">
     <div className="tool-notice"><ShieldCheck size={17} aria-hidden="true" />
-      {getApi().isLinux ? 'Linux 桌面暂不能确认游戏已退出，存档备份和恢复已暂停。' :
+      {paused ? 'Linux 桌面暂不能确认游戏已退出，存档备份和恢复已暂停。仍可查看备份记录。' :
         '先退出游戏。备份不加密，恢复会改写本机存档。'}
-      <HelpTip title="本机存档" label="备份和恢复须知">
+      {!paused && <HelpTip title="本机存档" label="备份和恢复须知">
         只读写你授权的游戏专用目录，不会主动上传。存档可能含个人信息，请勿分享。
         查找 Steam 存档只检查当前账号和所选游戏的 remote 文件夹。其他位置请手动选择。
         目录授权保留到切换档案或重新打开应用，备份单独保留。恢复时请重新选择原目录。
         每款最多 6 个文件夹、256 个文件和 32 MB。未知格式或游戏运行状态不明时会跳过。
         恢复前会备份将被覆盖的文件。Steam 自己的云同步可能再次更改存档。
-      </HelpTip>
+      </HelpTip>}
     </div>
     <section className="tool-card">
       <h2>选择游戏</h2>
@@ -103,10 +104,10 @@ export function SavePanel({ profile, games, onOpen }: {
         </button>
       </div>
       {current && <div className="tool-line">
-        <button className="lo-btn lo-btn-primary" disabled={busy} onClick={() => void run({op:'pick',appid})}>
+        <button className={paused ? 'lo-btn' : 'lo-btn lo-btn-primary'} disabled={paused || busy} onClick={() => void run({op:'pick',appid})}>
           <FolderPlus size={15} aria-hidden="true" />选择存档文件夹
         </button>
-        <button className="lo-btn" disabled={busy} onClick={() => void run({op:'locate',appid})}>查找 Steam 存档</button>
+        <button className="lo-btn" disabled={paused || busy} onClick={() => void run({op:'locate',appid})}>查找 Steam 存档</button>
         <span className="tool-secondary">{cloudInfo(current).label}</span>
       </div>}
     </section>
@@ -117,19 +118,19 @@ export function SavePanel({ profile, games, onOpen }: {
     {versions && <section className="tool-card" data-testid="save-versions">
       <h2>备份记录 · {label(versions.appid)}</h2>
       {!versions.items.length && <p>还没有这款游戏的本机备份。</p>}
-      {versions.items.length > 0 && !byId(versions.appid) && <p>要恢复，请先选择备份时使用的全部存档目录。</p>}
+      {!paused && versions.items.length > 0 && !byId(versions.appid) && <p>要恢复，请先选择备份时使用的全部存档目录。</p>}
       {versions.items.map(item => <div className="tool-line tool-row" key={item.id}>
         <strong>{item.pending ? '上次恢复中断 · 待回滚' : item.kind === 'save' ? '手动备份' : '恢复前备份'}</strong>
         <span className="tool-grow">{new Date(item.savedAt).toLocaleString('zh-CN')}</span>
         <button className="lo-btn" disabled={busy}
           onClick={() => void run({op:'reveal',appid:versions.appid,version:item.id})}>显示文件</button>
-        <button className="lo-btn" disabled={busy || !byId(versions.appid)}
+        <button className="lo-btn" disabled={paused || busy || !byId(versions.appid)}
           onClick={() => void run({op:'preview',appid:versions.appid,version:item.id})}>
           {item.kind === 'save' ? '预览恢复' : '预览回滚'}
         </button>
       </div>)}
     </section>}
-    {preview && ticket && <section className="tool-card tool-important">
+    {!paused && preview && ticket && <section className="tool-card tool-important">
       <h2>核对更改 · {label(preview.appid)}</h2>
       <p>写入 {size(preview.bytes)} · 先备份当前文件 {size(preview.rollbackBytes)}</p>
       {files('将覆盖',preview.overwrite)}{files('将新建',preview.create)}{files('回滚时将移除',preview.remove)}
@@ -140,7 +141,7 @@ export function SavePanel({ profile, games, onOpen }: {
       </div>
     </section>}
 
-    <section className="tool-card" data-testid="save-folders">
+    {!paused && <section className="tool-card" data-testid="save-folders">
       <h2>本次备份 <span className="tool-secondary">已选 {rows.length} 款 · 云存档未知 {rows.filter(x=>x.cloud==='unknown').length} 款</span></h2>
       {!rows.length ? <p className="tool-secondary">还没有授权目录。每款游戏单独保存，下次可只恢复其中一款。</p> : <>
         <div className="tool-line">
@@ -170,6 +171,6 @@ export function SavePanel({ profile, games, onOpen }: {
           {row.reason && <p>{row.reason}</p>}{files('文件清单',row.names)}
         </div>)}
       </>}
-    </section>
+    </section>}
   </div>;
 }

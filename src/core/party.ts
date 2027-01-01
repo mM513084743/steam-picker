@@ -65,6 +65,15 @@ export function parseShare(text: string): Share {
   return { format: 'pickdeck-party-1', date: data.date, games };
 }
 
+// Laboratory reports may contain a recent-playtime field. The desktop
+// neither needs it nor promises to keep it when saving an offline team.
+export function desktopShare(text:string):Share {
+  const list = parseShare(text);
+  return {...list,games:list.games.map(({appid,installed,minutes})=>({
+    appid,...(installed===undefined ? {} : {installed}),...(minutes===undefined ? {} : {minutes}),
+  }))};
+}
+
 export function shareSelected(
   games: readonly GameView[],
   selected: readonly number[],
@@ -202,7 +211,7 @@ export function checkedSquad(data:unknown):Squad {
     const label = memberName(m.label);
     if (names.has(label)) throw Error('小队中已有这位好友，请换个称呼或更新原清单');
     names.add(label);
-    const list = parseShare(JSON.stringify(m.list));
+    const list = desktopShare(JSON.stringify(m.list));
     count += list.games.length;
     if (!list.games.length || count>100_000) throw Error('每份清单至少要有一款游戏，小队合计最多 10 万项');
     return {label,active:m.active,list};

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dialog, ipcMain } from 'electron';
 import { localDay } from '../core/cardRarity';
-import { checkedSquad, maxShareBytes, parseShare, shareSelected } from '../core/party';
+import { checkedSquad, desktopShare, maxShareBytes, parseShare, shareSelected } from '../core/party';
 import { IPC } from '../shared/channels';
 import type { PartyAction, PartyResult } from '../shared/party';
 import type { AppContext } from './context';
@@ -42,7 +42,7 @@ export function registerPartyIpc(ctx: AppContext) {
         const raw = await chooseJson(win,'导入好友主动分享的联机清单',maxShareBytes);
         check();
         if (raw === undefined) return {};
-        const list = parseShare(JSON.stringify(raw));
+        const list = desktopShare(JSON.stringify(raw));
         if (!list.games.length) throw Error('好友清单里没有游戏');
         return {list};
       }
