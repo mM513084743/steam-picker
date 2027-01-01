@@ -34,6 +34,7 @@
 | 归属与同步 | `npm test -- tests/ownership.test.ts tests/localAndApiSync.test.ts tests/syncBoundaries.test.ts tests/databaseBackup.test.ts`，`PICKER_AUDIT=ownership npm run test:desktop` | 三种来源计数和实际抽取一致。仅同步时长不新增游戏。同账号可迁移精确分钟，普通文件和跨账号数据不赋予 API 时长。空分组不占入口，恢复后仍可主动退出。 |
 | 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=modes,pool,draft,visual npm run test:desktop` | 核对正常开包、快速直出、沉浸单次和旧偏好迁移。十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，连续锁卡按顺序生效。跳过补卡失败可撤销，情景排除从筛选恢复。启动请求发出后记账失败不能提示再次启动。 |
+| [卡池背景海报墙](ENGINEERING.md#c043-海报墙验收) | 单独运行 `PICKER_AUDIT=wall npm run test:desktop`，另跑 `PICKER_AUDIT=pool npm run test:desktop` | 核对三档窗口右下角与循环接缝，切换减少动态效果。五款静止且有淡入，六款开始移动，低性能不淡入。打开外观和更新窗口看实际播放状态。另用原生窗口开目录、最小化再恢复，直到关闭目录才续播。 |
 | 日课、黄历和回顾 | `PICKER_AUDIT=journal npm run test:desktop`，六主题加 `PICKER_LAYOUT=1` | 日课三连后锁一款，保存情景并套用同规则组合，检查本轮剩余、锁卡和归因。再抽普通全库，重开并从最近记录和日历恢复，切换档案。`npm run test:picker` 另查黄历失败、回顾重试焦点和延迟写入。[初验](ENGINEERING.md#c042-日课与回顾验收) · [复核](ENGINEERING.md#c042-复核修复) |
 | 抽卡、焦点、历史 | `PICKER_AUDIT=immersive,history,undo,focus npm run test:desktop` | 1080 × 680 延迟保存期间连按空格。跳过、回看、切换和撤销均不额外生成批次。新批次标识变化后再读结果。 |
 | 分组与范围 | `npm test -- tests/groups.test.ts tests/shelf.test.ts`，`PICKER_AUDIT=group npm run test:desktop` | 用一个有三款游戏的分组搜到一款。收藏架搜索只改变显示，按组抽的范围仍是全组三款，再叠加已有排除条件。 |
