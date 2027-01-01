@@ -58,8 +58,13 @@ describe('Windows 安装与恢复清单', () => {
     const entries = (macro: string) => manifest.split('!macro ' + macro + ' Action\n')[1]
       .split('!macroend')[0].trimEnd().split('\n').map(line => line.split('"')[1]);
     const published: Record<string, string> = JSON.parse(readFileSync('build/nsis/legacy-0.6.0.json', 'utf8'));
+    // Independent of the manifest generator. Extract the published v0.6.0 Setup and
+    // hash the sorted [path, digest] pairs for the 11 CI-only files (C046).
+    const released = Object.keys(published).sort().map(file => [file, published[file]]);
+    expect(sha(JSON.stringify(released))).toBe('f6d7290c3b172473c219b88f97c5c750e06a5f55bc568cf4aad876326374651c');
     const files = entries('spOld060Files'), dirs = entries('spOld060Directories');
     expect(files).toHaveLength(11);
+    expect(files.map(file => file.replaceAll('\\', '/')).sort()).toEqual(Object.keys(published).sort());
     expect(dirs).toHaveLength(7);
     expect(entries('spOld060Reverse')).toEqual([...dirs].reverse());
     expect(manifest).toContain('!define SP_MAX_PREVIOUS_060 100\n');
