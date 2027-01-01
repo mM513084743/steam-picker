@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Eye,
+  Gamepad2,
   Loader2,
   LogIn,
   LogOut,
@@ -27,7 +28,7 @@ const STATE_LABEL: Record<string, string> = {
 
 type Action = 'open' | 'sync' | 'silent' | 'logout' | 'apply' | 'discard';
 
-export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: () => Promise<void> | void }) {
+export function SteamPanel({ boot, onChanged, welcome = false }: { welcome?: boolean; boot: BootstrapData; onChanged: () => Promise<void> | void }) {
   const api = getApi();
   const notify = useToast();
   const status = boot.steamStatus;
@@ -129,53 +130,93 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
   const needsCleanup = status.state === 'clearing' || status.state === 'clear_failed';
   const canSync = status.windowOpen || status.state === 'logged_in';
 
-  return (
-    <div className="steam-panel">
-      <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
-        <span className={`status-dot status-dot-${status.state}`} />
-        <div className="steam-status-main">
-          <div className="steam-status-title">
-            {STATE_LABEL[status.state] ?? status.state}
-            {status.steamidMasked && (
-              <span className="badge badge-owned" title="已隐藏部分号码的 SteamID">
-                当前登录 {status.steamidMasked}
-              </span>
-            )}
-            <HelpTip label="内嵌 Steam 登录说明" title="Steam 登录与隐私">
-              <p>密码和验证码只在 Steam 官方登录页输入，抽选器不会读取或保存。</p>
-              <p>可同步个人和家庭共享游戏库。读取家庭库、续期登录状态会用到 Steam 未公开的网页接口。Steam 改版后可能需要重新登录，或暂时无法同步。</p>
-              <p>登录 Cookie 保存在这台电脑上，供「后台自动刷新」使用。共用电脑请在用完后点「退出并清除登录数据」。</p>
-            </HelpTip>
-          </div>
-          <div className="muted small" id="steam-login-privacy">
-            {status.message || (status.windowOpen ? '请在 Steam 官方页面完成登录，保持窗口打开。' : '密码和验证码只在 Steam 官方登录页输入。')}
-          </div>
-        </div>
-      </div>
+  // A closed window does not imply that the saved Steam session was cleared.
+  const welcomeIdle = welcome && status.state === 'idle' && !status.windowOpen &&
+    !status.steamidMasked && !status.message && !pending && !error && !result;
+  const highlightSync = welcome && status.windowOpen && status.state !== 'error' && !needsCleanup;
+  const refreshStyle = welcomeIdle ? 'btn-ghost' : highlightSync ? 'btn-secondary' : 'btn-primary';
+  const privacy = (
+    <HelpTip label="内嵌 Steam 登录说明" title="Steam 登录与隐私">
+      <p>密码和验证码只在 Steam 官方登录页输入，抽选器不会读取或保存。</p>
+      <p>可同步个人和家庭共享游戏库。读取家庭库、续期登录状态会用到 Steam 未公开的网页接口。Steam 改版后可能需要重新登录，或暂时无法同步。</p>
+      <p>登录 Cookie 保存在这台电脑上，供后台刷新使用。共用电脑请在用完后点「退出并清除登录数据」。</p>
+      {welcome && <p>
+        <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">打开 Steam 商店 <ExternalLink size={14} /></a>
+        会使用系统浏览器，与这里的登录状态互不影响。
+      </p>}
+    </HelpTip>
+  );
+  const openButton = (
+    <button type="button" className={welcomeIdle ? 'btn btn-primary btn-lg' : 'btn btn-secondary'}
+      aria-describedby="steam-login-privacy" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
+      {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
+      {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
+    </button>
+  );
 
-      <div className="row gap-8 wrap">
-        <button type="button" className="btn btn-primary" data-testid="steam-silent-sync" disabled={busy !== null || needsCleanup} onClick={() => void syncSilent()}>
-          {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-          后台自动刷新（免弹窗）
-        </button>
-        <button type="button" className="btn btn-secondary" aria-describedby="steam-login-privacy" disabled={busy !== null || needsCleanup} onClick={() => void openLogin()}>
-          {busy === 'open' ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
-          {status.windowOpen ? '聚焦 Steam 登录窗口' : status.state === 'error' ? '重新打开登录窗口' : '打开 Steam 登录窗口'}
-        </button>
-        <button type="button" className="btn btn-secondary" disabled={busy !== null || !canSync} onClick={() => void sync()}>
+  const actions = (
+    <div className={welcomeIdle ? 'welcome-login-actions' : 'row gap-8 wrap'}>
+      <button type="button" className={`btn ${refreshStyle}`}
+        data-testid="steam-silent-sync" disabled={busy !== null || needsCleanup} onClick={() => void syncSilent()}>
+        {busy === 'silent' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
+        {welcomeIdle ? '后台刷新' : '后台自动刷新（免弹窗）'}
+      </button>
+      {!welcomeIdle && openButton}
+      {!welcomeIdle && (
+        <button type="button" className={highlightSync ? 'btn btn-primary' : 'btn btn-secondary'}
+          disabled={busy !== null || !canSync} onClick={() => void sync()}>
           {busy === 'sync' ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
           从已打开窗口同步
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={busy !== null || status.state === 'clearing'}
-          onClick={() => void logout()}
-        >
-          {busy === 'logout' ? <Loader2 size={15} className="spin" /> : <LogOut size={15} />}
-          {status.state === 'clear_failed' ? '重试清除登录数据' : '退出并清除登录数据'}
-        </button>
-      </div>
+      )}
+      <button
+        type="button"
+        className="btn btn-ghost"
+        disabled={busy !== null || status.state === 'clearing'}
+        onClick={() => void logout()}
+      >
+        {busy === 'logout' ? <Loader2 size={15} className="spin" /> : <LogOut size={15} />}
+        {status.state === 'clear_failed' ? '重试清除登录数据' : '退出并清除登录数据'}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="steam-panel">
+      {welcome && <div className="welcome-safety" id="steam-login-privacy">
+        密码和验证码只在 Steam 官方登录页输入。{privacy}
+      </div>}
+
+      {welcomeIdle ? (
+        <div className="welcome-login" data-testid="steam-status" data-state={status.state}>
+          <Gamepad2 size={36} />
+          <div className="drop-title">同步个人和家庭共享游戏</div>
+          {openButton}
+          {actions}
+        </div>
+      ) : (
+        <>
+          <div className={`steam-status steam-status-${status.state}`} data-testid="steam-status" data-state={status.state}>
+            <span className={`status-dot status-dot-${status.state}`} />
+            <div className="steam-status-main">
+              <div className="steam-status-title">
+                {STATE_LABEL[status.state] ?? status.state}
+                {status.steamidMasked && (
+                  <span className="badge badge-owned" title="已隐藏部分号码的 SteamID">
+                    当前登录 {status.steamidMasked}
+                  </span>
+                )}
+                {!welcome && privacy}
+              </div>
+              <div className="muted small" id={welcome ? undefined : 'steam-login-privacy'}>
+                {status.message || (status.windowOpen ? '请在 Steam 官方页面完成登录，保持窗口打开。' :
+                  !welcome && '密码和验证码只在 Steam 官方登录页输入。')}
+              </div>
+            </div>
+          </div>
+          {actions}
+        </>
+      )}
 
       {pending && (
         <div className="pending-account" data-testid="steam-pending">
@@ -244,10 +285,10 @@ export function SteamPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
         </div>
       )}
 
-      <div className="muted small">
+      {!welcome && <div className="muted small">
         需要帮助？<a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">打开 Steam 商店 <ExternalLink size={11} style={{ verticalAlign: '-1px' }} /></a>
         （会在系统浏览器中打开，内嵌登录窗口与系统浏览器的登录状态互不影响）。
-      </div>
+      </div>}
     </div>
   );
 }

@@ -121,14 +121,48 @@ try {
   await start();
   await test('mode-full').click();
   assert.match(await page.locator('#steam-login-privacy').innerText(), /密码和验证码/);
-  await page.locator('#steam-login-privacy').evaluate(el => el.scrollIntoView({ block:'center', behavior:'instant' }));
   const methods = test('onboarding').locator('.onboarding-grid > section');
   assert.deepEqual(await methods.locator('.step-badge').allTextContents(), ['1', '2']);
   assert.deepEqual(await methods.getByRole('heading').allTextContents(), ['通过 Steam 登录同步', '导入游戏库文件（推荐）']);
-  await methods.first().getByRole('link', { name:'打开 Steam 商店' }).press('Tab');
+  const login = button('打开 Steam 登录窗口');
+  assert.ok(await login.evaluate(el => el.classList.contains('btn-primary')));
+  for (const action of [login, button('选择 JSON 文件')]) {
+    assert.ok(await action.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    }), 'Both import actions should be visible without scrolling');
+  }
+  await methods.first().getByRole('button', { name:'退出并清除登录数据' }).press('Tab');
   assert.ok(await methods.last().getByRole('button', { name:'游戏库文件隐私说明' }).evaluate(el => el === document.activeElement));
-  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/, /Steam 未公开的网页接口/], 'steam-login-help');
+  await help('内嵌 Steam 登录说明', [/不会读取或保存/, /登录 Cookie/, /退出并清除登录数据/, /Steam 未公开的网页接口/, /打开 Steam 商店/, /系统浏览器/], 'steam-login-help');
+  await help('游戏库文件隐私说明', [/SteamID/, /steam_family_probe_report\.json/, /剪贴板/], 'file-help', true);
   await shot('steam-login-safety');
+
+  // Drive the renderer without opening a real Steam session.
+  const showSteamStatus = async (state, windowOpen = false) => {
+    await app.evaluate(({ BrowserWindow }, status) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('event:steam-status', status);
+    }, { state, windowOpen });
+    await methods.locator(`[data-testid="steam-status"][data-state="${state}"]`).waitFor();
+  };
+  await showSteamStatus('window_open', true);
+  assert.ok(await button('从已打开窗口同步').evaluate(el => !el.disabled && el.classList.contains('btn-primary')));
+  await showSteamStatus('clear_failed');
+  assert.ok(await button('重试清除登录数据').isEnabled());
+  assert.ok(await login.isDisabled());
+  await showSteamStatus('idle');
+  assert.ok(await login.isEnabled());
+
+  const alternatives = test('onboarding').locator('.welcome-alternatives details');
+  assert.deepEqual(await alternatives.evaluateAll(items => items.map(item => item.open)), [false, false]);
+  await alternatives.last().locator('summary').press('Enter');
+  await help('导出脚本安全说明', [/请求续期/, /请勿作为故障日志分享/]);
+  await button('在弹窗中打开').click();
+  const scripts = page.getByRole('dialog', { name:'浏览器备用导出工具' });
+  await scripts.waitFor();
+  await page.keyboard.press('Escape');
+  await scripts.waitFor({ state:'hidden' });
+  assert.ok(await button('在弹窗中打开').evaluate(el => el === document.activeElement));
   await test('nav-sync').click();
   await test('source-method-api').click();
   assert.equal(await test('api-key-input').getAttribute('type'), 'password');

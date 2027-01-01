@@ -7,8 +7,10 @@ import { formatIso } from '../lib/format';
 import { useToast } from './Toast';
 
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
+const fileHint = '支持浏览器导出工具生成的清单，或本应用导出的 steam_family_probe_report.json';
 
-export function SnapshotImporter({ onImported, onCommitting }: {
+export function SnapshotImporter({ onImported, onCommitting, welcome = false }: {
+  welcome?: boolean;
   onImported: () => void | Promise<void>;
   onCommitting?: (active: boolean) => void;
 }) {
@@ -114,11 +116,15 @@ export function SnapshotImporter({ onImported, onCommitting }: {
 
   return (
     <div className="snapshot-importer">
-      <div className="small muted">
+      <div className={welcome ? 'welcome-safety' : 'small muted'}>
         {pasteMode ? '只粘贴游戏库 JSON，请勿粘贴密码或验证码。' : '仅导入自己的游戏库文件，请勿分享。'}
         <HelpTip label="游戏库文件隐私说明" title="导入游戏库文件">
           <p>文件可能含 SteamID、游戏清单和家庭成员编号。抽选器在本机预览，确认后才更新档案。</p>
           <p>请勿粘贴密码、验证码、Cookie 或 API Key。</p>
+          {welcome && <>
+            <p>{fileHint}。</p>
+            <p>粘贴时请留意剪贴板历史和跨设备同步。</p>
+          </>}
         </HelpTip>
       </div>
       <input
@@ -143,16 +149,16 @@ export function SnapshotImporter({ onImported, onCommitting }: {
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
+            role="group"
+            aria-label="拖放或选择游戏库 JSON 文件"
           >
-            <FileJson size={30} className="drop-icon" />
-            <div className="drop-title">把游戏库文件（JSON）拖到这里</div>
-            <div className="drop-sub">
-              支持浏览器导出工具生成的清单，或本应用导出的 steam_family_probe_report.json
-            </div>
+            <FileJson size={welcome ? 36 : 30} className="drop-icon" />
+            <div className="drop-title">{welcome ? '把 JSON 文件拖到这里' : '把游戏库文件（JSON）拖到这里'}</div>
+            {!welcome && <div className="drop-sub">{fileHint}</div>}
             <div className="drop-actions">
               <button
                 type="button"
-                className="btn btn-primary"
+                className={welcome ? 'btn btn-secondary btn-lg' : 'btn btn-primary'}
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
               >
