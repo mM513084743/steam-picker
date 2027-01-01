@@ -50,6 +50,18 @@ it.each([[120, true], [10, false]] as const)('D1 · 独立的家庭库样本仍�
   } finally { db.close(); }
 });
 
+it('重新导入本地导出的档案不把合并过的时长当成独立家庭样本', async () => {
+  const db = new AppDatabase(':memory:');
+  try {
+    const { profileId } = db.importSnapshot(makeSnapshot(ME, [makeApp({appid:11}), shared(100, 100)]), {source:'import'});
+    db.importSnapshot(db.exportSnapshot(profileId)!, {source:'import'});
+    expect(await direct(db, profileId, 100, 120)).toMatchObject({
+      extraPlaytimeChecked:0, trustVerified:false, playtimeTrusted:false,
+    });
+    expect(db.getRawPlaytimeMap(profileId).get(100)?.rtRaw).toBe(100);
+  } finally { db.close(); }
+});
+
 afterEach(() => { vi.useRealTimers(); });
 
 it.each(['headers', 'body'])('D3 · 等待 %s 时也能中断不响应 AbortSignal 的请求，按上限重试', async stage => {

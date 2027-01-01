@@ -237,9 +237,11 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
       stage={panel === 'inspect' ? 'inspect' : playlist ? 'members' : 'archive'}
       choose={fromFrame} shortcut={shortcut}
       failed={() => {
+        const keepGame = playlist || panel === 'inspect';
         setError(true);
-        setInside(playlist);
-        if (!playlist) {setPanel('browse');search('');}
+        setInside(keepGame);
+        setPanel(keepGame ? 'members' : 'browse');
+        if (!playlist) search('');
       }} />}
     <header className="groups-top">
       <h1><Folders size={23}/> 分组 <small>{groups.length}</small></h1>
@@ -274,7 +276,7 @@ export function GroupsPage({ library, target, onDrawGroup, onOpenGame }: Props) 
           {input}
         </div>}
         {!shelf && (error || skin.low) && <div className="groups-notice" role="status">
-          {error ? '3D 收藏架加载失败，已切换到列表。点击「3D 收藏架」可重试。' : '低性能模式下使用列表视图。'}
+          {error ? '3D 收藏架暂时无法显示，已切换到列表。点击「3D 收藏架」可重试。' : '低性能模式下使用列表视图。'}
         </div>}
         {shelf && !overviewOpen && !listOpen && <>
           <section className="shelf-info" aria-label="当前游戏">

@@ -1,5 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
+import { graphicsArgs, checkGraphics, checkPouchEdges, captureFailure } from './picker-graphics.mjs';
 import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -8,18 +9,24 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
-const covers = path.join(dir, 'covers');
-fs.mkdirSync(covers);
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
+const critical = process.argv[2] === '--critical';
+const packaged = critical ? undefined : process.argv[2];
+if (critical) process.env.PICKER_AUDIT = 'modes,pool,draft,history';
+const executablePath = packaged
+  ? path.resolve(packaged)
+  : createRequire(import.meta.url)('electron');
+// Output belongs to the caller. Only the fresh profile created below is disposable.
+const output = process.env.PICKER_OUTPUT
+  ? path.resolve(process.env.PICKER_OUTPUT)
+  : fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-shots-'));
+fs.mkdirSync(output, { recursive: true });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
+const covers = path.join(dir, 'covers');
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
 delete env.ELECTRON_RUN_AS_NODE;
-const executablePath = process.argv[2]
-  ? path.resolve(process.argv[2])
-  : createRequire(import.meta.url)('electron');
-const output = path.resolve(process.env.PICKER_OUTPUT || dir);
-fs.mkdirSync(output, { recursive: true });
+let entry = root;
 function snapshot(steamid) {
   return JSON.stringify({
     steamid,
@@ -42,10 +49,9 @@ let app, w;
 const errors = [];
 const desktopTimeout = env.PICKER_HEADLESS === '1' || env.PICKER_SWIFTSHADER === '1' ? 15000 : 4000;
 const btn = (name) => w.getByRole('button', { name, exact: true }).first();
-const setSizeMode = async (name, size) => {
-  const compact = w.getByLabel('抽卡数量', {exact:true});
-  if (await compact.isVisible()) await compact.selectOption(String(size));
-  else await btn(name).click();
+const drawCards = async count => {
+  await btn('快速').click();
+  await w.locator(`.pool-tiers button[data-count="${count}"]`).click();
 };
 async function shot(name) {
   const file = path.join(output, name + '.png');
@@ -65,15 +71,33 @@ const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
 const immersiveExit = () => w.getByRole('button', { name: /退出沉浸/ });
 async function openImmersiveCards(batch) {
   const frame = immersiveFrame();
-  const pack = frame.locator(`#grabZone[aria-label^="卡包内有 ${batch.items.length} 款游戏"]`);
+  const count = batch.items.length;
+  const pack = frame.locator(`#grabZone[aria-label^="卡包内有 ${count} 款游戏"]`);
   await pack.waitFor({ state:'attached', timeout: 12000 });
   const embedded = w.frames().find(child => child.url().includes('/prism-holo-pack/index.html'));
+  // The initial 3D flag records intent. Failed models or contexts can still
+  // replace the box with a tearable wrapper for the same batch.
+  await embedded.waitForFunction(() => document.documentElement.dataset.vessel3d === '0' ||
+    (document.documentElement.dataset.vessel3d === '1' && window.__vessel3d?.isReady()), null, { timeout: 12000 });
+  assert.equal(await frame.locator('#footRight').textContent(), count + (count === 1 ? ' PICK CARD' : ' PICK CARDS'));
+  assert.equal(await frame.locator('#backBlurb').evaluate(el => el.firstChild?.textContent),
+    count + (count === 1 ? ' Curated Steam Game' : ' Curated Steam Games'));
+  assert.equal(await frame.locator('#vesselCanvas').getAttribute('aria-label'),
+    `3D 卡包内有 ${count} 款游戏，按回车或空格开盒`);
   if (await frame.locator('html[data-vessel3d="1"]').count()) {
-    await embedded.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout: 12000 });
+    assert.notEqual(env.PICKER_NO_GPU, '1', 'no-GPU pack must fall back to tearing');
     await frame.locator('#vesselCanvas').press('Enter');
   } else {
+    await checkPouchEdges(frame);
     // The moving pack accepts keyboard input once its entrance finishes.
     await w.waitForTimeout(1050);
+    if (env.PICKER_NO_GPU === '1') {
+      const theme = await frame.locator('html').getAttribute('data-pack-theme');
+      if (['balatro', 'rhine', 'apple'].includes(theme)) {
+        assert.equal(await frame.locator('#pack > .pouch-face').first().evaluate(el => getComputedStyle(el).backdropFilter), 'none');
+        await shot('fallback-' + theme + '-print');
+      }
+    }
     await pack.press('Enter');
   }
   await frame.locator('.card[data-card-id]').first().waitFor({ timeout: 12000 });
@@ -112,16 +136,33 @@ const load = () =>
     const a = window.steamPicker;
     return a.batchCommand((await a.getBootstrap()).activeProfile.id, { op: 'load' });
   });
+async function checkFallbackScripts() {
+  const fallback = await w.evaluate(() => window.steamPicker.getFallbackScripts());
+  assert.ok(fallback.bookmarklet.startsWith('javascript:'));
+  assert.match(fallback.userscript, /^\/\/ ==UserScript==/);
+  assert.match(fallback.consoleScript, /Steam 游戏抽选器/);
+  if (!packaged) {
+    const scripts = { bookmarklet:'family-bookmarklet.txt', userscript:'family-userscript.user.js', consoleScript:'family-console.js' };
+    for (const [key, file] of Object.entries(scripts)) {
+      const built = fs.readFileSync(path.join(root, 'dist', 'page', file), 'utf8').trim();
+      assert.ok(built && fallback[key] === built, 'Desktop must load this build of ' + file);
+    }
+  }
+}
 async function boot() {
   app = await _electron.launch({
     executablePath,
-    // Opt in only for offline fixtures on software-rendered Linux displays.
-    args: process.argv[2] ? [] : [
+    // Apply the same graphics settings to the candidate and the development app.
+    args: [
+      // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
+      // Only pin the scale for offscreen suites that check exact CSS breakpoints.
+      ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
+        (env.PICKER_DECK || env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
+        ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
-      ...(env.PICKER_LOW_MEMORY === '1' ? ['--enable-low-end-device-mode'] : []),
-      ...(env.PICKER_SWIFTSHADER === '1' ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
+      ...graphicsArgs(env),
       ...(env.PICKER_HEADLESS === '1' ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
-      root,
+      ...(packaged ? [] : [entry]),
     ],
     env,
     cwd: root,
@@ -130,6 +171,7 @@ async function boot() {
   w = await app.firstWindow();
   w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
+  await checkGraphics(env, app, w);
   if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
     if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
   });
@@ -156,9 +198,14 @@ async function boot() {
   });
 }
 try {
+  fs.mkdirSync(covers);
+  // On Windows a missing executable can abort Playwright outside this try/finally.
+  fs.accessSync(executablePath, fs.constants.X_OK);
+  if (critical) entry = (await import('./picker-critical.mjs')).criticalEntry(root, dir);
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
+  await checkFallbackScripts();
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
   await w.getByText(/用自己的浏览器导入个人游戏库/).click();
@@ -225,7 +272,7 @@ try {
     Math.random = () => 0;
   });
   if (env.PICKER_AUDIT) {
-    await checkPickerAudit({ w, app, dir, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
+    await checkPickerAudit({ w, app, dir, critical, btn, cards, load, shot, snapshot, waitForBatch, openImmersiveCards, inspectCard, immersiveFrame });
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_FX_STRESS || process.env.PICKER_FX_MEMORY) {
     await stressImmersive();
@@ -233,7 +280,7 @@ try {
   } else if (process.env.PICKER_FX_ONLY) {
     await checkImmersivePerformance();
     assert.deepEqual(errors, []);
-  } else if (process.env.PICKER_SHELF_ONLY) {
+  } else if (env.PICKER_SHELF_ONLY || env.PICKER_SHELF_RECOVERY) {
     await checkShelf();
     assert.deepEqual(errors, []);
   } else if (process.env.PICKER_OVERVIEW_ONLY) {
@@ -249,13 +296,15 @@ try {
     assert.equal((await load()).prefs.pack, 'prism');
   }
   await shot('start');
-  await btn('开始抽卡').click();
   if (process.env.PICKER_PACK) {
+    // A library draw still uses the ordinary animated pack.
+    await w.getByTestId('nav-library').click();
+    await w.getByTestId('library-draw-normal').click();
     await w.locator('.pk-pack[data-ready="true"]').waitFor();
     await shot(process.env.PICKER_PACK === 'prism' ? 'pack-prism' : 'pack');
     await w.keyboard.press('Space');
     await w.locator('.pk-pack').waitFor({state:'detached'});
-  }
+  } else await drawCards(3);
   await waitForBatch(3);
   const initial = await cards();
   const grades = () => w.getByTestId('pick-card').evaluateAll(nodes => nodes.map(n => n.dataset.rarity));
@@ -347,10 +396,10 @@ try {
   await badge.selectOption('total');
   await w.keyboard.press('Escape');
   await w.locator('.pk-pick').first().click();
-  await btn('换掉其余 2 款').waitFor();
+  await w.locator('.pk-pick[aria-pressed=true]').waitFor();
   assert.equal((await load()).history[0].locks.length, 1);
   assert.equal(await btn('上一批').isDisabled(), true);
-  await btn('换掉其余 2 款').click();
+  await drawCards(3);
   await waitForBatch(3, initial[1]);
   const changed = await cards();
   assert.equal((await grades())[0], firstGrades[0]);
@@ -402,8 +451,13 @@ try {
   await btn('筛选').click();
   await shot('filter');
   await w.keyboard.press('Escape');
-  await setSizeMode('单款',1);
-  await btn('开始抽卡').click();
+  const lockedBatch = (await load()).history[0];
+  await drawCards(1);
+  await w.getByText('当前已锁定 1 张，可先解锁或选更多张数').waitFor();
+  assert.deepEqual((await load()).history[0], lockedBatch);
+  await btn('全部解锁').click();
+  await w.locator('.pk-pick[aria-pressed=true]').waitFor({state:'detached'});
+  await drawCards(1);
   await w.locator('.pk-cards.one:not(.revealing)').waitFor();
   assert.ok(await verifySize());
   await shot('one');
@@ -422,8 +476,7 @@ try {
   await w.locator('.pk-final').waitFor();
   await btn('返回本批').click();
   await btn('取消选择').click();
-  await setSizeMode('五选一',5);
-  await btn('开始抽卡').click();
+  await drawCards(5);
   await waitForBatch(5);
   assert.equal((await cards()).length, 5);
   await shot('five');
@@ -501,8 +554,8 @@ try {
       }
       if (theme === 'endfield') {
         assert.equal(await w.locator('.pk-num').first().isVisible(), true);
-        const ink = await w.getByTestId('draw-btn').evaluate(el=>getComputedStyle(el).color);
-        assert.equal(ink,'rgb(20, 21, 23)');
+        const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el=>getComputedStyle(el).color);
+        assert.equal(ink,'rgb(26, 19, 6)');
       }
       assert.deepEqual(await cards(),original);
     }
@@ -583,7 +636,9 @@ try {
   await btn('保存设置').click();
   await w.locator('dialog').waitFor({ state: 'hidden' });
   assert.equal((await load()).prefs.factors.fresh, 2);
-  await btn('更多情景').click();
+  if (await btn('换卡池').isVisible()) await btn('换卡池').click();
+  await btn('卡池目录').click();
+  await btn('情景管理').click();
   await btn('＋ 新建情景').click();
   await w.getByPlaceholder('例如 周五晚上').fill('测试周末');
   await btn('保存并应用').click();
@@ -596,11 +651,12 @@ try {
   await btn('调整筛选').click();
   await btn('重置筛选和情景').click();
   await btn('应用筛选').click();
-  await setSizeMode('自定义',0);
-  await btn('10 款').click();
-  await btn('每批抽卡 10 款').click();
+  await btn('快速').click();
+  await btn('抽卡偏好').click();
+  await w.getByLabel('自定义抽卡张数（2–10 款）').selectOption('10');
   if (process.env.PICKER_LAYOUT) {
-    await btn('沉浸开包').click();
+    await btn('保存设置').click();
+    await w.getByTitle('3D 沉浸撕包 · 当前 10 连').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     const pack = (await load()).history[0];
     assert.equal(pack.items.length, 10);
@@ -619,9 +675,7 @@ try {
     await shot('immersive-ten');
     await immersiveExit().click();
     assert.deepEqual(await cards(), pack.items.map(item => item.name));
-  } else {
-    await btn('开始抽卡').click();
-  }
+  } else await btn('保存并抽 10 款').click();
   await waitForBatch(10);
   assert.equal((await cards()).length, 10);
   if (process.env.PICKER_LAYOUT) {
@@ -634,11 +688,10 @@ try {
         .every(t => t.getBoundingClientRect().bottom < document.querySelector('.pk-actions').getBoundingClientRect().top);
     }));
   }
-  await btn('抽完剩余 8 款').click();
+  await drawCards(10);
   await waitForBatch(8);
   assert.equal((await cards()).length, 8);
-  await setSizeMode('五选一',5);
-  await btn('开始抽卡').click();
+  await drawCards(5);
   await waitForBatch(5);
   await btn('抽卡偏好').click();
   await btn('排除与推荐管理').click();
@@ -673,6 +726,7 @@ try {
   assert.equal((await cards()).length, 5);
   const navWidth = () => w.locator('.sidebar').evaluate((el) => el.offsetWidth);
   if (process.env.PICKER_GROUPS) {
+    await btn('快速').click();
     await app.evaluate(()=>{
       globalThis.fetch=async (url)=>{
         if(String(url).includes('GetTagList')) return Response.json({response:{tags:[{tagid:1,name:'卡牌'},{tagid:2,name:'肉鸽'}]}});
@@ -772,10 +826,14 @@ try {
     await w.getByLabel('游戏库分组').selectOption({label:'周末玩 · 1'});
     await manage();
     await draw('周末玩').click();
+    await waitForBatch(1);
+    assert.equal(await w.locator('.pk-immersive-overlay').count(), 0);
+    assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
     await btn('沉浸开包').click();
     await w.locator('.pk-immersive-overlay').waitFor();
     assert.deepEqual((await load()).history[0].items.map(item=>item.id),[383870]);
     await immersiveExit().click();
+    await btn('快速').click();
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
@@ -792,7 +850,8 @@ try {
     const savedScope=(await load()).prefs.scope;
     await draw('肉鸽卡牌').click();
     await btn('返回分组').waitFor();
-    assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
+    await waitForBatch(1);
+    assert.equal((await load()).history[0].count,1);
     await w.locator('.pk-outline').filter({hasText:'筛选'}).click();
     await w.getByLabel('游玩目标').selectOption('stock');
     await w.getByLabel('最低好评率').selectOption('85');
@@ -801,7 +860,9 @@ try {
     await w.getByPlaceholder('例如 下班半小时').fill('周末清库');
     await btn('保存当前组合').click();
     await btn('应用筛选').click();
+    await btn('卡池目录').click();
     await btn('周末清库').waitFor();
+    await w.keyboard.press('Escape');
     assert.deepEqual((await load()).prefs.scope,savedScope);
     assert.equal((await load()).prefs.plans[0].scope.include.length,1);
     assert.equal((await load()).prefs.plans[0].minScore,85);
@@ -809,14 +870,15 @@ try {
     await w.getByLabel('最低好评率').selectOption('0');
     await btn('应用筛选').click();
     await w.locator('dialog').waitFor({state:'hidden'});
-    await btn('清理游戏库').click();
-    await btn('开始抽卡').click();
+    await btn('旧债清偿').click();
+    await drawCards(1);
     await w.locator('.pk-cards:not(.revealing)').waitFor();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('.pk-lock').first().click();
     await w.locator('.pk-cards article').first().hover();
     await w.locator('[aria-label^="更多操作"]').first().click();
     await btn('此情景不再抽卡').click();
+    await btn('查看原因').click();
     await btn('恢复本情景全部排除项').waitFor();
     assert.deepEqual(await cards(),[]);
     assert.deepEqual((await load()).prefs.scope,savedScope);
@@ -889,15 +951,13 @@ try {
   }
   console.log('PASS', output);
 } catch (e) {
-  if (w && !w.isClosed()) {
-    console.log((await w.locator('body').innerText()).slice(-430));
-    await shot('error').catch(err => console.warn('Failure screenshot unavailable:', err.message));
-  }
-  console.log(errors);
-  console.error(e.message);
+  console.error(e.message, 'Screenshots:', output, errors);
+  await captureFailure(w, () => shot('error'), desktopTimeout);
   throw e;
 } finally {
   await app?.close();
+  if (env.SMOKE_KEEP === '1') console.log('Retained synthetic profile', dir);
+  else fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }
 
 async function checkOverview() {
@@ -932,8 +992,14 @@ async function checkOverview() {
   assert.notDeepEqual(await hero.allTextContents(),first);
   for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
     await w.evaluate(t => { document.body.dataset.theme = document.documentElement.dataset.theme = t; },theme);
+    // Let the new theme paint before measuring or taking a screenshot. In particular,
+    // a frame midway from Rhine to the dark theme has grey buttons and unreadable labels.
+    await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await w.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition &&
+      a.effect.target.closest('[data-testid="library-overview"], [data-testid="library-mode-tabs"]')));
     assert.ok(await w.locator('.lo-treasure-foot, .lo-hero-actions, .lo-kpi-card').evaluateAll(nodes =>
       nodes.every(n => n.getBoundingClientRect().bottom <= innerHeight && n.getBoundingClientRect().right <= innerWidth)),theme);
+    if (env.PICKER_OVERVIEW_ONLY && theme !== 'apple') await shot('library-overview-' + theme);
   }
   await shot('library-overview');
   const before = await load();
@@ -1043,269 +1109,8 @@ async function checkOverview() {
 }
 
 async function checkShelf() {
-  // On a CPU-only display it can take seconds to produce each of the two
-  // stable frames Playwright requires for a real click on the WebGL shelf.
-  if (env.PICKER_SWIFTSHADER === '1') w.setDefaultTimeout(60000);
-  try {
-    await exerciseShelf();
-  } finally {
-    w.setDefaultTimeout(desktopTimeout);
-  }
-}
-
-async function exerciseShelf() {
-  const nav = id => w.getByTestId('nav-'+id).click();
-  await nav('groups');
-  await w.getByText('创建你的第一个分组').waitFor();
-  assert.equal(await w.locator('.shelf-frame').count(),0);
-  await w.evaluate(async()=>{
-    const api = window.steamPicker, profile = (await api.getBootstrap()).activeProfile.id;
-    const all = (await api.getLibrary()).games.map(game => game.appid);
-    for(const [name,members] of [['试试这些',[413150,1868140]],['一起玩',[413150]],['待整理',[]],['所有收藏',all]]) {
-      await api.groups(profile,{op:'save',group:{id:0,mode:'manual',name,members}});
-    }
-  });
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
-  await nav('library');
-  await w.getByLabel('游戏库分组').selectOption({label:'试试这些 · 2'});
-  assert.equal(await btn('新建分组').count(),0);
-  await btn('管理分组 ↗').click();
-  const ready = () => w.locator('.shelf-frame[data-ready="true"]').waitFor({timeout:20000});
-  await ready();
-  const info = w.locator('.shelf-info h2');
-  const playlist = w.getByTestId('shelf-playlist');
-  const track = id => w.getByTestId('shelf-track-'+id);
-  const currentTrack = playlist.locator('[data-testid^="shelf-track-"]:is([data-current="true"],[aria-selected="true"])');
-  const selected = async () => Number((await currentTrack.getAttribute('data-testid')).slice('shelf-track-'.length));
-  const query = w.getByLabel('搜索组内游戏',{exact:true});
-  const detail = w.locator('.showcase');
-  const presented = (mode, id) => w.frameLocator('.shelf-frame')
-    .locator('canvas[data-presented="'+mode+'"]'+(id ? '[data-selection$="/'+id+'"]' : ''))
-    .waitFor({timeout:30000});
-  const name = await info.textContent();
-  await presented('archive');
-  await shot('shelf');
-  await w.keyboard.press('ArrowDown');
-  const next = await info.textContent();
-  if (process.env.PICKER_AUDIO) await w.waitForFunction(() => window.sfxPeak > 0.001);
-  assert.notEqual(next,name);
-  await btn('游戏特写').click();
-  await w.getByRole('button',{name:/^(安装|启动)游戏$/}).waitFor();
-  await presented('inspect');
-  await shot('shelf-detail');
-  await btn('查看详情').click();
-  await w.locator('.showcase').waitFor();
-  await w.keyboard.press('Escape');
-  await w.locator('.showcase').waitFor({state:'hidden'});
-  await btn('返回收藏架').click();
-  await w.keyboard.press('s');
-  await track(413150).waitFor();
-  await presented('members',await selected());
-  await shot('shelf-list');
-  await track(413150).click();
-  assert.equal(await selected(),413150);
-  assert.equal(await detail.count(),0);
-  await w.keyboard.press('ArrowDown');
-  assert.equal(await selected(),1868140);
-  await presented('members',1868140);
-  // Even a short group with no scrollbar should respond to a wheel step.
-  await track(1868140).hover();
-  await w.mouse.wheel(0,-110);
-  await track(413150).and(currentTrack).waitFor();
-  await w.keyboard.press('ArrowDown');
-  await w.keyboard.press('Enter');
-  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
-  await w.keyboard.press('Escape');
-  await detail.waitFor({state:'hidden'});
-  assert.equal(await selected(),1868140);
-  await track(413150).dblclick();
-  await detail.getByRole('heading',{name:'星露谷物语',exact:true}).waitFor();
-  await w.keyboard.press('Escape');
-  await detail.waitFor({state:'hidden'});
-  assert.equal(await selected(),413150);
-  await playlist.getByRole('button',{name:'查看「潜水员戴夫」详情'}).click();
-  await detail.getByRole('heading',{name:'潜水员戴夫',exact:true}).waitFor();
-  await w.keyboard.press('Escape');
-  await detail.waitFor({state:'hidden'});
-  assert.equal(await selected(),1868140);
-  await track(1868140).click({button:'right'});
-  await w.getByText('管理所属分组',{exact:true}).waitFor();
-  await w.keyboard.press('Escape');
-  await w.getByText('管理所属分组',{exact:true}).waitFor({state:'hidden'});
-  await playlist.waitFor();
-  await w.keyboard.press('/');
-  await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='搜索组内游戏');
-  await query.fill('戴夫');
-  await query.press('ArrowDown');
-  assert.equal(await selected(),1868140);
-  await query.press('Enter');
-  await detail.waitFor();
-  await w.keyboard.press('Escape');
-  await detail.waitFor({state:'hidden'});
-  assert.equal(await query.inputValue(),'戴夫');
-  assert.equal(await selected(),1868140);
-  await query.fill('这里没有匹配游戏');
-  await query.press('Enter');
-  assert.equal(await currentTrack.count(),0);
-  assert.equal(await detail.count(),0);
-  await shot('shelf-no-matches');
-  await query.fill('戴夫');
-  await w.getByTitle('从「试试这些」抽卡').click();
-  await btn('返回分组').waitFor();
-  // Search in the playlist has no effect on the full-group draw scope.
-  assert.equal(await w.locator('.candidate-num').first().textContent(),'2');
-  await btn('返回分组').click();
-  await ready();
-  await presented('members',1868140);
-  assert.equal(await selected(),1868140);
-  assert.equal(await query.inputValue(),'戴夫');
-  await w.keyboard.press('Escape');
-  assert.equal(await info.textContent(),'潜水员戴夫');
-  await w.keyboard.press('/');
-  await w.getByLabel('搜索分组',{exact:true}).fill('一起玩');
-  await w.locator('.group-tile').click();
-  await w.getByTitle('从「一起玩」抽卡').waitFor();
-  await playlist.waitFor();
-  assert.equal(await selected(),413150);
-  await w.keyboard.press('Escape');
-  await w.keyboard.press('ArrowRight');
-  assert.ok(await w.getByTitle('从「待整理」抽卡').isDisabled());
-  await w.keyboard.press('ArrowLeft');
-  await ready();
-  await w.getByTitle('从「一起玩」抽卡').click();
-  await btn('返回分组').waitFor();
-  assert.equal(await w.locator('.candidate-num').first().textContent(),'1');
-  await btn('返回分组').click();
-  await ready();
-  assert.equal(await info.textContent(),'星露谷物语');
-  await btn('列表视图').click();
-  await shot('shelf-grid');
-  await w.locator('.group-tile').filter({hasText:'试试这些'}).click();
-  await w.getByTestId('game-row-1868140').waitFor();
-  await nav('library'); await nav('groups');
-  await w.getByTestId('game-row-1868140').waitFor();
-  await w.evaluate(()=>document.documentElement.dataset.perf='low');
-  await w.waitForFunction(()=>document.querySelector('.groups-switch button')?.disabled);
-  assert.equal(await w.locator('.shelf-frame').count(),0);
-  await w.evaluate(()=>document.documentElement.dataset.perf='normal');
-  await btn('3D 收藏架').click();
-  await ready();
-  await playlist.waitFor();
-  await btn('返回收藏架').click();
-  await info.waitFor();
-  // Confirm the live WebGL frame receives each style and lighting change.
-  // A screenshot alone can show the previous frame on a busy compositor.
-  const frame = await (await w.locator('.shelf-frame').elementHandle()).contentFrame();
-  await frame.evaluate(() => {
-    const skin = window.testShelfSkin = {};
-    window.addEventListener('message', ({ source, data }) => {
-      if (source !== parent) return;
-      if (data?.type === 'rhine-set-theme') skin.lighting = data.theme;
-      if (data?.type === 'rhine-set-style') skin.style = data.style;
-    });
-  });
-  const themes = ['prism','rhine','balatro','endfield','apple','forest'];
-  if (await w.evaluate(() => document.documentElement.dataset.theme) === themes[0]) themes.reverse();
-  for (const theme of themes) {
-    await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
-    const lighting = ['rhine','endfield'].includes(theme) ? 'day' : 'night';
-    const style = theme === 'rhine' ? 'default' : theme;
-    await frame.waitForFunction(({ lighting, style }) =>
-      window.testShelfSkin?.lighting === lighting && window.testShelfSkin.style === style, { lighting, style });
-    await w.waitForTimeout(400);
-    await shot('shelf-'+theme);
-  }
-  await btn('浏览组内游戏').click();
-  await presented('members',await selected());
-  const sizes = [[1080,680],[1280,720],[1280,760],[1920,1080]];
-  for (const [i,theme] of themes.entries()) {
-    await w.evaluate(t=>{document.documentElement.dataset.theme=t;document.body.dataset.theme=t;},theme);
-    await frame.waitForFunction(style => window.testShelfSkin.style === style,theme === 'rhine' ? 'default' : theme);
-    const sample = sizes[i%sizes.length];
-    for (const size of env.PICKER_SHELF_ONLY ? sizes : [sample]) {
-      await app.evaluate(({BrowserWindow},size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),size);
-      // Electron rounds the client area by 1–2 CSS pixels at Windows display scale.
-      await w.waitForFunction(([width,height])=>Math.abs(innerWidth-width)<=2 && Math.abs(innerHeight-height)<=2, size);
-      if (size === sample) {
-        await w.waitForTimeout(430);
-        await shot('shelf-playlist-'+theme);
-      }
-      const layout = await playlist.evaluate(node=>{
-        const rect = node.getBoundingClientRect();
-        const host = node.closest('.groups-page').getBoundingClientRect();
-        // The two rotated backing sheets intentionally extend past the page.
-        // They must fit the host, and the actual sheet and list must not overflow.
-        const overflow = Math.max(...['.playlist-sheet','.playlist-viewport'].map(selector => {
-          const content = node.querySelector(selector);
-          return content.scrollWidth-content.clientWidth;
-        }));
-        return {left:(rect.left-host.left)/host.width, right:host.right-rect.left-node.scrollWidth,
-          bottom:host.bottom-rect.bottom, overflow};
-      });
-      assert.ok(layout.left > .4 && layout.right >= -1 && layout.bottom > 0 && layout.overflow <= 2,
-        theme+' '+size.join('x')+' '+JSON.stringify(layout));
-    }
-  }
-  await w.keyboard.press('Escape');
-  await info.waitFor();
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1280,760));
-  await w.locator('.shelf-groups button').filter({hasText:'所有收藏'}).click();
-  await playlist.waitFor();
-  await w.keyboard.press('End');
-  const last = await selected();
-  await presented('members',last);
-  await w.keyboard.press('Home');
-  const first = await selected();
-  assert.notEqual(first,last);
-  await presented('members',first);
-  if (env.PICKER_SHELF_ONLY) {
-    const tracks = playlist.locator('[data-testid^="shelf-track-"]');
-    assert.ok(await tracks.count() < 60, '1,200 games must not render as 1,200 rows');
-    await currentTrack.hover();
-    await w.mouse.wheel(0,260);
-    await w.waitForFunction(first => {
-      const row = document.querySelector('[data-testid^="shelf-track-"]:is([aria-selected="true"],[data-current="true"])');
-      return row && row.dataset.testid !== 'shelf-track-'+first;
-    }, first);
-    for (let i=0; i<12; i++) await w.mouse.wheel(0, 210 + 10*i);
-    await w.waitForTimeout(340);
-    const afterWheel = await selected();
-    await presented('members',afterWheel);
-    const offset = () => playlist.locator('.playlist-viewport').evaluate(el => el.scrollTop);
-    const beforeDetail = await offset();
-    assert.ok(beforeDetail > 300);
-    await w.keyboard.press('Enter');
-    await detail.waitFor();
-    await w.keyboard.press('Escape');
-    await detail.waitFor({state:'hidden'});
-    assert.equal(await selected(),afterWheel);
-    assert.equal(await offset(),beforeDetail,'closing details must not jump the list');
-    await shot('shelf-long');
-    await w.getByTitle('从「所有收藏」抽卡').click();
-    await btn('返回分组').click();
-    await ready();
-    await presented('members',afterWheel);
-    assert.equal(await selected(),afterWheel);
-    assert.equal(await offset(),beforeDetail,'group draw should preserve the viewport');
-    await query.fill('2800999');
-    await presented('members',2800999);
-    assert.equal(await selected(),2800999);
-    await query.fill('');
-    assert.equal(await selected(),2800999);
-    await w.keyboard.press('Escape');
-    await info.waitFor();
-    await w.keyboard.press('Enter');
-    await playlist.waitFor();
-    assert.equal(await selected(),2800999);
-  }
-  await query.fill('星露谷');
-  await presented('members',413150);
-  await w.frameLocator('.shelf-frame').locator('canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
-  await w.locator('.groups-notice').waitFor();
-  await w.getByTestId('game-row-413150').waitFor();
-  assert.equal(await query.inputValue(),'星露谷');
-  await shot('shelf-fallback');
-  assert.equal(await w.locator('.shelf-frame').count(),0);
+  const { checkShelfNavigation } = await import('./picker-shelf.mjs');
+  await checkShelfNavigation({ w, app, btn, env, desktopTimeout, load, shot, immersiveExit, waitForBatch });
 }
 
 async function checkUpdates() {
@@ -1384,7 +1189,7 @@ async function checkSound() {
       const a = window.steamPicker;
       localStorage.setItem('smkt-pack-muted', value.sound ? '1' : '0');
       await a.batchCommand((await a.getBootstrap()).activeProfile.id, { op:'prefs', value });
-    }, { ...prefs, sound, lowPerf, motion:600, pack:'balatro' });
+    }, { ...prefs, sound, lowPerf, motion:600, size:3, pack:'balatro' });
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
   }
@@ -1397,7 +1202,7 @@ async function checkSound() {
   }
 
   await configure(true, true);
-  await btn('开始抽卡').click();
+  await drawCards(3);
   await w.waitForFunction(() => window.sfxPeak > 0.001);
   assert.equal(await w.locator('.pk-pack').count(), 0);
   await configure(false);
@@ -1614,48 +1419,78 @@ async function stressImmersive() {
     console.log(label, await cdp.send('Memory.getDOMCounters'));
     await memory(label+' MiB');
   };
-  if (process.env.PICKER_FX_MEMORY === '3d') {
+  const mode = process.env.PICKER_FX_MEMORY;
+  if (['2d', '2d-diagnose', '3d', '3d-diagnose'].includes(mode)) {
+    const pouch = mode.startsWith('2d');
+    const label = pouch ? '2D' : '3D';
+    const diagnose = mode.endsWith('-diagnose');
+    const overBudget = [];
     let baseline;
-    for (let i = 1; i <= 20; i++) {
+    for (let i = 1; i <= (diagnose ? 60 : 20); i++) {
       const f = await open();
-      await switchTo(i % 2 ? 'apple' : 'rhine');
-      await ready(f);
-      await f.evaluate(() => {
-        const controller = window.__vessel3d;
-        const gl = document.querySelector('#vesselCanvas').getContext('webgl2');
-        if (!gl || gl.isContextLost()) throw new Error('missing live WebGL2 context');
-        const dispose = controller.dispose.bind(controller);
-        controller.dispose = () => {
-          dispose();
-          parent.postMessage({ type: 'test-disposed', lost: gl.isContextLost() }, '*');
-        };
-      });
-      await w.evaluate(() => {
-        window.disposed = false;
-        window.addEventListener('message', function done(e) {
-          if (e.data?.type !== 'test-disposed') return;
-          window.disposed = e.data.lost;
-          window.removeEventListener('message', done);
+      if (pouch) {
+        await f.waitForFunction(() => document.documentElement.dataset.packTheme === 'forest' &&
+          !document.querySelector('#gestureHint').classList.contains('hidden'));
+        assert.equal(await f.evaluate(() => !!window.__vessel3d), false);
+        if (i === 1) await checkPouchEdges(f);
+      } else {
+        await switchTo(i % 2 ? 'apple' : 'rhine');
+        await ready(f);
+        await f.evaluate(() => {
+          const controller = window.__vessel3d;
+          const gl = document.querySelector('#vesselCanvas').getContext('webgl2');
+          if (!gl || gl.isContextLost()) throw new Error('missing live WebGL2 context');
+          const dispose = controller.dispose.bind(controller);
+          controller.dispose = () => {
+            dispose();
+            parent.postMessage({ type: 'test-disposed', lost: gl.isContextLost() }, '*');
+          };
         });
-      });
+        await w.evaluate(() => {
+          window.disposed = false;
+          window.addEventListener('message', function done(e) {
+            if (e.data?.type !== 'test-disposed') return;
+            window.disposed = e.data.lost;
+            window.removeEventListener('message', done);
+          });
+        });
+      }
       await immersiveExit().click();
-      await w.waitForFunction(() => window.disposed && !document.querySelector('.pk-immersive-frame'));
+      await w.waitForFunction(isPouch => (isPouch || window.disposed) && !document.querySelector('.pk-immersive-frame'), pouch);
       assert.ok(f.isDetached());
       if (i % 4) continue;
       // Allow driver cleanup before each dedicated-memory sample.
       await w.waitForTimeout(3000);
       await cdp.send('HeapProfiler.collectGarbage');
       const dom = await cdp.send('Memory.getDOMCounters');
-      const gpu = await memory('3D closed ' + i);
+      const gpu = await memory(label + ' closed ' + i);
       assert.ok(gpu);
       console.log(dom);
       baseline ??= { gpu, dom };
       assert.equal(gpu.pid, baseline.gpu.pid);
       assert.ok(dom.nodes <= baseline.dom.nodes + 350);
       assert.ok(gpu.rss < baseline.gpu.rss + 192);
-      if (baseline.gpu.dedicated != null) assert.ok(gpu.dedicated < baseline.gpu.dedicated + 192);
+      if (process.platform === 'win32') {
+        assert.ok(Number.isFinite(gpu.dedicated), 'Windows dedicated GPU memory counter unavailable');
+      }
+      if (baseline.gpu.dedicated != null && gpu.dedicated >= baseline.gpu.dedicated + 192) {
+        const message = `dedicated GPU memory grew by ${gpu.dedicated - baseline.gpu.dedicated} MiB at close ${i}`;
+        if (!diagnose) assert.fail(message);
+        console.warn(message);
+        overBudget.push(i);
+      }
+    }
+    if (diagnose) {
+      // Keep the original sampling and limit. Probe cache reclamation in this
+      // disposable instance only, without turning any earlier failure into a pass.
+      await w.waitForTimeout(16000);
+      assert.equal((await memory(label + ' idle'))?.pid, baseline.gpu.pid);
+      await cdp.send('Memory.simulatePressureNotification', { level:'critical' });
+      await w.waitForTimeout(3000);
+      assert.equal((await memory(label + ' critical'))?.pid, baseline.gpu.pid);
     }
     await cdp.detach();
+    assert.deepEqual(overBudget, [], label + ' dedicated GPU memory grew by at least 192 MiB at these samples');
     return;
   }
   if (process.env.PICKER_FX_MEMORY) {
@@ -1718,6 +1553,26 @@ async function stressImmersive() {
   await settled('start');
   for (const failure of ['webgl','model']) {
     const f = await open();
+    // Check the shared backdrops independently of WebGL and model loading.
+    await f.waitForFunction(() => {
+      const layers = document.querySelectorAll('canvas.stage-backdrop-img');
+      return layers.length === 2 && [...layers].every(c => c.width === 1920 && c.height === 1080);
+    }, null, { timeout: 10000 });
+    await w.evaluate(() => {
+      const frame = document.querySelector('.pk-immersive-frame');
+      const layers = frame.contentDocument.querySelectorAll('canvas.stage-backdrop-img');
+      window.releasedWidths = null;
+      frame.contentWindow.addEventListener('pagehide', () => {
+        window.releasedWidths = [...layers].map(canvas => canvas.width);
+      }, { once: true });
+    });
+    if (failure === 'webgl') {
+      await f.evaluate(() => document.querySelector('canvas.stage-backdrop-dark')
+        .dispatchEvent(new Event('contextlost')));
+      await f.waitForFunction(() =>
+        document.querySelector('img.stage-backdrop-dark')?.naturalWidth === 1920 &&
+        document.querySelector('canvas.stage-backdrop-light')?.width === 1920);
+    }
     await f.evaluate(kind => {
       window.failedTest = false;
       if (kind === 'webgl') {
@@ -1741,6 +1596,8 @@ async function stressImmersive() {
     await f.waitForFunction(() => window.failedTest && document.documentElement.dataset.vessel3d === '0',null,{timeout:10000});
     await openImmersiveCards((await load()).history[0]);
     await immersiveExit().click();
+    await w.waitForFunction(() => !document.querySelector('.pk-immersive-frame'));
+    assert.deepEqual(await w.evaluate(() => window.releasedWidths), [0, 0]);
     console.log('PASS fallback',failure);
   }
   const stage = await open();

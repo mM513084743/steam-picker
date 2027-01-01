@@ -178,6 +178,8 @@ export function runLocalQuickSync(opts: {
       playtime_unknown: prev?.playtime_unknown && !local?.playtimeMinutes,
       sort_as: prev?.sort_as ?? '',
       owner_steamids: prev?.owner_steamids ?? [steamid],
+      owner_unknown: prev?.owner_unknown,
+      family_shared: prev?.family_shared,
       owned_by_me: prev ? prev.owned_by_me : true,
       exclude_reason: prev?.exclude_reason ?? 0,
       rt_time_acquired: prev?.rt_time_acquired ?? 0,

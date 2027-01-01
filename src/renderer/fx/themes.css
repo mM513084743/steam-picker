@@ -51,17 +51,6 @@
   font-weight: 700;
 }
 
-.pk-immersive-btn {
-  border: 1px solid rgba(246, 187, 86, 0.45) !important;
-  background: rgba(246, 187, 86, 0.12) !important;
-  color: var(--gold, #f6bb56) !important;
-  font-weight: 650;
-}
-
-.pk-immersive-btn:hover {
-  background: rgba(246, 187, 86, 0.24) !important;
-}
-
 /* 5-Tier Theme-Adaptive Card Rarity (N / R / SR / SSR / UR — uses theme accent, no fixed per-skin colors!)
    Strictly deferred until landing (`:not(.revealing)`) and yields to locked/picked borders. */
 .pk-cards:not(.revealing) article[data-rarity='N'] .pk-foil-sheen {
@@ -136,6 +125,12 @@ body[data-foil='soft'] .pk-cards:not(.revealing) article[data-pass='1']:not(.pic
 }
 
 /* Low-performance degradation: strip outer blur glows, keep crisp flat borders on SSR/UR */
+html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true']):is([data-rarity='N'], [data-rarity='R']) .pk-card-front {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
+}
+html[data-perf='low'] .pk-cards:not(.revealing) article[data-locked='true'] .pk-card-front {
+  box-shadow: 0 0 0 1.5px var(--v56-border-locked);
+}
 html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SR'] .pk-card-front,
 html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='SSR'] .pk-card-front,
 html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
@@ -144,8 +139,7 @@ html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not
 html[data-perf='low'] .pk-cards:not(.revealing) article:not([data-pass='1']):not([data-locked='true'])[data-rarity='UR'] .pk-card-front {
   box-shadow: 0 0 0 2px var(--v56-accent-primary, #e0a23b);
 }
-html[data-perf='low'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='SSR'],
-html[data-perf='low'] .pk-cards:not(.revealing) article[data-pass='1']:not(.picked)[data-rarity='UR'] {
+html[data-perf='low'] body[data-theme='endfield'] .pk-cards:not(.revealing) article[data-pass='1'][data-rarity] {
   filter: none;
 }
 
@@ -1032,54 +1026,36 @@ body[data-theme]:not([data-theme='forest']) .pk-page {
   color: var(--text);
 }
 
-body[data-theme]:not([data-theme='forest']) .pk-tabs button { color: var(--muted); }
-body[data-theme]:not([data-theme='forest']) .pk-tabs button:hover,
-body[data-theme]:not([data-theme='forest']) .pk-tabs button[aria-pressed='true'] { color: var(--text); }
-
-body[data-theme]:not([data-theme='forest']) .pk-modes,
 body[data-theme]:not([data-theme='forest']) .pk-theme-bar {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
-body[data-theme]:not([data-theme='forest']) .pk-modes button,
 body[data-theme]:not([data-theme='forest']) .pk-theme-bar button {
   color: var(--text-2);
   border-radius: var(--radius-sm) !important;
 }
 
-body[data-theme]:not([data-theme='forest']) .pk-modes button[aria-pressed='true'],
 body[data-theme]:not([data-theme='forest']) .pk-theme-bar button[aria-pressed='true'] {
   background: var(--t-btn-primary, var(--blue)) !important;
   color: var(--t-accent-ink, #141414) !important;
 }
 
-/* Keep both quantity controls readable across the 720px height breakpoint. */
-body:is([data-theme='endfield'], [data-theme='rhine']) .pk-compact-size,
-body:is([data-theme='endfield'], [data-theme='rhine']) .pk-compact-size option {
-  color-scheme: light;
-}
-body[data-theme='rhine'] .pk-compact-size { --size-focus: #9a4f0a; }
-body[data-theme='apple'] .pk-compact-size { --t-input: #0e1424; }
-body[data-theme='balatro'] .pk-modes { --t-btn-primary: #b8252a; }
-
-body[data-theme]:not([data-theme='forest']) .pk-outline,
-body[data-theme]:not([data-theme='forest']) .pk-immersive-btn {
+body[data-theme]:not([data-theme='forest']) .pk-outline {
   background: var(--panel-2) !important;
   color: var(--text) !important;
   border: 1px solid var(--line) !important;
   border-radius: var(--radius-sm) !important;
 }
 
-body[data-theme]:not([data-theme='forest']) .pk-outline:hover,
-body[data-theme]:not([data-theme='forest']) .pk-immersive-btn:hover {
+body[data-theme]:not([data-theme='forest']) .pk-outline:hover {
   border-color: var(--blue) !important;
 }
 
 body[data-theme]:not([data-theme='forest']) .pk-main footer,
 body[data-theme]:not([data-theme='forest']) .pk-main footer button {
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 body[data-theme]:not([data-theme='forest']) code {
@@ -1213,13 +1189,11 @@ body[data-theme='balatro'] .game-card,
 body[data-theme='balatro'] .modal-panel,
 body[data-theme='balatro'] .drawer,
 body[data-theme='balatro'] .pk-panel,
-body[data-theme='balatro'] .pk-modes,
 body[data-theme='balatro'] .pk-theme-bar,
 body[data-theme='balatro'] .btn-primary,
 body[data-theme='balatro'] .btn-secondary,
 body[data-theme='balatro'] .pk-primary,
-body[data-theme='balatro'] .pk-outline,
-body[data-theme='balatro'] .pk-immersive-btn {
+body[data-theme='balatro'] .pk-outline {
   border: 2px solid #f7f4ec !important;
   box-shadow: 0 3px 0 #14191c;
 }
@@ -1336,7 +1310,6 @@ body[data-theme='endfield'] .sidebar .sidebar-profile {
 }
 
 body[data-theme='endfield'] .pk-sky { opacity: 0.1; }
-body[data-theme='endfield'] .pk-tabs button[aria-pressed='true']:after { background: #161616; }
 
 body[data-theme='endfield'] .pk-primary {
   background: var(--v56-accent-bg) !important;
@@ -1660,6 +1633,7 @@ html body[data-theme='rhine'][data-theme='rhine'] .pk-panel button.pk-primary:ho
   background: #332f2b;
   color: #faf7f3;
 }
+body[data-theme='endfield'] .pk-custom-draw .pk-primary:hover:enabled { --v56-accent-bg: #f0eb00; }
 html body[data-theme='rhine'][data-theme='rhine'] .pk-panel .pk-tags a {
   color: #9a4f0a;
   background: rgba(217, 122, 41, 0.12);
@@ -1851,13 +1825,13 @@ body[data-theme='rhine'] .pk-cards article {
 }
 
 body[data-theme='rhine'] .pk-info {
-  background: linear-gradient(transparent, rgba(250, 247, 243, 0.76) 44%, rgba(250, 247, 243, 0.94) 84%);
+  background: linear-gradient(transparent, rgba(250, 247, 243, .86) 24cqw, rgba(250, 247, 243, .97) 100%);
   color: #1f1d1b;
   text-shadow: none;
 }
 
 body[data-theme='rhine'] .pk-info small,
-body[data-theme='rhine'] .pk-info > span { color: #4a4640; }
+body[data-theme='rhine'] .pk-info > span { color: #34302c; }
 body[data-theme='rhine'] .pk-foot button { color: #1f1d1b; }
 
 /* Seamless Rhine alabaster sheet/drawer body, header & footer (unified #f3efe8, overrides :not(forest)) */
@@ -1925,8 +1899,7 @@ body[data-theme='apple'] .game-card,
 body[data-theme='apple'] .modal-panel,
 body[data-theme='apple'] .drawer,
 body[data-theme='apple'] .pk-panel,
-body[data-theme='apple'] .pk-theme-bar,
-body[data-theme='apple'] .pk-modes {
+body[data-theme='apple'] .pk-theme-bar {
   backdrop-filter: blur(22px) saturate(165%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 36px rgba(0, 0, 0, 0.32);
 }
@@ -1940,9 +1913,7 @@ body[data-theme='apple'] .pk-cards article {
     inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
-body[data-theme='apple'] .pk-modes,
-body[data-theme='apple'] .pk-theme-bar button,
-body[data-theme='apple'] .pk-modes button {
+body[data-theme='apple'] .pk-theme-bar button {
   border-radius: 999px !important;
 }
 
@@ -2095,7 +2066,6 @@ html body[data-theme='apple'][data-theme='apple'] .sc-body :is(button, a):focus-
   outline-offset: 2px;
 }
 
-
 /* ==========================================================================
    8. v0.5.6 HOMEPAGE STAGE, SIDEBAR POLISH, APPEARANCE POPOVER,
       CARD 5-STATE MICRO-INTERACTIONS, SHORT-VIEWPORT & LOW-PERF DEGRADATION
@@ -2132,7 +2102,7 @@ body[data-theme='prism'] {
 html[data-theme='balatro'],
 body[data-theme='balatro'] {
   --v56-accent-primary: #e04345;
-  --v56-accent-bg: linear-gradient(180deg, #e3494b 0%, #b8252a 100%);
+  --v56-accent-bg: linear-gradient(180deg, #bd3035 0%, #a51925 100%);
   --v56-accent-ink: #fffaf0;
   --v56-accent-glow: 0 6px 22px rgba(224, 67, 69, 0.38);
   --v56-sec-bg: rgba(184, 37, 42, 0.2);
@@ -2230,20 +2200,6 @@ body[data-theme='rhine'] .app-shell .sidebar .nav-badge {
 
 .pk-page header h1 {
   font-size: clamp(22px, 2vw, 28px);
-}
-
-.pk-tabs {
-  margin-bottom: 10px;
-  gap: clamp(14px, 1.8vw, 24px);
-}
-
-.pk-tabs button {
-  font-size: 14px;
-  padding: 6px 0 10px;
-}
-
-.pk-tools {
-  margin: 0 0 16px;
 }
 
 .pk-main footer {
@@ -2359,7 +2315,7 @@ body:not([data-theme='rhine']):not([data-theme='endfield']) .pk-info {
   background: linear-gradient(
     180deg,
     rgba(0, 0, 0, 0) 0%,
-    rgba(10, 12, 16, 0.68) 44%,
+    rgba(10, 12, 16, 0.82) 16cqw,
     rgba(10, 12, 16, 0.94) 100%
   );
   transition: padding-bottom 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2518,7 +2474,7 @@ body[data-theme='endfield'] .pk-cards article[data-locked='true'] {
   }
 }
 
-/* ---------- 8E. Centered Action Bar & Sole High-Sat Primary CTA ---------- */
+/* ---------- 8E. Result actions and selection state ---------- */
 .pk-decision {
   margin-top: 16px;
   display: flex;
@@ -2539,6 +2495,25 @@ body[data-theme='apple'] .pk-page .pk-primary {
   color: var(--v56-accent-ink) !important;
 }
 
+/* Settings and final actions stay legible over either paper or dark skins. Override the
+   skin's primary fill and border without dimming the text or changing size. */
+body[data-theme] .pk-page :is(.pk-panel, .pk-final) button.pk-primary:disabled {
+  --disabled-fill: #343b46;
+  --disabled-ink: #d6dee9;
+  background: var(--disabled-fill) !important;
+  color: var(--disabled-ink) !important;
+  border-color: transparent !important;
+  outline: 1px dashed currentColor;
+  outline-offset: -2px;
+  opacity: 1;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+body:is([data-theme='endfield'], [data-theme='rhine']) .pk-page :is(.pk-panel, .pk-final) button.pk-primary:disabled {
+  --disabled-fill: #e2e1db;
+  --disabled-ink: #4b4a45;
+}
+
 body[data-theme] .pk-decision .pk-primary {
   min-width: 148px;
   min-height: 42px;
@@ -2552,12 +2527,6 @@ body[data-theme] .pk-decision .pk-primary {
 
 .pk-decision .pk-primary:active:not(:disabled) {
   transform: scale(0.98);
-}
-
-.pk-decision .pk-immersive-btn {
-  min-height: 42px;
-  background: var(--v56-sec-bg) !important;
-  border: 1px solid var(--v56-sec-border) !important;
 }
 
 .pk-decision > p {
@@ -2586,18 +2555,6 @@ body[data-theme='rhine'] .pk-decision { --lock-note: #116451; }
     margin-bottom: 6px;
   }
 
-  .pk-tabs {
-    margin-bottom: 6px;
-  }
-
-  .pk-tabs button {
-    padding: 4px 0 8px;
-  }
-
-  .pk-tools {
-    margin: 0 0 10px;
-  }
-
   .pk-cards {
     grid-template-columns: repeat(var(--cols), minmax(0, clamp(160px, calc((100vh - 295px) / 1.5), 240px)));
   }
@@ -2616,8 +2573,7 @@ body[data-theme='rhine'] .pk-decision { --lock-note: #116451; }
     gap: 4px;
   }
 
-  .pk-decision .pk-primary,
-  .pk-decision .pk-immersive-btn {
+  .pk-decision .pk-primary {
     min-height: 36px;
   }
 }
@@ -2638,14 +2594,15 @@ html[data-perf='low'][data-theme='rhine'] {
 }
 
 html[data-perf='low'] .pk-horizon,
+html[data-perf='low'] .pk-art .pk-blur,
 html[data-perf='low'] .pk-foil-sheen {
   display: none !important;
 }
 
 html[data-perf='low'] .pk-appearance,
+html[data-perf='low'] .pk-panel,
 html[data-perf='low'] .pk-foot,
 html[data-perf='low'] .pk-theme-bar,
-html[data-perf='low'] .pk-modes,
 html[data-perf='low'] .sidebar,
 html[data-perf='low'] .card,
 html[data-perf='low'] .modal-panel,
@@ -2658,6 +2615,8 @@ html[data-perf='low'] .pk-cards:not(.revealing) article:focus-within {
   transform: translateY(-2px);
   transition-duration: 100ms;
 }
+html[data-perf='low'] .pk-appearance,
+html[data-perf='low'] .pk-cards article .pk-confirm-card { box-shadow: none; }
 
 /* Fit the grid to the space left by the actual toolbar and decision row. */
 .app-shell .sidebar {
@@ -2672,8 +2631,6 @@ body[data-theme] .app-shell .sidebar .nav-item.active {
   background: color-mix(in srgb, var(--v56-accent-primary) 15%, transparent);
   color: var(--text);
 }
-.pk-controls { flex: none; min-width: 0; }
-.pk-compact-size { display: none; }
 .pk-stage { container-type: size; flex: 1; min-height: 0; display: grid; align-items: center; }
 .pk-stage .pk-cards {
   --card-height: min(430px, 100cqh - 22px);
@@ -2699,16 +2656,6 @@ body[data-theme='endfield'] .pk-stage .pk-cards { --card-width: calc(var(--card-
   .pk-stage .pk-cards article .pk-foot button:first-child svg { display: none; }
   .pk-stage .pk-cards article .pk-info strong { font-size: 13px; -webkit-line-clamp: 1; }
   .pk-stage .pk-cards article .pk-confirm-card { top: 37px; right: 6px; padding: 2px 5px !important; }
-}
-@media (max-height: 720px) {
-  .pk-controls { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
-  .pk-controls .pk-tabs { flex: 1; min-width: 0; margin: 0; gap: 12px; }
-  .pk-controls .pk-tabs button { font-size: 13px; }
-  .pk-controls .pk-tools { margin: 0; gap: 6px; }
-  .pk-controls .pk-toolbar { gap: 4px; }
-  .pk-controls .pk-toolbar button { padding: 5px 7px; font-size: 12px; }
-  .pk-controls .pk-modes { display: none; }
-  .pk-controls .pk-compact-size { display: block; width: auto; padding: 5px; }
 }
 
 body[data-theme='endfield'] .app-shell .sidebar .nav-item.active { color: var(--v56-accent-primary); }

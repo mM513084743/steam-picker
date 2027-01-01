@@ -376,6 +376,24 @@ export class CoverCache {
     );
     return result;
   }
+  // NTFS file IDs can exceed Number.MAX_SAFE_INTEGER. Use one exact stamp
+  // for preview, confirmation and the final check immediately before unlink.
+  private async copyStamp(file: string, steamFile: string, size: number) {
+    if (!(await fsp.lstat(this.cacheDir)).isDirectory()) return;
+    const source = await fsp.lstat(steamFile, { bigint: true });
+    const copy = await fsp.lstat(file, { bigint: true });
+    if (
+      !source.isFile() ||
+      !copy.isFile() ||
+      copy.nlink !== 1n ||
+      copy.size !== BigInt(size) ||
+      source.size !== copy.size ||
+      (source.dev === copy.dev && source.ino === copy.ino)
+    ) return;
+    return [copy, source]
+      .map((f) => [f.dev, f.ino, f.nlink, f.size, f.mtimeNs, f.ctimeNs].join('/'))
+      .join('|');
+  }
   private async compareCopies(remove: boolean, manual: boolean) {
     const previous = this.matches;
     const matches = new Map<string, string>();
@@ -391,17 +409,8 @@ export class CoverCache {
         continue;
       }
       try {
-        const dir = await fsp.lstat(this.cacheDir);
-        const before = await fsp.lstat(file);
-        const original = await fsp.lstat(source.file);
-        if (
-          !dir.isDirectory() ||
-          !before.isFile() ||
-          before.nlink !== 1 ||
-          before.size !== size ||
-          !original.isFile() ||
-          (original.dev === before.dev && original.ino === before.ino)
-        ) {
+        const stamp = await this.copyStamp(file, source.file, size);
+        if (!stamp || (manual && previous.get(key) !== stamp)) {
           report.kept++;
           continue;
         }
@@ -410,24 +419,10 @@ export class CoverCache {
           report.kept++;
           continue;
         }
-        const stamp = [before, original]
-          .map((f) => [f.dev, f.ino, f.size, f.mtimeMs, f.ctimeMs].join('/'))
-          .join('|');
-        if (manual && previous.get(key) !== stamp) {
-          report.kept++;
-          continue;
-        }
         if (remove) {
-          const unchanged = (a: fs.Stats, b: fs.Stats) =>
-            b.isFile() &&
-            a.dev === b.dev &&
-            a.ino === b.ino &&
-            a.size === b.size &&
-            a.ctimeMs === b.ctimeMs &&
-            a.mtimeMs === b.mtimeMs;
           if (
-            !unchanged(original, await fsp.lstat(source.file)) ||
-            !unchanged(before, await fsp.lstat(file)) ||
+            !(await this.steam.canRescan(source)) ||
+            (await this.copyStamp(file, source.file, size)) !== stamp ||
             this.closed ||
             this.tasks.has(key) ||
             this.steam.source(key, true) !== source

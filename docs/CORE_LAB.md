@@ -127,11 +127,16 @@ PICKER_GROUPS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 # Windows 在独立检出完成构建后，可用 PICKER_SHELF_ONLY=1 和 PICKER_HEADLESS=1 运行同一脚本。
 PICKER_SHELF_ONLY=1 PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_STRESS=1 PICKER_SWIFTSHADER=1 npm run test:desktop
+# 固定二维「暮色」和交替切换 3D 分开测。Windows 专用显存对照保留硬件加速，见下文。
+PICKER_FX_MEMORY=2d PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_MEMORY=3d PICKER_SWIFTSHADER=1 npm run test:desktop
+# 长测延长到 60 次，记录闲置和模拟内存压力后的读数。先前超限仍返回失败。
+PICKER_FX_MEMORY=2d-diagnose PICKER_SWIFTSHADER=1 npm run test:desktop
+PICKER_FX_MEMORY=3d-diagnose PICKER_SWIFTSHADER=1 npm run test:desktop
 PICKER_FX_MEMORY=1 PICKER_LOW_MEMORY=1 npm run test:desktop
 ~~~
 
-Windows 验收在 PowerShell 中设置 `$env:PICKER_HEADLESS='1'` 可避免抢占桌面。该开关仅在提供测试图片标记和独立用户目录时对测试窗口生效。对照实验中，2.3 秒内原生隐藏窗口只调度了 7 帧，离屏窗口调度了 139 帧。为使开包动画完整运行，隐藏测试采用 Electron 离屏渲染，普通桌面启动不受影响。掌机尺寸专项会校正原生窗口的像素取整，最终按页面实测尺寸严格检查。其他安装和验收步骤见[发布文档](RELEASE.md)。
+Windows 验收在 PowerShell 中设置 `$env:PICKER_HEADLESS='1'` 可避免抢占桌面。该开关仅在提供测试图片标记和独立用户目录时对测试窗口生效。对照实验中，2.3 秒内原生隐藏窗口只调度了 7 帧，离屏窗口调度了 139 帧。为使开包动画完整运行，隐藏测试采用 Electron 离屏渲染，普通桌面启动不受影响。掌机尺寸专项会校正原生窗口的像素取整，最终按页面实测尺寸严格检查。在新开的 PowerShell 内先设离屏开关，再设 `$env:PICKER_FX_MEMORY='2d'`，执行 `npm run test:desktop`。改用 `3d`、`2d-diagnose` 和 `3d-diagnose` 分开运行。低内存对照设 `$env:PICKER_LOW_MEMORY='1'` 后复测。Windows 硬件显存对照不要启用 SwiftShader。计数器要求及上限见[回归清单](KNOWN_ISSUES.md)，安装步骤见[发布文档](RELEASE.md)。
 
 ## 交接与回退
 

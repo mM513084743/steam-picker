@@ -27,7 +27,7 @@
     }
     }
   </script>
-  <link rel="stylesheet" href="src/styles.css?v=r46-crt">
+  <link rel="stylesheet" href="src/styles.css?v=r47-edges">
 </head>
 <body>
   <h1 class="sr-only">Steam Picker 典藏全息撕包互动体验台</h1>
@@ -82,7 +82,7 @@
     <div class="stage-backdrop" aria-hidden="true">
       <img
         class="stage-backdrop-img stage-backdrop-dark"
-        src="assets/brand/stage-optical-dark.webp"
+        data-src="assets/brand/stage-optical-dark.webp"
         width="1920"
         height="1080"
         alt=""
@@ -91,7 +91,7 @@
       >
       <img
         class="stage-backdrop-img stage-backdrop-light"
-        src="assets/brand/stage-optical-light.webp"
+        data-src="assets/brand/stage-optical-light.webp"
         width="1920"
         height="1080"
         alt=""
@@ -133,9 +133,9 @@
           <div class="pouch-footer">
             <div class="pouch-foot-row">
               <span class="pack-foot left" id="footLeft">SERIES 01 // ARCHIVE</span>
-              <span class="pack-foot right" id="footRight">5 FOIL CARDS</span>
+              <span class="pack-foot right" id="footRight">STEAM PICKER</span>
             </div>
-            <span class="pack-micro-spec" id="microSpec">METALLIZED EDITION · HOLO GUARANTEED</span>
+            <span class="pack-micro-spec" id="microSpec">METALLIZED FOIL · 2:3 COLLECTOR EDITION</span>
           </div>
         </div>
 
@@ -143,7 +143,7 @@
           <i class="back-fin"></i>
           <div class="back-print-box">
             <b class="brand-mark back-mark" id="backLogo">PRISM</b>
-            <p class="back-blurb" id="backBlurb">12 Archival Sprites<br>Holo Foil or Higher Guaranteed</p>
+            <p class="back-blurb" id="backBlurb">Curated Steam Games<br>Tear Open &amp; Pick Tonight’s Game</p>
             <span class="back-spec" id="backSpec">AUTHENTIC MYLAR FOIL PACK · LOT 2026-S01</span>
           </div>
           <i class="back-barcode"></i>
@@ -157,7 +157,7 @@
           class="grab-zone"
           id="grabZone"
           type="button"
-          aria-label="补充包（含 5 张典藏卡牌）。按住顶部封口横向拖动撕开包装，或直接点击拆包。"
+          aria-label="补充包。按住顶部封口横向拖动撕开包装，或直接点击拆包。"
         ></button>
       </div>
     </div>
@@ -237,6 +237,6 @@
 
   <p class="sr-only" id="liveStatus" aria-live="polite"></p>
 
-  <script type="module" src="src/main.js?v=r44-efblur"></script>
+  <script type="module" src="src/main.js?v=r45-edges"></script>
 </body>
 </html>

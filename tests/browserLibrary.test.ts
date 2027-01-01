@@ -41,6 +41,24 @@ describe('浏览器导入个人库存', () => {
       expect(backup.ok && backup.snapshot.apps[0].playtime_unknown).toBe(true);
     } finally { db.close(); }
   });
+  it('浏览器确认归属未知或仅有共享许可的旧游戏时，补记自有授权且不虚构其他拥有者', () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      const apps = [1, 2, 3].map(appid => makeApp({
+        appid, owner_steamids: [], owned_by_me: false, owner_unknown: true, family_shared: appid !== 1,
+      }));
+      const { profileId } = db.importSnapshot(makeSnapshot(id, apps), { source:'import' });
+      const preview = browserLibrary(db, id, [1, 2]);
+      expect(preview).toMatchObject({ added:0, alsoOwned:2, before:3, total:3 });
+      expect(db.getLibrary(profileId).stats.ownerUnknown).toBe(1);
+      browserLibrary(db, id, [1, 2], preview);
+      const after = db.getLibrary(profileId).games;
+      for (const appid of [1, 2]) {
+        expect(after.find(g => g.appid === appid)).toMatchObject({ ownedByMe:true, familyOnly:false, both:false, ownerCount:1 });
+      }
+      expect(after.find(g => g.appid === 3)).toMatchObject({ familyOnly:true, ownerCount:0 });
+    } finally { db.close(); }
+  });
   it('只增加自有授权，保留未列出的游戏、其他所有者、家庭组与 API 时长', () => {
     const db = new AppDatabase(':memory:');
     try {

@@ -341,7 +341,7 @@ try {
     assert.equal(await test('enter-minimal').isVisible(), true);
     const bounds = await page.evaluate(() => {
       const rect = s => document.querySelector(s).getBoundingClientRect();
-      const heading = rect('.pk-main h1'), button = rect('.mode-shortcut'), look = rect('.pk-appearance-trigger');
+      const heading = rect('.pk-back-pool'), button = rect('.mode-shortcut'), look = rect('.pk-appearance-trigger');
       return [button.left >= heading.right - 1, button.right <= look.left + 1, rect('.pk-actions').bottom <= innerHeight + 1];
     });
     assert.deepEqual(bounds, [true,true,true], theme);

@@ -14,17 +14,86 @@ npm run verify
 
 - 在没有 Visual Studio 编译工具的 Windows x64 开发机，若 npm 对锁定的 better-sqlite3 13.2.0 误触发 node-gyp，可在新的验收目录执行 `npm.cmd ci --ignore-scripts`，再运行 `node .\node_modules\electron\install.js`。该版 SQLite 模块已附带预编译文件。此方法跳过依赖的安装脚本，仅用于本地验证。仍需用 doctor 和 verify 实测原生模块、构建与桌面功能，发布沿用上面的标准流程。
 - doctor 检查本地分支、依赖、SQLite 加载和资料一致性。工作树落后数按已有引用计算，必要时先运行 `git fetch origin`。
-- verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。单独重跑可用 `npm run docs:check`、`npm run test:desktop`。
+- verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。可单独运行 `npm run docs:check`，构建后可重跑 `npm run test:desktop`、`npm run test:minimal` 和 `npm run test:picker`。跨端核对和独立脚本导出见[工程验收](ENGINEERING.md#日常怎么验收)。
 - [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。额外的隐藏窗口、掌机尺寸与开包内存复测命令见[核心专项](CORE_LAB.md)。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
+- [v0.6.0 跨版验收](versions/v0.6.0.md#复测旧版升级)用 `npm run test:upgrade` 从实际 v0.5.9 源码创建合成档案，构建后可加 `-- --desktop` 验证窗口、重启与批次日历。此项需要旧提交，单独运行，常规浅检出的 `verify` 不包含它。安装器升级仍需在隔离的 Windows 环境实测。
 - 功能分支向 develop 提 PR，发布前由 develop 向 main 提 PR。检查名为 Windows verification。变更涉及跨端接口时使用[协作步骤](TEAM.md)。
 
 ## 2. 准备版本与本地验证
 
-1. 确认目标版本与授权。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
+1. 正式发版时确认目标版本与授权。本地候选版按下方单独步骤保留现有公开下载。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
 2. 在干净环境运行 `npm run release:prepare`。它先执行 verify，再用[打包脚本](../scripts/release.mjs)生成独立 release-auto 目录。脚本优先使用本地 release 目录的 StdUtils 1.14 源码包，否则从声明所列上游下载。SHA256 不匹配时停止，升级插件时重新核实许可与摘要。
 3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再跑一次合成档案冒烟。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
 4. 在目标 Windows 环境分别体验安装、升级、便携启动、SQLite、主题和音效。目录版测试不能证明安装及升级路径已验证。两种包默认共用个人数据，使用隔离的测试账号。
 5. 准备流程不会推送标签或公开发布。试打包时不要覆盖已有版本。
+
+### 本地候选版
+
+用三段版本号制作本地包，在最上方的更新标题中保留「开发中」和本次候选编号（如「开发中，RC2」），并注明尚未发布。README 的公开下载仍指向上一个正式版。本机运行 `npm run release:prepare`，不要设置 `PICKER_RELEASE_TAG`。输出目录名和验收记录应能区分不同候选批次。启用正式工作流前再去掉开发标记，更新三个下载地址。即使预填了新地址和正确标签，检查脚本也会拒绝带开发标记的正式打包。
+
+Windows x64 脚本分别解开安装包和便携包，逐文件比对目录版的路径、大小和 SHA-256。每个包使用独立的临时目录，校验通过或抛错后随即清理。目录版、安装包和原始测试记录保留。打包前后的核对范围包括图形运行库、SQLite 原生模块、应用与资源、项目许可、Electron 和 Chromium 声明及 StdUtils 源码。Vite 已将主界面与收藏架所用的两个 Three.js 版本编入渲染文件。第三方声明要保留两份上游许可。目录版和正式安装结果都应能在没有工程依赖的情况下独立运行。
+
+全新安装和从上一正式版覆盖升级都要验证桌面与开始菜单快捷方式、注册版本、安装文件和卸载结果。同一安装包可能在首次运行与之后复测时给出不同结果。按[已知问题 C040-1](KNOWN_ISSUES.md#问题登记)保留每次的安装包摘要、系统版本、时间、安装方式、耗时、退出码和实际缺失项。后续重试成功不抵消首次失败。只看安装器的成功退出码会漏掉部分文件未写入的情况。确认当前用户测试目录中没有其他文件，逐个核对已安装文件。和同一次构建的目录版相比，只应多出本程序的卸载器。
+
+开发版安装器另按[升级失败与恢复](#升级失败与恢复)复测。
+
+在隔离的测试环境中新开一个 PowerShell 窗口，用以下命令复测**已安装的程序**。输入本次打包的目录版路径和已安装的应用 EXE 路径。脚本创建临时档案，不调用真实游戏。便携启动器还需要单独核对解压、启动与回收。
+
+~~~powershell
+$reference = (Resolve-Path -LiteralPath (Read-Host '输入本次构建的 win-unpacked 路径')).Path
+$exe = (Resolve-Path -LiteralPath (Read-Host '输入待验收的应用 EXE 路径')).Path
+node.exe scripts/check-windows-payload.mjs --installed $reference (Split-Path -Parent $exe)
+if ($LASTEXITCODE) { throw '安装文件不完整或和本次打包有差异' }
+$env:PICKER_UPGRADE_EXE = $exe
+$env:PICKER_HEADLESS = '1'
+$env:PICKER_UPGRADE_DRAWS = '252'
+try {
+  npm.cmd run test:upgrade -- --desktop
+  if ($LASTEXITCODE) { throw '升级或重启验证未通过' }
+  $env:PICKER_LOW_MEMORY = '1'
+  $env:PICKER_NO_GPU = '1'
+  $env:PICKER_AUDIT = 'print,backs'
+  node.exe scripts/picker-smoke.mjs $exe
+  if ($LASTEXITCODE) { throw '软件渲染验证未通过' }
+} finally {
+  Remove-Item Env:PICKER_UPGRADE_EXE, Env:PICKER_HEADLESS, Env:PICKER_UPGRADE_DRAWS, Env:PICKER_LOW_MEMORY, Env:PICKER_NO_GPU, Env:PICKER_AUDIT -ErrorAction SilentlyContinue
+}
+~~~
+
+在离线沙盒里单独复测上面的二维开包时，复制同一打包提交的 `package.json`，保留 `scripts/picker-smoke.mjs`、`scripts/picker-graphics.mjs`、`scripts/picker-regressions.mjs` 的相对位置。另备 Node.js 和锁文件指定版本的 `node_modules/playwright-core`。脚本从上一级的 `package.json` 读取期望版本。缺文件导致测试中断时保留日志，补齐测试目录后用同一摘要的安装包在新沙盒重测。不要把这些测试文件放进程序安装目录或交付包。
+
+用调试端口核对便携版时，在原超时内等待本次启动生成的 `DevToolsActivePort` 可读且内容完整。临时占用、文件尚未出现、读到上次端口或写入未完成时继续等，其他读取错误保留现场。以实际读回的档案和写入结果判断迁移是否通过。
+
+### 安装缺件时保留证据
+
+1. 先记录准确时间和时区、包摘要、安装方式、退出码、具体提示和缺件清单。不要启动残缺程序。遇到恢复目录按下节处理。保持防护设置不变。
+2. 将旧版移出、临时解压、写入目标、检查和清理分开。RC1 看 `7z-out` 与安装目录，后续开发包看相邻的 `.sp-txn\new`、原目录和 `old`。对照同包成功记录及前后相邻文件，留意文件已存在但为空或摘要不符的情况。
+3. 如获准做文件跟踪，在独立测试环境中先配置 [Process Monitor](https://learn.microsoft.com/en-us/sysinternals/downloads/procmon) 再复现。只保留测试目录、相邻事务目录和本轮解压位置的文件操作。记录时间、进程、操作、结果、耗时及必要的调用栈。保留成功和失败事件，兼顾其他进程的改名或删除。结束后停止采集，原始跟踪不入库。
+4. 将操作结果与同一时刻的防护记录核对。仅凭 [NTFS 变更记录](https://learn.microsoft.com/en-us/windows/win32/fileio/change-journal-records)无法判断是谁拒绝写入。不要从等待时长、已安装的防护软件或稍后重试成功推断拦截来源。参见 [C040-3 原机对照](versions/v0.6.0.md#c040-3-原机缺件排查)。
+
+### 升级失败与恢复
+
+C040-2 开发版的 [Windows 脚本](../build/windows-installer.nsh)适用于 electron-builder 26.18.0 的 x64 内嵌 7z 安装包。保留目录选择和同目录升级的快捷方式选择。RC1 不含这项修复。
+
+1. [编译时](../scripts/installer-manifest.mjs)从将要嵌入的压缩包和卸载器生成文件名与 SHA-256 清单。用户电脑无需安装 Node.js。更新打包工具、压缩方式、程序名、安装范围或原生依赖时，核对[模板接入点](../build/nsis/hooks.nsh)、[登记字段](../build/nsis/registration.nsh)和旧版特有文件。
+2. [安装时](../build/nsis/upgrade.nsh)先保留原程序，在目标目录旁新建 `<目标>.sp-txn\new`。磁盘须能同时容纳原程序、新程序和安装临时文件。按清单[验证目录与文件](../build/nsis/payload.nsh)，缺件或内容不符时仅重试一次。另一个安装范围已有程序、目录含未知文件或链接、临时目录已存在时停止，避免误删或覆盖。
+3. 同目录升级先把原目录改名到 `<目标>.sp-txn\old`，再把已验证的新版移入原位置。更换目录时保留原目录。检查系统登记与安装后的文件，通过后才清理旧程序并更新安装包缓存。程序启动前就应完成检查。用户库、登录状态和存档不在安装器的恢复范围内。
+
+| 现场 | 处理 |
+|---|---|
+| 返回 0 | 仍须核对文件、快捷方式、卸载项、启动和重启。 |
+| 受保护的升级返回 2 | 升级未完成。核对目标目录、登记版本、旧版快捷方式、安装包缓存和卸载器。确认文件完整后用原版读取合成档案，不先手工重装。 |
+| 返回 3、意外中断或遗留恢复目录 | 不启动残缺程序，不删除或覆盖 `.sp-txn`。保留原目录、`old`、`new` 和登记信息，区分哪份是完整旧版。先解除文件占用并核对记录，再决定手工恢复。脚本不接管已有恢复目录。 |
+
+#### 在新沙盒复测恢复
+
+在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、官方 v0.5.9 安装器及本轮安装器。用已核对来源的本轮 SHA-256 替换示例参数。只在沙盒内执行。
+
+~~~powershell
+.\node.exe .\check-installer-recovery.mjs .\Steam-Picker-0.5.9-win-x64-Setup.exe .\Steam-Picker-0.6.0-win-x64-Setup.exe '本轮安装包的SHA256'
+~~~
+
+脚本在沙盒本地新建中文测试目录，先装正式版。分别在暂存的两次写入和目录切换后移走两份图形 DLL，核对实际移走次数、失败码、旧文件、卸载器、注册项、快捷方式和缓存，最后卸载测试副本。两版 DLL 摘要一致是本轮测试前提，更新 Electron 后需重新核实。故障未命中也算本轮未通过。保留输出，关闭沙盒即可丢弃本次测试目录。这个脚本不启动应用，另用隔离档案复测恢复后的启动和数据。
 
 ## 3. GitHub 手动工作流
 

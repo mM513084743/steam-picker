@@ -82,7 +82,8 @@ export function overviewOf(input: GameView[], ungrouped: Set<number> | undefined
     metric('owned', '自己拥有', g => g.ownedByMe),
     metric('family', '家庭共享（他人拥有）', g => g.familyOnly),
     metric('familyPlayable', '家庭共享可玩', g => g.familyOnly && g.playable),
-    metric('unavailable', '家庭共享受限不可玩', g => !g.playable),
+    metric('ownerUnknown', '归属未知', g => !g.ownedByMe && !g.familyOnly),
+    metric('unavailable', '家庭共享受限不可玩', g => g.familyOnly && !g.playable),
     metric('private', '自己拥有但不参与共享', g => g.ownedByMe && g.sharingExcluded),
     metric('playable','可玩',g => g.playable),
   ];

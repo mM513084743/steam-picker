@@ -19,6 +19,8 @@ export function browserLibrary(db: AppDatabase, input: unknown, raw: unknown, co
       if (!previous.owned_by_me) {
         previous.owner_steamids.push(steamid);
         previous.owned_by_me = true;
+        delete previous.owner_unknown;
+        delete previous.family_shared;
         if (!profile?.playtimeTrusted) previous.playtime_unknown = true;
         alsoOwned++;
       }

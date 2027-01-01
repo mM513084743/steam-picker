@@ -12,7 +12,7 @@ import { Modal } from './components/Modal';
 import { SnapshotImporter } from './components/SnapshotImporter';
 import { useToast } from './components/Toast';
 import { UpdateCheck } from './components/UpdateCheck';
-import { formatDate, formatPlaytime, maskSteamId } from './lib/format';
+import { formatDate, formatPlaytime, maskSteamId, ownershipLabel } from './lib/format';
 import { pinyinMatch } from './lib/minimalPinyin';
 import type { WorkspaceProps } from './FullWorkspace';
 
@@ -74,12 +74,12 @@ function GameSummary({ game, busy, open, close }: {
         <GameCover appid={game.appid} name={game.name} localOnly />
         <h2>{game.name}</h2>
         {game.nameOriginal && game.nameOriginal !== game.name && <p>{game.nameOriginal}</p>}
-        <p>{game.ownedByMe ? '自己拥有' : '家庭共享'} · {game.installed ? '已安装' : '未安装'} · {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</p>
+        <p>{ownershipLabel(game)} · {game.installed ? '已安装' : '未安装'} · {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}</p>
         {!!game.lastPlayed && <p>上次游玩 {formatDate(game.lastPlayed)}</p>}
         {tags.length > 0 && <p>{tags.join(' · ')}</p>}
         {game.note && <p>{game.note}</p>}
         <button className="lite-solid" type="button" disabled={!game.playable || busy}
-          onClick={() => open(game)}>{!game.playable ? '暂不支持共享' : game.installed ? '启动' : '安装'}</button>
+          onClick={() => open(game)}>{!game.playable ? (game.familyOnly ? '暂不支持共享' : '暂不可玩') : game.installed ? '启动' : '安装'}</button>
       </div>
     </Modal>
   );

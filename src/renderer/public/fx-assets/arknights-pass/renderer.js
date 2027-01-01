@@ -308,16 +308,18 @@ window.HKR_RENDERER = (function () {
   }
 
   // Crisp vector Steam emblem (circle + diagonal crank arm + 2 pivot joints)
-  function drawSteamLogo(ctx, cx, cy, r, color) {
+  function drawSteamLogo(ctx, cx, cy, r, color, stencilOnly = false) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
 
     // Outer broken circle feel via solid disc + carved arm (or clean stencil silhouette)
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
+    if (!stencilOnly) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Carve inner Steam crank shape using source color inverted? Use destination-out on offscreen!
     if (!tintCanvas) tintCanvas = document.createElement("canvas");
@@ -571,7 +573,7 @@ window.HKR_RENDERER = (function () {
     ctx.restore();
   }
 
-  function drawCroppedPortrait(ctx, img, clipX, clipY, clipW, clipH, frameX, frameY, frameW, frameH, portraitState) {
+  function drawCroppedPortrait(ctx, img, clipX, clipY, clipW, clipH, frameX, frameY, frameW, frameH, portraitState, screenScale) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(clipX, clipY, clipW, clipH);
@@ -587,7 +589,25 @@ window.HKR_RENDERER = (function () {
       const drawH = ih * finalScale;
       const dx = frameX + (frameW - drawW) / 2 + (portraitState.offsetX || 0) * (frameW / 100);
       const dy = frameY + (frameH - drawH) / 2 + (portraitState.offsetY || 0) * (frameH / 100);
-      ctx.drawImage(img, dx, dy, drawW, drawH);
+      let source = img;
+      if (screenScale) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        // Compare against backing pixels, not the 590 x 1180 design coordinates.
+        if (iw > drawW * screenScale * 2.2 || ih > drawH * screenScale * 2.2) {
+          const half = document.createElement("canvas");
+          half.width = Math.ceil(iw / 2);
+          half.height = Math.ceil(ih / 2);
+          const halfCtx = half.getContext("2d");
+          if (halfCtx) {
+            halfCtx.imageSmoothingEnabled = true;
+            halfCtx.imageSmoothingQuality = "high";
+            halfCtx.drawImage(img, 0, 0, half.width, half.height);
+            source = half;
+          }
+        }
+      }
+      ctx.drawImage(source, dx, dy, drawW, drawH);
     }
     ctx.restore();
   }
@@ -600,6 +620,21 @@ window.HKR_RENDERER = (function () {
       size -= 1;
     }
     return size;
+  }
+
+  // Screen-only. Once the minimum size is reached, keep the remaining text inside its column.
+  function fitScreenLine(ctx, text, maxW, startPx, minPx, weight, family) {
+    const size = fitText(ctx, text, maxW, startPx, minPx, weight, family);
+    ctx.font = `${weight} ${size}px ${family}`;
+    if (ctx.measureText(text).width <= maxW) return text;
+    const chars = Array.from(text);
+    let low = 0, high = chars.length;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (ctx.measureText(chars.slice(0, mid).join("") + "…").width <= maxW) low = mid;
+      else high = mid;
+    }
+    return chars.slice(0, low).join("") + "…";
   }
 
   function drawTechCorners(ctx, x, y, w, h, len, lw, color) {
@@ -615,10 +650,27 @@ window.HKR_RENDERER = (function () {
     ctx.restore();
   }
 
-  function drawBrandSeal(ctx, x, y, fgColor, emblemImg, keepOriginal, steamMode) {
+  function drawBrandSeal(ctx, x, y, fgColor, emblemImg, keepOriginal, steamMode, screenScale) {
     ctx.save();
     ctx.fillStyle = fgColor;
     ctx.strokeStyle = fgColor;
+
+    if (screenScale) {
+      ctx.translate(x, y);
+      ctx.scale(screenScale, screenScale);
+      chamferRectPath(ctx, 0, 6, 44, 44, 8, 0, 8, 0);
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      // The solid disc used under the translucent watermark would fill the white seal's cutouts.
+      drawSteamLogo(ctx, 22, 28, 14, fgColor, true);
+      const textWidth = (590 - 26 - x) / screenScale - 54;
+      ctx.font = `900 22px ${FONT_COND}`;
+      ctx.fillText("STEAM", 54, 27, textWidth);
+      ctx.font = `700 14px ${FONT_MONO}`;
+      ctx.fillText("PASS // 01", 54, 48, textWidth);
+      ctx.restore();
+      return;
+    }
 
     chamferRectPath(ctx, x, y + 6, 36, 36, 7, 0, 7, 0);
     ctx.lineWidth = 2;
@@ -637,6 +689,50 @@ window.HKR_RENDERER = (function () {
       ctx.fillText("光 // PASS", x + 44, y + 40);
     }
     ctx.restore();
+  }
+
+  function drawScreenPassText(ctx, state, lx, lw, rxEdge, barY, sealY, tight) {
+    const narrow = state.displayWidth < 150;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.52)";
+    ctx.shadowBlur = 3.5;
+    ctx.shadowOffsetY = 1.5;
+    ctx.fillStyle = "#FFFFFF";
+
+    const enMain = (state.codename || "HIKARI // UNIT").toUpperCase();
+    ctx.save();
+    ctx.translate(lx, 744);
+    ctx.scale(0.85, 1);
+    const title = fitScreenLine(ctx, enMain, lw / 0.85, 56, 30, "800", FONT_COND);
+    ctx.fillText(title, 0, 0);
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(lx, 761, lw, 2);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `800 ${narrow ? 24 : 20}px ${FONT_MONO}`;
+    ctx.fillText(`STEAM - ${(state.serial || "HKR-001").toUpperCase()}`, lx, tight ? 785 : 792);
+    ctx.fillStyle = "rgba(255,255,255,0.62)";
+    ctx.fillRect(lx, tight ? 792 : 804, lw, 1.8);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `800 ${narrow ? 25 : 22}px ${FONT_MONO}`;
+    const titleY = tight ? 832 : 846;
+    ctx.fillText("TITLE", lx, titleY);
+    const name = fitScreenLine(ctx, state.charName ?? "哈基米", narrow ? 350 : 365,
+      narrow ? 38 : 34, narrow ? 26 : 22, "800", FONT_SANS);
+    ctx.textAlign = "right";
+    ctx.fillText(name, rxEdge, titleY);
+    ctx.textAlign = "left";
+
+    ctx.fillRect(lx, barY, 260, 14);
+    const status = fitScreenLine(ctx, state.quote ?? "Ready to assist.", 330,
+      narrow ? 31 : 26, narrow ? 22 : 18, "700", FONT_SANS);
+    if (status) ctx.fillText(status, lx, barY + (tight ? 47 : 54));
+    const division = fitScreenLine(ctx, (state.division || "HIKARI STUDIO // PASS").toUpperCase(),
+      330, narrow ? 26 : 22, narrow ? 19 : 16, "700", FONT_SANS);
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.fillText(division, lx, barY + (tight ? 85 : 96));
+    drawBrandSeal(ctx, 396, sealY, "#FFFFFF", state.emblemImg, Boolean(state.emblemKeepOriginal), true, narrow ? 1.12 : 1);
   }
 
   function drawBadgePrintGuides(ctx, w, h, bleedPx, holeY) {
@@ -665,6 +761,7 @@ window.HKR_RENDERER = (function () {
   // ==========================================================================
   function renderArknightsPass(ctx, w, h, state, img, options) {
     const isPrint = Boolean(options && options.isPrint);
+    const screenMode = !isPrint && state.steamMode && (state.screenCompact || options?.screenMode);
     const showGuides = Boolean(options && options.showGuides);
     const bleed = isPrint ? 24 : 0; // 2mm @ 300DPI = 24px
     const scale = (w - bleed * 2) / 590;
@@ -689,7 +786,7 @@ window.HKR_RENDERER = (function () {
     ctx.clearRect(0, 0, w, h);
     ctx.save();
     ctx.translate(bleed, bleed);
-    ctx.scale(scale, scale);
+    ctx.scale(scale, screenMode ? h / 1180 : scale);
 
     if (!isPrint) {
       tracePassOuterPath(ctx);
@@ -712,7 +809,8 @@ window.HKR_RENDERER = (function () {
       -bleedL,
       552 + bleedL * 2,
       686 + bleedL * 2,
-      state.portrait
+      state.portrait,
+      screenMode ? scale : 0
     );
 
     const leftVig = ctx.createLinearGradient(0, 0, 114, 0);
@@ -766,16 +864,16 @@ window.HKR_RENDERER = (function () {
       ctx.save();
       ctx.translate(295, 685 + 247.5);
       ctx.scale(1.18, -1.18);
-      ctx.filter = "blur(26px) saturate(1.55) brightness(0.84) contrast(1.06)";
+      ctx.filter = `blur(${screenMode ? 24 : 26}px) saturate(1.55) brightness(0.84) contrast(1.06)`;
       ctx.drawImage(img, 0, ih * 0.30, iw, ih * 0.70, -340, -295, 680, 590);
       ctx.restore();
       ctx.filter = "none";
 
       // 磨砂工业亚克力压暗 + 顶部微高光线，保证亮色/暗色封面下白字与水印始终清晰
       const scrim = ctx.createLinearGradient(0, 685, 0, 1180 + bleedL);
-      scrim.addColorStop(0, "rgba(255, 255, 255, 0.16)");
-      scrim.addColorStop(0.24, "rgba(16, 18, 22, 0.24)");
-      scrim.addColorStop(1, "rgba(10, 12, 16, 0.62)");
+      scrim.addColorStop(0, screenMode ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.16)");
+      scrim.addColorStop(0.24, screenMode ? "rgba(16, 18, 22, 0.30)" : "rgba(16, 18, 22, 0.24)");
+      scrim.addColorStop(1, screenMode ? "rgba(10, 12, 16, 0.72)" : "rgba(10, 12, 16, 0.62)");
       ctx.fillStyle = scrim;
       ctx.fillRect(-bleedL, 685, 590 + bleedL * 2, 495 + bleedL);
 
@@ -906,11 +1004,31 @@ window.HKR_RENDERER = (function () {
     const lw = sm ? 510 : 456;
     const rxEdge = sm ? 550 : 570;
 
+    // The hover/focus toolbar occupies the bottom of the pass only while it is visible.
+    const availableY = screenMode ? 1180 - (state.actionInset || 0) : 1180;
+    // Below the minimum working height, fit the complete foreground above the toolbar.
+    const footerEdge = Math.max(949, availableY);
+    if (availableY < footerEdge) {
+      const fit = (availableY - 685) / (footerEdge - 685);
+      ctx.save();
+      ctx.translate(295, 685);
+      ctx.scale(fit, fit);
+      ctx.translate(-295, -685);
+    }
+    const tight = footerEdge < 1010;
+    const barY = Math.min(1018, footerEdge - (tight ? 101 : 116));
+    const sealY = Math.min(1084, footerEdge - 68);
+    if (screenMode) {
+      ctx.save();
+      const markScale = tight ? 0.44 : Math.min(1, (barY - 846) / 172);
+      ctx.translate(tight ? 344 : 318, tight ? barY + 38 : (barY + 860) / 2);
+      ctx.scale(markScale, markScale);
+    }
     drawWatermarkEmblem(
       ctx,
       state.emblem || "caster",
-      sm ? 295 : 355,
-      955,
+      screenMode ? 0 : sm ? 295 : 355,
+      screenMode ? 0 : 955,
       112,
       watermarkColor,
       fg,
@@ -918,75 +1036,89 @@ window.HKR_RENDERER = (function () {
       Boolean(state.emblemKeepOriginal),
       state.emblemKeepOriginal ? 0.30 : 0.24
     );
+    if (screenMode) ctx.restore();
 
     ctx.save();
     ctx.strokeStyle = fgSoft;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = screenMode ? 2.2 : 1.8;
     ctx.beginPath();
-    ctx.moveTo(lx, 974);
-    ctx.lineTo(lx + 137, 837);
+    if (tight) {
+      ctx.moveTo(123, 840);
+      ctx.lineTo(163, 800);
+    } else if (screenMode) {
+      const endY = Math.min(998, barY - 8);
+      ctx.moveTo(lx, endY);
+      ctx.lineTo(lx + endY - 858, 858);
+    } else {
+      ctx.moveTo(lx, 974);
+      ctx.lineTo(lx + 137, 837);
+    }
     ctx.stroke();
     ctx.restore();
 
     // 9. 核心排版区（steamMode 下全宽对称居中，带轻度清晰投影防亮尾色冲淡）
     ctx.save();
-    if (!lightBase) {
-      ctx.shadowColor = "rgba(0, 0, 0, 0.20)";
-      ctx.shadowBlur = 3;
-      ctx.shadowOffsetY = 1;
+    if (screenMode) {
+      drawScreenPassText(ctx, state, lx, lw, rxEdge, barY, sealY, tight);
+    } else {
+      if (!lightBase) {
+        ctx.shadowColor = "rgba(0, 0, 0, 0.20)";
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
+      }
+
+      const enMain = (state.codename || "HIKARI // UNIT").toUpperCase();
+      ctx.save();
+      ctx.translate(sm ? 40 : 114, 748);
+      ctx.scale(0.85, 1);
+      const enPx = fitText(ctx, enMain, (sm ? 510 : 444) / 0.85, 56, 26, "800", FONT_COND);
+      ctx.font = `800 ${enPx}px ${FONT_COND}`;
+      ctx.fillStyle = fg;
+      ctx.fillText(enMain, 0, 0);
+      ctx.restore();
+
+      ctx.fillStyle = fgSoft;
+      ctx.fillRect(lx, 761, lw, 1.5);
+
+      ctx.fillStyle = fg;
+      ctx.font = `700 12.5px ${FONT_MONO}`;
+      ctx.fillText(`${state.steamMode ? "STEAM" : "HIKARI"} - ${(state.serial || "HKR-001").toUpperCase()}`, lx, 777);
+
+      ctx.fillStyle = fgFaint;
+      ctx.fillRect(lx, 785, lw, 1.2);
+
+      ctx.fillStyle = fg;
+      ctx.font = `700 15px ${FONT_MONO}`;
+      ctx.fillText(state.steamMode ? "TITLE" : "OPERATOR", lx, 814);
+
+      const rightTitle = state.charName !== undefined ? state.charName : "哈基米";
+      const rtPx = fitText(ctx, rightTitle, 326, 26, 15, "800", FONT_SANS);
+      ctx.font = `800 ${rtPx}px ${FONT_SANS}`;
+      const rtW = ctx.measureText(rightTitle).width;
+      ctx.fillStyle = fg;
+      ctx.fillText(rightTitle, rxEdge - rtW, 816);
+
+      ctx.fillStyle = fg;
+      ctx.fillRect(lx, 1084, sm ? 280 : 241, 16);
+
+      const line1Text = state.quote !== undefined ? state.quote : "Ready to assist.";
+      const l1Px = fitText(ctx, line1Text, 328, 15.5, 11, "600", FONT_SANS);
+      ctx.fillStyle = fg;
+      ctx.font = `600 ${l1Px}px ${FONT_SANS}`;
+      if (line1Text) ctx.fillText(line1Text, lx, 1124);
+
+      const line2Text = (state.division || "HIKARI STUDIO // PASS").toUpperCase();
+      const l2Px = fitText(ctx, line2Text, 328, 13, 10, "700", FONT_SANS);
+      ctx.fillStyle = fgSoft;
+      ctx.font = `700 ${l2Px}px ${FONT_SANS}`;
+      ctx.fillText(line2Text, lx, 1145);
+
+      ctx.fillStyle = fgSoft;
+      ctx.font = `700 12px ${FONT_MONO}`;
+      ctx.fillText(state.steamMode ? "" : "@HIKARI_STUDIO", lx, 1165);
+
+      drawBrandSeal(ctx, sm ? 438 : 458, 1112, fg, state.emblemImg, Boolean(state.emblemKeepOriginal), Boolean(state.steamMode));
     }
-
-    const enMain = (state.codename || "HIKARI // UNIT").toUpperCase();
-    ctx.save();
-    ctx.translate(sm ? 40 : 114, 748);
-    ctx.scale(0.85, 1);
-    const enPx = fitText(ctx, enMain, (sm ? 510 : 444) / 0.85, 56, 26, "800", FONT_COND);
-    ctx.font = `800 ${enPx}px ${FONT_COND}`;
-    ctx.fillStyle = fg;
-    ctx.fillText(enMain, 0, 0);
-    ctx.restore();
-
-    ctx.fillStyle = fgSoft;
-    ctx.fillRect(lx, 761, lw, 1.5);
-
-    ctx.fillStyle = fg;
-    ctx.font = `700 12.5px ${FONT_MONO}`;
-    ctx.fillText(`${state.steamMode ? "STEAM" : "HIKARI"} - ${(state.serial || "HKR-001").toUpperCase()}`, lx, 777);
-
-    ctx.fillStyle = fgFaint;
-    ctx.fillRect(lx, 785, lw, 1.2);
-
-    ctx.fillStyle = fg;
-    ctx.font = `700 15px ${FONT_MONO}`;
-    ctx.fillText(state.steamMode ? "TITLE" : "OPERATOR", lx, 814);
-
-    const rightTitle = state.charName !== undefined ? state.charName : "哈基米";
-    const rtPx = fitText(ctx, rightTitle, 326, 26, 15, "800", FONT_SANS);
-    ctx.font = `800 ${rtPx}px ${FONT_SANS}`;
-    const rtW = ctx.measureText(rightTitle).width;
-    ctx.fillStyle = fg;
-    ctx.fillText(rightTitle, rxEdge - rtW, 816);
-
-    ctx.fillStyle = fg;
-    ctx.fillRect(lx, 1084, sm ? 280 : 241, 16);
-
-    const line1Text = state.quote !== undefined ? state.quote : "Ready to assist.";
-    const l1Px = fitText(ctx, line1Text, 328, 15.5, 11, "600", FONT_SANS);
-    ctx.fillStyle = fg;
-    ctx.font = `600 ${l1Px}px ${FONT_SANS}`;
-    if (line1Text) ctx.fillText(line1Text, lx, 1124);
-
-    const line2Text = (state.division || "HIKARI STUDIO // PASS").toUpperCase();
-    const l2Px = fitText(ctx, line2Text, 328, 13, 10, "700", FONT_SANS);
-    ctx.fillStyle = fgSoft;
-    ctx.font = `700 ${l2Px}px ${FONT_SANS}`;
-    ctx.fillText(line2Text, lx, 1145);
-
-    ctx.fillStyle = fgSoft;
-    ctx.font = `700 12px ${FONT_MONO}`;
-    ctx.fillText(state.steamMode ? "" : "@HIKARI_STUDIO", lx, 1165);
-
-    drawBrandSeal(ctx, sm ? 438 : 458, 1112, fg, state.emblemImg, Boolean(state.emblemKeepOriginal), Boolean(state.steamMode));
 
     // 9g. 可选可扫描真实二维码（默认关闭，开启后置于印章正上方）
     if (state.showPassQr) {
@@ -998,6 +1130,8 @@ window.HKR_RENDERER = (function () {
       ctx.restore();
     }
     ctx.restore();
+
+    if (availableY < footerEdge) ctx.restore();
 
     // 10. 电子版三孔挂槽镂空 + 轮廓描边
     if (!isPrint && state.showHole) {

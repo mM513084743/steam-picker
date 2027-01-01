@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { GameView } from '../../shared/types';
+import { ownershipLabel } from '../lib/format';
 
 export function EndfieldPassCanvas({ game, index }: { game: GameView; index: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -30,7 +31,7 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
 
     const statusLine = [
       game.installed ? '已安装' : '未安装',
-      game.ownedByMe ? '自己拥有' : '家庭共享',
+      ownershipLabel(game),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -39,6 +40,9 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
       theme,
       custom: {},
       steamMode: true,
+      screenCompact: true,
+      displayWidth: 590,
+      actionInset: 0,
       brandVertical: 'STEAM',
       charName: hasDistinctOrig ? game.name : firstTag || (game.installed ? '已安装' : '未安装'),
       codename: (hasDistinctOrig ? game.nameOriginal : game.name) || `APP ${game.appid}`,
@@ -52,24 +56,65 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
     };
 
     const img = new Image();
+    const options = { isPrint: false, showGuides: false, screenMode: true };
     let alive = true;
     const draw = () => {
       if (!alive || !img.complete || !img.naturalWidth) return;
       try {
         const ctx = canvas.getContext('2d');
-        if (!ctx || ctx.isContextLost()) return;
+        if (!ctx || ctx.isContextLost()) return showPoster();
         // A previous draw may have failed with a clip or transform still active.
         ctx.reset();
-        renderer.renderArknightsPass(ctx, canvas.width, canvas.height, passState, img, {
-          isPrint: false,
-          showGuides: false,
-        });
-        if (!ctx.isContextLost()) canvas.dataset.rendered = 'true';
+        renderer.renderArknightsPass(ctx, canvas.width, canvas.height, passState, img, options);
+        if (ctx.isContextLost()) return showPoster();
+        canvas.dataset.rendered = 'true';
       } catch {
         showPoster();
       }
     };
 
+    // The pass fills the button, but the canvas itself is hidden until its first successful draw.
+    // Observe the layout box so the flip/hover transforms never change the backing resolution.
+    const frame = canvas.parentElement ?? canvas;
+    const card = canvas.closest?.('article');
+    const actions = card?.querySelector<HTMLElement>('.pk-foot');
+    let rect = frame.getBoundingClientRect?.();
+    const resize = () => {
+      if (!alive) return;
+      const cssWidth = rect?.width && rect.height ? rect.width : 0;
+      const ratio = window.devicePixelRatio >= 1.5 ? window.devicePixelRatio : 2;
+      const width = cssWidth ? Math.max(200, Math.min(1180, Math.round(cssWidth * ratio))) : 590;
+      // Round each axis independently at fractional DPR, preserving the 1:2 layout when clamped.
+      const pixelsY = Math.round((rect?.height || 0) * ratio);
+      const height = cssWidth && Math.abs(pixelsY - width * 2) <= 1 ? pixelsY : width * 2;
+      const displayWidth = Math.round(cssWidth) || 590;
+      const actionInset = cssWidth && actions && card?.matches(':hover, :focus-within')
+        ? Math.ceil(actions.offsetHeight * 590 / cssWidth) : 0;
+      const resized = canvas.width !== width || canvas.height !== height;
+      if (!resized && passState.displayWidth === displayWidth && passState.actionInset === actionInset) return;
+      passState.displayWidth = displayWidth;
+      passState.actionInset = actionInset;
+      if (resized) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      draw();
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(([entry]) => {
+      rect = entry.contentRect;
+      resize();
+    });
+    // Moving the window between monitors can change only the device pixel ratio.
+    let resolution: MediaQueryList | undefined;
+    const watchResolution = () => {
+      resolution = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`);
+      resolution?.addEventListener('change', watchResolution, { once: true });
+      resize();
+    };
+    watchResolution();
+    observer?.observe(frame);
+    const actionEvents = ['pointerenter', 'pointerleave', 'focusin', 'focusout'];
+    actionEvents.forEach(event => card?.addEventListener(event, resize));
     canvas.addEventListener('contextlost', showPoster);
     canvas.addEventListener('contextrestored', draw);
     img.crossOrigin = 'anonymous';
@@ -84,13 +129,16 @@ export function EndfieldPassCanvas({ game, index }: { game: GameView; index: num
 
     return () => {
       alive = false;
+      observer?.disconnect();
+      actionEvents.forEach(event => card?.removeEventListener(event, resize));
+      resolution?.removeEventListener('change', watchResolution);
       img.onload = null;
       img.onerror = null;
       canvas.removeEventListener('contextlost', showPoster);
       canvas.removeEventListener('contextrestored', draw);
       showPoster();
     };
-  }, [game.appid, game.name, game.nameOriginal, game.installed, game.ownedByMe, firstTag, division, index]);
+  }, [game.appid, game.name, game.nameOriginal, game.installed, game.ownedByMe, game.familyOnly, firstTag, division, index]);
 
   return (
     <canvas

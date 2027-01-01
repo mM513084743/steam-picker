@@ -160,6 +160,50 @@ describe('终末地通行证', () => {
     return { canvas, context, draw, start };
   }
 
+  it('按布局尺寸和屏幕倍率绘制，操作栏只挪开底部印记，卸载后停止监听', () => {
+    const { canvas, draw, start } = pass();
+    const frame = { getBoundingClientRect: () => ({ width: 199.5, height: 399 }) };
+    const card = Object.assign(new EventTarget(), {
+      querySelector: () => ({ offsetHeight: 32 }), matches: vi.fn(() => false),
+    });
+    Object.assign(canvas, { parentElement: frame, closest: () => card });
+    const media = new EventTarget();
+    const matchMedia = vi.fn(() => media);
+    Object.assign(window, { devicePixelRatio: 1, matchMedia });
+    const disconnect = vi.fn();
+    let resize: (entries: { contentRect: { width: number; height: number } }[]) => void;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: typeof resize) { resize = callback; }
+      observe(target: unknown) { expect(target).toBe(frame); }
+      disconnect = disconnect;
+    });
+
+    const task = start(1);
+    task.image.load();
+    expect([canvas.width, canvas.height]).toEqual([399, 798]);
+    expect(draw.mock.lastCall![3]).toMatchObject({ displayWidth: 200, serial: '001', actionInset: 0 });
+    expect(draw.mock.lastCall![5]).toMatchObject({ screenMode: true, isPrint: false });
+    Object.assign(window, { devicePixelRatio: 1.5 });
+    media.dispatchEvent(new Event('change'));
+    expect(matchMedia).toHaveBeenLastCalledWith('(resolution: 1.5dppx)');
+    expect([canvas.width, canvas.height]).toEqual([299, 599]);
+    card.matches.mockReturnValue(true);
+    card.dispatchEvent(new Event('focusin'));
+    expect(draw.mock.lastCall![3].actionInset).toBe(95);
+    expect([canvas.width, canvas.height]).toEqual([299, 599]);
+    card.matches.mockReturnValue(false);
+    card.dispatchEvent(new Event('focusout'));
+    expect(draw.mock.lastCall![3].actionInset).toBe(0);
+    resize!([{ contentRect: { width: 900, height: 1800 } }]);
+    expect([canvas.width, canvas.height]).toEqual([1180, 2360]);
+
+    task.unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+    media.dispatchEvent(new Event('change'));
+    expect(matchMedia).toHaveBeenCalledTimes(2);
+    expect(canvas.dataset.rendered).toBeUndefined();
+  });
+
   it('慢图保持普通卡面，海报失败后横图绘制成功才替换，切图和卸载清除标记', () => {
     const { canvas, draw, start } = pass();
     const first = start(1);

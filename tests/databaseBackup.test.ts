@@ -52,6 +52,39 @@ it('exports a standalone WAL-consistent copy, then rehearses recovery away from 
   expect(fs.readdirSync(dir).some((file) => file.startsWith('.tmp-picker'))).toBe(false);
 });
 
+it('restores explicit sharing and opens older copies without inventing missing licenses', async () => {
+  const shared = makeApp({ appid: 70, owner_steamids: [], owned_by_me: false, owner_unknown: true, family_shared: true });
+  const { profileId } = app.importSnapshot(makeSnapshot(ME, [shared]), opts);
+  await app.backupTo(target);
+  const oldFile = path.join(dir, 'pre-license.db');
+  fs.copyFileSync(target, oldFile);
+  const legacy = new Database(oldFile);
+  try { legacy.exec('DROP TABLE shared_licenses'); } finally { legacy.close(); }
+  for (const file of [target, oldFile]) {
+    verifyDatabaseCopy(file, 3);
+    const restored = new AppDatabase(file);
+    try {
+      expect(restored.getLibrary(profileId).games[0]).toMatchObject({
+        ownedByMe: false, ownerCount: 0, familyOnly: file === target,
+      });
+      expect(restored.getGameDetail(profileId, 70)?.ownership).toEqual([]);
+      expect(restored.getLibrary(profileId).stats.ownerUnknown).toBe(file === target ? 0 : 1);
+    } finally { restored.close(); }
+  }
+});
+
+it('rejects a malformed optional sharing table before replacing an existing file', async () => {
+  await app.backupTo(target);
+  const malformed = new Database(target);
+  try {
+    malformed.exec('DROP TABLE shared_licenses; CREATE TABLE shared_licenses(appid INTEGER PRIMARY KEY)');
+  } finally { malformed.close(); }
+  const before = fs.readFileSync(target);
+  expect(() => verifyDatabaseCopy(target, 3)).toThrow('数据库结构不匹配');
+  await expect(app.backupTo(target)).rejects.toThrow('其他内容');
+  expect(fs.readFileSync(target)).toEqual(before);
+});
+
 it('rejects unrelated, truncated and future-version files', async () => {
   const unrelated = new Database(target);
   unrelated.pragma('user_version=3');

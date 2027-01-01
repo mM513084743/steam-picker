@@ -36,7 +36,7 @@ function matchesTags(game: GameView, filters: PickerFilters): boolean {
 
 function matchesSource(game: GameView, filters: PickerFilters): boolean {
   if (filters.source === 'owned') return game.ownedByMe;
-  if (filters.source === 'family') return !game.ownedByMe;
+  if (filters.source === 'family') return game.familyOnly;
   return true;
 }
 

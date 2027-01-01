@@ -255,7 +255,8 @@ export type Command =
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }
   | { op: 'locks'; key: string; ids: number[] }
-  | { op: 'batch'; batch: Batch; shown: number[] }
+  // When a draw also changes preferences, persist the two in a single transaction.
+  | { op: 'batch'; batch: Batch; shown: number[]; prefs?: Preferences }
   | { op: 'choose' | 'launch'; key: string; id: number };
 export const normal: Personal = { mult: 1, until: 0 };
 export function clamp(v: number, min: number, max: number) {
@@ -270,6 +271,10 @@ export function untilTime(days: number, now: number) {
 export function currentScene(p: Preferences) {
   return builtins.find((s) => s.id === p.scene) ?? p.custom.find((s) => s.id === p.scene) ?? builtins[0];
 }
+function diversityTags(game: GameView) {
+  return game.tags.slice(0, 4).map(t => t.tagid);
+}
+
 export function rankPool(
   games: GameView[],
   p: Preferences,
@@ -417,7 +422,7 @@ export function rankPool(
       if (elapsed !== null && elapsed >= 0 && elapsed < 7) apply('recent', '近期玩过');
       if (g.installed) apply('installed', '已安装');
       if (g.ownedByMe) apply('owned', '自己拥有');
-      else apply('family', '家庭共享');
+      else if (g.familyOnly) apply('family', '家庭共享');
       add('个人偏好', clamp(pref.mult, 0.25, 5));
       if (cold && p.cooling === 'reduce') apply('cool', '近期冷却');
     }
@@ -443,7 +448,7 @@ export function rankPool(
       parts,
       tier,
       share: tier === undefined ? undefined : shares[tier],
-      signature: !p.equal && p.diverse !== false ? g.tags.slice(0, 4).map((t) => t.tagid) : undefined,
+      signature: !p.equal && p.diverse !== false ? diversityTags(g) : undefined,
       reasons: [...new Set(reasons)].filter((r) => tier === undefined || !r.startsWith('符合「')).slice(0, 2),
     });
   }
@@ -499,8 +504,19 @@ function slotWeights(pool: Item[], added: Item[], penalized: boolean[]) {
   }
   return weights;
 }
-export function sample(pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random) {
+export function sample(
+  pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random,
+  games?: ReadonlyMap<number, GameView>,
+) {
   let added = previous.filter((x) => keep.has(x.id));
+  if (games) {
+    // Equal draws and older batches carry no diversity tags. Only the weighting
+    // pass needs them, even when the held game has left this round's pool.
+    added = added.map(item => {
+      const game = !item.signature && games.get(item.id);
+      return game ? { ...item, signature: diversityTags(game) } : item;
+    });
+  }
   const penalized: boolean[] = [];
   const held = new Set(added.map((x) => x.id));
   const left = pool.filter((x) => !held.has(x.id));

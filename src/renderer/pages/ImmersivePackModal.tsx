@@ -8,6 +8,7 @@ import { soundEngine } from '../fx/soundEngine.js';
 import type { Rarity } from '../../core/cardRarity';
 
 interface Props {
+  paintStage: (stage: Document) => void;
   grades: Rarity[];
   initialTheme: ThemeBundle;
   batchKey: string;
@@ -15,6 +16,7 @@ interface Props {
   sound: boolean;
   lowPerf: boolean;
   canDrawAgain: boolean;
+  drawSize: number;
   onDrawAgain: () => void;
   onLaunchGame?: (appid: number) => void;
   onOpenDetail?: (appid: number) => void;
@@ -22,7 +24,10 @@ interface Props {
 }
 
 function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
-  const rarity = ({N:'common',R:'rare',SR:'holo',SSR:'ultra',UR:'secret'} as const)[grade];
+  const [rarity, rarityMark] = ({
+    N: ['common', '◆'], R: ['rare', '◆◆'], SR: ['holo', '◆◆◆'],
+    SSR: ['ultra', '★★★'], UR: ['secret', '✦✦✦'],
+  } as const)[grade];
   return {
     id: `steam-${g.appid}`,
     appid: g.appid,
@@ -30,6 +35,7 @@ function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
     serial: String(index + 1).padStart(2, '0'),
     rarity,
     rarityLabel: grade,
+    rarityMark,
     name: g.name,
     tag: g.tags[0]?.name || (g.installed ? '已安装' : 'Steam 游戏'),
     fullArtImage: `steamcover://poster/${g.appid}`,
@@ -38,6 +44,7 @@ function mapGameToPrismCard(g: GameView, index: number, grade: Rarity) {
 }
 
 export function ImmersivePackModal({
+  paintStage,
   grades,
   initialTheme,
   batchKey,
@@ -45,6 +52,7 @@ export function ImmersivePackModal({
   sound,
   lowPerf,
   canDrawAgain,
+  drawSize,
   onDrawAgain,
   onLaunchGame,
   onOpenDetail,
@@ -67,11 +75,12 @@ export function ImmersivePackModal({
 
   useEffect(() => setZoomedAppid(null), [batchKey]);
 
+  const pack = useMemo(() => ({
+    type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain, drawSize,
+  }), [batchKey, cardPayloads, canDrawAgain, drawSize]);
   useEffect(() => {
-    frameRef.current?.contentWindow?.postMessage(
-      { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
-    );
-  }, [batchKey, cardPayloads, canDrawAgain]);
+    frameRef.current?.contentWindow?.postMessage(pack, '*');
+  }, [pack]);
 
   useEffect(() => {
     soundEngine.stopAllChannels();
@@ -86,10 +95,10 @@ export function ImmersivePackModal({
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow || !e.data || typeof e.data !== 'object') return;
       if (e.data.type === 'prism-ready') {
+        const stage = frameRef.current?.contentDocument;
+        if (stage) paintStage(stage);
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-theme', theme }, '*');
-        frameRef.current?.contentWindow?.postMessage(
-          { type: 'prism-set-cards', batchKey, cards: cardPayloads, canDrawAgain }, '*',
-        );
+        frameRef.current?.contentWindow?.postMessage(pack, '*');
         frameRef.current?.contentWindow?.postMessage({ type: 'prism-set-sound', enabled: sound }, '*');
       } else if (e.data.type === 'prism-close') {
         onClose();
@@ -118,7 +127,7 @@ export function ImmersivePackModal({
       window.removeEventListener('message', onMsg);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, onDrawAgain, batchKey, cardPayloads, canDrawAgain, sound, theme, zoomedAppid]);
+  }, [onClose, onDrawAgain, batchKey, pack, canDrawAgain, sound, theme, zoomedAppid, paintStage]);
 
   const handleSwitch = (next: ThemeBundle) => {
     if (next === theme) return;
@@ -142,7 +151,9 @@ export function ImmersivePackModal({
         title="Steam 游戏抽选器 · 沉浸开包"
       />
       <div className="pk-immersive-bar">
-        <span className="pk-immersive-tag">沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme}</span>
+        <span className="pk-immersive-tag">
+          沉浸开包 · {BUNDLE_MAP[theme]?.label ?? theme} · <span id="pk-return-hint">返回选卡后可锁卡或点「就玩这款」</span>
+        </span>
         <div className="pk-immersive-switcher" role="group" aria-label="切换沉浸开包风格">
           {THEME_BUNDLES.map((b) => (
             <button
@@ -155,7 +166,7 @@ export function ImmersivePackModal({
             </button>
           ))}
         </div>
-        <button type="button" className="pk-immersive-exit" onClick={onClose}>
+        <button type="button" className="pk-immersive-exit" aria-describedby="pk-return-hint" onClick={onClose}>
           退出沉浸 · 返回选卡（Esc）
         </button>
       </div>

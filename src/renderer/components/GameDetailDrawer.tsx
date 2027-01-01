@@ -273,9 +273,9 @@ export function GameDetailDrawer({
                     <span className="kv-val">
                       {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
                       <span className="muted small"> · 来源：{playtimeSourceLabel(game.playtimeSource)}</span>
-                      {game.playtimeSource === 'unknown' && (
+                      {game.playtimeSource === 'unknown' && game.familyOnly && game.ownerCount > 0 && (
                         <HelpTip label="家庭共享时长说明" title="为什么显示时长未知？">
-                          <p>家庭共享游戏的游玩时长暂不确定：目前只确认自己购买的游戏时长属于你本人，所以默认不参与“没玩过 / 少于 2 小时”筛选。</p>
+                          <p>无法确认这款游戏的共享时长是否属于你，默认不参与「没玩过」和「少于 2 小时」筛选。</p>
                           <p>如果确认是你自己的时长，可在「同步与设置」中开启「把家庭共享时长算作我的」。</p>
                         </HelpTip>
                       )}
@@ -308,13 +308,15 @@ export function GameDetailDrawer({
                   <div className="kv">
                     <span className="kv-key">家庭共享</span>
                     <span className="kv-val">
-                      {game.familyOnly
-                        ? game.excludeReason === 0
-                          ? '家庭共享，可正常游玩'
-                          : '只有家庭成员拥有，且该游戏暂不支持家庭共享'
-                        : game.excludeReason === 0
-                          ? '自己拥有，可参与家庭共享'
-                          : '自己拥有（不参与家庭共享，自己可正常玩）'}
+                      {!game.ownedByMe && !game.familyOnly
+                        ? '归属未知，能否游玩请以 Steam 为准'
+                        : game.familyOnly
+                          ? game.excludeReason === 0
+                            ? '家庭共享，可正常游玩'
+                            : '只有家庭成员拥有，且该游戏暂不支持家庭共享'
+                          : game.excludeReason === 0
+                            ? '自己拥有，可参与家庭共享'
+                            : '自己拥有（不参与家庭共享，自己可正常玩）'}
                     </span>
                   </div>
                   <div className="kv">
@@ -458,6 +460,7 @@ export function GameDetailDrawer({
                 </h4>
                 {detail ? (
                   <div className="owner-list">
+                    {!detail.ownership.length && <span className="muted small">暂无拥有者信息</span>}
                     {detail.ownership.map((owner) => (
                       <span key={owner.ownerSteamid} className={`owner-chip ${owner.isMe ? 'owner-me' : ''}`}>
                         {maskSteamId(owner.ownerSteamid)}

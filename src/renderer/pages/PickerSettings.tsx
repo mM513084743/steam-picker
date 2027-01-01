@@ -6,7 +6,6 @@ import {
   currentScene,
   defaults,
   emptyFilters,
-  rankPool,
   scales,
   timeTags,
   type Factor,
@@ -15,6 +14,7 @@ import {
   type Scenario,
 } from '../../core/batch';
 import type { GameView, PickerFilters, PickerMeta } from '../../shared/types';
+import { rankDrawDraft } from '../../core/pickerRound';
 import { getSceneCopy } from '../lib/sceneCopy';
 
 export function Select<T extends string>({
@@ -53,6 +53,9 @@ export function Settings({
   store,
   now,
   apply,
+  onDraw,
+  drawBusy,
+  locks,
   onTrust,
   onSync,
 }: {
@@ -63,6 +66,9 @@ export function Settings({
   store: PickState;
   now: number;
   apply: (p: Preferences) => void;
+  onDraw: (p: Preferences) => void;
+  drawBusy: boolean;
+  locks: number[];
   onTrust: () => void;
   onSync: () => void;
 }) {
@@ -70,14 +76,17 @@ export function Settings({
     [search, find] = useState(''),
     [editing, edit] = useState<Scenario | null>(null);
   const [advanced, advancedMode] = useState(false);
+  const size = p.size < 2 ? 4 : p.size;
   const f = p.filters;
   const put = (patch: Partial<Preferences>) => set({ ...p, ...patch });
   const filter = (patch: Partial<PickerFilters>) => put({ filters: { ...f, ...patch } });
   const adjust = (k: Factor, n: number) => put({ factors: { ...p.factors, [k]: n } });
   const preview = useMemo(() => {
     const config = editing ? { ...p, scene: 'preview', custom: [{ ...editing, id: 'preview' }] } : p;
-    return rankPool(games, config, store.personal, store.recent, now, store.groups);
-  }, [p, games, store, now, editing]);
+    return rankDrawDraft(games, initial, config, store, now, tab === 'weights' ? locks : []);
+  }, [p, initial, games, store, now, editing, tab, locks]);
+  const retained = preview.locks.length;
+  const dropped = locks.length - retained;
   const chosenTags = new Set([...f.tagIds, ...f.excludeTagIds]);
   const available = meta.tags.filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()));
   const active = currentScene(p);
@@ -223,7 +232,10 @@ export function Settings({
           <Labeled label="游戏来源">
             <Select
               value={f.source}
-              options={{ all: '全部来源', owned: '自己拥有', family: '仅家庭共享' }}
+              options={{
+                all: games.some(g => !g.ownedByMe && !g.familyOnly) ? '全部来源（含归属未知）' : '全部来源',
+                owned: '自己拥有', family: '仅家庭共享',
+              }}
               onChange={(source) => filter({ source })}
             />
           </Labeled>
@@ -365,6 +377,19 @@ export function Settings({
       )}
       {tab === 'weights' && (
         <>
+          <div className="pk-custom-draw">
+            <Labeled label="自定义抽卡张数（2–10 款）">
+              <select value={size} onChange={e => put({ size: Number(e.target.value) })}>
+                {Array.from({ length: 9 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n} 款</option>)}
+              </select>
+            </Labeled>
+            <button className="pk-primary" disabled={drawBusy || !preview.canAdd || retained >= size}
+              onClick={() => onDraw({ ...p, size })}>保存并抽 {size} 款</button>
+            <small>{retained >= size ? '当前已锁定 ' + retained + ' 张，可先解锁或选更多张数'
+              : !preview.canAdd ? '已没有新的候选游戏'
+              : dropped ? '有 ' + dropped + ' 款锁定的游戏不符合新条件，本次不保留。'
+              : '候选不足时只抽剩余游戏。'}</small>
+          </div>
           <Labeled label="抽卡方式">
             <Select
               value={p.equal ? 'equal' : 'smart'}

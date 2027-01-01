@@ -148,7 +148,7 @@ export function BrowserLibrary({ boot, onChanged, open = true, onCommitting }: {
       <div className="alert alert-warn">
         <div>
           <strong>目标账号 {preview.steamid} · {preview.before ? '合并到现有档案' : '创建新档案'}</strong>
-          <p>原有 {preview.before} 款，新增 {preview.added} 款，另有 {preview.alsoOwned} 款共享游戏会同时标为自己拥有。合并后共 {preview.total} 款，不会删除已有游戏。</p>
+          <p>原有 {preview.before} 款，新增 {preview.added} 款，原有游戏中有 {preview.alsoOwned} 款将补记为自己拥有。合并后共 {preview.total} 款，不会删除已有游戏。</p>
         </div>
       </div>
       <label><input type="checkbox" disabled={!!busy} checked={verified} onChange={e => verify(e.target.checked)}/> 我已核对文件和目标账号一致</label>

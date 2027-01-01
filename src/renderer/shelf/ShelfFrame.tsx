@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { sameShelf, shelfTheme, validSelection, type Focus, type HostMessage, type ShelfGroup, type ShelfStage } from './bridge';
+import { waitForShelfFrame } from './waitForShelfFrame';
 
 interface Props {
   groups: ShelfGroup[];
@@ -15,6 +16,7 @@ export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, faile
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const skin = shelfTheme(theme);
   // Changing the live skin must not navigate the iframe or recreate the GPU scene.
   const [src] = useState(() => './shelf/index.html?embed=1&skip-boot=1&' + new URLSearchParams(skin));
@@ -24,6 +26,7 @@ export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, faile
     const msg = event.data;
     if (msg.type === 'rhine-shelf-ready') setReady(true);
     if (msg.type === 'rhine-rendered') setVisible(true);
+    if (msg.type === 'rhine-shelf-waiting') setWaiting(msg.waiting === true);
     if (msg.type === 'rhine-shelf-error') failed();
     if (document.querySelector('.modal-overlay,.drawer-overlay,dialog[open]')) return;
     if (msg.type === 'rhine-key' && typeof msg.key === 'string') shortcut(msg.key);
@@ -38,8 +41,7 @@ export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, faile
   }, []);
   useEffect(() => {
     if (visible) return;
-    const timer = window.setTimeout(() => fallback(), 18000);
-    return () => window.clearTimeout(timer);
+    return waitForShelfFrame(() => fallback());
   }, [visible]);
   const published = useRef<ShelfGroup[] | null>(null);
   useEffect(() => {
@@ -59,6 +61,7 @@ export function ShelfFrame({groups, focus, stage, theme, choose, shortcut, faile
   return <>
     <iframe ref={frame} title="3D 收藏架" className="shelf-frame" src={src}
       data-ready={visible} onError={failed} />
-    {!visible && <div className="shelf-loading">正在布置收藏架…</div>}
+    {!visible && <div className="shelf-loading" role="status">正在布置收藏架…</div>}
+    {visible && waiting && <div className="shelf-waiting" role="status">正在切换 3D 画面…</div>}
   </>;
 }

@@ -104,9 +104,7 @@ $('#brandLogo').textContent = PACK_BRAND.logo;
 $('#backLogo').textContent = PACK_BRAND.logo;
 $('#tearLabel').textContent = PACK_BRAND.tearHint;
 $('#footLeft').textContent = PACK_BRAND.footerLeft;
-$('#footRight').textContent = PACK_BRAND.footerRight;
 $('#microSpec').textContent = PACK_BRAND.microSpec;
-$('#backBlurb').innerHTML = PACK_BRAND.backHeadline.replace(/\n/g, '<br>');
 $('#backSpec').textContent = PACK_BRAND.backSpec;
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -181,6 +179,7 @@ window.addEventListener('message', (e) => {
   if (data.type === 'prism-set-cards' && typeof data.batchKey === 'string' && Array.isArray(data.cards) && data.cards.length) {
     canDrawAgain = data.canDrawAgain;
     againBtn.disabled = !canDrawAgain;
+    againBtn.textContent = Number.isInteger(data.drawSize) ? `再来一包（最多 ${data.drawSize} 款）` : '再来一包';
     if (liveBatchKey === data.batchKey) return;
     liveBatchKey = data.batchKey;
     liveSteamCards = data.cards;
@@ -194,7 +193,6 @@ window.addEventListener('message', (e) => {
     delete document.documentElement.dataset.packPending;
     // The first pack must be initialized only after the parent has supplied its results.
     switchPackTheme(requestedThemeKey);
-    grabZone.setAttribute('aria-label', `卡包内有 ${liveSteamCards.length} 款游戏，点击或拖动拆包`);
     if (openedByKeyboard) grabZone.focus();
   } else if (data.type === 'prism-set-theme' && typeof data.theme === 'string') {
     requestedThemeKey = data.theme;
@@ -525,8 +523,8 @@ for (const sideSign of [-1, 1]) {
       `width:${(baseW + bulgeW).toFixed(2)}px;` +
       `top:${topInset.toFixed(2)}%;bottom:${topInset.toFixed(2)}%;` +
       `transform:translateZ(calc(var(--pack-depth)*${(Math.sin(rad) / 2).toFixed(3)}));` +
-      `clip-path:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
-      `background:color-mix(in srgb, var(--pack-color), ${mixTone});`;
+      `--gusset-clip:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
+      `--gusset-fill:color-mix(in srgb, var(--pack-color), ${mixTone});`;
 
     pack.insertBefore(el, tearFlap);
     gussetSlices.push({ el, sideSign, defaultTop: topInset });
@@ -1189,7 +1187,10 @@ function shakePackPeek() {
   }
 
   const label = isGodPack ? '欧皇全闪气息' : PEEK_RARITY_NAMES[topRarity];
-  gestureHint.textContent = `验包感应：封口透出【${label}】· 拖动顶部撕开`;
+  const grade = isEmbedMode && currentPackRoll.entries.find(({ def }) => def.rarity === topRarity)?.def.rarityLabel;
+  gestureHint.textContent = grade
+    ? `本批最高卡面等级 ${grade} · ${label}`
+    : `验包感应：封口透出【${label}】· 拖动顶部撕开`;
   gestureHint.classList.remove('hidden');
 }
 
@@ -1332,7 +1333,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<div class="ap-island"><i class="ap-orb"></i><span>SPATIAL · ${cardDef.rarityLabel}</span></div>` +
         `<div class="ap-glass-dock">` +
-        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark}</span></div>` +
+        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark ?? ''}</span></div>` +
         `<p class="ap-trait">${cardDef.trait || en}</p>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1895,6 +1896,11 @@ function syncPackGodVisual() {
 
 /* ---------- 新卡包入场与撕包事件 ---------- */
 function enterFreshPack(fallback = false) {
+  // The standalone stage and older hosts still use native backdrop images.
+  for (const img of document.querySelectorAll('img.stage-backdrop-img[data-src]')) {
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
   const id = ++mountId;
   slowFrames = 0;
   flipUntil = 0;
@@ -1914,6 +1920,13 @@ function enterFreshPack(fallback = false) {
   }
 
   currentPackRoll = generatePackRoll({ forceGod: luckArmed });
+  // The final pack can contain fewer games than the requested draw size.
+  const count = currentPackRoll.entries.length;
+  $('#footRight').textContent = PACK_BRAND.footerRight(count);
+  $('#backBlurb').replaceChildren(PACK_BRAND.backHeadline(count), document.createElement('br'), PACK_BRAND.backTagline);
+  const description = `卡包内有 ${count} 款游戏`;
+  grabZone.setAttribute('aria-label', `${description}，点击或拖动拆包`);
+  vesselCanvas?.setAttribute('aria-label', `3D ${description}，按回车或空格开盒`);
 
   pack.style.setProperty('--pack-color', currentTheme.color);
   pack.style.setProperty('--pack-highlight', currentTheme.highlight);

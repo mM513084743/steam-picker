@@ -10,9 +10,10 @@ export const PACK_BRAND = {
   seriesCode: 'CURATED · S01',
   tearHint: '◀ TEAR SEAL ⟶',
   footerLeft: 'SERIES 01 // STEAM',
-  footerRight: '3 PICK CARDS',
+  footerRight: count => `${count} PICK CARD${count === 1 ? '' : 'S'}`,
   microSpec: 'METALLIZED FOIL · 2:3 COLLECTOR EDITION',
-  backHeadline: '9 Curated Steam Games\nTear Open & Pick Tonight’s Game',
+  backHeadline: count => `${count} Curated Steam Game${count === 1 ? '' : 's'}`,
+  backTagline: 'Tear Open & Pick Tonight’s Game',
   backSpec: 'FORKED FROM PRISM-HOLO-PACK · MIT LICENSE',
 };
 
