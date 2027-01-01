@@ -95,31 +95,39 @@ C040-2 开发版的 [Windows 脚本](../build/windows-installer.nsh)适用于 el
 
 #### 在新沙盒复测恢复
 
-**以下恢复与成功升级命令复现的是 C049 的 v0.6.0 → v0.6.1。** 当前脚本按摘要识别 v0.5.9 和 v0.6.0 两种旧包，`--upgrade` 只接受 v0.6.0。下次以 v0.6.1 作为旧版时，先按[正式附件](versions/v0.6.1.md#正式附件)核对来源、摘要、安装文件数和新旧清单差异，更新并验证脚本中的基线、旧文件检查及场景前提。仅替换命令里的版本号会被脚本拒绝。
+C052 按**旧版正式安装器的 SHA-256** 选择场景。版本号相同的本地重打包不能代替正式附件。先核对来源和[正式版记录](versions/README.md)，再用[恢复脚本](../scripts/check-installer-recovery.mjs)实测。每行的文件数均另加卸载器。
 
-在全新的 Windows Sandbox x64 中使用默认账户，关闭联网，输入文件夹只读。准备 Node.js 26 x64、[复测脚本](../scripts/check-installer-recovery.mjs)、v0.6.0 正式安装器及 v0.6.1 安装器。用核过来源的 v0.6.1 安装器 SHA-256 替换示例参数。只在沙盒内执行。
+| 旧版 Windows x64 安装器 | 文件数 | 可用场景 |
+|---|---:|---|
+| [v0.6.1](versions/v0.6.1.md#正式附件) | 138 | 本轮升级起点。失败恢复、同路径、改路径和缺件修复 |
+| [v0.6.0](versions/v0.6.0.md#正式附件和验收结果) | 149 | 同上，另含 11 个旧版专有文件。复现 C049 时用它升级至 v0.6.1 |
+| [v0.5.9](versions/v0.5.9.md) | 140 | 仅失败恢复 |
+
+v0.6.0、v0.6.1 全新安装后还会核对整份文件清单的摘要。增加基线时，先解开已核验的正式安装器内的 `app-64.7z`。按上面 11 项清单的算法对**全部解出文件**的相对路径和 SHA-256 排序并计算摘要，不计 NSIS 另写的卸载器。对照新旧文件差异，确认旧版独有文件的处理、额外文件保护、缺件修复与故障注入仍适用。更新脚本和[专项测试](../tests/windowsInstaller.test.ts)，再用新沙盒验证。
+
+每项使用全新的 Windows Sandbox x64，默认账户，关闭联网。只读映射准备好的输入目录，复制到沙盒本地后执行。准备 Node.js 26 x64、`scripts/check-installer-recovery.mjs`、旧版正式安装器和不同的新版安装器。以下示例将新版副本命名为 `candidate.exe`，用独立核实的新版 SHA-256 替换占位符。
 
 ~~~powershell
-.\node.exe .\check-installer-recovery.mjs .\Steam-Picker-0.6.0-win-x64-Setup.exe .\Steam-Picker-0.6.1-win-x64-Setup.exe '本轮安装包的SHA256'
+.\node.exe .\scripts\check-installer-recovery.mjs .\Steam-Picker-0.6.1-win-x64-Setup.exe .\candidate.exe '本轮安装包的SHA256'
 ~~~
 
-脚本在沙盒本地新建中文测试目录，先装正式版。分别在暂存的两次写入和目录切换后移走两份图形 DLL，核对实际移走次数、失败码、旧文件、卸载器、注册项、快捷方式和缓存，最后卸载测试副本。两版 DLL 摘要一致是本轮测试前提，更新 Electron 后需重新核实。故障未命中也算本轮未通过。保留输出，关闭沙盒即可丢弃本次测试目录。这个脚本不启动应用，另用隔离档案复测恢复后的启动和数据。
+脚本先在中文路径安装旧版，再分别模拟暂存时连续两次缺件、目录切换后缺件。两版的 `d3dcompiler_47.dll` 和 `vulkan-1.dll` 必须各自摘要相同，更新 Electron 后先重新核实。两次失败均应返回 2，移走次数分别为每份 DLL 两次、一次。未命中故障不能算通过。确认原文件、卸载器、注册项、快捷方式及缓存与升级前一致，最后卸载测试副本。保留输出后关闭沙盒。
 
 #### 在新沙盒复测成功升级
 
-每个场景分别开一个新的离线沙盒，仍用只读输入。保留 Node.js、两个安装包，另按仓库相对路径放入 `package.json`、[恢复脚本](../scripts/check-installer-recovery.mjs)和[文件核对脚本](../scripts/check-windows-payload.mjs)。`package.json` 取自本轮打包提交，两份脚本取自同一验收提交。准备同一次构建的 `win-unpacked`。若只有发布附件，用已核对来源与摘要的本轮安装包，先解出内嵌的 `app-64.7z`，再完整解到空的 `win-unpacked` 目录。不要用本地候选版对照正式包。
+每个场景重新开一个离线沙盒。除上面的输入，另按仓库相对路径放入 `package.json` 和[文件核对脚本](../scripts/check-windows-payload.mjs)。`package.json` 取自新版打包提交，两份脚本取自同一验收提交。准备同一次构建的 `win-unpacked`。若只有正式附件，从已核对来源及摘要的新版安装器解出 `app-64.7z`，再完整解到空的 `win-unpacked` 目录。
 
 ~~~powershell
-.\node.exe .\scripts\check-installer-recovery.mjs .\Steam-Picker-0.6.0-win-x64-Setup.exe .\Steam-Picker-0.6.1-win-x64-Setup.exe '本轮安装包的SHA256' --upgrade same --reference .\win-unpacked
+.\node.exe .\scripts\check-installer-recovery.mjs .\Steam-Picker-0.6.1-win-x64-Setup.exe .\candidate.exe '本轮安装包的SHA256' --upgrade same --reference .\win-unpacked
 ~~~
 
 | `--upgrade` | 各用一个新沙盒 |
 |---|---|
-| `same` | 依次改写旧版更新配置、加入额外文件、加入指向测试目录的链接。每次应返回 2 且完整保留现场。还原测试改动后同目录升级应成功。 |
+| `same` | v0.6.1 临时放入与 v0.6.0 完全一致的更新配置，v0.6.0 则改写原配置。再分别加入额外文件和目录链接。每次应返回 2 且保留现场。撤回测试改动后同目录升级应成功。 |
 | `move` | 改到另一个中文目录，核对原目录已清理，登记、卸载和快捷方式均指向新位置。 |
-| `repair` | 移走旧版更新配置和两份图形 DLL，确认仍能升级并补齐新版运行文件。 |
+| `repair` | 两版均移走两份图形 DLL。仅 v0.6.0 另移走原更新配置。升级后两份 DLL 应补齐。 |
 
-三项都要求新版安装目录与参照逐文件一致，另有卸载器。检查旧版独有的 11 项、临时目录、系统登记、两个快捷方式、安装包缓存及卸载结果。脚本只验证安装行为，档案与旧批次的读取另用合成库核对。默认不传这两个选项时仍执行上面的失败恢复测试。
+新版必须与参考目录逐文件一致，另有卸载器。检查 v0.6.0 独有的更新配置和 SQLite 构建目录没有残留，核对新旧路径旁的 `.sp-txn`、系统登记、两个快捷方式、安装包缓存和卸载结果。此脚本不启动应用。恢复后的启动、档案和旧批次读取另用合成库核对。
 
 ## 3. GitHub 手动工作流
 
