@@ -841,6 +841,8 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
   mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
   expect(await run(grant)).toEqual(blank);
+  const changes = ()=>db.raw().prepare('SELECT total_changes()').pluck().get();
+  const original = changes();
   const data = await run(grant);
   expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',personal:false,
     connected:false,created:expect.any(Number),games:2}]);
@@ -866,6 +868,9 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   for (let i=0;i<4;i++) await run({...grant,label:'测试'+i});
   await expect(run(grant)).rejects.toThrow(/最多/);
   expect(await run({op:'disable'})).toEqual({...blank,message:expect.stringContaining('均已失效')});
+  await run({...grant,personal:true});
+  await run({op:'disable'});
+  expect(changes()).toBe(original);
 });
 
 it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{

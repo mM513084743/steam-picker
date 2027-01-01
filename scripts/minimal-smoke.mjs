@@ -56,6 +56,7 @@ const shoot = async name => {
 async function start() {
   app = await _electron.launch({
     executablePath: target.executablePath, cwd: root, env,
+    ...(target.packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
     args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
       ...graphicsArgs(env), ...(target.packaged ? [] : [root])],
   });

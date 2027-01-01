@@ -77,6 +77,7 @@ export const IPC = {
 } as const;
 
 export const EVENTS = {
+  assistantReset: 'event:assistant-reset',
   priceProgress: 'event:price-progress',
   tagSyncProgress: 'event:tag-sync-progress',
   steamStatus: 'event:steam-status',

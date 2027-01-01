@@ -53,9 +53,33 @@ describe('desktop assistant snapshots',()=>{
     expect(reader.call(scope,'inventory_summary',{}).isError).toBe(true);
     expect(reader.log()).toEqual([]);
   });
+  it('applies the saved same-batch diversity setting to the simulated draw',()=>{
+    const {scope} = fixture();
+    const tags = (ids:number[])=>ids.map((tagid,i)=>({tagid,rank:i+1,name:'标签'+tagid,weight:1}));
+    const games = [makeGame({appid:1,tags:tags([10,20])}),makeGame({appid:2,tags:tags([10,20])}),
+      makeGame({appid:3,tags:tags([30,40])})];
+    const draw = (diverse:boolean)=>{
+      const pick = {prefs:{...defaults(),diverse},personal:{},recent:{}};
+      const session = new ReadOnlySession({games,groups:[],now,pick},scope,true);
+      return JSON.parse(session.call(scope,'simulate_draw',{count:2,seed:1,fields:['appid']}).content[0].text).rows;
+    };
+    expect(draw(false)).toEqual([{appid:1},{appid:2}]);
+    expect(draw(true)).toEqual([{appid:1},{appid:3}]);
+  });
+  it('requires explicit personal fields and distinguishes family sharing from unknown ownership',()=>{
+    const {scope} = fixture();
+    const games = [makeGame({appid:1,nameOriginal:'Foo/Bar'}),
+      makeGame({appid:2,ownedByMe:false,familyOnly:true}),makeGame({appid:3,ownedByMe:false,familyOnly:false})];
+    const session = new ReadOnlySession({games,groups:[],now},scope,true);
+    const rows = (args:object)=>JSON.parse(session.call(scope,'filter_games',args).content[0].text).rows;
+    expect(rows({})[0]).toEqual({appid:1,name:'Foo/Bar',tags:[]});
+    expect(rows({fields:['owned']})).toEqual([{owned:true},{owned:false},{owned:null}]);
+    expect(rows({fields:['appid'],owned:true})).toEqual([{appid:1}]);
+    expect(rows({fields:['appid'],owned:false})).toEqual([{appid:2}]);
+  });
   it('suppresses identifiers, credentials and paths in imported catalog strings and untrusted aliases',()=>{
     const {scope} = fixture();
-    const raw = [ME,'C:\\Users\\fixture\\data','file:///home/fixture/save','/home/fixture/archive',
+    const raw = [ME,'/home/fixture','/fixture','~/fixture','路径 /fixture','"/fixture"','路径：/fixture','C:\\Users\\fixture\\data','file:///home/fixture/save','/home/fixture/archive',
       'https://test.invalid/a','token=fixture','Cookie: fixture','Bearer fixture','a+fixture@b.invalid',
       'x'.repeat(32),'\\\\fixture\\data','~/fixture/path','sessionid=fixture','password=fixture'];
     const games = raw.map((value,i)=>makeGame({appid:i+1,nameOriginal:value,note:'private fixture',

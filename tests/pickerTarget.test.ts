@@ -11,10 +11,11 @@ const version: string = require('../package.json').version;
 const profile = 'temporary-profile';
 
 function instance(changes = {}) {
-  const identity = { exe: process.execPath, userData: profile, version, isPackaged: true, ...changes };
+  const identity = { noSandbox:false, exe: process.execPath, userData: profile, version, isPackaged: true, ...changes };
   const app = {
     getPath: (key: 'exe' | 'userData') => identity[key],
     getVersion: () => identity.version,
+    commandLine: {hasSwitch:(name:string)=>name==='no-sandbox' && identity.noSandbox},
     isPackaged: identity.isPackaged,
   };
   return { evaluate: (fn: (ctx: { app: typeof app }) => unknown) => fn({ app }) };
@@ -43,6 +44,8 @@ it('启动和重启分别核对运行文件、打包状态、版本和隔离档�
     .rejects.toThrow(/desktop version/);
   await expect(verifyDesktopTarget(instance({ userData: 'other' }), target, profile))
     .rejects.toThrow(/disposable test profile/);
+  if (process.platform==='linux')
+    await expect(verifyDesktopTarget(instance({noSandbox:true}),target,profile)).rejects.toThrow(/Chromium sandbox/);
 });
 
 it.each([

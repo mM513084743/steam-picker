@@ -14,7 +14,7 @@ const privateFilter = {
   installed: { type: 'boolean', description: '含尚未装完的本地游戏' },
   fullyInstalled: { type: 'boolean', description: '仅完整安装' },
   unplayed: { type: 'boolean' },
-  owned: { type: 'boolean' },
+  owned: { type: 'boolean', description: 'true 为本人拥有，false 为仅家庭共享，归属未知两者均不匹配' },
   group: integer(1, Number.MAX_SAFE_INTEGER),
 };
 const tools = [
@@ -51,6 +51,7 @@ export function toolList(personal: boolean) {
     type: 'array',
     minItems: 1,
     uniqueItems: true,
+    description:'选择游戏字段。默认返回编号、原名、标签，洞察另带理由，磁盘列表默认返回编号、原名和字节数。',
     items: { type: 'string', enum: personal ? [...baseFields, ...personalFields] : baseFields },
   };
   const filter = personal ? { ...basic, ...privateFilter } : basic;
@@ -134,7 +135,7 @@ type Answer = { content: [{ type: 'text'; text: string }]; isError?: true };
 function safeName(raw: string) {
   if (typeof raw !== 'string') return '';
   const s = raw.slice(0,512).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').normalize('NFKC');
-  if (/(?:[a-z]:[/\\]|\\\\|(?:^|[\s"'=(~])\/[^/\s]+\/|[a-z]+:\/\/|file:\/|steamlogin|sessionid|(?:cookie|pass(?:word|wd)?|(?:api[_ -]?)?key|token|secret|authorization)\s*[:=]|bearer\s|[^\s@]+@[^\s@]+\.)/i.test(s))
+  if (/(?:[a-z]:[/\\]|\\\\|(?:^|[\s"'=(~:「【])\/[^/\s]|[a-z]+:\/\/|file:\/|steamlogin|sessionid|(?:cookie|pass(?:word|wd)?|(?:api[_ -]?)?key|token|secret|authorization)\s*[:=]|bearer\s|[^\s@]+@[^\s@]+\.)/i.test(s))
     return '…';
   return s.replace(/\d{17,}|[a-z0-9_-]{32,}/gi,'…').slice(0,128).replace(/[\ud800-\udbff]$/,'');
 }
@@ -145,7 +146,7 @@ function simulation(data:NonNullable<LibraryData['pick']>) {
   const current = libraryPreferences(data.prefs);
   const prefs: Preferences = {
     ...libraryPreferences(null),
-    equal:current.equal,scoreBonus:current.scoreBonus,factors:current.factors,
+    equal:current.equal,diverse:current.diverse,scoreBonus:current.scoreBonus,factors:current.factors,
     cooling:current.cooling,days:current.days,trigger:current.trigger,
     votes:current.votes?.any ? {any:current.votes.any} : undefined,
   };

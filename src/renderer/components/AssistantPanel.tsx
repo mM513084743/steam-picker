@@ -35,8 +35,13 @@ export function AssistantPanel({profile}:{profile:number}) {
     finally { if (n===seq.current) setBusy(false); }
   }
   useEffect(()=>{
+    const unsubscribe = getApi().onAssistantReset(()=>{
+      ++seq.current;
+      setData({clients:[],log:[]});
+      setLabel('');setPersonal(false);setBusy(false);setError('');
+    });
     void run({op:'status'});
-    return ()=>{++seq.current;};
+    return ()=>{++seq.current;unsubscribe();};
   },[profile]);
   const count = data.clients.length;
   return <div className="assistant-controls" data-testid="assistant-panel">

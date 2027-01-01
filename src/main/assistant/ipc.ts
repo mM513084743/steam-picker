@@ -2,7 +2,7 @@ import { app, clipboard, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isGameLike } from '../../core/picker';
-import { IPC } from '../../shared/channels';
+import { EVENTS, IPC } from '../../shared/channels';
 import type { AssistantAction, AssistantClient, AssistantLog, AssistantStatus } from '../../shared/assistant';
 import type { AppContext } from '../context';
 import { readProfileGroups } from '../groups';
@@ -25,7 +25,15 @@ export function registerAssistantIpc(ctx:AppContext) {
     clients.clear();
   };
   const reset = () => {disable();calls.length=0;};
-  db.onProfileInvalidated(reset);
+  db.onProfileInvalidated(()=>{
+    const visible = clients.size>0 || calls.length>0 || busy;
+    reset();
+    // A same-profile resync does not necessarily remount the settings view.
+    // Never expose a profile identifier or let a closing window abort a sync.
+    if (visible) {
+      try { ctx.emit(EVENTS.assistantReset,null); } catch { /* window already closed */ }
+    }
+  });
   const status = ():AssistantStatus => {
     const list:AssistantClient[] = [];
     for (const [id,{grant,...view}] of clients) {

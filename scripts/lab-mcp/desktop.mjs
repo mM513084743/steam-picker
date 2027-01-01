@@ -89,7 +89,13 @@ try {
   };
   const test = id=>w.getByTestId(id);
   const active = ()=>w.evaluate(async()=>(await window.steamPicker.getBootstrap()).activeProfileId);
-  const load = id=>w.evaluate(id=>window.steamPicker.batchCommand(id,{op:'load'}),id);
+  const load = id=>w.evaluate(async id=>{
+    const api = window.steamPicker;
+    const state = await api.batchCommand(id,{op:'load'});
+    const groups = await api.groups(id,{op:'list'});
+    const {games} = await api.getLibrary();
+    return {state,groups,games:games.map(g=>[g.appid,g.blacklisted,g.completed,g.playtimeMinutes,g.lastPlayed])};
+  },id);
   const manage = (id,action)=>w.evaluate(([id,cmd])=>window.steamPicker.assistant(id,cmd),[id,action]);
   const importGames = text=>w.evaluate(s=>window.steamPicker.importSnapshot(s),text);
   await test('mode-full').click({timeout:25000});
@@ -186,13 +192,25 @@ try {
   await manage(id,{op:'copy',id:fresh.clients[0].id});
   const renewed = await takeConfig();
   const endRenewed = closed(await connect(renewed));
-  await importGames(snapshot('76561197960265730',5));
+  await button('刷新状态').click();
+  await panel.getByText('已授权 1 个客户端').waitFor();
+  await importGames(snapshot('76561197960265729',1025));
   await endRenewed;
+  assert.equal(await active(),id);
+  await panel.getByText('已关闭',{exact:true}).waitFor();
+  assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
+  await assert.rejects(connect(renewed));
+  const last = await manage(id,{op:'grant',label:'原档案',personal:false});
+  await manage(id,{op:'copy',id:last.clients[0].id});
+  const old = await takeConfig();
+  const endOld = closed(await connect(old));
+  await importGames(snapshot('76561197960265730',5));
+  await endOld;
   const other = await active();
   assert(other && other!==id);
   await assert.rejects(manage(id,{op:'status'}));
   assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
-  await assert.rejects(connect(renewed));
+  await assert.rejects(connect(old));
   async function grantOther() {
     const state = await manage(other,{op:'grant',personal:false,label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});
@@ -209,7 +227,7 @@ try {
   await app.close();
   app = null;
   await endLast;
-  console.log('PASS library import, profile switch and app exit terminate stdio connections');
+  console.log('PASS same-profile reset and UI, library import, profile switch and app exit terminate stdio connections');
 } finally {
   await Promise.allSettled(clients.map(client=>client.close()));
   if (app) await app.close();

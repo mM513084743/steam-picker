@@ -72,6 +72,7 @@ async function help(name, patterns, capture, keyboard = false) {
 async function start() {
   app = await _electron.launch({
     executablePath:target.executablePath, cwd:root, env, timeout:30000,
+    ...(target.packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
     args:[...graphicsArgs(env), '--force-device-scale-factor=1', '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding', ...(target.packaged ? [] : [root])],
   });

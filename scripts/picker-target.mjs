@@ -21,10 +21,13 @@ export async function verifyDesktopTarget(instance, target, profile) {
   const actual = await instance.evaluate(({ app }) => ({
     executable: app.getPath('exe'), packaged: app.isPackaged,
     version: app.getVersion(), profile: app.getPath('userData'),
+    noSandbox: app.commandLine.hasSwitch('no-sandbox'),
   }));
   assert.equal(actual.profile, profile, 'Expected the disposable test profile');
   assert.equal(actual.packaged, target.packaged, 'Unexpected desktop packaging mode');
   assert.equal(actual.version, require('../package.json').version, 'Unexpected desktop version');
+  if (target.packaged && process.platform === 'linux')
+    assert.equal(actual.noSandbox, false, 'Linux package verification requires the Chromium sandbox');
   // Windows can report the same executable with different casing or a resolved junction.
   const real = fs.realpathSync.native;
   assert.equal(path.relative(real(target.executablePath), real(actual.executable)), '', 'Unexpected desktop executable');

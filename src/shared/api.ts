@@ -79,6 +79,7 @@ export interface SteamPickerApi extends DiagnosticApi {
   draw(filters: PickerFilters, options: PickerOptions): Promise<DrawResult>;
   getHistory(): Promise<DrawHistoryItem[]>;
 
+  onAssistantReset(listener: () => void): () => void;
   assistant(profile: number, action: import('./assistant').AssistantAction): Promise<import('./assistant').AssistantStatus>;
   party(profile: number, action: import('./party').PartyAction): Promise<import('./party').PartyResult>;
   prices(profile: number, action: import('./value').PriceAction): Promise<import('./value').PriceReport|null>;
