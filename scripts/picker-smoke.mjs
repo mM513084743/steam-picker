@@ -190,7 +190,7 @@ async function boot() {
     globalThis.fetch = async (url) => {
       if(String(url).includes('GetItems')){
         const {ids}=JSON.parse(new URL(url).searchParams.get('input_json'));
-        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:appid===383870?[22,23,30]:[22,30]}}))}});
+        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:appid===383870?[22,23,30,36]:appid===413150?[22,30,38,44]:[22,30]}}))}});
       }
       return new Response(null,{status:404});
     };
@@ -1135,7 +1135,7 @@ async function checkOverview() {
       return Response.json({ response: { store_items: ids.map(({appid}) => ({
         appid, type:0, success:1, visible:true, tagids:[1,2,3,4,5,6].filter(tag => appid % tag === 0),
         basic_info:{developers:[], publishers:[]},
-        categories:{feature_categoryids: appid === 383870 ? [23] : [22]},
+        categories:{feature_categoryids: appid === 383870 ? [23,36] : appid === 413150 ? [22,38,44] : [22]},
       })) }});
     };
   });
@@ -1286,8 +1286,103 @@ async function checkOverview() {
   }
   console.log('PASS local save grants and state gate');
   await checkPrices();
+  await checkParty(focusOn);
   await test('library-tab-overview').click();
   console.log('PASS library overview, exploration and cloud checks');
+}
+
+async function checkParty(focusOn) {
+  const test = key=>w.getByTestId(key);
+  const file = path.join(dir,'联机清单.json');
+  const alternate = path.join(dir,'另一份清单.json');
+  const saved = async()=>w.evaluate(async()=>{
+    const api = window.steamPicker;
+    return (await api.party((await api.getBootstrap()).activeProfile.id,{op:'load'})).squad;
+  });
+  await app.evaluate(({dialog},file)=>{
+    globalThis.partyMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,save:dialog.showSaveDialog};
+    dialog.showOpenDialog = async()=>({canceled:false,filePaths:[globalThis.partyFixture ?? file]});
+    dialog.showSaveDialog = async()=>({canceled:false,filePath:file});
+    dialog.showMessageBox = async(_win,opts)=>({response:opts.defaultId===0 && opts.cancelId===0 ? 1 : 0});
+  },file);
+  try {
+    await test('tools-party').click();
+    const panel = test('party-tool');
+    const button = name=>panel.getByRole('button',{name,exact:true});
+    await button('制作我的清单').click();
+    const out = test('party-export');
+    assert.ok(await out.getByRole('button',{name:'预览清单'}).isDisabled());
+    await w.getByLabel('搜索要分享的游戏').fill('413150');
+    await out.getByRole('checkbox',{name:/星露谷物语/}).check();
+    await w.getByLabel('搜索要分享的游戏').fill('383870');
+    await out.getByRole('checkbox',{name:/看火人/}).check();
+    await out.getByRole('button',{name:'预览清单'}).click();
+    assert.equal(await out.locator('tbody tr').count(),2);
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-preview');
+    await out.getByRole('button',{name:'导出 JSON'}).click();
+    await panel.getByRole('status').filter({hasText:'清单已保存'}).waitFor();
+    const share = JSON.parse(fs.readFileSync(file,'utf8'));
+    assert.deepEqual(share,{format:'pickdeck-party-1',date:share.date,games:[{appid:413150},{appid:383870}]});
+    const add = async name=>{
+      await w.getByLabel('好友的本地称呼').fill(name);
+      await button('导入好友清单').click();
+      await panel.getByRole('checkbox',{name}).waitFor();
+    };
+    await add('队友甲');
+    await test('party-count').filter({hasText:/匹配 2 款/}).waitFor();
+    fs.writeFileSync(alternate,JSON.stringify({...share,games:[{appid:413150,minutes:0}]}));
+    await app.evaluate((_,file)=>{ globalThis.partyFixture = file; },alternate);
+    await add('队友乙');
+    assert.equal(await saved(),undefined);
+    await test('party-count').filter({hasText:/匹配 1 款/}).waitFor();
+    const condition = w.getByLabel('联机条件');
+    await condition.selectOption('fresh');
+    await test('party-count').filter({hasText:/匹配 0 款/}).waitFor();
+    await condition.selectOption('oneShort');
+    await panel.locator('tbody').getByText('队友乙').waitFor();
+    assert.equal(await test('party-draw').count(),0);
+    await condition.selectOption('all');
+    await w.getByLabel('联机玩法').selectOption('coop');
+    await test('party-count').filter({hasText:/可抽 1 款/}).waitFor();
+    await button('保存小队').click();
+    await panel.getByRole('status').filter({hasText:'已保存到当前档案'}).waitFor();
+    assert.equal((await saved()).members.length,2);
+    await test('tools-value').click();
+    await test('tools-party').click();
+    await test('party-count').filter({hasText:/可抽 1 款/}).waitFor();
+    assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
+    await w.getByLabel('搜索联机游戏').fill('413150');
+    assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-match');
+    for (const immersive of [false,true]) {
+      const id = immersive ? 'party-immersive' : 'party-draw';
+      const before = (await load()).history.length;
+      await test(id).click();
+      if (immersive) await immersiveExit().waitFor({timeout:12000});
+      else await waitForBatch(1);
+      const history = (await load()).history;
+      assert.equal(history.length,before+1);
+      assert.deepEqual(history[0].items.map(g=>g.id),[413150]);
+      if (immersive) await immersiveExit().click();
+      await test('return-library').click();
+      await focusOn(id);
+      assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
+      assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
+    }
+    await button('清空小队').click();
+    await panel.getByRole('status').filter({hasText:'已清空小队'}).waitFor();
+    assert.equal(await saved(),undefined);
+    console.log('PASS local party selection, shared scope, saved squad and both draws');
+  } finally {
+    await app.evaluate(({dialog})=>{
+      const old = globalThis.partyMocks;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      dialog.showSaveDialog = old.save;
+      delete globalThis.partyMocks;
+      delete globalThis.partyFixture;
+    });
+  }
 }
 
 async function checkPrices() {

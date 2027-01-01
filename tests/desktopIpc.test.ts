@@ -10,6 +10,8 @@ import { DiagnosticJournal } from '../src/main/diagnostics';
 import { diagnosticIndex } from '../src/main/diagnosticProfiles';
 import { offerStartupReport, watchWindowStartup } from '../src/main/diagnosticIpc';
 import { EventEmitter } from 'node:events';
+import { shareSelected } from '../src/core/party';
+import { localDay } from '../src/core/cardRarity';
 import { registerIpc } from '../src/main/ipc';
 import { SettingsService } from '../src/main/settings';
 import { SteamSession } from '../src/main/steamSession';
@@ -108,6 +110,74 @@ function mainEvent() {
   ctx.getMainWindow = () => win as any;
   return {sender,senderFrame:sender.mainFrame};
 }
+
+it('联机导出在两次确认后重新核对内容，禁止未授权字段、换档和覆盖已有文件',async()=>{
+  const event = mainEvent();
+  const run = (cmd:object, from:unknown=event)=>mock.handlers.get(IPC.party)!(from,profileId,cmd);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-party-export-'));
+  const file = path.join(dir,'联机.json');
+  try {
+    const preview = shareSelected(db.getLibrary(profileId).games,[101],localDay(new Date()));
+    const cmd = {op:'export',preview,minutes:false,installed:false};
+    await expect(run(cmd,{...event,senderFrame:{}})).rejects.toThrow(/主窗口/);
+    for (const games of [[{appid:101,minutes:200}],[{appid:101,note:'private'}],[{appid:201}],[]])
+      await expect(run({...cmd,preview:{...preview,games}})).rejects.toThrow();
+    await expect(run({...cmd,installed:true})).rejects.toThrow(/扫描/);
+    expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+    mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
+    await run(cmd);
+    expect(mock.dialog.showSaveDialog).not.toHaveBeenCalled();
+    mock.dialog.showSaveDialog.mockResolvedValue({canceled:false,filePath:file});
+    expect(await run(cmd)).toEqual({exported:true});
+    expect(JSON.parse(fs.readFileSync(file,'utf8'))).toEqual({format:'pickdeck-party-1',date:preview.date,games:[{appid:101}]});
+    fs.writeFileSync(file,'unchanged');
+    await expect(run(cmd)).rejects.toThrow(/已存在/);
+    expect(fs.readFileSync(file,'utf8')).toBe('unchanged');
+    mock.dialog.showSaveDialog.mockImplementationOnce(async()=>{
+      db.importSnapshot(snapshot(OTHER,101),{source:'test'}); db.setActiveProfile(profileId);
+      return {canceled:false,filePath:path.join(dir,'other.json')};
+    });
+    await expect(run(cmd)).rejects.toThrow(/档案/);
+    expect(fs.readdirSync(dir)).toEqual(['联机.json']);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+it('好友清单隔离于库存和其他档案，只有确认后才持久化或清空，删档时级联移除',async()=>{
+  const event = mainEvent();
+  const run = (op:string,extra:object={},profile=profileId)=>mock.handlers.get(IPC.party)!(event,profile,{op,...extra});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-party-import-'));
+  const file = path.join(dir,'联机.json');
+  const list = {format:'pickdeck-party-1',date:'2026-12-31',games:[{appid:100},{appid:900,minutes:60}]};
+  const member = {label:'队友甲',list,active:true};
+  const squad = {mode:'coop',ownership:'all',members:[member]};
+  try {
+    mock.dialog.showOpenDialog.mockResolvedValue({canceled:false,filePaths:[file]});
+    fs.writeFileSync(file,JSON.stringify({...list,steamid:ME}));
+    await expect(run('import')).rejects.toThrow(/字段/);
+    fs.writeFileSync(file,JSON.stringify(list));
+    expect(await run('import')).toEqual({list});
+    expect(await run('load')).toEqual({});
+    expect(db.getLibrary(profileId).games.map(g=>g.appid)).toEqual([100,101]);
+    await expect(run('save',{squad:{...squad,members:[{...member,path:'private'}]}})).rejects.toThrow();
+    mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
+    expect(await run('save',{squad})).toEqual({});
+    expect(await run('load')).toEqual({});
+    expect(await run('save',{squad})).toEqual({saved:true});
+    const other = db.importSnapshot(snapshot(OTHER,102),{source:'test'}).profileId;
+    await expect(run('load')).rejects.toThrow(/档案/);
+    expect(await run('load',{},other)).toEqual({});
+    db.setActiveProfile(profileId);
+    expect(await run('load')).toEqual({squad,saved:true});
+    expect(await run('clear')).toEqual({saved:false});
+    expect(await run('load')).toEqual({});
+    await run('save',{squad});
+    db.deleteProfile(profileId);
+    expect(db.raw().prepare('SELECT * FROM party_squads').all()).toEqual([]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file,'utf8')).toBe(JSON.stringify(list));
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
 
 it('估值限制主窗口、本人编号和确认范围，取消、缺价或错误保留旧结果，换档清空缓存', async () => {
   const event = mainEvent();

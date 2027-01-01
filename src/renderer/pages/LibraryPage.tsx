@@ -352,7 +352,13 @@ export function LibraryPage({
       </header>
       {tab === 'tools' ? (
         <Suspense fallback={<div className="xp-state" role="status">正在打开工具箱…</div>}>
-          <LibraryTools library={library} onOpen={onOpenGame} />
+          <LibraryTools key={profile} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
+            onDraw={(games,immersive,label)=>{
+              if (suspended || !pick || !drawSummary(games,pick,now).drawable) return;
+              focus.current = document.activeElement as HTMLElement;
+              setPick(null);
+              onDraw({profile,ids:games.map(g=>g.appid),immersive,label});
+            }} />
         </Suspense>
       ) : tab === 'explore' ? (
         <ExplorationReport profile={profile} games={scoped} ready={scopeReady} failed={groups.failed}

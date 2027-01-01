@@ -62,3 +62,14 @@
 .tool-table :is(td,th):first-child { text-align: left; width: 50%; }
 .tool-table .tool-link { font-weight: 500; }
 .tool-table tr:hover { background: var(--t-hover, var(--bg-2)); }
+
+.party-picks { display: grid; grid-template-columns: repeat(auto-fit,minmax(290px,1fr)); gap: 8px; }
+.party-picks label {
+  display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+.party-picks label:has(input:checked) { border-color: var(--blue); background: var(--bg-2); }
+.tool-stack input[type="checkbox"] { accent-color: var(--blue); vertical-align: middle; }
+.tool-stack h2 svg { vertical-align: -3px; margin-right: 3px; }
+.party-table :is(td,th):first-child { width: 44%; }
+.party-table :is(td,th):nth-child(2) { width: 36%; text-align: left; }

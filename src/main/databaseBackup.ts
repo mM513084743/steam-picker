@@ -14,6 +14,7 @@ const pickerSchema = [
   ['games', ['profile_id', 'appid'], ['name_schinese', 'rt_playtime_raw', 'playtime_source']],
   ['ownership', ['profile_id', 'appid', 'owner_steamid'], ['is_me']],
   ['shared_licenses', ['profile_id', 'appid'], []],
+  ['party_squads', ['profile_id'], ['payload']],
   ['cloud_checks', ['profile_id', 'appid'], ['value', 'checked_at']],
   ['aliases', ['id'], ['profile_id', 'appid', 'name_zh', 'is_display']],
   ['user_state', ['profile_id', 'appid'], ['blacklisted', 'custom_tags']],
@@ -31,7 +32,7 @@ function requirePickerTables(db: Database.Database) {
   for (const [name, primary, required] of pickerSchema) {
     // Older v3 copies lack some additive tables. If present, it must be a real
     // table keyed by profile and app, not a view or a partial replacement.
-    if ((name === 'shared_licenses' || name === 'cloud_checks') && !db.prepare('SELECT 1 FROM sqlite_schema WHERE name=? COLLATE NOCASE').get(name)) continue;
+    if ((name === 'shared_licenses' || name === 'cloud_checks' || name === 'party_squads') && !db.prepare('SELECT 1 FROM sqlite_schema WHERE name=? COLLATE NOCASE').get(name)) continue;
     if (!table.get(name)) throw Error('数据库表不匹配');
     const rows = columns.all(name) as { name: string; pk: number }[];
     const keys = rows.filter((c) => c.pk).sort((a, b) => a.pk - b.pk);

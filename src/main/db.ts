@@ -127,6 +127,8 @@ export class AppDatabase {
         day TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY (profile_id,day))`);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
+      this.db.exec(`CREATE TABLE IF NOT EXISTS party_squads (
+        profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, payload TEXT NOT NULL)`);
       this.db.exec(`CREATE TABLE IF NOT EXISTS cloud_checks (
         profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
         appid INTEGER NOT NULL, value TEXT NOT NULL CHECK(value IN ('yes','no')),
