@@ -392,6 +392,15 @@ describe('callUm', () => {
 describe('runFamilyExport', () => {
   const fixedNow = () => new Date('2026-12-17T00:00:00.000Z');
 
+  it('网关没有返回拥有者时保留未知标志，不增加共享统计', async () => {
+    const { fetchImpl } = makeFetch(ctx => ctx.isGroup
+      ? bin(groupBytes('900001', SAMPLE_MEMBERS))
+      : bin(sharedBytes([...SAMPLE_APPS, { appid: 789, owners: [], name: 'Unknown' }], 'fixed64')));
+    const { report } = await runFamilyExport({ fetchImpl, steamId: ME, now: fixedNow, retryDelayMs: 0 });
+    expect(report.apps.at(-1)).toMatchObject({ owner_unknown: true, owned_by_me: false, owner_steamids: [] });
+    expect(report.summary).toMatchObject({ total_apps: 4, family_only: 2, owner_unknown: 1, playable_family_only: 1 });
+  });
+
   it('完整导出：fixed64 编码、汇总统计、生成快照', async () => {
     const { fetchImpl } = happyFetch();
     const result = await runFamilyExport({ fetchImpl, steamId: ME, now: fixedNow, retryDelayMs: 0 });
@@ -510,7 +519,7 @@ describe('describeGatewayError', () => {
   it('把错误码翻译成中文提示', () => {
     expect(describeGatewayError(new GatewayError('network', 'x')).message).toMatch(/无法连接 Steam 商店/);
     expect(describeGatewayError(new GatewayError('session_expired', 'x')).message).toMatch(/重新登录/);
-    expect(describeGatewayError(new GatewayError('no_family_group', 'x')).message).toMatch(/没有 Steam 家庭组/);
+    expect(describeGatewayError(new GatewayError('no_family_group', 'x')).message).toMatch(/没有 Steam 家庭/);
     expect(describeGatewayError(new GatewayError('empty_library', 'x')).message).toMatch(/没有返回共享游戏/);
     expect(describeGatewayError(new GatewayError('parse', '坏数据')).message).toMatch(/坏数据/);
     expect(describeGatewayError(new Error('boom'))).toEqual({ code: 'unknown', message: '同步失败：boom' });

@@ -72,8 +72,8 @@
     #9c8aff 20%,
     #ff75a8 25%
   );
-  --holo-glitter: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='156' height='156'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.82' seed='11' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 14 0 0 0 -8.5'/></filter><rect width='156' height='156' filter='url(%23n)'/></svg>");
-  --stage-noise: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='2' stitchTiles='stitch'/></filter><rect width='180' height='180' filter='url(%23g)'/></svg>");
+  --holo-glitter: url("./holo-glitter.png");
+  --stage-noise: url("./stage-noise.png");
 }
 
 /* 白昼建筑光学玻璃展台（SimpleMkt 亮色主题） */
@@ -626,6 +626,15 @@ html[data-studio-light="day"] .stage-backdrop-light {
   position: absolute;
 }
 
+/* 在侧片内部裁切。直接裁切随卡包旋转的侧片，会让 Chromium 为每片保留独立的遮罩图层。 */
+.gusset-slice::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--gusset-clip);
+  background: var(--gusset-fill);
+}
+
 /* ---------- 袋口彩虹喷流 ---------- */
 .jet-anchor {
   position: absolute;
@@ -1112,6 +1121,15 @@ html[data-studio-light="day"] .stage-backdrop-light {
     inset 0 0 0 2px rgba(255, 232, 168, 0.14),
     0 24px 42px -14px rgba(0, 0, 0, 0.68);
   transition: box-shadow 0.28s var(--ease-out), border-color 0.28s var(--ease-out);
+}
+
+/* ImmersivePackModal maps the drawn UR to secret. Other packs keep their own backs. */
+html:is([data-pack-theme="forest"], [data-pack-theme="prism"]) .card-back {
+  background-image: url("../../card-back-compass.webp");
+  background-size: 100% 100%;
+}
+html:is([data-pack-theme="forest"], [data-pack-theme="prism"]) .card.rarity-secret .card-back {
+  background-image: url("../../card-back-emperor.webp"), url("../../card-back-compass.webp");
 }
 
 .card-back-guilloche,
@@ -2276,6 +2294,7 @@ html[data-pack-theme="prism"] {
 }
 
 html[data-pack-theme="endfield"] {
+  --stage-bg: #eaeae5;
   --emblem-a: #fffd9e;
   --emblem-b: #fffa00;
   --emblem-c: #b8b000;
@@ -2324,7 +2343,13 @@ html[data-pack-theme="endfield"] .action-btn {
   border: 1px solid #161616 !important;
 }
 
+/* The Rhine and Apple pouches appear only when the 3D box is unavailable.
+   Use gradients alone: blurring the background on every moving strip can
+   stall software compositing before the cards finish dealing. */
 /* ---------- 3. RHINE LAB (Alabaster Frosted Optical Sleeve + Amber Seal) ---------- */
+html[data-pack-theme="rhine"] {
+  --stage-bg: #eae5e1;
+}
 html[data-pack-theme="rhine"] .stage {
   background: radial-gradient(ellipse at 50% 42%, #f4efe9 0%, #eae5e1 62%, #ddd5cc 100%);
 }
@@ -2334,7 +2359,6 @@ html[data-pack-theme="rhine"] .stage-backdrop {
 html[data-pack-theme="rhine"] .pouch-face {
   background:
     linear-gradient(155deg, rgba(255, 253, 250, 0.72), rgba(232, 224, 216, 0.56)) !important;
-  backdrop-filter: blur(18px) saturate(1.1);
   border: 1px solid rgba(31, 29, 27, 0.24) !important;
   color: #1f1d1b !important;
 }
@@ -2385,7 +2409,6 @@ html[data-pack-theme="apple"] .pouch-face {
   border-radius: 26px !important;
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.24), rgba(125, 211, 252, 0.12) 45%, rgba(192, 132, 252, 0.18) 100%) !important;
-  backdrop-filter: blur(22px) saturate(185%);
   border: 1.5px solid rgba(255, 255, 255, 0.36) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 26px 64px rgba(0, 0, 0, 0.45) !important;
 }
@@ -3068,7 +3091,13 @@ html[data-pack-theme="apple"] .action-btn {
   pointer-events: none;
 }
 
-/* When using a real 3D physical vessel, hide the 2D foil booster pouch, tear flap, blur aura & shadow cleanly */
+/* When using a real 3D physical vessel, or waiting for initial embed cards, hide the unpositioned 2D pouch cleanly */
+html[data-pack-waiting="1"] #pack,
+html[data-pack-waiting="1"] #tearFlap,
+html[data-pack-waiting="1"] #grabZone,
+html[data-pack-waiting="1"] #jetAnchor,
+html[data-pack-waiting="1"] #packAura,
+html[data-pack-waiting="1"] #groundShadow,
 html[data-vessel3d="1"] #pack,
 html[data-vessel3d="1"] #tearFlap,
 html[data-vessel3d="1"] #grabZone,
@@ -3098,3 +3127,10 @@ html[data-pack-pending="1"] :is(#pack, #shakeBtn),
 html[data-embed="1"] .console-dock:not(:has(#actionDock button:not([hidden]))) {
   display: none;
 }
+
+/* Folded strips use a small metallic gradient instead of repeating the entire pouch material. */
+.strip-segment .pouch-face.front {
+  background: linear-gradient(110deg, var(--pack-shadow), var(--pack-color) 30%, var(--pack-highlight) 60%, var(--pack-color));
+}
+.strip-segment .pouch-face::before,
+.strip-segment .pouch-face::after { display: none; }

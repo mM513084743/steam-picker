@@ -46,10 +46,19 @@ export function createSoundController(initialMuted) {
 
       const reverb = ctx.createConvolver();
       const wet = ctx.createGain();
-      wet.gain.value = 0.3;
+      wet.gain.value = 0.12;
       master.gain.value = muted ? 0 : 0.78;
 
-      master.connect(compressor).connect(ctx.destination);
+      const cut = ctx.createBiquadFilter();
+      cut.type = 'highpass';
+      cut.frequency.value = 145;
+      cut.Q.value = 0.7;
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3200;
+      presence.Q.value = 0.8;
+      presence.gain.value = 1.6;
+      master.connect(cut).connect(presence).connect(compressor).connect(ctx.destination);
       reverb.connect(wet).connect(master);
 
       const buildBuffer = (channels, seconds, filler) => {
@@ -73,7 +82,7 @@ export function createSoundController(initialMuted) {
         }
       });
 
-      reverb.buffer = buildBuffer(2, 0.85, (data) => {
+      reverb.buffer = buildBuffer(2, 0.38, (data) => {
         let lp = 0;
         for (let i = 0; i < data.length; i++) {
           const u = i / data.length;

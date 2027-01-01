@@ -19,6 +19,8 @@ export function browserLibrary(db: AppDatabase, input: unknown, raw: unknown, co
       if (!previous.owned_by_me) {
         previous.owner_steamids.push(steamid);
         previous.owned_by_me = true;
+        delete previous.owner_unknown;
+        delete previous.family_shared;
         if (!profile?.playtimeTrusted) previous.playtime_unknown = true;
         alsoOwned++;
       }
@@ -30,14 +32,14 @@ export function browserLibrary(db: AppDatabase, input: unknown, raw: unknown, co
       playtime_unknown: true, app_type: 0,
     });
   }
-  if (apps.size > MAX_APPS) throw Error('合并后应用数量超过快照上限，未导入。');
+  if (apps.size > MAX_APPS) throw Error('合并后游戏数量超过上限，未导入。');
   const result = { steamid, before, added: apps.size - before, alsoOwned, total: apps.size };
   if (confirm === undefined) return result;
   const preview = confirm as BrowserPreview;
   if (!preview || Object.keys(result).some(key => {
     const k = key as keyof BrowserPreview;
     return result[k] !== preview[k];
-  })) throw Error('库存已变化，请重新预览后确认。');
+  })) throw Error('游戏库已变化，请重新预览后确认。');
   db.importSnapshot({
     export_kind: 'browser_owned', steamid, generated_at: new Date().toISOString(),
     family_groupid: profile?.familyGroupId ?? '', family_name: profile?.familyName ?? '',

@@ -21,12 +21,23 @@ if (fs.existsSync(local)) fs.copyFileSync(local, archive);
 else run('curl.exe', ['--fail','--location','--retry','3','--proto','=https','--output',archive,url]);
 assert.equal(digest(archive), 'c5e3b1a66219bc9564c2ccc1702691327eecf044ad33404ac268d725d22dca49');
 const notices = 'THIRD-PARTY-NOTICES.txt';
-assert.ok(fs.readFileSync(notices,'utf8').includes(url));
+const noticeText = fs.readFileSync(notices,'utf8').replaceAll('\r\n','\n');
+assert.ok(noticeText.includes(url));
+// Vite bundles two independent Three.js releases, including an alias for the shelf.
+for (const name of ['three', 'three-shelf']) {
+  const dir = path.join('node_modules', name);
+  const version = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+  const license = fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8').replaceAll('\r\n','\n').trim();
+  assert.ok(noticeText.includes('Three.js ' + version) && license && noticeText.includes(license),
+    'Missing Three.js ' + version + ' notice in ' + notices);
+}
 assert.ok(fs.readFileSync('LICENSE','utf8').includes('PolyForm Noncommercial'));
 const names = ['Setup', 'Portable'].map(kind => 'Steam-Picker-' + version + '-win-x64-' + kind + '.exe');
 const config = path.join(out,'builder.json');
 fs.writeFileSync(config, JSON.stringify({
   ...build, directories:{...build.directories, output:out},
+  // Only this Windows x64 target can omit the other native prebuilds.
+  files:[...build.files, '!node_modules/better-sqlite3/prebuilds/{darwin-*,linux-*,linuxmusl-*,win32-arm64}.node'],
   electronDist:path.dirname(require('electron')),
   nsis:{...build.nsis, artifactName:names[0]}, portable:{artifactName:names[1]},
   extraFiles:[notices, 'LICENSE', {from:archive,to:source}],
@@ -38,16 +49,23 @@ for (const [from, to] of [[archive,source],[notices,notices],['LICENSE','LICENSE
   assert.equal(digest(path.join(app,to)), digest(from), to);
 }
 const zip = path.resolve('node_modules/electron-winstaller/vendor/7z-x64.exe');
-const checks = [productName + '.exe', 'resources/app.asar', source, notices, 'LICENSE'];
+const sqlite = 'resources/app.asar.unpacked/node_modules/better-sqlite3/prebuilds';
+assert.deepEqual(fs.readdirSync(path.join(app,sqlite)).filter(file => file.endsWith('.node')), ['win32-x64.node']);
+const binding = sqlite + '/win32-x64.node';
+assert.equal(digest(path.join(app,binding)), digest('node_modules/better-sqlite3/prebuilds/win32-x64.node'));
+const checks = [productName + '.exe', 'resources/app.asar', binding, source, notices, 'LICENSE',
+  'LICENSE.electron.txt', 'LICENSES.chromium.html'];
+for (const file of checks) assert.ok(fs.statSync(path.join(app,file)).size > 0, file);
 const sums = [];
 for (const name of names) {
   const exe = path.join(out,name);
-  const dir = exe + '.check';
+  // A complete check unpacks over 500 MB per package, even on a failed comparison.
+  using scratch = fs.mkdtempDisposableSync(path.join(fs.realpathSync(out), 'payload-check-'));
+  const dir = scratch.path;
   run(zip, ['e',exe,'-o'+dir,'-r','app-64.7z','-y'], 'pipe');
-  run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+dir,'-y', ...checks], 'pipe');
-  for (const file of checks) {
-    assert.equal(digest(path.join(dir,file)),digest(path.join(app,file)),name+' '+file);
-  }
+  const unpacked = path.join(dir, 'payload');
+  run(zip, ['x',path.join(dir,'app-64.7z'),'-o'+unpacked,'-y'], 'pipe');
+  run(process.execPath, ['scripts/check-windows-payload.mjs', app, unpacked]);
   sums.push(digest(exe)+'  '+name);
 }
 run(process.execPath,['scripts/picker-smoke.mjs',path.join(app,productName + '.exe')]);

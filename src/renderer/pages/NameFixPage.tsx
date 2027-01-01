@@ -20,6 +20,7 @@ import type {
   NameSourceId,
 } from '../../shared/types';
 import { cleanError, getApi } from '../api';
+import { HelpTip } from '../components/HelpTip';
 import { useToast } from '../components/Toast';
 import { aliasSourceLabel, formatPlaytime } from '../lib/format';
 
@@ -34,11 +35,11 @@ const SOURCE_LABELS: Record<NameSourceId, string> = {
 const ALL_SOURCES: NameSourceId[] = ['xiaoheihe', 'bangumi', 'wikidata'];
 
 const DECISION_LABELS: Record<NameGapGame['decision'], string> = {
-  consensus: '多源共识',
-  single: '单源候选',
+  consensus: '多个来源一致',
+  single: '单一来源候选',
   conflict: '译名冲突',
   unresolved: '无中文候选',
-  unprobed: '未抓取',
+  unprobed: '未查询',
 };
 
 const DECISION_CLASS: Record<NameGapGame['decision'], string> = {
@@ -50,12 +51,12 @@ const DECISION_CLASS: Record<NameGapGame['decision'], string> = {
 };
 
 const FILTERS: { id: FilterId; label: string }[] = [
-  { id: 'all', label: '全部缺口' },
+  { id: 'all', label: '全部缺少中文名' },
   { id: 'pending', label: '待确认' },
-  { id: 'consensus', label: '多源共识' },
+  { id: 'consensus', label: '多个来源一致' },
   { id: 'conflict', label: '译名冲突' },
   { id: 'unresolved', label: '无候选' },
-  { id: 'unprobed', label: '未抓取' },
+  { id: 'unprobed', label: '未查询' },
 ];
 
 interface Props {
@@ -172,11 +173,11 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
     setProbing(true);
     try {
       const res = await api.probeNames({ appids, sources, force });
-      if (!res.ok) notify(res.error ?? '抓取失败', 'error');
+      if (!res.ok) notify(res.error ?? '查询失败', 'error');
       else if (res.blockedSources.length > 0) {
-        notify(`抓取完成，但 ${res.blockedSources.map((s) => SOURCE_LABELS[s]).join('、')} 已被限流停用`, 'error');
+        notify(`查询完成，但 ${res.blockedSources.map((s) => SOURCE_LABELS[s]).join('、')} 访问太频繁，本轮已停用`, 'error');
       } else {
-        notify(`抓取完成：${res.probed} 款，命中 ${res.hits} 款`, 'success');
+        notify(`查询完成：${res.probed} 款，找到 ${res.hits} 款`, 'success');
       }
       await load();
       onChanged();
@@ -271,20 +272,23 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
     <div className="page-scroll name-page" data-testid="name-page">
       <div className="page-head">
         <div>
-          <h1>中文名补全</h1>
-          <div className="page-sub">
-            对缺少中文显示名的游戏，从公开接口抓取社区译名候选。<strong>候选永远不会自动写入</strong>——只有你逐条确认后才会成为别名，且不会覆盖手动别名与 Steam 官方简中名。
-          </div>
+          <h1>
+            中文名补全
+            <HelpTip label="中文名补全说明与隐私" title="中文名补全说明">
+              <p>对缺少中文名的游戏，从公开接口查找社区译名候选。<strong>候选永远不会自动写入</strong>——只有你逐条确认后才会成为别名，且不会覆盖手动别名与 Steam 官方中文名。</p>
+              <p>隐私：请求只携带 AppID 与游戏原名，不发送 SteamID、Steam 家庭、游戏库清单或任何账号凭据；结果缓存在本机数据库。</p>
+            </HelpTip>
+          </h1>
         </div>
         <div className="head-stats">
           <span className="chip">
-            缺口 <strong>{summary?.gapTotal ?? '—'}</strong>
+            缺少中文名 <strong>{summary?.gapTotal ?? '—'}</strong>
           </span>
           <span className="chip">
             待确认 <strong>{summary?.pendingApps ?? '—'}</strong>
           </span>
           <span className="chip">
-            多源共识 <strong>{summary?.consensusApps ?? '—'}</strong>
+            多个来源一致 <strong>{summary?.consensusApps ?? '—'}</strong>
           </span>
           <span className="chip">
             冲突 <strong>{summary?.conflictApps ?? '—'}</strong>
@@ -298,7 +302,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
       <div className="card name-toolbar">
         <div className="name-toolbar-row">
           <div className="row gap-8">
-            <span className="muted small">抓取来源</span>
+            <span className="muted small">查询来源</span>
             {ALL_SOURCES.map((id) => (
               <button
                 key={id}
@@ -321,7 +325,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
               disabled={probing || (summary?.gapTotal ?? 0) === 0}
             >
               {probing ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-              {probing ? '抓取中…' : '抓取全部缺口'}
+              {probing ? '查询中……' : '查询全部缺少中文名的游戏'}
             </button>
             <button
               type="button"
@@ -329,9 +333,9 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
               data-testid="name-probe-refresh"
               onClick={() => void startProbe(undefined, true)}
               disabled={probing || (summary?.gapTotal ?? 0) === 0}
-              title="忽略本地缓存重新抓取（请求量更大，可能触发限流）"
+              title="忽略本地缓存重新查询（请求量更大，可能访问太频繁）"
             >
-              <RefreshCw size={15} /> 强制重抓
+              <RefreshCw size={15} /> 强制重新查询
             </button>
             {probing && (
               <button type="button" className="btn btn-ghost" onClick={() => void api.cancelNameProbe()}>
@@ -350,9 +354,9 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
               data-testid="name-batch-accept"
               onClick={() => void batchAccept()}
               disabled={batchBusy || batchAcceptable.length === 0}
-              title="只采用「多源共识且为默认显示名」的候选"
+              title="只采用「多个来源一致且为默认显示名」的候选"
             >
-              {batchBusy ? <Loader2 size={15} className="spin" /> : <CheckCheck size={15} />} 一键采用共识（{batchAcceptable.length}）
+              {batchBusy ? <Loader2 size={15} className="spin" /> : <CheckCheck size={15} />} 一键采用一致的译名（{batchAcceptable.length}）
             </button>
           </div>
         </div>
@@ -363,7 +367,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
               <span>{progress.message}</span>
               <span className="muted">
                 {progress.total > 0 ? `${progress.done}/${progress.total}（${pct}%）` : ''}
-                {progress.hits > 0 ? ` · 命中 ${progress.hits}` : ''}
+                {progress.hits > 0 ? ` · 找到 ${progress.hits}` : ''}
               </span>
             </div>
             <div className="progress-track">
@@ -376,16 +380,12 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
               <div className="small-alert alert-warn">
                 <TriangleAlert size={14} />
                 <span>
-                  {progress.blockedSources.map((s) => SOURCE_LABELS[s]).join('、')} 返回 403/429，已在本轮停用。可稍后重试或在设置中关闭该来源。
+                  {progress.blockedSources.map((s) => SOURCE_LABELS[s]).join('、')} 访问太频繁，本轮已停用。可稍后重试或在设置中关闭该来源。
                 </span>
               </div>
             )}
           </div>
         )}
-
-        <div className="muted small">
-          隐私：请求只携带 AppID 与游戏原名，不发送 SteamID、家庭组、游戏库清单或任何账号凭据；结果缓存在本机数据库。
-        </div>
       </div>
 
       <div className="name-filter-row">
@@ -424,16 +424,16 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
       {loading ? (
         <div className="empty-state">
           <Loader2 size={28} className="spin text-blue" />
-          <p className="muted">正在读取缺口列表…</p>
+          <p className="muted">正在读取缺少中文名的游戏……</p>
         </div>
       ) : games.length === 0 ? (
         <div className="empty-state">
           <Sparkles size={36} className="text-green" />
-          <h2>{(summary?.gapTotal ?? 0) === 0 ? '没有缺口了' : '当前筛选下没有游戏'}</h2>
+          <h2>{(summary?.gapTotal ?? 0) === 0 ? '没有缺少中文名的游戏了' : '当前筛选下没有游戏'}</h2>
           <p className="muted">
             {(summary?.gapTotal ?? 0) === 0
-              ? '所有游戏都已有中文显示名。'
-              : '换一个筛选条件，或点击「抓取全部缺口」获取候选。'}
+              ? '所有游戏都已有中文名。'
+              : '换一个筛选条件，或点击「查询全部缺少中文名的游戏」获取候选。'}
           </p>
         </div>
       ) : (
@@ -472,9 +472,9 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                       className="btn btn-sm btn-ghost"
                       onClick={() => void startProbe([game.appid], true)}
                       disabled={probing}
-                      title="只重抓这一款"
+                      title="只重新查询这一款"
                     >
-                      <RefreshCw size={13} /> 重抓
+                      <RefreshCw size={13} /> 重新查询
                     </button>
                   </div>
                 </div>
@@ -509,7 +509,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
 
                 {cands.length === 0 ? (
                   <div className="muted small name-empty">
-                    {game.decision === 'unprobed' ? '尚未抓取。' : '所有来源都没有给出中文译名。'}
+                    {game.decision === 'unprobed' ? '尚未查询。' : '所有来源都没有给出中文译名。'}
                   </div>
                 ) : (
                   <div className="name-cands">
@@ -524,7 +524,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                           <span className={`badge badge-src-${cand.source === 'xiaoheihe' ? 'community' : 'import'}`}>
                             {SOURCE_LABELS[cand.source]}
                           </span>
-                          {cand.consensus && <span className="badge badge-ok">多源共识</span>}
+                          {cand.consensus && <span className="badge badge-ok">多个来源一致</span>}
                           {cand.isSuggested && <span className="badge badge-alias">建议显示名</span>}
                           {cand.status === 'accepted' && <span className="badge badge-ok">已采用</span>}
                           {cand.status === 'ignored' && <span className="badge badge-dim">已忽略</span>}
@@ -533,7 +533,7 @@ export function NameFixPage({ refreshKey, onOpenGame, onChanged }: Props) {
                           {cand.status === 'pending' ? (
                             <>
                               <label><input type="checkbox" checked={picked[game.appid]===cand.id}
-                                onChange={e=>setPicked({...picked,[game.appid]:e.target.checked?cand.id:0})} /> 选用</label>
+                                onChange={e=>setPicked({...picked,[game.appid]:e.target.checked?cand.id:0})} /> 采用</label>
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"

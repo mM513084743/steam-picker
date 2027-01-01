@@ -6,9 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distPage = path.join(root, 'dist', 'page');
-const resources = path.join(root, 'resources');
 fs.mkdirSync(distPage, { recursive: true });
-fs.mkdirSync(resources, { recursive: true });
 
 const common = {
   bundle: true,
@@ -31,7 +29,7 @@ await build({
 await build({
   ...common,
   entryPoints: [path.join(root, 'src/page/familyExporter.ts')],
-  outfile: path.join(resources, 'family-console.js'),
+  outfile: path.join(distPage, 'family-console.js'),
   format: 'iife',
   minify: false,
   legalComments: 'none',
@@ -51,7 +49,7 @@ const minified = await build({
 });
 const minifiedCode = minified.outputFiles[0].text.trim();
 const bookmarklet = `javascript:${encodeURIComponent(minifiedCode)}`;
-fs.writeFileSync(path.join(resources, 'family-bookmarklet.txt'), bookmarklet, 'utf8');
+fs.writeFileSync(path.join(distPage, 'family-bookmarklet.txt'), bookmarklet, 'utf8');
 
 // 4) 油猴脚本
 const USERSCRIPT_HEADER = `// ==UserScript==
@@ -68,14 +66,23 @@ const USERSCRIPT_HEADER = `// ==UserScript==
 await build({
   ...common,
   entryPoints: [path.join(root, 'src/page/familyUserscript.ts')],
-  outfile: path.join(resources, 'family-userscript.user.js'),
+  outfile: path.join(distPage, 'family-userscript.user.js'),
   format: 'iife',
   minify: false,
   legalComments: 'none',
   banner: { js: USERSCRIPT_HEADER },
 });
 
+// The desktop always consumes this build. Refresh standalone copies only on request.
+if (process.argv.includes('--export')) {
+  const resources = path.join(root, 'resources');
+  fs.mkdirSync(resources, { recursive: true });
+  for (const file of ['family-console.js', 'family-bookmarklet.txt', 'family-userscript.user.js']) {
+    fs.copyFileSync(path.join(distPage, file), path.join(resources, file));
+  }
+}
+
 const pageApiSize = fs.statSync(path.join(distPage, 'familyPageApi.js')).size;
 console.log(
-  `[build-page] pageApi=${pageApiSize}B console=${fs.statSync(path.join(resources, 'family-console.js')).size}B bookmarklet=${bookmarklet.length}B userscript=${fs.statSync(path.join(resources, 'family-userscript.user.js')).size}B`,
+  `[build-page] pageApi=${pageApiSize}B console=${fs.statSync(path.join(distPage, 'family-console.js')).size}B bookmarklet=${bookmarklet.length}B userscript=${fs.statSync(path.join(distPage, 'family-userscript.user.js')).size}B`,
 );

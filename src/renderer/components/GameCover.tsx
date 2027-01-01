@@ -8,11 +8,13 @@ export function GameCover({
   name,
   className = '',
   eager = false,
+  localOnly = false,
 }: {
   appid: number;
   name: string;
   className?: string;
   eager?: boolean;
+  localOnly?: boolean;
 }) {
   const [failedFor, setFailedFor] = useState<number | null>(null);
   const failed = failedFor === appid;
@@ -26,7 +28,7 @@ export function GameCover({
         </div>
       ) : (
         <img
-          src={`steamcover://cover/${appid}`}
+          src={`steamcover://cover/${appid}${localOnly ? '?local' : ''}`}
           alt=""
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"

@@ -253,13 +253,12 @@ textarea {
 .brand-logo {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
   display: grid;
   place-items: center;
-  color: #241a0c;
-  background: linear-gradient(135deg, #ffc767, #f6bb56 60%, #f6bb56);
-  box-shadow: 0 4px 14px rgba(246, 187, 86, 0.35);
   flex: 0 0 38px;
+}
+.brand-logo img {
+  image-rendering: pixelated;
 }
 
 .brand-name {
@@ -387,7 +386,7 @@ textarea {
 .version-check:hover, .version-check:focus-visible {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.version-check:disabled { cursor: progress; }
+.version-check[aria-disabled='true'] { cursor: progress; }
 
 .sidebar-foot {
   display: flex;
@@ -1009,19 +1008,44 @@ textarea {
 
 /* ------------------------------------------------------------ modal */
 
-.modal-overlay {
+div.modal-overlay,
+.modal-dialog[open] {
   position: fixed;
   inset: 0;
-  z-index: 200;
-  background: rgba(9, 10, 14, 0.72);
-  backdrop-filter: blur(3px);
   display: grid;
   place-items: center;
+}
+
+div.modal-overlay {
+  z-index: 200;
   padding: 24px;
 }
 
-.modal-panel {
+.modal-dialog {
   width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+div.modal-overlay,
+.modal-dialog::backdrop {
+  background: rgba(9, 10, 14, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+html[data-perf='low'] .modal-dialog::backdrop {
+  backdrop-filter: none;
+}
+
+.modal-panel {
+  width: calc(100% - 48px);
+  min-width: 0;
   max-height: 88vh;
   display: flex;
   flex-direction: column;
@@ -1045,6 +1069,7 @@ textarea {
 }
 
 .modal-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2115,8 +2140,7 @@ textarea {
   padding-top: 10px;
   border-top: 1px dashed var(--line);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
 }
 
 .trust-row .check-row {
@@ -2637,16 +2661,6 @@ textarea {
   border: 0;
   color: #d2d2d3;
 }
-.app-shell .brand-logo {
-  color: #f6f6f7;
-  background: none;
-  border: none;
-  box-shadow: none;
-}
-.app-shell .brand-logo svg {
-  width: 32px;
-  height: 32px;
-}
 .app-shell .nav-item {
   justify-content: center;
   flex-direction: column;
@@ -2700,3 +2714,13 @@ textarea {
 .ls-label { font-size: 12px; }
 .ls-value { font-size: 18px; }
 .btn-primary { box-shadow: none; }
+
+/* Keep the exact virtualized list and scroll position alive while drawing. */
+.main-area:has(> .library-suspended) { position: relative; }
+.library-page.library-suspended { position:absolute; inset:0; visibility:hidden; pointer-events:none; }
+.library-page .library-head { display:flex; align-items:center; gap:14px; flex-shrink:0; }
+.library-head .lo-tabs { margin-left:auto; }
+.library-head .overview-scope { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+.library-head .overview-scope .select { max-width:270px; }
+.library-page .group-bar, .library-page .library-toolbar { flex-shrink:0; }
+.library-page .library-toolbar .select { max-width:180px; }

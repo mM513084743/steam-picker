@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeApp, makeSnapshot, OTHER } from './helpers';
+import { makeApp, makeFilters, makeSnapshot, ME, OTHER } from './helpers';
+import { defaults, rankPool } from '../src/core/batch';
+import { evaluateCandidates } from '../src/core/picker';
 import { validateAndNormalizeSnapshot } from '../src/core/snapshot';
 import { AppDatabase } from '../src/main/db';
 import { discoverLocalSteamAccounts, runLocalQuickSync, syncHiddenGamesForProfile } from '../src/main/localSteam';
@@ -123,12 +125,11 @@ describe('本机零登录快启与隐藏游戏同步', () => {
     const steamRoot = makeTempSteamRoot();
     const db = new AppDatabase(':memory:');
 
-    const accounts = discoverLocalSteamAccounts(steamRoot, db, steamRoot);
+    const accounts = discoverLocalSteamAccounts(steamRoot);
     expect(accounts).toHaveLength(1);
     expect(accounts[0].steamid).toBe('76561197960265729');
     expect(accounts[0].personaName).toBe('Lin');
-    expect(accounts[0].mostRecent).toBe(true);
-    expect(accounts[0].hiddenCount).toBe(2);
+    expect(Object.keys(accounts[0]).sort()).toEqual(['personaName', 'steamid', 'steamidMasked']);
 
     const res = runLocalQuickSync({
       steamRoot,
@@ -195,12 +196,81 @@ describe('Steam Web API 直连单人建库', () => {
     expect(active?.steamid).toBe(fakeSteamId);
     const lib = db.getLibrary(active!.id);
     expect(lib.games).toHaveLength(2);
-    expect(lib.games.find(g => g.appid === 1145360)?.familyOnly).toBe(true);
+    expect(lib.games.find(g => g.appid === 1145360)).toMatchObject({
+      familyOnly: true, ownerCount: 0, playtimeMinutes: 90, playtimeSource: 'api',
+    });
     const backup = validateAndNormalizeSnapshot(db.exportSnapshot(active!.id));
-    expect(backup.ok && backup.snapshot.apps.find(g => g.appid === 1145360)?.owned_by_me).toBe(false);
+    expect(backup.ok && backup.snapshot.apps.find(g => g.appid === 1145360)).toMatchObject({
+      family_shared: true, owned_by_me: false, owner_steamids: [],
+    });
     expect(lib.games.find((g) => g.appid === 367520)?.playtimeMinutes).toBe(320);
+    if (!backup.ok) throw Error(backup.errors.join());
+    const fresh = new AppDatabase(':memory:');
+    try {
+      const { profileId } = fresh.importSnapshot(backup.snapshot, { source:'import' });
+      const restored = fresh.getLibrary(profileId);
+      expect(restored.games.find(g => g.appid === 1145360)).toMatchObject({
+        familyOnly:true, ownerCount:0, playtimeMinutes:90, playtimeSource:'api', rtPlaytimeRaw:0,
+      });
+      expect(restored.games.find(g => g.appid === 367520)).toMatchObject({
+        playtimeMinutes:320, playtimeSource:'api',
+      });
+      expect(restored.profile.playtimeTrusted).toBe(false);
+    } finally { fresh.close(); }
     db.close();
   });
+});
+
+it('只同步时长时识别已有游戏的明确共享许可，不新增游戏、伪造拥有者或改变其他档案', async () => {
+  const db = new AppDatabase(':memory:');
+  try {
+    const unknown = (appid: number) => makeApp({ appid, owner_steamids:[], owned_by_me:false, owner_unknown:true });
+    const other = db.importSnapshot(makeSnapshot(OTHER, [unknown(2)]), { source:'import' }).profileId;
+    const { profileId } = db.importSnapshot(makeSnapshot(ME, [
+      makeApp({appid:1}), unknown(2), unknown(3), makeApp({appid:4}),
+    ]), { source:'import' });
+    const games = [
+      { appid:1, playtime_forever:7 }, { appid:2, playtime_forever:90, family_shared:true },
+      { appid:3, playtime_forever:0, family_shared:'false' },
+      { appid:4, playtime_forever:20, family_shared:true }, { appid:5, playtime_forever:50, family_shared:true },
+    ];
+    const fetchImpl = async (url: string) => Response.json({ response: {
+      games: url.includes('include_family_licenses=1') ? games : games.slice(0, 1),
+    } });
+    for (let i = 0; i < 2; i++) {
+      const result = await syncOwnedGames({ db, profileId, steamid:ME, allowDirectBuild:false, apiKey:'a'.repeat(32), fetchImpl });
+      expect(result).toMatchObject({ ok:true, extraPlaytimeChecked:0, trustVerified:false, updatedShared:3 });
+      const { games: library, stats } = db.getLibrary(profileId);
+      expect(stats).toMatchObject({ total:4, owned:2, familyOnly:1, ownerUnknown:1 });
+      expect(library.find(g => g.appid === 2)).toMatchObject({ ownerCount:0, familyOnly:true, playtimeMinutes:90, playtimeSource:'api' });
+      expect(db.getLibrary(other).stats.ownerUnknown).toBe(1);
+      expect(evaluateCandidates(library, makeFilters({source:'family'}), 100).candidates.map(g => g.appid)).toEqual([2]);
+      const prefs = defaults();
+      const pool = rankPool(library, { ...prefs, factors:{...prefs.factors, family:3} }, {}, {}, 100);
+      expect(pool.items.find(g => g.id === 2)?.parts).toContainEqual(['家庭共享', 3]);
+      expect(db.raw().prepare('SELECT appid FROM shared_licenses').pluck().all()).toEqual([2]);
+    }
+  } finally { db.close(); }
+});
+
+it('API 额外返回游戏且没有共享标记时只更新时长，不推断共享', async () => {
+  const db = new AppDatabase(':memory:');
+  try {
+    const games = [
+      { appid: 1, playtime_forever: 10 }, { appid: 2, playtime_forever: 15 },
+      { appid: 3, playtime_forever: 25, family_shared: 'false' },
+    ];
+    const fetchImpl = async (url: string) => Response.json({ response: {
+      games: url.includes('include_family_licenses=1') ? games : games.slice(0, 1),
+    } });
+    const result = await syncOwnedGames({ db, profileId: null, apiKey: 'a'.repeat(32),
+      steamid: '76561197960265729', allowDirectBuild: true, fetchImpl });
+    expect(result.ok).toBe(true);
+    db.setPlaytimeTrusted(result.profileId!, true);
+    const lib = db.getLibrary(result.profileId!);
+    expect(lib.stats).toMatchObject({ owned: 1, familyOnly: 0, ownerUnknown: 2 });
+    expect(lib.games.map(g => g.playtimeMinutes)).toEqual([10, 15, 25]);
+  } finally { db.close(); }
 });
 
 it.each(['local','api'])('%s 增量同步保留已知的家庭成员归属', async source => {

@@ -11,7 +11,6 @@ import type {
   FamilySnapshot,
   HiddenSyncResult,
   LocalQuickSyncResult,
-  LocalSteamAccount,
   ProbeApp,
 } from '../shared/types';
 import type { AppDatabase } from './db';
@@ -75,9 +74,7 @@ export function readLocalAccountData(steamRoot: string | null, steamid: string):
 /** 扫描本机 <SteamRoot>/config/loginusers.vdf 与 userdata 目录，自动发现登录过的 Steam 账号。 */
 export function discoverLocalSteamAccounts(
   steamRoot: string | null,
-  db: AppDatabase,
-  steamRootOverride = '',
-): LocalSteamAccount[] {
+): { steamid: string; steamidMasked: string; personaName: string }[] {
   if (!steamRoot) return [];
   const loginText = readTextIfExists(path.join(steamRoot, 'config', 'loginusers.vdf'));
   const users = parseLoginUsers(loginText);
@@ -94,8 +91,7 @@ export function discoverLocalSteamAccounts(
           const steamid = String(76561197960265728n + id32);
           users.push({
             steamid,
-            accountName: '',
-            personaName: `本机账号 ${entry.name}`,
+            personaName: '本机账号',
             mostRecent: false,
             timestamp: 0,
           });
@@ -106,28 +102,10 @@ export function discoverLocalSteamAccounts(
     }
   }
 
-  const scan = scanInstalledGames({ steamRootOverride: steamRootOverride || steamRoot });
-  const installedCount = scan.entries.length;
-
-  return users.map((u) => {
-    const data = readLocalAccountData(steamRoot, u.steamid);
-    const uniqueAppIds = new Set<number>([
-      ...scan.entries.map((e) => e.appid),
-      ...data.localApps.keys(),
-      ...data.collectionAppids,
-    ]);
-    return {
-      steamid: u.steamid,
-      steamidMasked: maskSteamId(u.steamid),
-      accountName: u.accountName,
-      personaName: u.personaName,
-      mostRecent: u.mostRecent,
-      lastLoginAt: u.timestamp,
-      localAppCount: Math.max(installedCount, uniqueAppIds.size),
-      hiddenCount: data.hiddenAppids.size,
-      hasExistingProfile: !!db.getProfileBySteamid(u.steamid),
-    };
-  });
+  // 仅主进程持有完整编号。未选择账号前不读取其游玩记录、收藏及隐藏信息。
+  return users.map(({ steamid, personaName }) => ({
+    steamid, steamidMasked: maskSteamId(steamid), personaName,
+  }));
 }
 
 /** 将本机 Steam 客户端隐藏游戏同步到当前档案的抽选黑名单（只增不清手动黑名单）。 */
@@ -163,7 +141,7 @@ export function syncHiddenGamesForProfile(
     ok: true,
     hiddenFound: data.hiddenAppids.size,
     newlyBlacklisted,
-    message: `本机共检测到 ${data.hiddenAppids.size} 款 Steam 隐藏游戏，本次新加入抽选排除（黑名单）${newlyBlacklisted} 款。`,
+    message: `本机共检测到 ${data.hiddenAppids.size} 款 Steam 隐藏游戏，本次新加入抽卡排除 ${newlyBlacklisted} 款。`,
   };
 }
 
@@ -200,6 +178,8 @@ export function runLocalQuickSync(opts: {
       playtime_unknown: prev?.playtime_unknown && !local?.playtimeMinutes,
       sort_as: prev?.sort_as ?? '',
       owner_steamids: prev?.owner_steamids ?? [steamid],
+      owner_unknown: prev?.owner_unknown,
+      family_shared: prev?.family_shared,
       owned_by_me: prev ? prev.owned_by_me : true,
       exclude_reason: prev?.exclude_reason ?? 0,
       rt_time_acquired: prev?.rt_time_acquired ?? 0,
@@ -242,7 +222,7 @@ export function runLocalQuickSync(opts: {
   if (appMap.size === 0) {
     return {
       ok: false,
-      error: '本机未扫描到已安装或游玩过的 Steam 游戏记录；请使用内嵌登录、Web API 或快照导入。',
+      error: '本机未扫描到已安装或游玩过的 Steam 游戏记录；请改用内嵌登录、Web API 或游戏库文件导入。',
     };
   }
 
@@ -261,10 +241,7 @@ export function runLocalQuickSync(opts: {
     playtimeTrusted: existingProfile?.playtimeTrusted ?? false,
   });
 
-  if (scan.summary.ok) {
-    db.replaceInstallState(scan.entries, scan.summary.scannedAt);
-    db.saveInstallSummary(scan.summary);
-  }
+  db.storeInstallScan(scan);
 
   let hiddenSynced = 0;
   if (syncHidden) {
@@ -281,6 +258,6 @@ export function runLocalQuickSync(opts: {
     appCount: appMap.size,
     hiddenSynced,
     diff: imported.diff,
-    message: `本机离线同步完成：共收录 ${appMap.size} 款游戏（新增 ${imported.diff.added} 款${hiddenSynced ? `，自动排除隐藏游戏 ${hiddenSynced} 款` : ''}）。可点“一键同步”联网补齐游戏名与标签。`,
+    message: `本机离线同步完成：共收录 ${appMap.size} 款游戏（新增 ${imported.diff.added} 款${hiddenSynced ? `，自动排除隐藏游戏 ${hiddenSynced} 款` : ''}）。可点「一键同步」联网补齐游戏名与标签。`,
   };
 }

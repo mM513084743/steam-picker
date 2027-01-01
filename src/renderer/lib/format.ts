@@ -1,8 +1,12 @@
-import type { PlaytimeSource } from '../../shared/types';
+import type { GameView, PlaytimeSource } from '../../shared/types';
+
+export function ownershipLabel(game: Pick<GameView, 'ownedByMe' | 'familyOnly'>): string {
+  return game.ownedByMe ? '自己拥有' : game.familyOnly ? '家庭共享' : '归属未知';
+}
 
 export function formatPlaytime(minutes: number | null, source: PlaytimeSource = 'family'): string {
   if (source === 'unknown' || minutes === null || minutes === undefined) return '时长未知';
-  if (minutes <= 0) return '未玩过（0 分钟）';
+  if (minutes <= 0) return '没玩过（0 分钟）';
   if (minutes < 60) return `${minutes} 分钟`;
   const hours = minutes / 60;
   const text = hours >= 100 ? hours.toFixed(0) : hours.toFixed(1).replace(/\.0$/, '');
@@ -11,7 +15,7 @@ export function formatPlaytime(minutes: number | null, source: PlaytimeSource = 
 
 export function playtimeSourceLabel(source: PlaytimeSource): string {
   if (source === 'api') return 'Steam Web API';
-  if (source === 'family') return '家庭网关 rt_playtime_raw';
+  if (source === 'family') return '家庭共享时长';
   return '未知（未判定）';
 }
 
@@ -62,6 +66,29 @@ export function aliasSourceLabel(source: string): string {
 
 export function isNonGame(storeType: string | null): boolean {
   return !!storeType && storeType !== 'game';
+}
+
+/** Steam 商店类型的中文名，避免把英文枚举直接显示给玩家。 */
+const STORE_TYPE_LABELS: Record<string, string> = {
+  demo: '试玩版',
+  mod: '模组',
+  movie: '影片',
+  dlc: 'DLC',
+  guide: '指南',
+  software: '软件',
+  video: '视频',
+  series: '系列',
+  episode: '单集',
+  hardware: '硬件',
+  music: '原声音乐',
+  beta: '测试版',
+  tool: '工具',
+  advertising: '广告',
+};
+
+export function storeTypeLabel(storeType: string | null): string {
+  if (!storeType) return '未知类型';
+  return STORE_TYPE_LABELS[storeType] ?? '其他类型';
 }
 
 /** 复制文本到剪贴板（优先 Clipboard API，失败时退回 execCommand）。 */

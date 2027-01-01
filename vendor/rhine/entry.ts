@@ -1,7 +1,9 @@
 import { ArchiveScene } from './scene';
 import { setGroups, records, fileLocation, archiveColumns } from './data';
 import { qualityPresets } from './render-quality';
-import type { HostMessage } from '../../src/renderer/shelf/bridge';
+import { createShelfFrameQueue } from '../../src/renderer/shelf/frameQueue';
+import { createShelfPresentation } from '../../src/renderer/shelf/waitForShelfFrame';
+import type { HostMessage, ShelfStage } from '../../src/renderer/shelf/bridge';
 
 const send = (data: object) => parent.postMessage(data, '*'); // packaged parent has a file: origin
 const fail = () => send({ type: 'rhine-shelf-error' });
@@ -9,42 +11,60 @@ const fail = () => send({ type: 'rhine-shelf-error' });
 async function start() {
   const scene = new ArchiveScene(document.querySelector('main')!);
   const canvas = scene.renderer.domElement;
+  const frames = createShelfFrameQueue(scene.renderer.getContext() as WebGL2RenderingContext, draw);
   let stopped = false;
+  const presentation = createShelfPresentation(stop, waiting => send({type:'rhine-shelf-waiting', waiting}));
   function stop() {
+    if (stopped) return;
+    presentation.cancel();
     stopped = true;
     fail();
   }
   canvas.addEventListener('webglcontextlost', stop);
   window.addEventListener('pagehide', () => {
+    presentation.cancel();
     stopped = true;
     canvas.removeEventListener('webglcontextlost', stop);
+    frames.dispose();
     scene.renderer.dispose();
     scene.renderer.forceContextLoss();
   }, {once:true});
   window.addEventListener('resize', () => scene.resize());
   scene.enableSelectionLighting();
-  await scene.load();
+  try { await scene.load(); } catch { return stop(); }
   if (stopped) return;
   scene.setQuality({...qualityPresets.original, pixelRatio: 1.25, shadows: 1024, aoSamples: 0});
   scene.setReduced(matchMedia('(prefers-reduced-motion: reduce)').matches);
   canvas.setAttribute('aria-label', '3D 游戏收藏架');
   let current = -1;
-  let inspect = false;
+  let stage: ShelfStage = 'archive';
+  function markMoving() {
+    presentation.start();
+    delete canvas.dataset.presented;
+  }
+  function present(next: ShelfStage) {
+    stage = next;
+    scene.setMode(stage === 'archive' ? 'archive' : 'detail');
+    scene.setSongStage(stage === 'members');
+    markMoving();
+  }
   function select(index: number) {
     if (index < 0 || index === current) return;
     const previous = fileLocation(current);
     const next = fileLocation(index);
     current = index;
     const row = next.row - previous.row;
-    scene.select(index, previous.lane === next.lane && Math.abs(row) === 1
-      ? {axis:'row',direction:row} : undefined);
-    if (inspect) scene.setMode('detail');
+    const navigation = previous.lane === next.lane && Math.abs(row) === 1
+      ? {axis:'row' as const, direction:row} : undefined;
+    if (stage === 'members') scene.switchMusicAlbum(index, navigation, Math.abs(row) > 1);
+    else scene.select(index, navigation);
+    markMoving();
   }
   scene.onSelect = (index, _cell, lifted) => {
     const record = records[index];
-    if (!record || inspect) return;
+    if (!record || stage === 'inspect') return;
     send({type: 'rhine-group-selected', groupId: record.groupId, appid: record.album.appid,
-      groupName: archiveColumns[fileLocation(index).lane], title: record.title, inspect: lifted});
+      groupName: archiveColumns[fileLocation(index).lane], title: record.title, lifted});
   };
   const key = (key: string) => send({type:'rhine-key', key});
   scene.onNavigate = (axis, delta) => key(axis === 'row' ?
@@ -71,27 +91,41 @@ async function start() {
           if (!records.length) return;
           current = Math.max(0, records.findIndex(r => r.groupId === msg.focus.groupId && r.album.appid === msg.focus.appid));
           await scene.refreshLibrary(current);
+          if (stopped) return;
           scene.showMusicArchiveImmediately(performance.now()/1000);
-          if (inspect) scene.setMode('detail');
+          present(msg.stage);
           send({type: 'rhine-rendered'});
           break;
         }
-        case 'rhine-select-group':
-          select(records.findIndex(r => r.groupId === msg.groupId && (!msg.appid || r.album.appid === msg.appid)));
+        case 'rhine-select-group': {
+          const index = records.findIndex(r => r.groupId === msg.focus.groupId && r.album.appid === msg.focus.appid);
+          if (index < 0) break;
+          // Move between columns on the shelf. Retarget the lifted case only
+          // while already browsing that column, keeping the chain in place.
+          if (stage === 'members' && msg.stage !== stage) present(msg.stage);
+          select(index);
+          if (msg.stage !== stage) present(msg.stage);
           break;
-        case 'rhine-inspect':
-          inspect = msg.open;
-          if (current >= 0) scene.setMode(inspect ? 'detail' : 'archive');
-          break;
+        }
       }
     } catch { stop(); }
   });
+  function draw(seconds: number) {
+    scene.update(seconds);
+    if (!presentation.pending) return;
+    const target = scene.presentedCase;
+    if (!target?.record || target.stage !== stage || target.record !== records[current]) return;
+    return presentation.afterFrame(() => {
+      canvas.setAttribute('aria-label', '3D 游戏收藏架 · ' + target.record.title);
+      canvas.dataset.presented = target.stage;
+      canvas.dataset.selection = target.record.id;
+    });
+  }
   let lastFrame = -Infinity;
   function frame(ms: number) {
     if (stopped) return;
     try {
-      if (current >= 0 && !document.hidden && ms - lastFrame >= 15) {
-        scene.update(ms / 1000);
+      if (current >= 0 && !document.hidden && ms - lastFrame >= 15 && frames.update(ms)) {
         lastFrame = ms;
       }
       requestAnimationFrame(frame);

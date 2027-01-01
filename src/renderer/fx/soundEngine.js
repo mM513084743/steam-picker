@@ -1,67 +1,61 @@
-/**
- * Isolated Per-Theme Real Audio SFX Engine (CC0 1.0)
- *
- * Plays real decoded CC0 1.0 samples from wyzowl/sfx-kit (24-bit 48 kHz WAV)
- * & romainsimon/uisfx (MP3), strictly isolated per theme channel.
- *
- * Enhancements:
- * - Zero-lag idle raw ArrayBuffer prefetch before AudioContext unlock
- * - Envelope-shaped steel vault resonance (ef-metal.wav) synced to blast door slide
- * - Perceptually balanced loudness across all 6 themes
- * - Immediate channel mute + timer/source cancellation on theme switch
- */
+// The original CC0 recordings use the slightly faster playback of the first mix.
+function classic(file, gain, rate = 1) {
+  return { url: `./fx-assets/sfx-cc0/${file}`, gain, rate: rate * 1.06 };
+}
 
-const THEMES = ['forest', 'prism', 'balatro', 'endfield', 'rhine', 'apple'];
+// Keep the newer mix for ordinary Forest, Prism and Apple interactions.
+function themeSamples(theme) {
+  const sample = (cue, gain, rate = 1) => [{ cue, gain, rate, url: `./fx-assets/theme-sfx/${theme}-${cue}.wav` }];
+  return {
+    click: sample('click', 0.52),
+    flip: sample('flip', 0.46),
+    open: sample('open', 0.76, theme === 'prism' ? 1.06 : 1),
+    reveal: sample('reveal', 0.66),
+  };
+}
 
 const SAMPLE_MAP = {
-  forest: {
-    click:  [{ url: './fx-assets/sfx-cc0/forest/select.mp3', gain: 0.72 }],
-    open:   [{ url: './fx-assets/sfx-cc0/forest/open.mp3', gain: 0.86 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/forest/reward.mp3', gain: 0.84 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/forest/swipe.mp3', gain: 0.82 }],
-  },
-  prism: {
-    click:  [{ url: './fx-assets/sfx-cc0/prism/select.mp3', gain: 0.72 }],
-    open:   [{ url: './fx-assets/sfx-cc0/prism/expand.mp3', gain: 0.86 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/prism/achievement.mp3', gain: 0.82 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/prism/swipe.mp3', gain: 0.82 }],
-  },
+  forest: themeSamples('forest'),
+  prism: themeSamples('prism'),
   balatro: {
-    click:  [{ url: './fx-assets/sfx-cc0/balatro/press.mp3', gain: 0.74 }],
-    open:   [{ url: './fx-assets/sfx-cc0/balatro/start.mp3', gain: 0.84 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/balatro/level-up.mp3', gain: 0.82 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/balatro/snap.mp3', gain: 0.84 }],
+    click: [classic('balatro/press.mp3', 0.74)],
+    flip: [classic('balatro/snap.mp3', 0.84)],
+    open: [classic('balatro/start.mp3', 0.84)],
+    reveal: [classic('balatro/level-up.mp3', 0.82)],
   },
   endfield: {
-    click:  [{ url: './fx-assets/sfx-cc0/wyzowl/ef-click.wav', rate: 1.0, gain: 0.88 }],
-    open:   [
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-lock.wav', rate: 0.95, gain: 0.92 },
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-metal.wav', rate: 0.92, gain: 0.48, fadeAfterSec: 1.35, fadeDurSec: 0.9 },
+    click: [classic('wyzowl/ef-click.wav', 0.88)],
+    flip: [classic('wyzowl/ef-flip.wav', 0.88)],
+    open: [
+      classic('wyzowl/ef-lock.wav', 0.92, 0.95),
+      { ...classic('wyzowl/ef-metal.wav', 0.48, 0.92), delaySec: 0.24, fadeAfterSec: 0.32, fadeDurSec: 0.24 },
     ],
     reveal: [
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-switch.wav', rate: 1.0, gain: 0.90 },
-      { url: './fx-assets/sfx-cc0/wyzowl/ef-latch.wav', rate: 0.96, gain: 0.82 },
+      classic('wyzowl/ef-switch.wav', 0.90),
+      { ...classic('wyzowl/ef-latch.wav', 0.82, 0.96), delaySec: 0.14 },
     ],
-    flip:   [{ url: './fx-assets/sfx-cc0/wyzowl/ef-flip.wav', rate: 1.0, gain: 0.88 }],
   },
   rhine: {
-    click:  [{ url: './fx-assets/sfx-cc0/wyzowl/rl-click.wav', rate: 1.05, gain: 0.84 }],
-    open:   [
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-gslide.wav', rate: 1.0, gain: 0.82 },
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-pslide.wav', rate: 1.0, gain: 0.74 },
+    click: [classic('wyzowl/rl-click.wav', 0.84, 1.05)],
+    flip: [classic('wyzowl/rl-flip.wav', 0.84)],
+    open: [
+      classic('wyzowl/rl-gslide.wav', 0.82),
+      { ...classic('wyzowl/rl-pslide.wav', 0.74), delaySec: 0.22 },
     ],
     reveal: [
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-unlock.wav', rate: 1.05, gain: 0.84 },
-      { url: './fx-assets/sfx-cc0/wyzowl/rl-gtouch.wav', rate: 1.08, gain: 0.62 },
+      classic('wyzowl/rl-unlock.wav', 0.84, 1.05),
+      { ...classic('wyzowl/rl-gtouch.wav', 0.62, 1.08), delaySec: 0.22 },
     ],
-    flip:   [{ url: './fx-assets/sfx-cc0/wyzowl/rl-flip.wav', rate: 1.0, gain: 0.84 }],
   },
-  apple: {
-    click:  [{ url: './fx-assets/sfx-cc0/apple/select.mp3', gain: 0.70 }],
-    open:   [{ url: './fx-assets/sfx-cc0/apple/expand.mp3', gain: 0.82 }],
-    reveal: [{ url: './fx-assets/sfx-cc0/apple/complete.mp3', gain: 0.80 }],
-    flip:   [{ url: './fx-assets/sfx-cc0/apple/swipe.mp3', gain: 0.78 }],
-  },
+  apple: themeSamples('apple'),
+};
+const THEMES = Object.keys(SAMPLE_MAP);
+
+// The switcher lives in the host, outside the immersive frame's sound controller.
+const IMMERSIVE_CLICKS = {
+  forest: classic('forest/select.mp3', 0.72),
+  prism: classic('prism/select.mp3', 0.72),
+  apple: classic('apple/select.mp3', 0.70),
 };
 
 class SoundEngine {
@@ -70,7 +64,7 @@ class SoundEngine {
     this.enabled = false;
     this.activeTheme = 'forest';
     this.master = null;
-    /** @type {Record<string, { gain: GainNode, timers: number[], sources: Set<AudioScheduledSourceNode> }>} */
+    /** @type {Record<string, { gain: GainNode, generation: number, timers: number[], sources: Set<AudioScheduledSourceNode> }>} */
     this.channels = {};
     /** @type {Map<string, Promise<ArrayBuffer | null>>} */
     this.rawPromises = new Map();
@@ -119,6 +113,8 @@ class SoundEngine {
   stopChannel(theme) {
     const ch = this.channels[theme];
     if (!ch) return;
+    // Decoding can finish after a fast mute/unmute or a round trip between themes.
+    ch.generation++;
     for (const id of ch.timers) window.clearTimeout(id);
     ch.timers.length = 0;
     for (const src of ch.sources) {
@@ -140,7 +136,17 @@ class SoundEngine {
       try { this.ctx = new AC(); } catch { return null; }
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.82;
-      this.master.connect(this.ctx.destination);
+      const ctx = this.ctx;
+      const cut = ctx.createBiquadFilter();
+      cut.type = 'highpass';
+      cut.frequency.value = 145;
+      cut.Q.value = 0.7;
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3200;
+      presence.Q.value = 0.8;
+      presence.gain.value = 1.6;
+      this.master.connect(cut).connect(presence).connect(ctx.destination);
       this.preloadTheme(this.activeTheme);
     }
     if (this.ctx.state === 'suspended') {
@@ -156,7 +162,7 @@ class SoundEngine {
       const gain = ctx.createGain();
       gain.gain.value = theme === this.activeTheme ? 1 : 0;
       gain.connect(this.master);
-      this.channels[theme] = { gain, timers: [], sources: new Set() };
+      this.channels[theme] = { gain, generation: 0, timers: [], sources: new Set() };
     }
     return this.channels[theme];
   }
@@ -231,11 +237,24 @@ class SoundEngine {
     const fadeAfter = typeof entry === 'string' ? 0 : (entry.fadeAfterSec ?? 0);
     const fadeDur = typeof entry === 'string' ? 0 : (entry.fadeDurSec ?? 0.6);
 
+    const generation = ch.generation;
     const trigger = (buf) => {
-      if (!buf || theme !== this.activeTheme || !this.enabled) return;
+      if (!buf || generation !== ch.generation || theme !== this.activeTheme || !this.enabled) return;
       const t0 = ctx.currentTime;
       const src = ctx.createBufferSource();
       src.buffer = buf;
+      if (entry.cue === 'click') {
+        if (t0 - (ch.lastClick ?? -1) < 0.045) return;
+        ch.lastClick = t0;
+      }
+      if (entry.cue === 'flip') {
+        const flips = [...ch.sources].filter(node => node.isFlip);
+        if (flips.length >= 3) {
+          flips[0].stop();
+          ch.sources.delete(flips[0]);
+        }
+        src.isFlip = true;
+      }
       src.playbackRate.value = rate;
       const g = ctx.createGain();
       g.gain.setValueAtTime(gAmt, t0);
@@ -272,8 +291,8 @@ class SoundEngine {
     }
   }
 
-  /** Deep hydraulic vault-door sub-rumble layered strictly under Endfield's lock/metal opening */
-  playEndfieldVaultRumble() {
+  /** Short latch transient for the Endfield opening */
+  playEndfieldLatch() {
     const key = 'endfield';
     if (key !== this.activeTheme || !this.enabled) return;
     const ch = this.getChannel(key);
@@ -284,47 +303,22 @@ class SoundEngine {
     const bolt = ctx.createOscillator();
     const bg = ctx.createGain();
     bolt.type = 'triangle';
-    bolt.frequency.setValueAtTime(112, t);
-    bolt.frequency.exponentialRampToValueAtTime(32, t + 0.22);
-    bg.gain.setValueAtTime(0.42, t);
-    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    bolt.frequency.setValueAtTime(480, t);
+    bolt.frequency.exponentialRampToValueAtTime(185, t + 0.075);
+    bg.gain.setValueAtTime(0.19, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
     bolt.connect(bg).connect(ch.gain);
     this.track(key, bolt);
     bolt.start(t);
-    bolt.stop(t + 0.28);
-
-    const len = Math.ceil(ctx.sampleRate * 2.0);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      last = last * 0.94 + (Math.random() * 2 - 1) * 0.06;
-      d[i] = last * 3.5;
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(130, t + 0.38);
-    lp.frequency.linearRampToValueAtTime(240, t + 1.15);
-    lp.frequency.exponentialRampToValueAtTime(86, t + 2.34);
-    const rg = ctx.createGain();
-    rg.gain.setValueAtTime(0.001, t + 0.38);
-    rg.gain.linearRampToValueAtTime(0.50, t + 0.72);
-    rg.gain.setValueAtTime(0.42, t + 1.65);
-    rg.gain.exponentialRampToValueAtTime(0.001, t + 2.36);
-    src.connect(lp).connect(rg).connect(ch.gain);
-    this.track(key, src);
-    src.start(t + 0.38);
-    src.stop(t + 2.4);
+    bolt.stop(t + 0.12);
   }
 
   /** Unified isolated UI click per theme */
-  playUiClick(theme = this.activeTheme) {
+  playUiClick(theme = this.activeTheme, surface = 'normal') {
     const key = THEMES.includes(theme) ? theme : this.activeTheme;
     if (key !== this.activeTheme) this.setTheme(key);
-    const entries = SAMPLE_MAP[key]?.click;
-    if (entries?.[0]) this.playSample(key, entries[0], 0, 0.75);
+    const click = surface === 'immersive' ? IMMERSIVE_CLICKS[key] : undefined;
+    this.playSample(key, click ?? SAMPLE_MAP[key].click[0]);
   }
 
   /** Unified isolated card flip per theme */
@@ -343,19 +337,8 @@ class SoundEngine {
     if (key !== this.activeTheme) return;
 
     const cue = phase === 'open' ? 'open' : 'reveal';
-    const entries = SAMPLE_MAP[key]?.[cue] || [];
-
-    if (key === 'endfield' && phase === 'open') {
-      entries.forEach((entry, i) => {
-        this.playSample(key, entry, i === 0 ? 0 : 0.24, 0.9);
-      });
-      this.playEndfieldVaultRumble();
-      return;
-    }
-
-    entries.forEach((entry, i) => {
-      this.playSample(key, entry, i * (key === 'rhine' ? 0.22 : 0.14), i === 0 ? 0.88 : 0.80);
-    });
+    for (const entry of SAMPLE_MAP[key][cue]) this.playSample(key, entry, entry.delaySec);
+    if (key === 'endfield' && cue === 'open') this.playEndfieldLatch();
   }
 
   playPackTear(isPrism = false) { this.playThemeStage(isPrism ? 'prism' : 'forest', 'open'); }

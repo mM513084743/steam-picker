@@ -190,7 +190,8 @@ export function parseAppManifest(text: string): AppManifestFields | null {
     name: getString(state, 'name', ''),
     stateFlags: int('StateFlags'),
     installDir: getString(state, 'installdir', ''),
-    sizeOnDisk: Math.max(0, int('SizeOnDisk')),
+    sizeOnDisk: /^\d+$/.test(getString(state, 'SizeOnDisk', '')) && Number.isSafeInteger(int('SizeOnDisk'))
+      ? int('SizeOnDisk') : 0,
     lastUpdated: Math.max(0, int('LastUpdated')),
     bytesDownloaded: Math.max(0, int('BytesDownloaded')),
     bytesToDownload: Math.max(0, int('BytesToDownload')),
@@ -199,7 +200,6 @@ export function parseAppManifest(text: string): AppManifestFields | null {
 
 export interface LoginUserEntry {
   steamid: string;
-  accountName: string;
   personaName: string;
   mostRecent: boolean;
   timestamp: number;
@@ -218,12 +218,14 @@ export function parseLoginUsers(text: string): LoginUserEntry[] {
   for (const [steamid, val] of Object.entries(users)) {
     if (!/^7656\d{13}$/.test(steamid) || !val || typeof val !== 'object') continue;
     const obj = val as VdfObject;
+    const nickname = getString(obj, 'PersonaName', '').trim();
+    const login = getString(obj, 'AccountName', '').trim().toLowerCase();
     const mr = getString(obj, 'MostRecent', '0').trim().toLowerCase();
     const ts = Number(getString(obj, 'Timestamp', '0'));
     out.push({
       steamid,
-      accountName: getString(obj, 'AccountName', ''),
-      personaName: getString(obj, 'PersonaName', '') || getString(obj, 'AccountName', '') || steamid,
+      personaName: nickname && nickname.toLowerCase() !== login && !/7656\d{13}/.test(nickname)
+        ? nickname : '本机账号',
       mostRecent: mr === '1' || mr === 'true',
       timestamp: Number.isFinite(ts) && ts > 0 ? Math.trunc(ts) : 0,
     });

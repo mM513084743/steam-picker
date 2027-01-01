@@ -8,6 +8,17 @@
   <meta property="og:description" content="纯原生网页全息拆包交互实验：镀铝封口物理撕裂、实时合成声效、3D 角色渲染与 12 卡典藏图鉴。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1511'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%2332ad62'/></svg>">
   <title>Steam Picker · 典藏全息撕包（prism-holo-pack 改造版）</title>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var t = q.get('theme');
+      var r = document.documentElement;
+      if (t) r.dataset.packTheme = t;
+      if (t === 'endfield' || t === 'rhine') r.dataset.studioLight = 'day';
+      if (q.get('embed') === '1') r.dataset.packWaiting = '1';
+      if (t === 'rhine' || t === 'apple' || t === 'balatro') r.dataset.vessel3d = '1';
+    })();
+  </script>
   <script type="importmap">
     {
     "imports": {
@@ -16,7 +27,7 @@
     }
     }
   </script>
-  <link rel="stylesheet" href="src/styles.css?v=r46-crt">
+  <link rel="stylesheet" href="src/styles.css?v=r47-edges">
 </head>
 <body>
   <h1 class="sr-only">Steam Picker 典藏全息撕包互动体验台</h1>
@@ -28,7 +39,7 @@
     </div>
 
     <div class="utility-cluster">
-      <button class="util-btn" id="packThemeToggleBtn" type="button" aria-label="切换暮色森林金光与棱镜极光银光">暮色森林 · 金光</button>
+      <button class="util-btn" id="packThemeToggleBtn" type="button" aria-label="切换暮色金光与极光银光">暮色 · 金光</button>
       <button class="util-btn mode-btn" id="themeModeBtn" type="button" aria-label="切换舞台灯光模式">
         <svg class="icon-mode" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
           <g class="icon-darkroom" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -71,7 +82,7 @@
     <div class="stage-backdrop" aria-hidden="true">
       <img
         class="stage-backdrop-img stage-backdrop-dark"
-        src="assets/brand/stage-optical-dark.webp"
+        data-src="assets/brand/stage-optical-dark.webp"
         width="1920"
         height="1080"
         alt=""
@@ -80,7 +91,7 @@
       >
       <img
         class="stage-backdrop-img stage-backdrop-light"
-        src="assets/brand/stage-optical-light.webp"
+        data-src="assets/brand/stage-optical-light.webp"
         width="1920"
         height="1080"
         alt=""
@@ -99,7 +110,7 @@
     <div class="scene" id="scene">
       <!-- 袋口内侧彩虹光流层 -->
       <div class="jet-anchor" id="jetAnchor" aria-hidden="true">
-        <svg class="light-jet" id="lightJet" viewBox="0 0 100 76"></svg>
+        <canvas class="light-jet" id="lightJet"></canvas>
       </div>
 
       <!-- 立体镀铝复合膜补充包 -->
@@ -122,9 +133,9 @@
           <div class="pouch-footer">
             <div class="pouch-foot-row">
               <span class="pack-foot left" id="footLeft">SERIES 01 // ARCHIVE</span>
-              <span class="pack-foot right" id="footRight">5 FOIL CARDS</span>
+              <span class="pack-foot right" id="footRight">STEAM PICKER</span>
             </div>
-            <span class="pack-micro-spec" id="microSpec">METALLIZED EDITION · HOLO GUARANTEED</span>
+            <span class="pack-micro-spec" id="microSpec">METALLIZED FOIL · 2:3 COLLECTOR EDITION</span>
           </div>
         </div>
 
@@ -132,7 +143,7 @@
           <i class="back-fin"></i>
           <div class="back-print-box">
             <b class="brand-mark back-mark" id="backLogo">PRISM</b>
-            <p class="back-blurb" id="backBlurb">12 Archival Sprites<br>Holo Foil or Higher Guaranteed</p>
+            <p class="back-blurb" id="backBlurb">Curated Steam Games<br>Tear Open &amp; Pick Tonight’s Game</p>
             <span class="back-spec" id="backSpec">AUTHENTIC MYLAR FOIL PACK · LOT 2026-S01</span>
           </div>
           <i class="back-barcode"></i>
@@ -146,7 +157,7 @@
           class="grab-zone"
           id="grabZone"
           type="button"
-          aria-label="补充包（含 5 张典藏卡牌）。按住顶部封口横向拖动撕开包装，或直接点击拆包。"
+          aria-label="补充包。按住顶部封口横向拖动撕开包装，或直接点击拆包。"
         ></button>
       </div>
     </div>
@@ -226,6 +237,6 @@
 
   <p class="sr-only" id="liveStatus" aria-live="polite"></p>
 
-  <script type="module" src="src/main.js?v=r44-efblur"></script>
+  <script type="module" src="src/main.js?v=r45-edges"></script>
 </body>
 </html>

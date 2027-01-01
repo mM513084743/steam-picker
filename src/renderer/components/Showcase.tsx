@@ -1,14 +1,15 @@
 import { mergeMetadata } from '../../shared/ratings';
-import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { GameView, Insight, InsightKind, BadgeMode } from '../../shared/types';
 import { getApi } from '../api';
 import { formatPlaytime, formatDate } from '../lib/format';
+import { openDialog } from './dialogFocus';
 import { PosterArt } from '../pages/PickerPanels';
 import './showcase.css';
 
 export const badges = {
   total: '总体好评',
-  recent: '近30天好评',
+  recent: '近 30 天好评',
   mc: 'MC 评分',
   index: '序号',
   hidden: '隐藏',
@@ -17,6 +18,7 @@ export type DetailContext = {
   id: number;
   items?: { id: number; reasons: string[] }[];
   compare?: boolean;
+  history?: boolean;
   pick?: (id: number) => void;
 };
 export const RatingContext = createContext<(id: number, data: Insight) => void>(() => {});
@@ -83,7 +85,7 @@ export function RatingBadge({
       : mode === 'total'
         ? '好评 ' + pct(m?.positive)
         : mode === 'recent'
-          ? '30天 ' + pct(v?.recent)
+          ? '30 天 ' + pct(v?.recent)
           : 'MC ' + (v?.mc ?? '—');
   const tier =
     mode === 'index'
@@ -127,7 +129,7 @@ function Compare({
     <button aria-pressed={current} onClick={open}>
       <strong>{game.name}</strong>
       <span>
-        好评 {pct(game.metadata?.positive ?? total?.metadata?.positive)}　MC {mc?.mc ?? '—'}
+        好评 {pct(game.metadata?.positive ?? total?.metadata?.positive)} · MC {mc?.mc ?? '—'}
       </span>
       <small>
         {game.installed ? '已安装' : '未安装'} · {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
@@ -179,11 +181,8 @@ export function Showcase({
     recent = useInsight(id, 'recent'),
     total = useInsight(id, 'total', !!game?.metadata?.insightUpdatedMs || !game?.metadata?.description || game.metadata.positive == null);
   const m = mergeMetadata(game?.metadata, total) ?? {};
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
+  useLayoutEffect(() => {
+    if (dialog.current) return openDialog(dialog.current);
   }, []);
   useEffect(() => {
     setSlide(undefined);
@@ -192,7 +191,7 @@ export function Showcase({
   if (!game)
     return (
       <div className="modal-overlay">
-        <button onClick={close}>游戏已移出库存 · 返回</button>
+        <button onClick={close}>游戏已移出游戏库 · 返回</button>
       </div>
     );
   const reasons = context.items?.find((i) => i.id === id)?.reasons ?? [];
@@ -227,7 +226,7 @@ export function Showcase({
       />
       <div className="sc-body">
         <nav>
-          <button onClick={close}>← 返回　Esc</button>
+          <button onClick={close}>← 返回 · Esc</button>
           <span style={{ flex: 1 }} />
           {pos >= 0 && items.length > 1 && (
             <>
@@ -273,14 +272,18 @@ export function Showcase({
                   close();
                 }}
               >
-                就玩这个
+                就玩这款
               </button>
             )}
-            <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            {context.history ? (
+              <p>正在回看历史。恢复这一批后可以选择游戏。</p>
+            ) : (
+              <button onClick={() => manage(id)}>游戏管理 · 安装与启动</button>
+            )}
           </aside>
           <main>
             <small>
-              {[m.developers?.join(' / '), info?.released].filter(Boolean).join('　·　') || 'STEAM　/　' + id}
+              {[m.developers?.join(' / '), info?.released].filter(Boolean).join(' · ') || 'STEAM / ' + id}
             </small>
             <h1>{game.name}</h1>
             {game.name !== game.nameOriginal && <p>{game.nameOriginal}</p>}
@@ -306,14 +309,14 @@ export function Showcase({
             </div>
             {m.zhPositive != null && (
               <p>
-                简体中文评价　{pct(m.zhPositive)}
+                简体中文评价 · {pct(m.zhPositive)}
                 {count(m.zhCount)}
               </p>
             )}
             {[total, recent, info].some((x) => x?.stale) && (
               <small>部分商店数据未能更新，保留缓存或显示 —</small>
             )}
-            <p>{m.description || info?.description || (info ? '暂无游戏简介' : '正在读取商店简介…')}</p>
+            <p>{m.description || info?.description || (info ? '暂无游戏简介' : '正在读取商店简介……')}</p>
             <div className="sc-tags">
               {game.tags.slice(0, 6).map((t) => (
                 <span key={t.tagid}>{t.name}</span>
@@ -322,12 +325,12 @@ export function Showcase({
             {!!features.length && <p>{features.join('　·　')}</p>}
             <h3>我的记录</h3>
             <p>
-              {game.installed ? '已安装' : '未安装'}　·　
+              {game.installed ? '已安装' : '未安装'}{' · '}
               {formatPlaytime(game.playtimeMinutes, game.playtimeSource)}
-              {game.lastPlayed ? '　·　上次 ' + formatDate(game.lastPlayed) : ''}
-              {game.rtTimeAcquired ? '　·　入库 ' + formatDate(game.rtTimeAcquired) : ''}
+              {game.lastPlayed ? ' · 上次 ' + formatDate(game.lastPlayed) : ''}
+              {game.rtTimeAcquired ? ' · 入库 ' + formatDate(game.rtTimeAcquired) : ''}
             </p>
-            {!!reasons.length && <p className="sc-reasons">推荐理由　{reasons.slice(0, 2).join('　·　')}</p>}
+            {!!reasons.length && <p className="sc-reasons">推荐理由 · {reasons.slice(0, 2).join(' · ')}</p>}
             <nav>
               <a href={store} target="_blank" rel="noreferrer">
                 Steam 商店 ↗
@@ -344,6 +347,14 @@ export function Showcase({
                   创意工坊 ↗
                 </a>
               )}
+              <a
+                href={'https://www.protondb.com/app/' + id}
+                target="_blank"
+                rel="noreferrer"
+                title="查看玩家实测的 Steam Deck / Linux 兼容情况（社区参考，非官方原生支持）"
+              >
+                ProtonDB 社区兼容 ↗
+              </a>
             </nav>
             {slide != null && info?.screenshots?.[slide] && (
               <button className="sc-large" onClick={() => setSlide(undefined)}>

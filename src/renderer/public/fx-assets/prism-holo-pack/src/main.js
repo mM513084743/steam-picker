@@ -1,6 +1,6 @@
 import { PACK_BRAND, PACK_THEMES, RARITY_META, MASCOT_CONFIG, CARD_POOL } from './cards-config.js';
 import { createSoundController } from './sound.js';
-import { createVessel3DController } from './vessel3d.js?v=r42-steam';
+
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -11,36 +11,54 @@ const stageEl = $('#stage');
 const scene = $('#scene');
 const pack = $('#pack');
 const vesselCanvas = $('#vesselCanvas');
-const vessel3d = vesselCanvas
-  ? createVessel3DController({
-      canvas: vesselCanvas,
-      getFanTargets: () => {
-        const total = Math.max(1, currentPackRoll?.entries?.length || 3);
-        const baseW = packWidth * 0.84;
-        return Array.from({ length: total }, (_, slot) => {
-          const f = computeFanLayoutForSlot(slot, total, baseW);
-          const [sx, sy, persp] = stageToScreen(f.x, f.y, f.z);
-          return {
-            dx: sx - window.innerWidth * 0.5,
-            dy: sy - window.innerHeight * 0.5,
-            widthPx: baseW * f.s * persp,
-            rzDeg: f.rz,
-          };
-        });
-      },
-      onOpenStart: () => {
-        gestureHint.classList.add('hidden');
-        shakeBtn.hidden = true;
-        sound.call('grab');
-      },
-      onOpened: (_theme, projectedCards) => {
-        if (stageState === 'idle' || stageState === 'enter') {
-          triggerVesselCardHandoff(projectedCards);
-        }
-      },
-    })
-  : null;
-window.__vessel3d = vessel3d;
+let vessel3d;
+let mountId = 0;
+async function mountBox(theme, id) {
+  try {
+    if (!vessel3d) {
+      const { createVessel3DController } = await import('./vessel3d.js?v=r42-steam');
+      if (id !== mountId) return;
+      vessel3d = window.__vessel3d = createVessel3DController({
+        lowPerf,
+        canvas: vesselCanvas,
+        getFanTargets: () => {
+          const total = Math.max(1, currentPackRoll?.entries?.length || 3);
+          const baseW = packWidth * 0.84;
+          return Array.from({ length: total }, (_, slot) => {
+            const f = computeFanLayoutForSlot(slot, total, baseW);
+            const [sx, sy, persp] = stageToScreen(f.x, f.y, f.z);
+            return {
+              dx: sx - window.innerWidth * 0.5,
+              dy: sy - window.innerHeight * 0.5,
+              widthPx: baseW * f.s * persp,
+              rzDeg: f.rz,
+            };
+          });
+        },
+        onOpenStart: () => {
+          gestureHint.classList.add('hidden');
+          shakeBtn.hidden = true;
+          sound.call('grab');
+        },
+        onOpened: (_theme, projectedCards) => {
+          if (stageState === 'idle' || stageState === 'enter') {
+            triggerVesselCardHandoff(projectedCards);
+          }
+        },
+      });
+    }
+    if (await vessel3d.mount(theme)) {
+      if (id === mountId) {
+        gestureHint.textContent = vessel3d.getHint(theme);
+        gestureHint.classList.remove('hidden');
+      }
+      return;
+    }
+  } catch (err) {
+    console.warn('3D 卡盒不可用，切换为撕包', err);
+  }
+  if (id === mountId) enterFreshPack(true);
+}
 const packAura = $('#packAura');
 const tearFlap = $('#tearFlap');
 const grabZone = $('#grabZone');
@@ -86,12 +104,14 @@ $('#brandLogo').textContent = PACK_BRAND.logo;
 $('#backLogo').textContent = PACK_BRAND.logo;
 $('#tearLabel').textContent = PACK_BRAND.tearHint;
 $('#footLeft').textContent = PACK_BRAND.footerLeft;
-$('#footRight').textContent = PACK_BRAND.footerRight;
 $('#microSpec').textContent = PACK_BRAND.microSpec;
-$('#backBlurb').innerHTML = PACK_BRAND.backHeadline.replace(/\n/g, '<br>');
 $('#backSpec').textContent = PACK_BRAND.backSpec;
 
 const urlParams = new URLSearchParams(window.location.search);
+const lowPerf = urlParams.get('perf') === 'low';
+let economical = lowPerf;
+let slowFrames = 0;
+let flipUntil = 0;
 let requestedThemeKey = urlParams.get('theme') || '';
 const isEmbedMode = urlParams.get('embed') === '1';
 if (isEmbedMode) {
@@ -159,13 +179,20 @@ window.addEventListener('message', (e) => {
   if (data.type === 'prism-set-cards' && typeof data.batchKey === 'string' && Array.isArray(data.cards) && data.cards.length) {
     canDrawAgain = data.canDrawAgain;
     againBtn.disabled = !canDrawAgain;
+    againBtn.textContent = Number.isInteger(data.drawSize) ? `再来一包（最多 ${data.drawSize} 款）` : '再来一包';
     if (liveBatchKey === data.batchKey) return;
     liveBatchKey = data.batchKey;
     liveSteamCards = data.cards;
+    // Decode only this batch, without blocking the pack or waiting for the network.
+    for (const card of liveSteamCards) {
+      if (!card.fullArtImage?.startsWith('steamcover://poster/')) continue;
+      const image = new Image();
+      image.src = card.fullArtImage;
+      image.decode().catch(() => {});
+    }
     delete document.documentElement.dataset.packPending;
     // The first pack must be initialized only after the parent has supplied its results.
     switchPackTheme(requestedThemeKey);
-    grabZone.setAttribute('aria-label', `卡包内有 ${liveSteamCards.length} 款游戏，点击或拖动拆包`);
     if (openedByKeyboard) grabZone.focus();
   } else if (data.type === 'prism-set-theme' && typeof data.theme === 'string') {
     requestedThemeKey = data.theme;
@@ -433,21 +460,14 @@ mascotSlot.innerHTML =
 const packEyes = [];
 const packPupils = [];
 
-const preloadedImages = [
-  'assets/brand/simplemkt-wordmark-reverse.png',
-  'assets/brand/simplemkt-wordmark.png',
-  'assets/brand/stage-optical-dark.webp',
-  'assets/brand/stage-optical-light.webp',
-  '../balatro-cc0/card-back-red-pixel.png',
-  '../endfield/endfield-sealed-back.svg',
-  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.character?.image].filter(Boolean)),
-].filter(Boolean).map((src) => {
-  const img = new Image();
-  img.src = src;
-  img.decode?.().catch(() => {});
-  return img;
+// Let HTML/CSS load active artwork. Eagerly decoding all themes on every
+// iframe mount retains large decoded bitmaps even after the frame closes.
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  mountId++;
+  vessel3d?.dispose();
+  confettiCanvas.width = lightJet.width = 0;
 });
-void preloadedImages;
 
 /* ---------- 阻尼弹簧求解器 ---------- */
 class SpringValue {
@@ -503,8 +523,8 @@ for (const sideSign of [-1, 1]) {
       `width:${(baseW + bulgeW).toFixed(2)}px;` +
       `top:${topInset.toFixed(2)}%;bottom:${topInset.toFixed(2)}%;` +
       `transform:translateZ(calc(var(--pack-depth)*${(Math.sin(rad) / 2).toFixed(3)}));` +
-      `clip-path:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
-      `background:color-mix(in srgb, var(--pack-color), ${mixTone});`;
+      `--gusset-clip:${polyFromPoints(sideSign > 0 ? shape : mirrorPointsX(shape))};` +
+      `--gusset-fill:color-mix(in srgb, var(--pack-color), ${mixTone});`;
 
     pack.insertBefore(el, tearFlap);
     gussetSlices.push({ el, sideSign, defaultTop: topInset });
@@ -516,6 +536,12 @@ const inlineSvgUrl = (inner) =>
   `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>${inner}</svg>")`;
 
 function randomizeFoilShading(styleTarget) {
+  // Four stable pairs of SVG URLs across frames. Keep draw randomness independent.
+  let seed = 1 + Math.floor(Math.random() * 4);
+  const rand = (min, max) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return min + (max - min) * (seed / 4294967296);
+  };
   const fmt = (n) => n.toFixed(2);
   let streaks = '';
   for (let x = 0; x < 100; ) {
@@ -544,10 +570,10 @@ function randomizeFoilShading(styleTarget) {
   );
 }
 
-/* ---------- 96 段可偏折锯齿撕裂几何 + 12 段卷曲封条 ---------- */
+/* ---------- 可偏折锯齿撕裂几何与卷曲封条 ---------- */
 const TEAR_BASE_Y = 10.6;
-const TEAR_SEGMENTS = 96;
-const STRIP_SLICES = isCoarsePointer ? 8 : 12;
+const TEAR_SEGMENTS = lowPerf ? 40 : 64;
+const STRIP_SLICES = lowPerf ? 6 : 8;
 const TEAR_MIN_Y = 8.0;
 const TEAR_MAX_Y = 19.5;
 
@@ -689,9 +715,16 @@ let packHeight = 406;
 function measureStage() {
   packWidth = pack.offsetWidth || 280;
   packHeight = pack.offsetHeight || 406;
-  const dpr = Math.min(isCoarsePointer ? 1.5 : 2, window.devicePixelRatio || 1);
-  confettiCanvas.width = Math.floor(window.innerWidth * dpr);
-  confettiCanvas.height = Math.floor(window.innerHeight * dpr);
+  sizeParticles();
+}
+
+function sizeParticles() {
+  document.documentElement.dataset.fxQuality = economical ? 'low' : 'normal';
+  const dpr = Math.min(economical ? 0.75 : 1.5, window.devicePixelRatio || 1);
+  const width = Math.floor(window.innerWidth * dpr);
+  const height = Math.floor(window.innerHeight * dpr);
+  if (confettiCanvas.width !== width) confettiCanvas.width = width;
+  if (confettiCanvas.height !== height) confettiCanvas.height = height;
 }
 
 function updateTearClips(p) {
@@ -770,19 +803,15 @@ const GOLD_JET_PALETTE = ['#fff7d6', '#ffe078', '#f5be5b', '#e69f28', '#d18218',
 const SILVER_JET_PALETTE = ['#ffffff', '#e8f4ff', '#c9e2ff', '#cbd5e1', '#9db3cf', '#a5d8ff', '#dde8f5'];
 const getActiveJetPalette = () =>
   currentTheme && currentTheme.code === 'PA-02' ? SILVER_JET_PALETTE : GOLD_JET_PALETTE;
-const RAINBOW_PALETTE = GOLD_JET_PALETTE;
-const RIBBON_COUNT = 32;
+const RIBBON_COUNT = lowPerf ? 16 : 32;
 const JET_ORIGIN_Y = 107.5;
-const JET_SPAN = 1500;
+const jetCtx = lightJet.getContext('2d');
 const JET_TIP = 36;
-const JET_STEP = isCoarsePointer ? 3.5 : 2.5;
+let jetBounds;
 
 let jetEdges = [];
 let jetRibbons = [];
 let jetMotes = [];
-let bandPaths = [];
-let seamPaths = [];
-let fadeStops = [];
 let jetReach = 0;
 let jetDrained = false;
 let jetStartY = 62.5;
@@ -821,35 +850,7 @@ function initLightJet() {
     };
   });
 
-  lightJet.innerHTML = `<defs>
-    <radialGradient id="jetMote"><stop offset=".2" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-    ${jetRibbons
-      .map((b, j) => {
-        const ux = (jetEdges[j].ux + jetEdges[j + 1].ux) / 2;
-        const uy = (jetEdges[j].uy + jetEdges[j + 1].uy) / 2;
-        const hotDist = 26 + jetStartY - 62.5;
-        return `<linearGradient id="jb${j}" gradientUnits="userSpaceOnUse" x1="${b.gradX.toFixed(2)}" y1="${jetStartY}" x2="${(b.gradX + ux * hotDist).toFixed(2)}" y2="${(jetStartY + uy * hotDist).toFixed(2)}"><stop stop-color="${lightenHex(b.color, 0.7)}"/><stop offset="1" stop-color="${b.color}"/></linearGradient>`;
-      })
-      .join('')}
-    <radialGradient id="jetFadeGrad" gradientUnits="userSpaceOnUse" cx="50" cy="${jetStartY + jetRadius0}" r="${JET_SPAN}">
-      <stop stop-color="#fff" stop-opacity="0"/><stop stop-color="#fff"/><stop stop-color="#fff"/><stop stop-color="#fff" stop-opacity="0"/>
-    </radialGradient>
-    <mask id="jetFadeMask" maskUnits="userSpaceOnUse"><rect fill="url(#jetFadeGrad)"/></mask>
-    <filter id="jetBloom" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="2.4"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <g${isCoarsePointer ? '' : ' filter="url(#jetBloom)"'}>
-    <g${isCoarsePointer ? '' : ' mask="url(#jetFadeMask)"'}>
-      ${jetRibbons.map((_, j) => `<path class="jet-band" fill="url(#jb${j})"/>`).join('')}
-      ${isCoarsePointer ? '' : `<g fill="none" stroke="#fff" stroke-opacity=".68" stroke-width=".4">${'<path class="jet-seam"/>'.repeat(RIBBON_COUNT + 1)}</g>`}
-      ${'<circle class="jet-spark" fill="url(#jetMote)"/>'.repeat(10)}
-    </g>
-  </g>`;
-
-  bandPaths = [...lightJet.querySelectorAll('.jet-band')];
-  seamPaths = [...lightJet.querySelectorAll('.jet-seam')];
-  fadeStops = [...lightJet.querySelectorAll('#jetFadeGrad stop')];
-  jetMotes = [...lightJet.querySelectorAll('.jet-spark')].map((el) => ({
-    el,
+  jetMotes = Array.from({ length: 10 }, () => ({
     bandIdx: -1,
     u: Math.random(),
     v: rand(0.2, 0.8),
@@ -868,9 +869,16 @@ function fitLightJetBounds() {
   for (const b of jetRibbons) b.maxLen = jetReach - b.r;
 
   const bbox = { x: 50 - halfSpanW, y: 32.5 - topRoom, width: 2 * halfSpanW, height: topRoom + 60 };
-  for (const el of lightJet.querySelectorAll('#jetFadeMask, #jetFadeMask rect, #jetBloom')) {
-    for (const [k, val] of Object.entries(bbox)) el.setAttribute(k, val.toFixed(1));
-  }
+  // Keep the former SVG coordinate system, including its overflow above the seam.
+  jetBounds = bbox;
+  const scale = unit * (economical ? 0.52 : 0.75);
+  lightJet.width = Math.ceil(bbox.width * scale);
+  lightJet.height = Math.ceil(bbox.height * scale);
+  Object.assign(lightJet.style, {
+    width: bbox.width * unit + 'px', height: bbox.height * unit + 'px',
+    left: bbox.x * unit + 'px', top: packHeight * 0.105 + (bbox.y - 60) * unit + 'px',
+  });
+  jetCtx.setTransform(scale, 0, 0, scale, -bbox.x * scale, -bbox.y * scale);
 }
 
 function stepLightJet(dt) {
@@ -896,10 +904,13 @@ function stepLightJet(dt) {
     b.len = b.maxLen * Math.max(0, b.growth.x) + farDist - jetReach;
   }
 
-  if (!isCoarsePointer) {
-    [tailDist - 16, tailDist, farDist - JET_TIP, farDist].forEach((val, idx) => {
-      fadeStops[idx]?.setAttribute('offset', clamp(Math.min(val, farDist) / JET_SPAN, 0, 1).toFixed(4));
-    });
+  const ctx = jetCtx;
+  const {x, y, width, height} = jetBounds;
+  ctx.clearRect(x - 1, y - 1, width + 2, height + 2);
+  if (released && elapsed > 0.92) {
+    jetDrained = true;
+    lightJet.style.opacity = '0';
+    return;
   }
 
   const pointAlongEdge = (edgeIdx, dist) => {
@@ -909,39 +920,33 @@ function stepLightJet(dt) {
     return [e.x + e.ux * dist - e.uy * wave, jetStartY + e.uy * dist + e.ux * wave];
   };
 
-  const leadPad = isCoarsePointer ? 0 : 20;
-  const maxSide = window.innerWidth / 2 / unit + 14;
-  const snap = (n) => Math.round(n * 20) / 20;
-
-  const sampledEdges = jetEdges.map((e, j) => {
-    const stopLimit = Math.min((jetStartY - screenRoof) / -e.uy, (maxSide - Math.abs(e.x - 50)) / Math.abs(e.ux)) + 24;
-    const len = Math.min(Math.max(jetRibbons[j - 1]?.len || 0, jetRibbons[j]?.len || 0), stopLimit);
-    const iStart = Math.max(0, Math.floor((tailDist - leadPad - e.r) / JET_STEP));
-    const pts = [];
-    if (len > iStart * JET_STEP) {
-      for (let i = iStart; ; i++) {
-        const d = Math.min(i * JET_STEP, len);
-        const [px, py] = pointAlongEdge(j, d);
-        pts.push(`${snap(px)} ${snap(py)}`);
-        if (d >= len) break;
-      }
+  const step = economical ? 7 : 4;
+  for (let j = 0; j < jetRibbons.length; j++) {
+    const b = jetRibbons[j];
+    const start = Math.max(0, tailDist - b.r);
+    const end = Math.min(b.len, height * 1.6);
+    if (end <= start) continue;
+    const fade = ctx.createLinearGradient(...pointAlongEdge(j, start), ...pointAlongEdge(j, end));
+    fade.addColorStop(0, released ? '#ffffff00' : '#fffdf4');
+    fade.addColorStop(0.18, lightenHex(b.color, 0.45));
+    fade.addColorStop(0.65, b.color);
+    fade.addColorStop(1, b.color + '00');
+    ctx.beginPath();
+    ctx.moveTo(...pointAlongEdge(j, start));
+    for (let d = start + step; d < end; d += step) ctx.lineTo(...pointAlongEdge(j, d));
+    ctx.lineTo(...pointAlongEdge(j, end));
+    ctx.lineTo(...pointAlongEdge(j + 1, end));
+    for (let d = end - step; d > start; d -= step) ctx.lineTo(...pointAlongEdge(j + 1, d));
+    ctx.lineTo(...pointAlongEdge(j + 1, start));
+    ctx.closePath();
+    ctx.fillStyle = fade;
+    ctx.fill();
+    if (!economical) {
+      ctx.lineWidth = 0.28;
+      ctx.strokeStyle = '#ffffff60';
+      ctx.stroke();
     }
-    return { iStart, pts };
-  });
-
-  const slicePts = (edgeObj, len) => edgeObj.pts.slice(0, Math.max(0, Math.ceil(len / JET_STEP) - edgeObj.iStart + 1));
-
-  jetRibbons.forEach((b, j) => {
-    const leftPts = slicePts(sampledEdges[j], b.len);
-    const rightPts = slicePts(sampledEdges[j + 1], b.len);
-    bandPaths[j].setAttribute('d', leftPts.length > 1 && rightPts.length > 1 ? `M${leftPts.join('L')}L${rightPts.slice().reverse().join('L')}Z` : '');
-  });
-
-  seamPaths.forEach((el, j) => {
-    el.setAttribute('d', sampledEdges[j].pts.length > 1 ? `M${sampledEdges[j].pts.join('L')}` : '');
-  });
-
-  jetDrained = released && elapsed > 0.92;
+  }
 
   const activeIndices = jetRibbons.flatMap((b, j) => (b.active ? [j] : []));
   for (const m of jetMotes) {
@@ -949,7 +954,6 @@ function stepLightJet(dt) {
     if (m.u > 1 || !jetRibbons[m.bandIdx]?.active) {
       if (m.u > 1) m.u -= 1;
       if (!activeIndices.length) {
-        m.el.setAttribute('opacity', '0');
         continue;
       }
       m.bandIdx = activeIndices[Math.floor(rand(0, activeIndices.length))];
@@ -959,10 +963,11 @@ function stepLightJet(dt) {
     const dist = d0 + m.u * (len - d0);
     const [x1, y1] = pointAlongEdge(m.bandIdx, dist);
     const [x2, y2] = pointAlongEdge(m.bandIdx + 1, dist);
-    m.el.setAttribute('cx', (x1 + (x2 - x1) * m.v).toFixed(2));
-    m.el.setAttribute('cy', (y1 + (y2 - y1) * m.v).toFixed(2));
-    m.el.setAttribute('r', (m.radius * (0.6 + m.u * 0.7)).toFixed(2));
-    m.el.setAttribute('opacity', (Math.sin(Math.PI * m.u) * Math.min(1, len / 20)).toFixed(2));
+    if (len <= d0) continue;
+    ctx.beginPath();
+    ctx.arc(x1 + (x2 - x1) * m.v, y1 + (y2 - y1) * m.v, m.radius * (0.6 + m.u * 0.7), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.sin(Math.PI * m.u) + ')';
+    ctx.fill();
   }
 }
 
@@ -984,7 +989,7 @@ function stageToScreen(x, y, z = 0) {
 
 function preloadConfettiPool(isGodPack = false) {
   confettiBits = [];
-  const count = isCoarsePointer ? 120 : isGodPack ? 260 : 210;
+  const count = economical ? 80 : isCoarsePointer ? 120 : isGodPack ? 260 : 210;
   const activePal = getActiveJetPalette();
   const isSilverTheme = currentTheme && currentTheme.code === 'PA-02';
   const colors = isGodPack
@@ -1182,7 +1187,10 @@ function shakePackPeek() {
   }
 
   const label = isGodPack ? '欧皇全闪气息' : PEEK_RARITY_NAMES[topRarity];
-  gestureHint.textContent = `验包感应：封口透出【${label}】· 拖动顶部撕开`;
+  const grade = isEmbedMode && currentPackRoll.entries.find(({ def }) => def.rarity === topRarity)?.def.rarityLabel;
+  gestureHint.textContent = grade
+    ? `本批最高卡面等级 ${grade} · ${label}`
+    : `验包感应：封口透出【${label}】· 拖动顶部撕开`;
   gestureHint.classList.remove('hidden');
 }
 
@@ -1299,7 +1307,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `${newHtml}${stampHtml}` +
         `<i class="rh-lightguide" aria-hidden="true"></i>` +
         `<div class="rh-head">` +
-        `<span class="rh-org"><i class="rh-dot"></i>RHINE LAB // ARCHIVE</span>` +
+        `<span class="rh-org"><i class="rh-dot"></i>OPTICAL // ARCHIVE</span>` +
         `<span class="rh-code">X-${serialNum}</span>` +
         `</div>` +
         `<div class="rh-window">` +
@@ -1325,7 +1333,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
         `<img class="card-full-art" src="${cardDef.fullArtImage}" alt="${escapeCardText(cardDef.name)}">` +
         `<div class="ap-island"><i class="ap-orb"></i><span>SPATIAL · ${cardDef.rarityLabel}</span></div>` +
         `<div class="ap-glass-dock">` +
-        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark}</span></div>` +
+        `<div class="ap-dock-top"><strong class="ap-title">${escapeCardText(cn)}</strong><span class="ap-badge">${cardDef.rarityMark ?? ''}</span></div>` +
         `<p class="ap-trait">${cardDef.trait || en}</p>` +
         `</div>` +
         `<i class="foil-holo"></i><i class="foil-glare"></i><i class="foil-clearcoat"></i>` +
@@ -1463,6 +1471,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   if (!cardObj || cardObj.revealed) return;
   cardObj.revealed = true;
   cardObj.flippedAt = clockSec;
+  flipUntil = clockSec + 0.65;
   cardObj.el.classList.remove('unrevealed');
   cardObj.el.classList.add('revealed');
 
@@ -1886,7 +1895,17 @@ function syncPackGodVisual() {
 }
 
 /* ---------- 新卡包入场与撕包事件 ---------- */
-function enterFreshPack() {
+function enterFreshPack(fallback = false) {
+  // The standalone stage and older hosts still use native backdrop images.
+  for (const img of document.querySelectorAll('img.stage-backdrop-img[data-src]')) {
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
+  const id = ++mountId;
+  slowFrames = 0;
+  flipUntil = 0;
+  economical = lowPerf;
+  sizeParticles();
   stageState = 'enter';
   zoomedCard = null;
   dismissShowcaseCard();
@@ -1901,6 +1920,13 @@ function enterFreshPack() {
   }
 
   currentPackRoll = generatePackRoll({ forceGod: luckArmed });
+  // The final pack can contain fewer games than the requested draw size.
+  const count = currentPackRoll.entries.length;
+  $('#footRight').textContent = PACK_BRAND.footerRight(count);
+  $('#backBlurb').replaceChildren(PACK_BRAND.backHeadline(count), document.createElement('br'), PACK_BRAND.backTagline);
+  const description = `卡包内有 ${count} 款游戏`;
+  grabZone.setAttribute('aria-label', `${description}，点击或拖动拆包`);
+  vesselCanvas?.setAttribute('aria-label', `3D ${description}，按回车或空格开盒`);
 
   pack.style.setProperty('--pack-color', currentTheme.color);
   pack.style.setProperty('--pack-highlight', currentTheme.highlight);
@@ -1926,18 +1952,18 @@ function enterFreshPack() {
   syncPackGodVisual();
   updateHud();
 
-  const useVessel = Boolean(vessel3d && vessel3d.isSupported(currentTheme.key));
+  const useVessel = !fallback && vesselCanvas && ['rhine', 'apple', 'balatro'].includes(currentTheme.key);
   document.documentElement.dataset.vessel3d = useVessel ? '1' : '0';
   if (useVessel) {
-    vessel3d.mount(currentTheme.key);
-    gestureHint.textContent = vessel3d.getHint(currentTheme.key);
+    gestureHint.classList.add('hidden');
+    void mountBox(currentTheme.key, id);
     shakeBtn.hidden = true;
   } else {
     vessel3d?.unmount();
     gestureHint.textContent = currentTheme.hint || '按住封口横向拖动撕开 · 可先摇包透视稀有度';
     shakeBtn.hidden = false;
+    gestureHint.classList.remove('hidden');
   }
-  gestureHint.classList.remove('hidden');
   flipAllBtn.hidden = true;
   againBtn.hidden = true;
 
@@ -1958,7 +1984,8 @@ function enterFreshPack() {
   pack.classList.remove('tearing', 'wincing', 'tugging');
   scene.classList.remove('flat');
 
-  initLightJet();
+  jetDrained = !!useVessel;
+  if (!useVessel) initLightJet();
   if (!prefersReducedMotion) {
     preloadConfettiPool(currentPackRoll.isGodPack);
   }
@@ -1990,6 +2017,7 @@ function enterFreshPack() {
       groundShadow.style.opacity = '0';
     }
   }
+  delete document.documentElement.dataset.packWaiting;
 
   clearTimeout(enterTimer);
   enterTimer = setTimeout(() => {
@@ -2401,7 +2429,7 @@ window.addEventListener('blur', (e) => {
 window.addEventListener('resize', () => {
   if (!window.innerWidth || !window.innerHeight) return;
   measureStage();
-  fitLightJetBounds();
+  if (jetRibbons.length) fitLightJetBounds();
   if (stageState === 'idle' && tearState.p.x > 0) {
     updateTearClips(Math.min(1, tearState.p.x));
   }
@@ -2464,6 +2492,19 @@ function tick(nowMs) {
   const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
   clockSec += dt;
+  // Count only active animation, never idle time or a single cold frame.
+  const animating = dragSession || stageState === 'open' || clockSec < flipUntil;
+  if (!economical && !document.hidden && animating) {
+    slowFrames = Math.max(0, slowFrames + (dt > 0.024 ? 2 : -1));
+    if (slowFrames >= 10) {
+      economical = true;
+      sizeParticles();
+      if (!jetDrained) fitLightJetBounds();
+      if (confettiBits.length > 80) confettiBits.length = 80;
+    }
+  } else {
+    slowFrames = 0;
+  }
   pointerShakeEnergy *= Math.exp(-dt * 4.5);
 
   // When Three.js 3D vessel owns the viewport, skip hidden 2D pouch springs & DOM writes!
@@ -2532,7 +2573,7 @@ function tick(nowMs) {
     tearState.xAngle,
     squeezeSpring,
     jetGlowSpring,
-    ...jetRibbons.map((r) => r.growth),
+    ...(jetDrained ? [] : jetRibbons.map((r) => r.growth)),
     ...cards.flatMap((c) => [...Object.values(c.pose), c.flip]),
     ...(showcaseCard ? Object.values(showcaseCard.pose) : []),
   ];
@@ -2597,7 +2638,7 @@ function tick(nowMs) {
     (stageState === 'idle' && tearState.p.x > 0) || ((stageState === 'open' || stageState === 'spread') && !prefersReducedMotion && !jetDrained)
       ? 1
       : 0;
-  if (jetGlowSpring.x > 0.003 || jetGlowSpring.to) {
+  if (!jetDrained && (jetGlowSpring.x > 0.003 || jetGlowSpring.to)) {
     lightJet.style.opacity = jetGlowSpring.x.toFixed(3);
     stepLightJet(dt);
   }
@@ -2633,7 +2674,7 @@ function tick(nowMs) {
       `rotateX(${packPose.rx.x}deg) rotateY(${packPose.ry.x}deg) rotateZ(${packPose.rz.x}deg) ` +
       `scale3d(${1 + 0.03 * squeezeSpring.x}, ${1 - 0.06 * squeezeSpring.x}, 1)`;
 
-    if (!packFall) {
+    if (!packFall && !tearState.p.x) {
       pack.style.setProperty('--glint-x', clamp(-packPose.ry.x * 0.12, -1.5, 3).toFixed(2));
       pack.style.setProperty('--glint-op', clamp(0.8 - packPose.ry.x * 0.012, 0.45, 1).toFixed(2));
       pack.style.setProperty('--shine-pos', clamp(50 + packPose.ry.x * 1.2, 20, 80).toFixed(1));
@@ -2798,8 +2839,11 @@ function tick(nowMs) {
     c.el.style.zIndex = String(zoomedCard === c ? 20 : c.elevated ? 10 : c.phase === 'orbit' || isPortraitLayout ? c.depthRank : cards.length - c.idx);
 
     if (c.phase === 'fanned' && c.frontShown) {
-      const nx = clamp(tiltRy / 24, -1, 1);
-      const ny = clamp(rx / 24, -1, 1);
+      const staticFoil = economical && !c.elevated && !c.kbFocused && clockSec >= c.touchHoldUntil;
+      if (staticFoil && c.foilResting) continue;
+      c.foilResting = staticFoil;
+      const nx = staticFoil ? 0 : clamp(tiltRy / 24, -1, 1);
+      const ny = staticFoil ? 0 : clamp(rx / 24, -1, 1);
       c.faceEl.style.setProperty('--px', (50 + nx * 50).toFixed(1));
       c.faceEl.style.setProperty('--py', (50 - ny * 50).toFixed(1));
       c.faceEl.style.setProperty('--hyp', Math.min(1, Math.hypot(nx, ny)).toFixed(3));

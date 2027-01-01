@@ -1,0 +1,257 @@
+.pk-page {
+  --scene-accent: var(--blue);
+  --scene-ribbon: color-mix(in srgb, var(--bg) 64%, transparent);
+  --scene-border: color-mix(in srgb, var(--text) 14%, transparent);
+  --scene-quote-fg: var(--text-2);
+  --scene-sub-fg: var(--text-2);
+  --scene-empty-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* 六套皮肤独立质感调校（确保高对比且融入各自视觉语言） */
+body[data-theme='forest'] .pk-page {
+  --scene-accent: #f2be5c;
+}
+
+body[data-theme='prism'] .pk-page {
+  --scene-accent: #7ae6ff;
+  --scene-ribbon: color-mix(in srgb, #141933 68%, transparent);
+  --scene-border: color-mix(in srgb, #7ae6ff 24%, transparent);
+}
+
+body[data-theme='balatro'] .pk-page {
+  --scene-accent: #ffdf73;
+  --scene-ribbon: color-mix(in srgb, #122d24 78%, transparent);
+  --scene-border: color-mix(in srgb, #ffdf73 30%, transparent);
+}
+
+body[data-theme='endfield'] .pk-page {
+  --scene-accent: #14171d;
+  --scene-ribbon: color-mix(in srgb, #ffffff 86%, transparent);
+  --scene-border: color-mix(in srgb, #14171d 18%, transparent);
+  --scene-quote-fg: #2c333d;
+  --scene-sub-fg: #444d59;
+  --scene-empty-shadow: none;
+}
+
+body[data-theme='rhine'] .pk-page {
+  --scene-accent: #894510;
+  --scene-ribbon: color-mix(in srgb, #fcf9f2 88%, transparent);
+  --scene-border: color-mix(in srgb, #5e4b34 20%, transparent);
+  --scene-quote-fg: #3b352d;
+  --scene-sub-fg: #5c5347;
+  --scene-empty-shadow: none;
+}
+
+body[data-theme='apple'] .pk-page {
+  --scene-accent: #8ccaff;
+  --scene-ribbon: color-mix(in srgb, #111c33 62%, transparent);
+  --scene-border: color-mix(in srgb, #ffffff 20%, transparent);
+}
+
+.pk-scene-banner {
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text);
+}
+
+.pk-scene-banner .pk-scene-heading {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pk-scene-heading strong {
+  color: var(--scene-accent);
+  letter-spacing: 0.1em;
+  font-weight: 700;
+}
+
+.pk-scene-quote {
+  color: var(--scene-quote-fg);
+  min-width: 0;
+  margin: 0;
+}
+
+.pk-empty:has(> .pk-scene-banner) {
+  flex: 1 0 auto;
+}
+
+.pk-empty:has(> .pk-scene-banner) > p {
+  color: var(--scene-sub-fg);
+}
+
+/* 待机空态：去掉生硬方框，采用对称细线 + 三层书卷留白排布 */
+.pk-scene-banner[data-variant='empty'] {
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px 20px 8px;
+  background: transparent;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.pk-scene-banner[data-variant='empty'] .pk-scene-subtitle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--scene-border);
+  background: var(--scene-ribbon);
+  color: var(--scene-sub-fg);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.pk-scene-banner[data-variant='empty'] .pk-scene-heading {
+  gap: 12px;
+  line-height: 1.2;
+}
+
+.pk-scene-banner[data-variant='empty'] .pk-scene-heading::before,
+.pk-scene-banner[data-variant='empty'] .pk-scene-heading::after {
+  content: '';
+  display: inline-block;
+  width: 32px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--scene-accent));
+  opacity: 0.65;
+}
+
+.pk-scene-banner[data-variant='empty'] .pk-scene-heading::after {
+  background: linear-gradient(90deg, var(--scene-accent), transparent);
+}
+
+.pk-scene-banner[data-variant='empty'] strong {
+  font-size: 28px;
+  letter-spacing: 0.14em;
+  text-shadow: var(--scene-empty-shadow);
+}
+
+body[data-theme='forest'] .pk-scene-banner[data-variant='empty'] strong,
+body[data-theme='rhine'] .pk-scene-banner[data-variant='empty'] strong {
+  font-family: 'Songti SC', 'SimSun', 'PingFang SC', Georgia, serif;
+}
+
+.pk-scene-banner[data-variant='empty'] .pk-scene-quote {
+  max-width: 540px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-shadow: var(--scene-empty-shadow);
+}
+
+/* 抽卡结果区上方：28px 极紧凑轻雾缎带，不挤占 1080×680 卡片高度 */
+.pk-scene-banner[data-variant='compact'] {
+  height: 28px;
+  padding: 0 13px;
+  gap: 10px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--scene-border);
+  background: var(--scene-ribbon);
+  backdrop-filter: blur(8px);
+}
+
+body[data-theme='apple'] .pk-scene-banner[data-variant='compact'] {
+  border-radius: 999px;
+  padding: 0 15px;
+}
+
+body[data-theme='balatro'] .pk-scene-banner[data-variant='compact'] {
+  border-radius: 4px;
+}
+
+body[data-theme='endfield'] .pk-scene-banner[data-variant='compact'] {
+  border-radius: 2px;
+  border-inline-start: 3px solid #f2cc0c;
+}
+
+body[data-theme='rhine'] .pk-scene-banner[data-variant='compact'] {
+  border-inline-start: 3px solid var(--scene-accent);
+}
+
+.pk-scene-banner[data-variant='compact'] .pk-scene-sep {
+  margin-inline: 5px;
+  color: var(--scene-sub-fg);
+}
+
+.pk-scene-banner[data-variant='compact'] .pk-scene-subtitle {
+  color: var(--scene-sub-fg);
+  font-size: 12px;
+}
+
+.pk-scene-banner[data-variant='compact'] .pk-scene-quote {
+  border-inline-start: 1px solid var(--scene-border);
+  padding-inline-start: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 单排大卡倾斜时需要额外留白。选中时向下放大，避免描边压住寄语。 */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-scene-banner + .pk-stage:has(> .pk-cards:not(.two-rows)) {
+    padding-block-start: 6px;
+  }
+
+  .pk-scene-banner + .pk-stage .pk-cards:not(.revealing) article.picked {
+    transform-origin: top;
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+
+/* 通行证的选中标记贴在侧边，避开寄语和上一排卡片。 */
+body[data-theme='endfield'] .pk-scene-banner + .pk-stage .pk-cards article[data-pass='1'].picked::before {
+  top: 54%;
+  right: -8px;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  padding: 6px 2px;
+  line-height: 1.15;
+}
+
+/* 管理抽屉内低调四字徽章 */
+.pk-scene-badge {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--scene-border);
+  background: color-mix(in srgb, var(--bg) 88%, var(--scene-accent));
+  color: var(--scene-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+html[data-perf='low'] .pk-page {
+  --scene-ribbon: var(--bg);
+}
+
+html[data-perf='low'] .pk-scene-banner[data-variant='compact'] {
+  backdrop-filter: none;
+}
+
+@media (max-height: 740px) {
+  .pk-scene-banner[data-variant='empty'] {
+    gap: 5px;
+    padding: 4px 16px;
+  }
+
+  .pk-scene-banner[data-variant='empty'] strong {
+    font-size: 24px;
+  }
+
+  .pk-scene-banner[data-variant='empty'] .pk-scene-quote {
+    font-size: 13.5px;
+  }
+}

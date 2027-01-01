@@ -1,5 +1,5 @@
 STEAM PICKER - THIRD-PARTY SOFTWARE NOTICES
-Windows x64 installer and portable packages through v0.5.6
+Windows x64 installer and portable packages, including development builds
 
 This file identifies third-party software included in these distributions and
 preserves the applicable notices. It does not grant a license to Steam Picker
@@ -9,13 +9,18 @@ Application runtime:
 - Electron 45.7.0 and its Chromium and other runtime components. The packages
   retain LICENSE.electron.txt and LICENSES.chromium.html (additional detailed
   notices).
-- Three.js 0.180.0 (MIT, v0.5.5 and v0.5.6).
+- Three.js 0.180.0 for card effects and 0.183.2 for the 3D shelf (MIT).
 - React 19.3.1, React DOM 19.3.1, Scheduler 0.28.0 (MIT).
 - TanStack React Virtual 3.15.2 and TanStack Virtual Core 3.22.0 (MIT).
 - Lucide React 1.93.0 (ISC), including the Feather and upstream attributions
   in the Lucide license file.
 - OpenCC.js 1.4.2 (MIT), with dictionary data derived from OpenCC Data 1.4.2
   (Apache-2.0). Its upstream third-party file documents the data derivation.
+- pinyin-pro 3.29.5 (MIT, copyright 2022-present zh-lx), used for offline title
+  search in minimal mode. See resources/pinyin-pro-LICENSE.txt.
+- lunar-typescript 1.9.0 (MIT, copyright 2020 6tail), bundled from the
+  v0.5.11 development branch. See resources/lunar-typescript-LICENSE.txt
+  in the application for the full notice.
 - better-sqlite3 13.2.0 (MIT), SQLite (public domain,
   https://www.sqlite.org/copyright.html), and Node.js Addon API 8.9.2 (MIT).
 
@@ -1327,6 +1332,30 @@ Three.js 0.180.0
 The MIT License
 
 Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Three.js 0.183.2 (3D shelf)
+
+The MIT License
+
+Copyright © 2010-2026 three.js authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

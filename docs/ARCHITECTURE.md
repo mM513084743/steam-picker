@@ -12,10 +12,16 @@ Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有
 
 | 业务 | 先看这些文件 |
 |---|---|
-| 普通与沉浸抽选 | [PickerPage](../src/renderer/pages/PickerPage.tsx) → [pickerStore](../src/main/pickerStore.ts) · [batch](../src/core/batch.ts) · [picker](../src/core/picker.ts) |
+| 桌面模式切换 | [App](../src/renderer/App.tsx) 按需加载[完整工作区](../src/renderer/FullWorkspace.tsx)或[极简工作区](../src/renderer/MinimalWorkspace.tsx)。按档案切换，首次只挂载已选模式 |
+| [极简模式](MINIMAL_MODE.md) | [视图](../src/renderer/components/MinimalView.tsx) · [过滤与抽选](../src/core/minimal.ts) · [本地拼音](../src/renderer/lib/minimalPinyin.ts) · [桌面验收](../scripts/minimal-smoke.mjs) |
+| 完整模式卡池与四档直抽 | [海报与操作](../src/renderer/components/PoolBanner.tsx) · [目录与公示](../src/renderer/components/PoolModals.tsx) · [切池和海报](../src/renderer/lib/poolBanner.ts) → [PickerPage](../src/renderer/pages/PickerPage.tsx) |
+| 普通与沉浸抽选 | [候选、锁卡与批次计划](../src/core/pickerRound.ts) · [基础权重](../src/core/picker.ts) · [抽样规则](../src/core/batch.ts) → [页面提交](../src/renderer/pages/PickerPage.tsx) → [偏好、批次与事件事务](../src/main/pickerStore.ts) |
+| 抽卡历史和快捷键 | [近期记录与日历分页](../src/renderer/pages/PickerHistory.tsx) · [按键与焦点](../src/renderer/pages/pickerShortcuts.ts) |
 | 偏好与演出 | [PickerSettings](../src/renderer/pages/PickerSettings.tsx) · [PackReveal](../src/renderer/pages/PackReveal.tsx) · [ImmersivePackModal](../src/renderer/pages/ImmersivePackModal.tsx) · [主题表](../src/renderer/fx/themeBundles.ts) |
+| 主题、声音及模型回退 | [界面与素材对应](../THEMES.md) · [普通与沉浸入口](../EFFECTS.md) · [音效路由](../src/renderer/fx/soundEngine.js) · [卡面规则](../src/core/cardRarity.ts) |
 | 库存、搜索、中文名 | [LibraryPage](../src/renderer/pages/LibraryPage.tsx) · [librarySearch](../src/core/librarySearch.ts) · [NameFixPage](../src/renderer/pages/NameFixPage.tsx) |
 | 分组与收藏架 | [GroupsPage](../src/renderer/pages/GroupsPage.tsx) · [Showcase](../src/renderer/components/Showcase.tsx) · [分组规则](../src/core/groups.ts) · [Steam 收藏夹](../src/main/steamCollections.ts) |
+| 3D 场景与回退 | [窗口通信](../src/renderer/shelf/ShelfFrame.tsx) · [场景适配](../vendor/rhine/entry.ts) · [等待与取消](../src/renderer/shelf/waitForShelfFrame.ts) · [绘制队列](../src/renderer/shelf/frameQueue.ts) · [收藏架验收](../scripts/picker-shelf.mjs) |
 | 账号与同步 | [SyncSettingsPage](../src/renderer/pages/SyncSettingsPage.tsx) · [本机读取](../src/main/localSteam.ts) · [会话](../src/main/steamSession.ts) · [个人库同步](../src/main/ownedSync.ts) |
 | 免密钥文件导入 | [BrowserLibrary](../src/renderer/components/BrowserLibrary.tsx) · [主进程导入](../src/main/browserLibrary.ts) · [解析](../src/core/browserLibrary.ts) · [快照](../src/core/snapshot.ts) |
 | 安装与空间 | [installScanner](../src/main/installScanner.ts) · [VDF 与清单解析](../src/core/vdf.ts) · 数据库写入和读取 |
@@ -27,4 +33,4 @@ Windows 桌面端使用 Electron、React、TypeScript、Vite 和 SQLite。所有
 
 默认数据目录为 `%APPDATA%\steam-picker\data`，图片在同级 `covers`。安装版与便携版默认共用档案。更新产生的 `before-removal-档案ID.db` 和 `before-update-档案ID.db` 是整库备份，恢复会影响所有档案。操作前退出程序并另存当前数据。细节见[使用说明](../README.md)。
 
-从 [package.json](../package.json) 查看当前脚本，在 [tests](../tests/) 定位规则用例。主进程、IPC 和视图联动还要跑 [Electron 冒烟](../scripts/picker-smoke.mjs)。具体命令见[发布与验证](RELEASE.md)。
+从 [package.json](../package.json) 查看当前脚本，在 [tests](../tests/) 定位规则用例。主进程、IPC 和视图联动还要跑 [Electron 冒烟](../scripts/picker-smoke.mjs)。抽卡故障用[隔离入口](../scripts/picker-fixture.cjs)和[桌面用例](../scripts/picker-critical.mjs)复现。具体命令见[工程验收](ENGINEERING.md#日常怎么验收)和[发布与验证](RELEASE.md)。

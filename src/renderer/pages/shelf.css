@@ -11,7 +11,20 @@
   position:absolute; inset:0; width:100%; height:100%; border:0;
 }
 .shelf-frame { z-index:-3; }
+/* §2.1 / §7.2: keep the selected case lit, with the list above the right rail.
+   Leave the empty half transparent to pointer and wheel events on the 3D scene. */
+.shelf-playlist-stage { flex:1; position:relative; min-height:0; pointer-events:none; }
+.shelf-playlist-stage > * { pointer-events:auto; }
+.groups-page:has(.shelf-playlist-stage[data-no-match="true"]) .shelf-frame { opacity:.28; }
+.groups-page[data-panel="members"] .shelf-hints { color:var(--text); }
+.shelf-commands { flex-wrap:wrap; }
+.shelf-groups button:focus-visible { outline-offset:-3px; }
 .shelf-loading { display:grid;place-content:center; background:var(--bg);z-index:-2; padding-right:40%; color:var(--muted); }
+.shelf-waiting {
+  position:absolute; left:24%; top:50%; transform:translate(-50%,-50%);
+  pointer-events:none; padding:8px 12px; border-radius:var(--radius, 12px);
+  color:var(--text); background:var(--bg); border:1px solid var(--shelf-line);
+}
 .groups-page[data-view="shelf"]::before {
   content:""; pointer-events:none; z-index:-1;
   background:linear-gradient(90deg,transparent 33%,color-mix(in srgb,var(--bg) 20%, transparent) 46%,var(--glass) 71%,var(--bg)),
@@ -82,7 +95,7 @@
 .shelf-groups button[aria-pressed=true] {
   background:color-mix(in srgb,var(--blue) 14%, transparent); font-weight:bold; box-shadow:inset 3px 0 var(--blue);
 }
-.shelf-hints { justify-content:center; margin-top:auto; font-size:12px; gap:24px; padding:8px 0; font-weight:600; }
+.shelf-hints { justify-content:center; flex-wrap:wrap; margin-top:auto; font-size:12px; gap:4px 24px; padding:8px 0; font-weight:600; }
 .shelf-hints button { padding:5px; }
 @media (max-height:740px) {
   .groups-page { padding:16px 20px 8px; gap:9px; }

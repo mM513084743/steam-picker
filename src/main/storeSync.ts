@@ -56,7 +56,7 @@ export async function syncStoreData(deps: StoreSyncDeps): Promise<TagSyncSummary
     ...partial,
   });
 
-  onProgress?.({ phase: 'dictionary', done: 0, total: 1, ok: 0, failed: 0, message: '获取简体中文与英文标签字典…' });
+  onProgress?.({ phase: 'dictionary', done: 0, total: 1, ok: 0, failed: 0, message: '获取简体中文与英文标签字典……' });
 
   let zhTags: { tagid: number; name: string }[];
   let zhHash: string | null;
@@ -117,7 +117,7 @@ export async function syncStoreData(deps: StoreSyncDeps): Promise<TagSyncSummary
         total: totalPending,
         ok: succeeded,
         failed,
-        message: `同步商店标签与简中名：${processed}/${totalPending}`,
+        message: `同步商店标签与中文名：${processed}/${totalPending}`,
       });
     };
     emitProgress();
@@ -212,12 +212,12 @@ export async function syncStoreData(deps: StoreSyncDeps): Promise<TagSyncSummary
     error = `标签同步失败：${firstError || '所有批次均失败'}`;
     message = error;
   } else if (totalPending === 0) {
-    message = '所有游戏都已同步过标签与简中名（可用“全量刷新”重新拉取）。';
+    message = '所有游戏都已同步过标签与中文名（可用「全部重新同步」重新拉取）。';
   } else {
     const parts: string[] = [];
-    if (succeeded > 0) parts.push(`已同步 ${succeeded} 个游戏的标签与简中名`);
-    if (unavailable > 0) parts.push(`${unavailable} 个在当前商店地区不可用（测试服、地区限制或已下架）`);
-    if (failed > 0) parts.push(`${failed} 个网络失败，下次增量同步会自动重试`);
+    if (succeeded > 0) parts.push(`已同步 ${succeeded} 款游戏的标签与中文名`);
+    if (unavailable > 0) parts.push(`${unavailable} 款在当前商店地区不可用（测试版、地区限制或已下架）`);
+    if (failed > 0) parts.push(`${failed} 款网络失败，下次同步会自动重试`);
     message = parts.length > 0 ? `${parts.join('；')}。` : '同步完成。';
   }
 

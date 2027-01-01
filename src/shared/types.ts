@@ -11,8 +11,12 @@ export interface ProbeApp {
   name: string;
   sort_as: string;
   owner_steamids: string[];
+  /** No owner IDs were supplied. The API may still identify the license. */
   owner_unknown?: boolean;
+  family_shared?: boolean;
   playtime_unknown?: boolean;
+  /** Database exports only. Never substitute this for the raw family clock. */
+  api_playtime_minutes?: number;
   owned_by_me: boolean;
   exclude_reason: number;
   rt_time_acquired: number;
@@ -56,9 +60,12 @@ export type ProxyMode = 'system' | 'direct' | 'custom';
 export interface AppSettings {
   storeCountry: string;
   steamRootOverride: string;
+  /** 只有当前档案可以直接使用的密钥才为 true。 */
   hasApiKey: boolean;
+  apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;
+  proxyError?: string;
   syncHiddenGames?: boolean;
 }
 
@@ -102,7 +109,7 @@ export interface GameView {
   displayAlias: { id: number; nameZh: string; source: string } | null;
   ownedByMe: boolean;
   ownerCount: number;
-  /** 没有任何自己是所有者的记录 */
+  /** 仅他人拥有或 API 明确标注共享。归属未知时与 ownedByMe 均为 false。 */
   familyOnly: boolean;
   /** 自己拥有且也有家庭成员拥有 */
   both: boolean;
@@ -117,6 +124,8 @@ export interface GameView {
   installed: boolean;
   fullyInstalled: boolean;
   stateFlags: number | null;
+  /** 完整安装清单的字节数，缺失或旧清单占位值为 null。 */
+  sizeOnDisk?: number | null;
   libraryPath: string | null;
   installDir: string | null;
   playtimeMinutes: number | null;
@@ -141,6 +150,7 @@ export interface LibraryStats {
   total: number;
   owned: number;
   familyOnly: number;
+  ownerUnknown: number;
   both: number;
   playable: number;
   familyPlayable: number;
@@ -209,6 +219,7 @@ export interface SnapshotPreview {
   appCount?: number;
   ownedByMe?: number;
   familyOnly?: number;
+  ownerUnknown?: number;
   familyPlayable?: number;
   sharingExcluded?: number;
   generatedAt?: string;
@@ -346,6 +357,7 @@ export interface TagSyncSummary {
 
 export interface OwnedSyncSummary {
   ok: boolean;
+  cancelled?: boolean;
   error?: string;
   standardReturned: number;
   familyReturned: number;
@@ -360,9 +372,10 @@ export interface OwnedSyncSummary {
   createdProfile?: boolean;
   profileId?: number;
   totalImported?: number;
+  addedGames?: number;
 }
 
-export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error';
+export type SteamLoginState = 'idle' | 'window_open' | 'logged_in' | 'syncing' | 'error' | 'clearing' | 'clear_failed';
 
 export interface PendingAccount {
   steamid: string;
@@ -381,6 +394,8 @@ export interface SteamStatus {
 export interface SteamSyncResult {
   ok: boolean;
   code?:
+    | 'cancelled'
+    | 'save_failed'
     | 'account_mismatch'
     | 'not_logged_in'
     | 'network'
@@ -491,6 +506,7 @@ export interface AliasMutationResult {
 }
 
 export interface AliasImportPreview {
+  token?: string;
   ok: boolean;
   totalRows: number;
   validRows: number;
@@ -515,6 +531,7 @@ export interface SettingsPatch {
 }
 
 export interface SyncOwnedRequest {
+  expectedProfileId: number | null;
   apiKey?: string;
   remember?: boolean;
   steamid?: string;
@@ -522,15 +539,9 @@ export interface SyncOwnedRequest {
 }
 
 export interface LocalSteamAccount {
-  steamid: string;
+  token: string;
   steamidMasked: string;
-  accountName: string;
   personaName: string;
-  mostRecent: boolean;
-  lastLoginAt: number;
-  localAppCount: number;
-  hiddenCount: number;
-  hasExistingProfile: boolean;
 }
 
 export interface LocalQuickSyncResult {
@@ -589,6 +600,7 @@ export interface OneClickSyncResult {
 
 export interface LaunchGameResult {
   ok: boolean;
+  stale?: boolean;
   error?: string;
 }
 

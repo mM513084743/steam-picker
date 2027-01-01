@@ -87,6 +87,22 @@ function follow() {
     revision,
   } as const satisfies CollectionCommand;
 }
+it('reserves unsupported group names during manual saves, imports and refreshes', () => {
+  const config = JSON.stringify({...emptyGroup(),mode:'auto',libraryRules:['future']});
+  const result = db.raw().prepare('INSERT INTO library_groups(profile_id,name,config) VALUES(?,?,?)')
+    .run(id,'周末',config);
+  const group = {...emptyGroup(),name:'周末'};
+  expect(() => groupCommand(db,id,{op:'save',group})).toThrow('占用');
+  const hidden = Number(result.lastInsertRowid);
+  expect(() => groupCommand(db,id,{op:'delete',id:hidden})).toThrow('不支持');
+  expect(() => groupCommand(db,id,{op:'save',group:{...group,id:hidden}})).toThrow('不支持');
+  expect(apply({...follow(),conflict:'skip'}).skipped).toBe(1);
+  expect(apply({...follow(),mode:'copy',conflict:'merge'}).skipped).toBe(1);
+  expect(apply(follow()).groups[0].name).toBe('周末（Steam）');
+  expect(apply({op:'refresh'}).groups[0].name).toBe('周末（Steam）');
+  expect(db.raw().prepare('SELECT config FROM library_groups WHERE id=?').get(hidden)).toEqual({config});
+});
+
 it('follows just the selected IDs, survives rename/removal/restoration, and stops after local deletion', () => {
   const [first] = apply(follow()).groups;
   expect(apply(follow()).skipped).toBe(1);
@@ -96,14 +112,14 @@ it('follows just the selected IDs, survives rename/removal/restoration, and stop
   expect(next[0]).toMatchObject({ name: '新组名', members: [12], id: first.id });
   expect(apply({ op: 'refresh' }, []).groups[0]).toMatchObject({ steam: { missing: true }, members: [12] });
   expect(apply({ op: 'refresh' }).groups[0].steam?.missing).toBeUndefined();
-  groupCommand(db.raw(), id, { op: 'delete', id: first.id });
+  groupCommand(db, id, { op: 'delete', id: first.id });
   expect(apply({ op: 'refresh' }).groups).toEqual([]);
 });
 it('prevents direct changes to linked groups and isolates profiles', () => {
   const [g] = apply(follow()).groups;
-  expect(() => groupCommand(db.raw(), id, { op: 'save', group: { ...g, steam: undefined } })).toThrow();
-  expect(() => groupCommand(db.raw(), id, { op: 'assign', appid: 12, ids: [g.id] })).toThrow();
-  expect(groupCommand(db.raw(), id, { op: 'assign', appid: 10, ids: [] })[0]).toEqual(g);
+  expect(() => groupCommand(db, id, { op: 'save', group: { ...g, steam: undefined } })).toThrow();
+  expect(() => groupCommand(db, id, { op: 'assign', appid: 12, ids: [g.id], expected: [] })).toThrow();
+  expect(groupCommand(db, id, { op: 'assign', appid: 10, ids: [], expected: [] })[0]).toEqual(g);
   const other = db.importSnapshot(makeSnapshot(OTHER, [makeApp({ appid: 20 })]), {
     source: 'import',
   }).profileId;
@@ -111,7 +127,7 @@ it('prevents direct changes to linked groups and isolates profiles', () => {
 });
 it('copies only visible library members, supports explicit merge and keeps independent edits', () => {
   const local = { ...emptyGroup(), name: '周末', members: [3] };
-  groupCommand(db.raw(), id, { op: 'save', group: local });
+  groupCommand(db, id, { op: 'save', group: local });
   expect(apply({ ...follow(), conflict: 'skip' }).skipped).toBe(1);
   expect(apply({ ...follow(), mode: 'copy', conflict: 'merge' }).groups[0].members).toEqual([3, 10]);
   const linked = apply(follow()).groups[1];
@@ -150,7 +166,7 @@ it('uses the saved name for long-name skip and merge', () => {
   };
   const first = apply(cmd, input).groups[0];
   expect(apply({ ...cmd, conflict: 'skip' }, input).skipped).toBe(1);
-  groupCommand(db.raw(), id, { op: 'save', group: { ...first, members: [12] } });
+  groupCommand(db, id, { op: 'save', group: { ...first, members: [12] } });
   expect(apply({ ...cmd, conflict: 'merge' }, input).groups).toEqual([{ ...first, members: [12, 10] }]);
 });
 it('keeps emoji intact at the copy suffix boundary', () => {

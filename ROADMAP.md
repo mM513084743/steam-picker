@@ -1,11 +1,30 @@
 # Steam 游戏抽选器 · 后续开发清单
 
-已交付功能查[变更记录](CHANGELOG.md)，开工情况查[任务板](TASKS.md)。下列需求已保留，具体排期、接口许可和实现方式仍待确认。
+已发布功能查[变更记录](CHANGELOG.md)，当前范围看[任务板](TASKS.md)和[交接进度](docs/CURRENT.md)。林确认具体排期后再分配版本号。
 
-## 下一版候选 · 从库存看见值得玩的游戏
+## 已合入 develop · 尚未发布
 
-- [ ] [库存概览](docs/versions/v0.5.10.md)优先打通统计、查看对应游戏、从结果抽选和返回。保留时长未知和数据覆盖提示。
-- [ ] 评估「被遗忘的宝藏」、无 Steam 云存档快捷筛选及 ProtonDB 单款外链。先核实数据覆盖，再决定同批上线范围。
+- [x] [v0.5.10](docs/versions/v0.5.10.md) 的库存概览、吃灰游戏、从统计结果抽选与返回、ProtonDB 单款外链。
+- [x] [v0.5.11](docs/versions/v0.5.11.md) 的抽卡历史日历、卡面稀有度、组内游戏浏览、两套卡背、音效恢复、[极简模式](docs/MINIMAL_MODE.md)、情景寄语与说明。与 v0.5.10 一同经 [PR #3](https://github.com/mM513084743/steam-picker/pull/3) 合入。公开下载仍是 v0.5.9。
+- [x] [C034 完整模式卡池](docs/POOL_HANDOFF.md) 的海报、四档直抽、卡池目录与公示、终末地通行证高清显示已在本地合入，计划随 v0.6.0 发布。
+- [x] [C037 工程整理](docs/ENGINEERING.md) 已在本地完成。跨端验收、保存回滚、抽卡与收藏架故障回归见工程记录。
+
+## v0.6.0 · 发布前验收
+
+- [x] [C038 复核修复](docs/ENGINEERING.md) 已汇总独立审查和中文审校意见，记录各自复核到的提交与后续自测。
+- [x] [C039 发布前质量保障](docs/versions/v0.6.0.md) 覆盖旧版数据升级与恢复、大型库存、长时间运行、图形回退和 Windows 本机启动。
+- [x] [C040-5 本地 RC2](docs/versions/v0.6.0.md#c040-5-本地候选版-rc2) 已完成本机与沙盒验收，显存超限，暂缓发布。
+- [x] [C040-6 本地 RC3](docs/versions/v0.6.0.md#c040-6-本地候选版-rc3) 已完成本机、低内存与 3 GB 沙盒验收。
+- [ ] 独立低配机后补，关注显存增量接近告警线的两个固定主题。保留[原机缺件](docs/KNOWN_ISSUES.md#问题登记)的首次失败记录和后续取证步骤。
+- [ ] [C041 正式发布](docs/versions/v0.6.0.md#c041-发布核验) 按[发布手册](docs/RELEASE.md)核对标签与来源证明，发布后核实下载和应用内更新。
+
+## 已有数据或实验 · 尚待排期
+
+- [C031 离线实验室](docs/LAB_PREVIEW.md)使用合成数据。存档、联机、估值、兼容性和只读助手的真实接入仍见下文。
+- [ ] [活动记录与游戏黄历](docs/contracts/activity.md)已有数据接口。先区分抽到、选定、发起启动和实际游玩，再设计周报、月报、年报与库存探索报告。黄历保留农历节气、宜忌短句和一条忌，暂不改变候选或强制禁抽。
+- [ ] 保底仅供[核心专项](docs/CORE_LAB.md)模拟。真实接入前确认阈值、计数边界及对历史和锁卡的影响。卡池公示沿用当前规则。
+- [ ] SteamOS 实机、游戏模式、手柄和大屏导航分别验收。补测[软件渲染与开包压力](docs/KNOWN_ISSUES.md)，避免以 WSL 结果推断掌机体验。
+- [ ] [官网](docs/WEBSITE.md)与桌面端独立维护。客户端改名、首次使用时的官网入口和数据迁移方案待定。
 
 ## 存档守护 · 优先保证备份可以恢复
 
@@ -21,7 +40,7 @@
 
 - [ ] 价格统计优先评估 [IsThereAnyDeal 官方接口](https://docs.isthereanydeal.com/)，支持玩家配置自己的 Key。实施前核实申请开放状态、使用条款、AppID 映射、地区币种与批量限额。可参考 [Steam_Buff 价格模块](https://github.com/SuCaiJun/Steam_Buff/blob/main/store/api/providers/isthereanydeal.js)。
 - [ ] 统计自有游戏、未玩子集的现价估值和历史低价估值，标明来源、样本量和时间。实际支出需独立的交易数据。SteamDB 先做单款外链，正式数据接口与授权以[官方说明](https://steamdb.info/faq/)为准。
-- [ ] ProtonDB 先用单款外链。评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
+- [ ] ProtonDB 单款外链已接入 develop。下一步评估[月度报告](https://github.com/bdefore/protondb-data)的许可、体积和适用范围，不用报告自行冒充官方评级。摘要获准后先在详情页复用 `game_insights`，单并发、缓存、403/429 暂停请求。稳定后再评估角标。
 - [ ] Steam 原生 Linux 支持、Deck 验证和 ProtonDB 评级单独展示。拓展评分或评测时核对平台版本与[Steam 评测口径](https://partner.steamgames.com/doc/store/getreviews?l=schinese)。
 
 ## 后续开发 · 好友动态与联机抽选（待排期）
@@ -45,4 +64,4 @@
 
 ## 进一步探索
 
-[游戏进度、游玩追踪和其他想法](docs/IDEAS.md) · [v0.6.0 探索稿](docs/versions/v0.6.0.md)。大版本编号仅用于讨论，未锁定发布时间或功能组合。
+[游戏进度、游玩追踪和其他想法](docs/IDEAS.md) · [后续探索](docs/versions/v0.6.0.md#后续探索)。以上设想不纳入本轮发布，范围见 [v0.6.0 计划](docs/versions/v0.6.0.md)。

@@ -1,0 +1,31 @@
+AzenYes/free-video-assets · 音效包合集 · CC0 1.0 · mono 44.1 kHz PCM
+forest-click.wav ← 03_点击与选择/点击 A4_click4.ogg
+forest-flip.wav ← 07_画线撕纸与拉伸/展开揭页_bookOpen.ogg
+forest-open.wav ← 07_画线撕纸与拉伸/撕纸揭开_Packaging-Paper-Tear-Short.mp3
+forest-reveal.wav ← 05_确认与提示/温暖轻提示_Chime-Notification.mp3
+forest-rarity_high.wav ← 05_确认与提示/铃铛提示_bell-chime-alert.flac
+prism-click.wav ← 03_点击与选择/选择 1_select_001.ogg
+prism-flip.wav ← 01_转场与掠过/短快掠过_swosh-08.mp3
+prism-open.wav ← 07_画线撕纸与拉伸/撕纸揭开_Packaging-Paper-Tear-Short.mp3
+prism-reveal.wav ← 05_确认与提示/确认提示 003_confirmation_003.ogg
+prism-rarity_high.wav ← 09_上升与揭晓/明快上升揭晓 2_powerUp2.ogg
+balatro-click.wav ← 14_8bit风格音效/按键 1_8-bit-fx-action-press-button-1.flac
+balatro-flip.wav ← 14_8bit风格音效/提示音 7_8-bit-fx-notice-fx-7.flac
+balatro-open.wav ← 14_8bit风格音效/跳跃 1_8-bit-fx-jump-1.flac
+balatro-reveal.wav ← 14_8bit风格音效/提示音 1_8-bit-fx-notice-fx-1.flac
+balatro-rarity_high.wav ← 09_上升与揭晓/明快上升揭晓 3_powerUp5.ogg
+endfield-click.wav ← 12_现代与轻柔风格/电脑游戏选择_pc-game-ui-select.flac
+endfield-flip.wav ← 04_界面切换/拨动开关 001_toggle_001.ogg
+endfield-open.wav ← 06_打字与刻度/清脆机械按键_metalClick.ogg
+endfield-reveal.wav ← 04_界面切换/最大化 3_maximize_003.ogg
+endfield-rarity_high.wav ← 05_确认与提示/确认提示 001_confirmation_001.ogg
+rhine-click.wav ← 04_界面切换/切换 12_switch12.ogg
+rhine-flip.wav ← 07_画线撕纸与拉伸/纸张翻揭 3_bookFlip3.ogg
+rhine-open.wav ← 07_画线撕纸与拉伸/抽拉揭开 1_cards-pack-take-out-1.ogg
+rhine-reveal.wav ← 04_界面切换/最大化 7_maximize_007.ogg
+rhine-rarity_high.wav ← 05_确认与提示/确认提示 003_confirmation_003.ogg
+apple-click.wav ← 02_气泡与弹出/气泡弹出_Simple-Pop-Sound-Effect.mp3
+apple-flip.wav ← 11_拟音与音色/玻璃声 005_glass_005.ogg
+apple-open.wav ← 04_界面切换/打开 1_open_001.ogg
+apple-reveal.wav ← 05_确认与提示/温暖轻提示_Notification.mp3
+apple-rarity_high.wav ← 05_确认与提示/温暖轻提示_Chime-Notification.mp3

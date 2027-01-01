@@ -1,14 +1,16 @@
 import { mergeMetadata } from '../shared/ratings';
+import { localDay } from '../core/cardRarity';
 /** SQLite 数据层（better-sqlite3）。所有写入均同步并包裹在事务中。 */
-import { createGroupTable } from './groups';
+import { createGroupTable, migrateInventoryGroups } from './groups';
 import Database from 'better-sqlite3';
+import { exportDatabase, snapshotBeforeChange } from './databaseBackup';
 import { createPickerTables } from './pickerStore';
 import fs from 'node:fs';
 import path from 'node:path';
 import { computeDrawnWithin7d, evaluateCandidates, pickWeighted } from '../core/picker';
 import { groupCandidates, type NameCandidateGroup, type NameProbeResult } from '../core/nameCandidates';
-import { hasCjk, maskSteamId, previewCounts } from '../core/snapshot';
-import type { ManifestEntry } from './installScanner';
+import { hasCjk, maskSteamId, previewCounts, SnapshotUpdateCancelled } from '../core/snapshot';
+import type { ManifestEntry, InstallScanResult } from './installScanner';
 import type {
   AliasImportResult,
   AliasRow,
@@ -104,15 +106,31 @@ export class AppDatabase {
       fs.mkdirSync(dir, { recursive: true });
     }
     this.db = new Database(filePath);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
-    this.db.pragma('synchronous = NORMAL');
     try {
-      this.migrate();
+      const version = this.db.pragma('user_version', { simple: true }) as number;
+      if (version > SCHEMA_VERSION) throw Error('数据库来自较新的版本，请升级软件后再打开');
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('foreign_keys = ON');
+      this.db.pragma('synchronous = NORMAL');
+      this.migrate(version);
+      createPickerTables(this.db); // Additive tables for existing v3 profiles.
       createGroupTable(this.db);
+      // An explicit API family license is evidence of sharing, not an owner ID.
+      // Older profiles have no such evidence. Never manufacture an owner row.
+      this.db.exec(`CREATE TABLE IF NOT EXISTS shared_licenses (
+        profile_id INTEGER NOT NULL, appid INTEGER NOT NULL,
+        PRIMARY KEY (profile_id, appid),
+        FOREIGN KEY (profile_id, appid) REFERENCES games(profile_id, appid) ON DELETE CASCADE)`);
+      this.db.exec(`CREATE TABLE IF NOT EXISTS library_daily (
+        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        day TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY (profile_id,day))`);
       // Optional, rebuildable cache also needed by existing schema-v3 installations.
       this.db.exec('CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))');
       this.db.exec('CREATE TABLE IF NOT EXISTS store_metadata (appid INTEGER PRIMARY KEY, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
+      // Older builds could save a failed scan alongside stale manifests. Do not
+      // include those installs in the compatibility snapshots created below.
+      if (this.getInstallSummary(null)?.ok === false) this.clearInstallState();
+      migrateInventoryGroups(this);
     }
     catch (error) { this.db.close(); throw error; }
   }
@@ -131,12 +149,11 @@ export class AppDatabase {
     return this.db;
   }
 
-  private migrate(): void {
-    const version = this.db.pragma('user_version', { simple: true }) as number;
+  private migrate(version: number): void {
     if (version >= SCHEMA_VERSION) return;
     if (version>0 && this.filePath!==':memory:'){
       const backup=this.filePath+'.before-v040-'+Date.now()+'.db';
-      this.db.prepare('VACUUM INTO ?').run(backup);
+      snapshotBeforeChange(this.db, backup);
     }
     this.db.transaction(()=>this.applySchema())();
   }
@@ -379,7 +396,12 @@ export class AppDatabase {
     return row ? this.rowToProfile(row) : null;
   }
 
+  // 长请求开始时记录版本，切出再切回同一档案也会让旧结果失效。
+  private profileVersion = 0;
+  get profileRevision(): number { return this.profileVersion; }
+
   private activateProfileInTx(profileId: number): void {
+    this.profileVersion++;
     this.db.prepare('UPDATE profiles SET is_active = CASE WHEN id = ? THEN 1 ELSE 0 END').run(profileId);
   }
 
@@ -397,6 +419,7 @@ export class AppDatabase {
     const tx = this.db.transaction(() => {
       const profile = this.getProfile(profileId);
       if (!profile) throw new Error('账号档案不存在');
+      this.profileVersion++;
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       if (profile.isActive) {
         const next = this.db
@@ -410,6 +433,11 @@ export class AppDatabase {
     return tx();
   }
 
+  private sharedLicenses(profileId: number): Set<number> {
+    const rows = this.db.prepare('SELECT appid FROM shared_licenses WHERE profile_id = ?').pluck().all(profileId);
+    return new Set(rows as number[]);
+  }
+
   private recomputeFamilyPlaytimeInTx(profileId: number, trusted: boolean): void {
     const flag = trusted ? 1 : 0;
     this.db
@@ -417,7 +445,9 @@ export class AppDatabase {
         `UPDATE games SET
            playtime_minutes = CASE WHEN playtime_source = 'api' THEN playtime_minutes WHEN ? = 1 THEN rt_playtime_raw ELSE NULL END,
            playtime_source = CASE WHEN playtime_source = 'api' THEN 'api' WHEN ? = 1 THEN 'family' ELSE 'unknown' END
-         WHERE profile_id = ? AND NOT EXISTS (
+         WHERE profile_id = ? AND EXISTS (
+           SELECT 1 FROM ownership o WHERE o.profile_id = games.profile_id AND o.appid = games.appid
+         ) AND NOT EXISTS (
            SELECT 1 FROM ownership o WHERE o.profile_id = games.profile_id AND o.appid = games.appid AND o.is_me = 1
          )`,
       )
@@ -448,24 +478,26 @@ export class AppDatabase {
     const changes = this.snapshotChanges(profile.id, snapshot);
     if (changes.removed && (this.confirmRemoval || this.filePath !== ':memory:') &&
         !this.confirmRemoval?.(changes, snapshot.steamid)) {
-      throw new Error('已取消更新，原游戏库未更改。');
+      throw new SnapshotUpdateCancelled();
     }
     if (this.filePath === ':memory:') return;
     // 同步生成包含 WAL 中已提交数据的独立副本，成功后才替换上一份。
     const kind = changes.removed ? 'before-removal' : 'before-update';
     const target = path.join(path.dirname(this.filePath), kind + '-' + profile.id + '.db');
-    const temp = target + '.' + crypto.randomUUID() + '.tmp';
     try {
-      this.db.prepare('VACUUM INTO ?').run(temp);
-      fs.renameSync(temp, target);
+      snapshotBeforeChange(this.db, target);
     } catch (error) {
-      fs.rmSync(temp, { force: true });
       throw new Error('自动备份失败，未更新游戏库。' + String(error));
     }
   }
 
   importSnapshot(snapshot: FamilySnapshot, opts: { source: string; playtimeTrusted?: boolean }): ImportSnapshotResult {
     this.protectSnapshot(snapshot);
+    // An exported database snapshot may include earlier API or local merges.
+    // It is not an independent observation of the Steam family clock.
+    const fromDatabase = snapshot.export_kind === 'steam-picker-family-v1' && snapshot.summary?.transport_used === 'db-export';
+    const restoreApi = fromDatabase && snapshot.summary?.api_playtime_steamid === snapshot.steamid;
+    const source = fromDatabase && opts.source === 'import' ? 'db_export' : opts.source;
     const tx = this.db.transaction((): ImportSnapshotResult => {
       const now = nowSec();
       const steamid = snapshot.steamid;
@@ -485,7 +517,7 @@ export class AppDatabase {
             opts.playtimeTrusted ? 1 : 0,
             snapshot.generated_at,
             now,
-            opts.source,
+            source,
             now,
           );
         profile = this.getProfile(Number(res.lastInsertRowid))!;
@@ -493,8 +525,8 @@ export class AppDatabase {
 
       const oldExportedAt = profile.familyExportedAt;
       const oldGamesRows = this.db
-        .prepare('SELECT appid, exclude_reason, playtime_source, name_family FROM games WHERE profile_id = ?')
-        .all(profile.id) as { appid: number; exclude_reason: number; playtime_source: string; name_family: string | null }[];
+        .prepare('SELECT appid, exclude_reason, playtime_source, playtime_minutes, name_family FROM games WHERE profile_id = ?')
+        .all(profile.id) as { appid: number; exclude_reason: number; playtime_source: string; playtime_minutes: number | null; name_family: string | null }[];
       const oldGames = new Map(oldGamesRows.map((r) => [Number(r.appid), r]));
       const oldOwnerRows = this.db
         .prepare('SELECT appid, owner_steamid FROM ownership WHERE profile_id = ?')
@@ -505,12 +537,14 @@ export class AppDatabase {
         set.add(row.owner_steamid);
         oldOwners.set(row.appid, set);
       }
+      const previousLicenses = this.sharedLicenses(profile.id);
       const before = previewCounts(
         oldGamesRows.map((g) => ({
           appid: g.appid,
           name: '',
           sort_as: '',
           owner_steamids: [...(oldOwners.get(g.appid) ?? [])],
+          family_shared: previousLicenses.has(g.appid),
           owned_by_me: (oldOwners.get(g.appid) ?? new Set()).has(steamid),
           exclude_reason: g.exclude_reason,
           rt_time_acquired: 0,
@@ -534,7 +568,7 @@ export class AppDatabase {
           snapshot.family_name || profile.familyName,
           snapshot.generated_at,
           now,
-          opts.source,
+          source,
           profile.id,
         );
 
@@ -561,28 +595,35 @@ export class AppDatabase {
       let ownersChanged = 0;
       let excludedChanged = 0;
       const present = new Set<number>();
+      this.db.prepare('DELETE FROM shared_licenses WHERE profile_id = ?').run(profile.id);
+      const insertLicense = this.db.prepare('INSERT INTO shared_licenses (profile_id, appid) VALUES (?, ?)');
 
       for (const app of snapshot.apps) {
         present.add(app.appid);
         const old = oldGames.get(app.appid);
         const newOwners = new Set(app.owner_steamids);
         const isMine = newOwners.has(steamid);
+        const sharedLicense = !newOwners.size && app.family_shared === true;
         if (!old) {
           added++;
         } else {
           const prevOwners = oldOwners.get(app.appid) ?? new Set<string>();
           const sameOwners =
             prevOwners.size === newOwners.size && [...newOwners].every((o) => prevOwners.has(o));
-          if (!sameOwners) ownersChanged++;
+          if (!sameOwners || previousLicenses.has(app.appid) !== sharedLicense) ownersChanged++;
           if (Number(old.exclude_reason) !== app.exclude_reason) excludedChanged++;
         }
 
         let playtimeMinutes: number | null;
         let playtimeSource: PlaytimeSource;
-        if (old && old.playtime_source === 'api') {
-          playtimeMinutes = (this.db.prepare('SELECT playtime_minutes FROM games WHERE profile_id = ? AND appid = ?').get(profile.id, app.appid) as { playtime_minutes: number | null } | undefined)?.playtime_minutes ?? null;
+        if (old?.playtime_source === 'api' && old.playtime_minutes !== null) {
+          playtimeMinutes = old.playtime_minutes;
           playtimeSource = 'api';
-        } else if (!app.playtime_unknown && (isMine || trusted)) {
+        } else if (restoreApi && !app.playtime_unknown && app.api_playtime_minutes !== undefined &&
+          Number.isSafeInteger(app.api_playtime_minutes) && app.api_playtime_minutes >= 0) {
+          playtimeMinutes = app.api_playtime_minutes;
+          playtimeSource = 'api';
+        } else if (!app.playtime_unknown && (isMine || (trusted && newOwners.size > 0))) {
           playtimeMinutes = app.rt_playtime_raw;
           playtimeSource = 'family';
         } else {
@@ -625,6 +666,7 @@ export class AppDatabase {
             now,
           );
         }
+        if (sharedLicense) insertLicense.run(profile.id, app.appid);
         deleteOwnership.run(profile.id, app.appid);
         for (const owner of newOwners) {
           insertOwnership.run(profile.id, app.appid, owner, owner === steamid ? 1 : 0);
@@ -658,7 +700,7 @@ export class AppDatabase {
 
       this.db
         .prepare('INSERT INTO sync_log (profile_id, kind, started_at, finished_at, ok, summary_json) VALUES (?, ?, ?, ?, 1, ?)')
-        .run(profile.id, opts.source, now, now, JSON.stringify(diff));
+        .run(profile.id, source, now, now, JSON.stringify(diff));
 
       return { profileId: profile.id, created, diff, profile: this.getProfile(profile.id)! };
     });
@@ -740,7 +782,7 @@ export class AppDatabase {
     profileId: number,
     input: {
       standard: { appid: number; playtime_forever: number }[];
-      extras: { appid: number; playtime_forever: number }[];
+      extras: { appid: number; playtime_forever: number; family_shared?: boolean }[];
       trustDecision: 'verify' | 'reject' | 'inconclusive';
       syncedAt: number;
     },
@@ -760,9 +802,17 @@ export class AppDatabase {
         const r = updateOwn.run(Math.max(0, Math.trunc(Number(g.playtime_forever) || 0)), profileId, Number(g.appid));
         updatedOwn += r.changes;
       }
+      // Time-only sync may confirm sharing for an existing ownerless row. It
+      // must not add games, invent an owner, or override known ownership.
+      const confirmShared = this.db.prepare(
+        `INSERT OR IGNORE INTO shared_licenses (profile_id, appid)
+         SELECT profile_id, appid FROM games g WHERE profile_id = ? AND appid = ?
+           AND NOT EXISTS (SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid)`,
+      );
       let updatedShared = 0;
       for (const g of input.extras) {
         const r = updateExtra.run(Math.max(0, Math.trunc(Number(g.playtime_forever) || 0)), profileId, Number(g.appid));
+        if (r.changes && g.family_shared === true) confirmShared.run(profileId, g.appid);
         updatedShared += r.changes;
       }
       if (input.trustDecision === 'verify') {
@@ -779,6 +829,14 @@ export class AppDatabase {
   }
 
   // ------------------------------------------------------------- install
+
+  storeInstallScan({ entries, summary }: InstallScanResult) {
+    this.db.transaction(() => {
+      if (summary.ok) this.replaceInstallState(entries, summary.scannedAt);
+      else this.clearInstallState();
+      this.saveInstallSummary(summary);
+    })();
+  }
 
   replaceInstallState(entries: ManifestEntry[], scannedAt: number): void {
     const tx = this.db.transaction(() => {
@@ -838,6 +896,41 @@ export class AppDatabase {
 
   // -------------------------------------------------------------- library
 
+  // One observation per local calendar day. Library reads for detail and search stay read-only.
+  recordLibraryDay(lib: LibraryResponse, at = new Date()) {
+    // Use the same civil date as picker events. Historical zone offsets can
+    // include seconds, which getTimezoneOffset() would round off at midnight.
+    const date = localDay(at);
+    const start = new Date(date + 'T00:00:00Z');
+    start.setUTCDate(start.getUTCDate() - 365);
+    const cutoff = start.toISOString().split('T')[0];
+    const id = lib.profile.id;
+    const snapshot = JSON.stringify(lib.games.map(g => [
+      g.appid, g.playtimeSource === 'unknown' ? null : g.playtimeMinutes, g.lastPlayed, Number(g.completed),
+    ]));
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO library_daily(profile_id,day,snapshot) VALUES (?,?,?)
+        ON CONFLICT(profile_id,day) DO UPDATE SET snapshot=excluded.snapshot
+        WHERE library_daily.snapshot <> excluded.snapshot`).run(id, date, snapshot);
+      this.db.prepare('DELETE FROM library_daily WHERE day < ?').run(cutoff);
+    })();
+  }
+
+  // Revalidate a visible action without rebuilding a large library. Manual launch is
+  // independent of recommendation preferences (completed, paused, or blacklisted).
+  canLaunchFromLibrary(profileId: number, appid: number, mode: 'run' | 'install'): boolean {
+    if (profileId !== this.getActiveProfile()?.id || appid === 480) return false;
+    return !!this.db.prepare(`
+      SELECT 1 FROM games g LEFT JOIN install_state i ON i.appid = g.appid
+      WHERE g.profile_id = ? AND g.appid = ?
+        AND COALESCE(g.store_type, '') IN ('', 'game')
+        AND (COALESCE(g.exclude_reason, 0) = 0 OR EXISTS (
+          SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid AND o.is_me = 1
+        ))
+        AND COALESCE(i.fully_installed, 0) = ?
+    `).get(profileId, appid, mode === 'run' ? 1 : 0);
+  }
+
   getLibrary(profileId: number): LibraryResponse {
     const profile = this.getProfile(profileId);
     if (!profile) throw new Error('账号档案不存在');
@@ -856,8 +949,8 @@ export class AppDatabase {
     }
 
     const installRows = this.db
-      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir FROM install_state')
-      .all() as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null }[];
+      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir, size_on_disk FROM install_state')
+      .all() as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null; size_on_disk: number | null }[];
     const installByApp = new Map(installRows.map((r) => [Number(r.appid), r]));
 
     const stateRows = this.db
@@ -870,14 +963,15 @@ export class AppDatabase {
       .all(profileId) as { id: number; appid: number; name_zh: string; source: string }[];
     const displayAliasByApp = new Map(aliasRows.map((r) => [Number(r.appid), r]));
 
-    const gameAppIds = new Set(gameRows.map((r) => Number(r.appid)));
     const tagRows = this.db
       .prepare(
         `SELECT gt.appid, gt.tagid, gt.rank, gt.weight, t.name_schinese, t.name_fallback, t.tagid AS known_tagid
-         FROM game_tags gt LEFT JOIN tags t ON t.tagid = gt.tagid
+         FROM games g JOIN game_tags gt ON gt.appid = g.appid
+         LEFT JOIN tags t ON t.tagid = gt.tagid
+         WHERE g.profile_id = ?
          ORDER BY gt.appid, gt.rank`,
       )
-      .all() as {
+      .iterate(profileId) as Iterable<{
       appid: number;
       tagid: number;
       rank: number;
@@ -885,12 +979,11 @@ export class AppDatabase {
       name_schinese: string | null;
       name_fallback: string | null;
       known_tagid: number | null;
-    }[];
+    }>;
     const tagsByApp = new Map<number, GameTagView[]>();
     let unknownTagRefs = 0;
     for (const row of tagRows) {
       const appid = Number(row.appid);
-      if (!gameAppIds.has(appid)) continue;
       const known = row.known_tagid !== null && row.known_tagid !== undefined;
       let name = '';
       if (known) name = (row.name_schinese ?? '').trim() || (row.name_fallback ?? '').trim() || `#${row.tagid}`;
@@ -915,6 +1008,7 @@ export class AppDatabase {
       } catch { /* Ignore damaged optional cache. */ }
     }
     const games: GameView[] = [];
+    const shared = this.sharedLicenses(profileId);
     for (const row of gameRows) {
       const appid = Number(row.appid);
       if (appid === 480) continue;
@@ -931,7 +1025,9 @@ export class AppDatabase {
       const install = installByApp.get(appid);
       const state = stateByApp.get(appid);
       const tags = tagsByApp.get(appid) ?? [];
-      const familyOnly = !ownedByMe;
+      const familyOnly = !ownedByMe && (ownerCount > 0 || shared.has(appid));
+      // A legacy build could apply the family clock to an ownerless record.
+      const unknownTime = !ownerCount && row.playtime_source !== 'api';
       games.push({
         metadata: metadata.get(appid),
         appid,
@@ -955,8 +1051,10 @@ export class AppDatabase {
         stateFlags: install && install.state_flags !== null ? Number(install.state_flags) : null,
         libraryPath: install?.library_path ?? null,
         installDir: install?.install_dir ?? null,
-        playtimeMinutes: row.playtime_minutes === null || row.playtime_minutes === undefined ? null : Number(row.playtime_minutes),
-        playtimeSource: (String(row.playtime_source ?? 'unknown') as PlaytimeSource) ?? 'unknown',
+        sizeOnDisk: install?.fully_installed && install.size_on_disk && install.size_on_disk > 0
+          && Number.isSafeInteger(install.size_on_disk) ? install.size_on_disk : null,
+        playtimeMinutes: unknownTime || row.playtime_minutes == null ? null : Number(row.playtime_minutes),
+        playtimeSource: unknownTime ? 'unknown' : String(row.playtime_source ?? 'unknown') as PlaytimeSource,
         rtPlaytimeRaw: Number(row.rt_playtime_raw ?? 0),
         lastPlayed: Number(row.rt_last_played ?? 0) > 0 ? Number(row.rt_last_played) : null,
         rtTimeAcquired: Number(row.rt_time_acquired ?? 0) > 0 ? Number(row.rt_time_acquired) : null,
@@ -982,6 +1080,7 @@ export class AppDatabase {
       total: games.length,
       owned: 0,
       familyOnly: 0,
+      ownerUnknown: 0,
       both: 0,
       playable: 0,
       familyPlayable: 0,
@@ -1006,7 +1105,8 @@ export class AppDatabase {
     };
     for (const g of games) {
       if (g.ownedByMe) s.owned++;
-      else s.familyOnly++;
+      else if (g.familyOnly) s.familyOnly++;
+      else s.ownerUnknown++;
       if (g.both) s.both++;
       if (g.playable) s.playable++;
       if (g.familyOnly && g.playable) s.familyPlayable++;
@@ -1309,7 +1409,14 @@ export class AppDatabase {
   listNameGapGames(profileId: number): NameGapGame[] {
     const rows = this.db
       .prepare(
-        `SELECT g.appid, g.name_original, g.name_schinese, g.name_family, g.playtime_minutes,
+        `SELECT g.appid, g.name_original, g.name_schinese, g.name_family,
+                -- v0.5.9 could store family minutes without an owner. Match getLibrary
+                -- even when another profile owns the same game.
+                CASE WHEN g.playtime_source = 'api' OR (
+                  g.playtime_source = 'family' AND EXISTS (
+                    SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid
+                  )
+                ) THEN g.playtime_minutes END AS playtime_minutes,
                 a.name_zh AS alias_name,
                 i.fully_installed AS fully_installed,
                 c.cnt AS candidate_count,
@@ -1696,6 +1803,7 @@ export class AppDatabase {
       list.push(row.owner_steamid);
       owners.set(Number(row.appid), list);
     }
+    const shared = this.sharedLicenses(profileId);
     const apps = rows.map((row) => {
       const appid = Number(row.appid);
       const ownerSteamIds = owners.get(appid) ?? [];
@@ -1705,7 +1813,9 @@ export class AppDatabase {
         sort_as: '',
         owner_steamids: ownerSteamIds,
         ...(ownerSteamIds.length ? {} : { owner_unknown: true }),
+        ...(!ownerSteamIds.length && shared.has(appid) ? { family_shared: true } : {}),
         ...(row.playtime_source === 'unknown' && ownerSteamIds.includes(profile.steamid) ? { playtime_unknown: true } : {}),
+        ...(row.playtime_source === 'api' && row.playtime_minutes != null ? { api_playtime_minutes: Number(row.playtime_minutes) } : {}),
         owned_by_me: ownerSteamIds.includes(profile.steamid),
         exclude_reason: Number(row.exclude_reason ?? 0),
         rt_time_acquired: Number(row.rt_time_acquired ?? 0),
@@ -1726,20 +1836,20 @@ export class AppDatabase {
         total_apps: counts.total,
         owned_by_me: counts.owned,
         family_only: counts.familyOnly,
+        owner_unknown: counts.ownerUnknown,
         playable_family_only: counts.familyPlayable,
         excluded_or_unavailable: counts.sharingExcluded,
         member_count: 0,
         id_encoding_used: null,
         transport_used: 'db-export',
+        ...(apps.some(app => app.api_playtime_minutes !== undefined) ? { api_playtime_steamid: profile.steamid } : {}),
       },
       apps,
     };
   }
 
   async backupTo(destination: string): Promise<void> {
-    const dir = path.dirname(destination);
-    fs.mkdirSync(dir, { recursive: true });
-    await this.db.backup(destination);
+    await exportDatabase(this.db, destination);
   }
 
   getPendingTagAppIds(profileId: number, force: boolean): number[] {
@@ -1750,16 +1860,17 @@ export class AppDatabase {
     return rows.map((r) => Number(r.appid));
   }
 
-  getRawPlaytimeMap(profileId: number): Map<number, { rtRaw: number; ownedByMe: boolean; excludeReason: number }> {
+  getRawPlaytimeMap(profileId: number): Map<number, { rtRaw: number; ownedByMe: boolean; hasOwner: boolean; excludeReason: number }> {
     const rows = this.db
       .prepare(
         `SELECT g.appid, g.rt_playtime_raw, g.exclude_reason,
+           EXISTS (SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid) AS has_owner,
            EXISTS (SELECT 1 FROM ownership o WHERE o.profile_id = g.profile_id AND o.appid = g.appid AND o.is_me = 1) AS is_me
          FROM games g WHERE g.profile_id = ?`,
       )
-      .all(profileId) as { appid: number; rt_playtime_raw: number; exclude_reason: number; is_me: number }[];
+      .all(profileId) as { appid: number; rt_playtime_raw: number; exclude_reason: number; is_me: number; has_owner: number }[];
     return new Map(
-      rows.map((r) => [Number(r.appid), { rtRaw: Number(r.rt_playtime_raw), ownedByMe: Number(r.is_me) === 1, excludeReason: Number(r.exclude_reason) }]),
+      rows.map((r) => [Number(r.appid), { rtRaw: Number(r.rt_playtime_raw), hasOwner: !!r.has_owner, ownedByMe: Number(r.is_me) === 1, excludeReason: Number(r.exclude_reason) }]),
     );
   }
 
@@ -1778,6 +1889,6 @@ export class AppDatabase {
 
   /** 供设置/测试使用：返回脱敏档案列表 */
   profileLabel(profile: Profile): string {
-    return `${maskSteamId(profile.steamid)}${profile.familyGroupId ? ` · 家庭组 ${profile.familyGroupId}` : ''}`;
+    return `${maskSteamId(profile.steamid)}${profile.familyGroupId ? ` · Steam 家庭 ${profile.familyGroupId}` : ''}`;
   }
 }

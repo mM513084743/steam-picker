@@ -4,9 +4,9 @@ import { evaluateCandidates, computeWeight } from './picker';
 import { groupFilter, type Group } from './groups';
 export const goals = {
   any: '随缘',
-  stock: '清理库存',
+  stock: '清理游戏库',
   new: '尝试新游',
-  rediscover: '挖掘遗珠',
+  rediscover: '翻出老游戏',
   return: '重温旧作',
   continue: '继续游玩',
 };
@@ -64,7 +64,7 @@ function scene(
   };
 }
 export const builtins = [
-  scene('any', '自由抽选', '🎲', '不限游戏类型', []),
+  scene('any', '自由抽卡', '🎲', '不限游戏类型', []),
   scene(
     'relax',
     '轻松解压',
@@ -81,7 +81,7 @@ export const builtins = [
     ['剧情丰富', '角色扮演', '冒险', '互动小说'],
     ['竞技', '体育'],
   ),
-  scene('stock', '清理库存', '📦', '优先已知未玩与较早入库的游戏', [], [], { kind: 'stock' }),
+  scene('stock', '清理游戏库', '📦', '优先没玩过与较早入库的游戏', [], [], { kind: 'stock' }),
   scene(
     'fast',
     '来点刺激',
@@ -107,7 +107,7 @@ export const builtins = [
     '卡牌游戏',
     '街机',
   ]),
-  scene('rediscover', '挖掘遗珠', '💎', '偏爱短时体验、长期未玩的游戏', [], [], { kind: 'rediscover' }),
+  scene('rediscover', '翻出老游戏', '💎', '偏爱短时体验、长期没玩的游戏', [], [], { kind: 'rediscover' }),
   scene('coop', '朋友联机', '👥', '优先合作与多人，请在商店确认联机支持', [
     '在线合作',
     '本地合作',
@@ -133,15 +133,15 @@ export const timeTags: Record<string, string[]> = {
   '3 小时以上': ['大型战略', '开放世界', '策略'],
 };
 export const scales = {
-  fresh: ['未游玩', 1, 5],
+  fresh: ['没玩过', 1, 5],
   installed: ['已安装', 1, 3],
-  old: ['入库满一年未玩', 1, 5],
-  stale: ['90 天未玩', 1, 3],
+  old: ['入库满一年没玩', 1, 5],
+  stale: ['90 天没玩', 1, 3],
   short: ['玩过但不足 2 小时', 1, 3],
-  owned: ['自有游戏', 0.1, 3],
+  owned: ['自己拥有', 0.1, 3],
   family: ['家庭共享', 0.1, 3],
   recent: ['7 天内玩过', 0.1, 1],
-  cool: ['冷却期倍率', 0.1, 1],
+  cool: ['冷却期降权', 0.1, 1],
 } as const;
 export type Factor = keyof typeof scales;
 export type Preferences = {
@@ -203,6 +203,7 @@ export type Personal = { mult: number; until: number };
 export type EventKind = 'view' | 'choose' | 'launch';
 export type Recent = Record<number, Partial<Record<EventKind, number>>>;
 export interface Item {
+  rarity?: import('./cardRarity').Rarity;
   tier?: number;
   share?: number;
   signature?: number[];
@@ -223,7 +224,24 @@ export interface Batch {
   chosen?: number;
   launched?: number;
 }
+// The recent list is a window, not the lifetime of a restored batch. Keep the
+// current round's referenced rows after it, without pushing new history out.
+export const recentBatchLimit = 200;
+export function retainBatches(recent: Batch[], session: Batch[]): Batch[] {
+  const result = recent.slice(0, recentBatchLimit);
+  const keys = new Set(result.map(h => h.key));
+  for (const h of session.slice(-recentBatchLimit)) {
+    if (!keys.has(h.key)) {
+      keys.add(h.key);
+      result.push(h);
+    }
+  }
+  return result;
+}
+
 export type PickState = {
+  days?: Record<string, {draws:number;chosen:number;launched:number}>;
+  more?: boolean;
   groups?: Group[];
   prefs: Preferences | null;
   personal: Record<number, Personal>;
@@ -232,11 +250,13 @@ export type PickState = {
 };
 export type Command =
   | { op: 'started'; id: number }
-  | { op: 'load' }
+  | { op: 'pauses' }
+  | { op: 'load' | 'preview'; month?: string; date?: string; offset?: number }
   | { op: 'prefs'; value: Preferences }
   | { op: 'personal'; ids: number[]; value: Partial<Personal>; patch?: UserStatePatch }
   | { op: 'locks'; key: string; ids: number[] }
-  | { op: 'batch'; batch: Batch; shown: number[] }
+  // When a draw also changes preferences, persist the two in a single transaction.
+  | { op: 'batch'; batch: Batch; shown: number[]; prefs?: Preferences }
   | { op: 'choose' | 'launch'; key: string; id: number };
 export const normal: Personal = { mult: 1, until: 0 };
 export function clamp(v: number, min: number, max: number) {
@@ -251,6 +271,10 @@ export function untilTime(days: number, now: number) {
 export function currentScene(p: Preferences) {
   return builtins.find((s) => s.id === p.scene) ?? p.custom.find((s) => s.id === p.scene) ?? builtins[0];
 }
+function diversityTags(game: GameView) {
+  return game.tags.slice(0, 4).map(t => t.tagid);
+}
+
 export function rankPool(
   games: GameView[],
   p: Preferences,
@@ -264,7 +288,7 @@ export function rankPool(
     w = p.factors;
   const scope = p.scope;
   const tests = new Map(groups.map((g) => [g.id, groupFilter(g)]));
-  const scoped = scope
+  const scoped = scope && (scope.include.length || scope.exclude.length)
     ? games.filter((game) => {
         const match = (id: number) => tests.get(id)?.(game) ?? false;
         return (
@@ -287,6 +311,7 @@ export function rankPool(
   let snoozed = 0,
     blocked = 0;
   const noDraws = new Set<number>();
+  const emptyTags = new Set<string>();
   for (const g of evaluation.candidates) {
     const id = g.appid,
       pref = personal[id] ?? normal;
@@ -306,7 +331,8 @@ export function rankPool(
     const old = !!g.rtTimeAcquired && g.rtTimeAcquired > 0 && now - g.rtTimeAcquired >= 365 * day;
     const elapsed = g.lastPlayed && g.lastPlayed > 0 ? Math.floor((now - g.lastPlayed) / day) : null;
     const stale = elapsed !== null && elapsed >= 90;
-    const tags = new Set(g.tags.map((t) => t.name));
+    const tags = s.require.length || s.forbid.length || (!p.equal && s.rules.length)
+      ? new Set(g.tags.map((t) => t.name)) : emptyTags;
     if (
       (s.installed && !g.installed) ||
       (s.fresh && !fresh) ||
@@ -329,7 +355,7 @@ export function rankPool(
     }
     let tier: number | undefined;
     if (!p.equal) {
-      if (f.play === 'unplayed' && fresh) reasons.push('符合未玩筛选');
+      if (f.play === 'unplayed' && fresh) reasons.push('符合没玩过筛选');
       const tagsWeight = computeWeight(
         g,
         f,
@@ -369,8 +395,8 @@ export function rankPool(
         reasons.unshift('你标记为符合此情景');
       }
       const goal = p.goal && p.goal !== 'any' ? p.goal : s.kind;
-      if (goal === 'stock' && fresh) add(old ? '入库满一年未玩' : '尚未游玩', old ? 3 : 2);
-      if (goal === 'rediscover' && stale && short) add('试玩不足两小时，已搁置 90 天', 3);
+      if (goal === 'stock' && fresh) add(old ? '入库满一年没玩' : '还没玩过', old ? 3 : 2);
+      if (goal === 'rediscover' && stale && short) add('玩过不到两小时，已搁置 90 天', 3);
       if (
         goal === 'new' &&
         fresh &&
@@ -378,7 +404,7 @@ export function rankPool(
         g.rtTimeAcquired > 0 &&
         now - g.rtTimeAcquired <= 30 * day
       )
-        add('近 30 天入库未玩', 3);
+        add('近 30 天入库还没玩', 3);
       if (goal === 'return' && stale && known && g.playtimeMinutes! >= 600)
         add('玩过 10 小时以上，久未启动', 3);
       if (goal === 'continue' && elapsed !== null && elapsed >= 0 && elapsed < 14 && !g.completed)
@@ -389,14 +415,14 @@ export function rankPool(
       const timeMatch = g.tags.find((t) => timeTags[p.time]?.includes(t.name));
       if (timeMatch) add(p.time + '偏好 · ' + timeMatch.name, timeMatch.rank <= 3 ? 1.5 : 1.2);
       const apply = (key: Factor, label: string) => add(label, clamp(w[key], scales[key][1], scales[key][2]));
-      if (fresh) apply('fresh', '尚未游玩');
-      if (fresh && old) apply('old', '入库满一年未玩');
+      if (fresh) apply('fresh', '还没玩过');
+      if (fresh && old) apply('old', '入库满一年没玩');
       if (short) apply('short', '游玩不足 2 小时');
-      if (stale) apply('stale', '已超过 90 天未玩');
+      if (stale) apply('stale', '已超过 90 天没玩');
       if (elapsed !== null && elapsed >= 0 && elapsed < 7) apply('recent', '近期玩过');
       if (g.installed) apply('installed', '已安装');
-      if (g.ownedByMe) apply('owned', '自有游戏');
-      else apply('family', '家庭共享');
+      if (g.ownedByMe) apply('owned', '自己拥有');
+      else if (g.familyOnly) apply('family', '家庭共享');
       add('个人偏好', clamp(pref.mult, 0.25, 5));
       if (cold && p.cooling === 'reduce') apply('cool', '近期冷却');
     }
@@ -406,7 +432,7 @@ export function rankPool(
         stale
           ? '上次游玩已是 ' + elapsed + ' 天前'
           : fresh
-            ? '尚未游玩'
+            ? '还没玩过'
             : g.installed
               ? '已在本机安装'
               : '符合当前筛选条件',
@@ -422,7 +448,7 @@ export function rankPool(
       parts,
       tier,
       share: tier === undefined ? undefined : shares[tier],
-      signature: !p.equal && p.diverse !== false ? g.tags.slice(0, 4).map((t) => t.tagid) : undefined,
+      signature: !p.equal && p.diverse !== false ? diversityTags(g) : undefined,
       reasons: [...new Set(reasons)].filter((r) => tier === undefined || !r.startsWith('符合「')).slice(0, 2),
     });
   }
@@ -437,25 +463,62 @@ export function rankPool(
   };
 }
 
+// This is the inner loop of multi-draw. Stop at the second match without building
+// an array of matches for every candidate and every previously held card.
+function sharesTwoTags(signature: number[] | undefined, held: Item[]) {
+  if (!signature?.length) return false;
+  for (const item of held) {
+    if (!item.signature) continue;
+    let matches = 0;
+    for (const tag of item.signature) {
+      if (signature.includes(tag) && ++matches === 2) return true;
+    }
+  }
+  return false;
+}
+
 // A slot belongs to the locked game, including when the last batch is short.
 // Recompute after every draw so exhausted tiers transfer their share.
 export function drawWeights(pool: Item[], held: Item[] = []) {
-  const sums = [0, 0, 0];
-  const weights = pool.map((item) => {
-    const similar =
-      item.signature?.length &&
-      held.some((h) => (h.signature?.filter((t) => item.signature!.includes(t)).length ?? 0) >= 2);
-    const w = item.weight * (similar ? 0.5 : 1);
-    if (item.tier !== undefined) sums[item.tier] += w;
-    return w;
-  });
-  return weights.map((w, i) => {
-    const x = pool[i];
-    return x.tier === undefined ? w : (w * x.share!) / sums[x.tier];
-  });
+  return slotWeights(pool, held, []);
 }
-export function sample(pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random) {
-  const held = new Set(previous.filter((x) => keep.has(x.id)).map((x) => x.id));
+
+// A diversity penalty can only switch on, and never stacks. Keep it for this
+// batch only. As cards leave the pool, recalculate tier totals in pool order.
+function slotWeights(pool: Item[], added: Item[], penalized: boolean[]) {
+  const sums = [0, 0, 0];
+  const weights = new Array<number>(pool.length);
+  let tiered = false;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i];
+    penalized[i] ||= sharesTwoTags(item.signature, added);
+    weights[i] = item.weight * (penalized[i] ? 0.5 : 1);
+    if (item.tier !== undefined) {
+      sums[item.tier] += weights[i];
+      tiered = true;
+    }
+  }
+  if (tiered) for (let i = 0; i < pool.length; i++) {
+    const { tier, share } = pool[i];
+    if (tier !== undefined) weights[i] = (weights[i] * share!) / sums[tier];
+  }
+  return weights;
+}
+export function sample(
+  pool: Item[], size: number, previous: Item[], keep: Set<number>, rng = Math.random,
+  games?: ReadonlyMap<number, GameView>,
+) {
+  let added = previous.filter((x) => keep.has(x.id));
+  if (games) {
+    // Equal draws and older batches carry no diversity tags. Only the weighting
+    // pass needs them, even when the held game has left this round's pool.
+    added = added.map(item => {
+      const game = !item.signature && games.get(item.id);
+      return game ? { ...item, signature: diversityTags(game) } : item;
+    });
+  }
+  const penalized: boolean[] = [];
+  const held = new Set(added.map((x) => x.id));
   const left = pool.filter((x) => !held.has(x.id));
   const count = left.length,
     items: Item[] = [],
@@ -466,11 +529,13 @@ export function sample(pool: Item[], size: number, previous: Item[], keep: Set<n
       continue;
     }
     if (!left.length) continue;
-    const weights = drawWeights(left, [...previous.filter((x) => held.has(x.id)), ...items]);
+    const weights = slotWeights(left, added, penalized);
     let n = clamp(rng(), 0, 0.999999999999) * weights.reduce((a, b) => a + b, 0);
     let k = weights.findIndex((w) => (n -= w) < 0);
     if (k < 0) k = left.length - 1;
     const [game] = left.splice(k, 1);
+    penalized.splice(k, 1);
+    added = [game];
     items.push(game);
     shown.push(game.id);
   }

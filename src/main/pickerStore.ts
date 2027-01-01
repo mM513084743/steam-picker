@@ -3,6 +3,8 @@ import type { AppDatabase } from './db';
 import {groupCommand} from './groups';
 import type { Batch, Command, Personal, PickState, Preferences, Recent } from '../core/batch';
 import { normal, day } from '../core/batch';
+import { localDay } from '../core/cardRarity';
+import { parseCalendarDay } from '../core/reportPeriod';
 
 export function createPickerTables(db: Database.Database) {
   db.exec(`
@@ -15,6 +17,18 @@ export function createPickerTables(db: Database.Database) {
       profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, key TEXT NOT NULL,
       at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(profile,key));
     CREATE INDEX IF NOT EXISTS by_picker_time ON draw_batches(profile,at);
+    CREATE TABLE IF NOT EXISTS picker_activity(
+      profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
+      kind TEXT NOT NULL, at INTEGER NOT NULL, local_day TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS by_activity_day ON picker_activity(profile,local_day);
+    -- Keep the five-column activity table compatible with older v3 writers.
+    -- Only new cards have facts. Old batches don't say which slots were held.
+    CREATE TABLE IF NOT EXISTS picker_new_cards(
+      profile INTEGER NOT NULL, batch_key TEXT NOT NULL, appid INTEGER NOT NULL,
+      local_day TEXT NOT NULL, scene TEXT NOT NULL, rarity TEXT CHECK(rarity IN ('N','R','SR','SSR','UR')),
+      PRIMARY KEY(profile,batch_key,appid),
+      FOREIGN KEY(profile,batch_key) REFERENCES draw_batches(profile,key) ON DELETE CASCADE);
+    CREATE INDEX IF NOT EXISTS by_new_card_day ON picker_new_cards(profile,local_day);
     CREATE TABLE IF NOT EXISTS picker_events(
       profile INTEGER REFERENCES profiles(id) ON DELETE CASCADE, appid INTEGER NOT NULL,
       kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(profile,appid,kind));
@@ -22,18 +36,34 @@ export function createPickerTables(db: Database.Database) {
 }
 function encode(x: unknown) {
   const value = JSON.stringify(x);
-  if (!value || value.length > 256000) throw Error('抽选配置过大');
+  if (!value || value.length > 256000) throw Error('抽卡配置过大，请减少自定义内容后重试');
   return value;
 }
 export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): PickState | null {
   if (!profile || app.getActiveProfile()?.id !== profile) throw Error('账号已切换，请刷新后再试');
   const db = app.raw(),
     now = Math.floor(Date.now() / 1000);
-  const event = (id: number, kind: string) =>
+  const today = localDay(new Date(now * 1000));
+  const event = (id: number, kind: string) => {
+    db.prepare('INSERT INTO picker_activity VALUES(?,?,?,?,?)').run(profile,id,kind,now,today);
     db.prepare('INSERT OR REPLACE INTO picker_events VALUES(?,?,?,?)').run(profile, id, kind, now);
+  };
   function withoutFocus<T extends object>(value: T) {
     const { focus, focusMode, ...rest } = value as T & { focus?: boolean; focusMode?: boolean };
     return rest as T;
+  }
+  function savePreferences(value: Preferences) {
+    const cfg = withoutFocus(value);
+    if (
+      !Number.isInteger(cfg.size) ||
+      cfg.size < 1 ||
+      cfg.size > 10 ||
+      !Array.isArray(cfg.custom) ||
+      !Array.isArray(cfg.filters.tagIds) ||
+      !cfg.factors
+    )
+      throw Error('抽卡配置无效，请重置偏好后重试');
+    db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
   }
   const parseBatch = (row: { value: string }) => {
     const batch = JSON.parse(row.value) as Batch;
@@ -42,7 +72,36 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
   };
   return db.transaction(() => {
     switch (cmd.op) {
+      case 'pauses': {
+        // Minimal mode only needs active opt-outs, never history, groups, or weights.
+        const personal: Record<number, Personal> = {};
+        const rows = db.prepare('SELECT appid, until_sec FROM game_preferences WHERE profile=? AND until_sec>?')
+          .all(profile, now) as { appid: number; until_sec: number }[];
+        for (const row of rows) personal[row.appid] = { mult: 1, until: row.until_sec };
+        return { prefs: null, personal, recent: {}, history: [] };
+      }
+      case 'preview':
       case 'load': {
+        if (cmd.op === 'load' && cmd.month) {
+          const { month, date = '', offset = 0 } = cmd;
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+              (date && (!date.startsWith(month+'-') || !/^\d{4}-\d{2}-\d{2}$/.test(date))) ||
+              !Number.isSafeInteger(offset) || offset < 0) throw Error('日期无效');
+          if (date) parseCalendarDay(date);
+          const start = new Date(month + '-01T00:00:00');
+          const end = new Date(start);
+          end.setMonth(end.getMonth()+1);
+          const args = [profile,start.getTime()/1000,end.getTime()/1000];
+          const range = 'FROM draw_batches WHERE profile=? AND at>=? AND at<?';
+          const days = db.prepare(`SELECT date(at,'unixepoch','localtime') AS day, count(*) draws,
+            count(json_extract(value,'$.chosen')) chosen, count(json_extract(value,'$.launched')) launched
+            ${range} GROUP BY day`).all(...args) as {day:string;draws:number;chosen:number;launched:number}[];
+          const rows = db.prepare(`SELECT value ${range}
+            AND (?='' OR date(at,'unixepoch','localtime')=?)
+            ORDER BY at DESC,rowid DESC LIMIT 51 OFFSET ?`).all(...args,date,date,offset) as {value:string}[];
+          return { prefs:null, personal:{}, recent:{}, days:Object.fromEntries(days.map(d => [d.day,d])),
+            more: rows.length > 50, history:rows.slice(0,50).map(parseBatch) };
+        }
         const pref = db.prepare('SELECT value FROM picker_preferences WHERE profile=?').get(profile) as
           | { value: string }
           | undefined;
@@ -66,11 +125,11 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
           const r = (recent[row.appid] ??= {});
           r[row.kind] = Math.max(row.at, r[row.kind] ?? 0);
         }
-        const rows = db
+        const rows = cmd.op === 'preview' ? [] : db
           .prepare('SELECT value FROM draw_batches WHERE profile=? ORDER BY at DESC,rowid DESC LIMIT 200')
           .all(profile) as { value: string }[];
         return {
-          groups: groupCommand(db,profile,{op:'list'}),
+          groups: cmd.op === 'preview' ? [] : groupCommand(app,profile,{op:'list'}),
           prefs: pref ? withoutFocus(JSON.parse(pref.value) as Preferences) : null,
           personal,
           recent,
@@ -78,29 +137,19 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         };
       }
       case 'prefs': {
-        const cfg = withoutFocus(cmd.value);
-        if (
-          !Number.isInteger(cfg.size) ||
-          cfg.size < 1 ||
-          cfg.size > 10 ||
-          !Array.isArray(cfg.custom) ||
-          !Array.isArray(cfg.filters.tagIds) ||
-          !cfg.factors
-        )
-          throw Error('无效配置');
-        db.prepare('INSERT OR REPLACE INTO picker_preferences VALUES(?,?)').run(profile, encode(cfg));
+        savePreferences(cmd.value);
         break;
       }
       case 'personal': {
         if (!Array.isArray(cmd.ids) || !cmd.ids.every((x) => Number.isInteger(x) && x > 0))
-          throw Error('无效游戏');
+          throw Error('游戏无效，请刷新后重试');
         for (const id of cmd.ids) {
           const prev = db
             .prepare('SELECT mult,until_sec AS until FROM game_preferences WHERE profile=? AND appid=?')
             .get(profile, id) as Personal | undefined;
           const { mult, until } = { ...(prev ?? normal), ...cmd.value };
           if (!Number.isFinite(mult) || mult < 0.25 || mult > 5 || !Number.isSafeInteger(until) || until < 0)
-            throw Error('偏好超出范围');
+            throw Error('偏好设置超出范围，请重置后重试');
           if (mult === 1 && until <= now)
             db.prepare('DELETE FROM game_preferences WHERE profile=? AND appid=?').run(profile, id);
           else db.prepare('INSERT OR REPLACE INTO game_preferences VALUES(?,?,?,?)').run(profile, id, mult, until);
@@ -113,14 +162,22 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
       }
       case 'batch': {
         const b = cmd.batch;
-        if (!b.items.length || b.items.length > 10 || !cmd.shown.every((id) => b.items.some((x) => x.id === id)))
-          throw Error('无效批次');
+        const cards = new Map(b.items.map(item => [item.id, item]));
+        if (!b.items.length || b.items.length > 10 || cards.size !== b.items.length ||
+            !Array.isArray(cmd.shown) || new Set(cmd.shown).size !== cmd.shown.length ||
+            !cmd.shown.every(id => Number.isSafeInteger(id) && id > 0 && cards.has(id)))
+          throw Error('这一批已经失效，请重新抽卡');
+        if (cmd.prefs !== undefined) savePreferences(cmd.prefs);
         db.prepare('INSERT INTO draw_batches VALUES(?,?,?,?)').run(profile, b.key, now, encode(b));
-        for (const id of cmd.shown) event(id, 'view');
+        const fact = db.prepare('INSERT INTO picker_new_cards VALUES(?,?,?,?,?,?)');
+        for (const id of cmd.shown) {
+          event(id, 'view');
+          fact.run(profile, b.key, id, today, b.scene.id, cards.get(id)!.rarity ?? null);
+        }
         break;
       }
       case 'started': {
-        if (!Number.isInteger(cmd.id) || cmd.id <= 0) throw Error('无效游戏');
+        if (!Number.isInteger(cmd.id) || cmd.id <= 0) throw Error('游戏无效，请刷新后重试');
         event(cmd.id, 'launch');
         break;
       }
@@ -130,14 +187,14 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         const row = db
           .prepare('SELECT value FROM draw_batches WHERE profile=? AND key=?')
           .get(profile, cmd.key) as { value: string } | undefined;
-        if (!row) throw Error('找不到原批次');
+        if (!row) throw Error('找不到这一批，请重新抽卡');
         const b = parseBatch(row);
         if (cmd.op === 'locks') {
           if (!Array.isArray(cmd.ids) || cmd.ids.length > b.items.length ||
-              !cmd.ids.every(id => b.items.some(item => item.id === id))) throw Error('无效锁定');
+              !cmd.ids.every(id => b.items.some(item => item.id === id))) throw Error('锁定的游戏已不在这一批，请重新抽卡');
           b.locks = [...new Set(cmd.ids)];
         } else {
-          if (!b.items.some((x) => x.id === cmd.id)) throw Error('该游戏不属于本批');
+          if (!b.items.some((x) => x.id === cmd.id)) throw Error('这款游戏不属于这一批');
           if (cmd.op === 'choose') b.chosen = cmd.id;
           else b.launched = cmd.id;
           event(cmd.id, cmd.op);
@@ -146,7 +203,7 @@ export function pickerCommand(app: AppDatabase, profile: number, cmd: Command): 
         break;
       }
       default:
-        throw Error('未知抽选操作');
+        throw Error('操作无效，请刷新后重试');
     }
     return null;
   })();

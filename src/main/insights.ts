@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { FetchLike } from '../core/familyGateway';
 import type { Insight, InsightKind } from '../shared/types';
 import { fetchStoreItemsBatch, STORE_BROWSER_USER_AGENT } from './storeApi';
 
@@ -37,9 +38,9 @@ export function parseDetails(json: unknown, id: number): Insight {
     screenshots,
   };
 }
-async function request(id: number, kind: InsightKind): Promise<Insight> {
+export async function requestInsight(request: FetchLike, id: number, kind: InsightKind): Promise<Insight> {
   if (kind === 'total') {
-    const data = await fetchStoreItemsBatch(fetch, [id], { timeoutMs: 8000, retries: 0 });
+    const data = await fetchStoreItemsBatch(request, [id], { timeoutMs: 8000, retries: 0 });
     const metadata = data.items.find((x) => x.appid === id)?.metadata;
     if (!metadata) throw Error('无商店信息');
     return { metadata };
@@ -48,7 +49,7 @@ async function request(id: number, kind: InsightKind): Promise<Insight> {
     kind === 'recent'
       ? 'app/' + id + '/?l=english&cc=us'
       : 'api/appdetails?appids=' + id + '&l=schinese&cc=us';
-  const response = await fetch('https://store.steampowered.com/' + path, {
+  const response = await request('https://store.steampowered.com/' + path, {
     headers: { 'User-Agent': STORE_BROWSER_USER_AGENT },
     signal: AbortSignal.timeout(8000),
     redirect: 'error',
@@ -56,7 +57,7 @@ async function request(id: number, kind: InsightKind): Promise<Insight> {
   if (!response.ok) throw Error('商店暂不可用');
   return kind === 'recent' ? recentSummary(await response.text()) : parseDetails(await response.json(), id);
 }
-export function createInsights(db: Database.Database, load = request) {
+export function createInsights(db: Database.Database, load: (id: number, kind: InsightKind) => Promise<Insight>) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))',
   );

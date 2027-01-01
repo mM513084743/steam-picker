@@ -42,6 +42,41 @@ describe('抽选数据', () => {
       .run(id, JSON.stringify({ ...prefs, focus: true, focusMode: true }));
     expect(pickerCommand(db, id, { op: 'load' })?.prefs).toEqual(prefs);
   });
+  it('保存并抽在最后一张写入失败时回滚偏好、历史和展示事件，重试只记录一批', () => {
+    db = new AppDatabase(':memory:');
+    const profile = seed(db);
+    const sql = db.raw();
+    const initial = { ...defaults(), equal: true };
+    const prefs = { ...defaults(), size: 2 };
+    pickerCommand(db, profile, { op: 'prefs', value: initial });
+    const load = () => pickerCommand(db!, profile, { op: 'load' })!;
+    const original = load();
+    const items = rankPool([makeGame({ appid: 10 }), makeGame({ appid: 20 })], prefs, {}, {}, 10).items;
+    const batch: Batch = { key: 'draft', at: 10, scene: builtins[0], options: prefs, items, locks: [], count: 2 };
+    const save = (config = prefs) => pickerCommand(db!, profile, {
+      op: 'batch', batch, shown: [10, 20], prefs: config,
+    });
+    const counts = () => ['draw_batches', 'picker_activity', 'picker_events', 'picker_new_cards'].map(table =>
+      sql.prepare('SELECT COUNT(*) FROM ' + table).pluck().get());
+
+    expect(() => save({ ...prefs, size: 0 })).toThrow('抽卡配置无效');
+    expect(load()).toEqual(original);
+    sql.exec(`CREATE TEMP TRIGGER fail_last_card BEFORE INSERT ON picker_new_cards
+      WHEN NEW.appid = 20 BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END`);
+    expect(() => save()).toThrow('simulated write failure');
+    expect(load()).toEqual(original);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+
+    sql.exec('DROP TRIGGER fail_last_card');
+    save();
+    expect(load().prefs).toEqual(prefs);
+    expect(load().history.map(h => h.key)).toEqual(['draft']);
+    expect(counts()).toEqual([1, 2, 2, 2]);
+    expect(() => save(initial)).toThrow();
+    expect(load().prefs).toEqual(prefs);
+    expect(counts()).toEqual([1, 2, 2, 2]);
+  });
+
   it('历史与冷却区分展示、选择和发起启动', () => {
     db = new AppDatabase(':memory:');
     const a = seed(db),
@@ -136,4 +171,45 @@ it('升级中途出现表冲突，事务回滚并保留 v2', () => {
       check.close();
     }
   });
+});
+
+it('按本地日期查看超过 200 批的历史，保留卡面和独立事件', () => {
+  db = new AppDatabase(':memory:');
+  const profile = seed(db);
+  const at = new Date(2024,1,29,23,59).getTime()/1000;
+  const p = defaults();
+  const items = rankPool([makeGame({appid:10})],p,{}, {},at).items;
+  items[0].rarity = 'UR';
+  const insert = db.raw().prepare('INSERT INTO draw_batches VALUES(?,?,?,?)');
+  for(let i=0;i<202;i++) insert.run(profile,String(i),at,JSON.stringify({
+    key:String(i),at,items,options:p,scene:builtins[0],locks:[],count:1
+  }));
+  pickerCommand(db,profile,{op:'choose',key:'0',id:10});
+  pickerCommand(db,profile,{op:'launch',key:'0',id:10});
+  const query = {op:'load',month:'2024-02',date:'2024-02-29'} as const;
+  const result = pickerCommand(db,profile,query)!;
+  expect(result.days?.[query.date]).toMatchObject({draws:202,chosen:1,launched:1});
+  expect(result.more).toBe(true);
+  const last = pickerCommand(db,profile,{...query,offset:200})!;
+  expect(last.history).toHaveLength(2);
+  expect(last.history[1].items[0].rarity).toBe('UR');
+  expect(pickerCommand(db,profile,{op:'load',month:'2024-03'})?.history).toHaveLength(0);
+  expect(db.raw().prepare('SELECT kind FROM picker_activity ORDER BY rowid').all()).toEqual([{kind:'choose'},{kind:'launch'}]);
+});
+
+it('已有 v3 档案首次打开补建活动表，重复启动事件不互相覆盖', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-v3-'));
+  const file = path.join(dir, 'test.db');
+  const old = new AppDatabase(file);
+  const profile = seed(old);
+  old.raw().exec('DROP TABLE picker_activity');
+  old.close();
+  const current = new AppDatabase(file);
+  try {
+    for (let i=0;i<2;i++) pickerCommand(current,profile,{op:'started',id:10});
+    expect(current.raw().prepare('SELECT appid FROM picker_activity').all()).toHaveLength(2);
+  } finally {
+    current.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
 });
