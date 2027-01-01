@@ -41,7 +41,8 @@ async function exerciseShelf({ w, app, btn, env, load, shot, waitForBatch }) {
     });
   }
   await btn('管理分组 ↗').click();
-  if (env.PICKER_SHELF_RECOVERY === 'initial') {
+  // Graphics checks already confirmed that both WebGL contexts are unavailable in no-GPU mode.
+  if (env.PICKER_SHELF_RECOVERY === 'initial' || (env.PICKER_NO_GPU === '1' && !env.PICKER_SHELF_RECOVERY)) {
     await fallback.waitFor({timeout:30000});
     assert.equal(await w.locator('.shelf-frame').count(), 0);
     assert.ok(await btn('3D 收藏架').isEnabled());
