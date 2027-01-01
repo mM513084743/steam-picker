@@ -1,5 +1,7 @@
 /** PICKER_AUDIT=wall uses 18 numbered offline posters in the disposable smoke profile. */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { pickerResize } from './picker-visuals.mjs';
 
 // Measure the actual CSS animation. The second group must meet the first on the next lap.
@@ -36,7 +38,107 @@ function measureWall(wall) {
   return { angle:angle*180/Math.PI, margin:Math.min(...margins), tracks };
 }
 
-export async function checkPosterWall({ w, app, load, shot, bootPicker }) {
+// Do not seek the animation during this optional real-time run. The geometry
+// checks below deliberately move currentTime and are not evidence of playback.
+async function checkPlayback(w, wall, laps) {
+  const sample = await wall.evaluateHandle(el => {
+    const images = [...el.querySelectorAll('.pk-poster')];
+    const tracks = [...el.querySelectorAll('.wall-track')].map(track => {
+      const animation = track.getAnimations()[0];
+      const state = { track, animation, start: animation.currentTime, cycles: 0 };
+      state.count = () => state.cycles++;
+      track.addEventListener('animationiteration', state.count);
+      return state;
+    });
+    return { images, tracks };
+  });
+  let requests = 0;
+  const count = request => { if (request.url().startsWith('steamcover:')) requests++; };
+  w.on('request', count);
+  try {
+    for (let lap = 1; lap <= laps; lap++) {
+      await w.waitForFunction(({ sample, lap }) => sample.tracks.every(({ animation, start, cycles }) =>
+        cycles >= lap && animation.currentTime - start >= lap * 48000),
+      { sample, lap }, { polling: 250, timeout: 60000 });
+      const result = await sample.evaluate(({ images, tracks }) => ({
+        images: images.length, distinct: new Set(images.map(img => img.src)).size,
+        decoded: images.every(img => img.isConnected && img.complete && img.naturalWidth === 600),
+        running: tracks.filter(({ track, animation }) => track.isConnected &&
+          track.getAnimations()[0] === animation && animation.playState === 'running').length,
+      }));
+      assert.deepEqual(result, { images: 36, distinct: 18, decoded: true, running: 3 });
+      assert.equal(requests, 0, 'unexpected cover requests during steady playback');
+      console.log('PASS wall live lap', lap, result, 'additional cover requests', requests);
+    }
+  } finally {
+    w.off('request', count);
+    await sample.evaluate(({ tracks }) => {
+      for (const state of tracks) state.track.removeEventListener('animationiteration', state.count);
+    });
+    await sample.dispose();
+  }
+}
+
+// Give a second profile six existing posters, six landscape-only covers and
+// six games without artwork. Use distinct IDs rather than removing warm files.
+async function checkFallbacks({ w, btn, dir, load, shot, other }, wall, checkStatic) {
+  const wide = await w.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 616;
+    c.height = 353;
+    const g = c.getContext('2d');
+    g.fillStyle = '#304766';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#fff2cf';
+    g.font = 'bold 44px sans-serif';
+    g.textAlign = 'center';
+    g.fillText('横图', 308, 190);
+    return c.toDataURL('image/jpeg').split(',')[1];
+  });
+  other.apps.forEach((game, i) => {
+    if (i % 3 === 0) return;
+    game.appid = 3800000 + i;
+    if (i % 3 === 1)
+      fs.writeFileSync(path.join(dir, 'covers', 'capsule_616x353-' + game.appid + '.jpg'), Buffer.from(wide, 'base64'));
+  });
+  const imported = await w.evaluate(text => window.steamPicker.importSnapshot(text), JSON.stringify(other));
+  assert.ok(imported.ok);
+  // Let the new profile initialise its own preferences.
+  await w.reload();
+  await w.locator('.pool-banner[data-pool="daily_fortune"]').waitFor();
+  const mixed = async () => {
+    await w.waitForFunction(() => {
+      const nodes = selector => [...document.querySelectorAll('.poster-wall ' + selector)];
+      return nodes('.pk-poster.ready').length === 12 && nodes('.pk-monogram').length === 12 &&
+        nodes('.pk-wide').filter(img => img.naturalWidth === 616 && img.naturalHeight === 353).length === 12;
+    });
+    const groups = await wall.locator('.wall-group').evaluateAll(groups => groups.map(group =>
+      [...group.querySelectorAll('.pk-art')].map(art => art.querySelector('.pk-poster, .pk-wide')?.src ?? art.textContent)));
+    assert.equal(groups.length, 6);
+    for (let i = 0; i < groups.length; i += 2) assert.deepEqual(groups[i], groups[i + 1]);
+  };
+  await mixed();
+  await shot('wall-mixed');
+  await btn('卡池目录').click();
+  await w.locator('dialog:modal').waitFor();
+  await w.emulateMedia({ reducedMotion:'reduce' });
+  await w.locator('.poster-wall[data-wall-mode="static"]').waitFor();
+  await checkStatic();
+  await w.emulateMedia({ reducedMotion:'no-preference' });
+  await mixed();
+  const states = () => wall.locator('.wall-track').evaluateAll(list => list.map(el => el.getAnimations()[0].playState));
+  assert.deepEqual(await states(), ['paused', 'paused', 'paused']);
+  await w.keyboard.press('Escape');
+  await w.locator('dialog:modal').waitFor({ state:'detached' });
+  assert.deepEqual(await states(), ['running', 'running', 'running']);
+  assert.deepEqual((await load()).history, []);
+  console.log('PASS wall mixed artwork, cloned groups, reduce motion toggled inside directory, resume without a draw');
+}
+
+export async function checkPosterWall(ctx) {
+  const { w, app, load, shot, bootPicker } = ctx;
+  const laps = Number(process.env.PICKER_WALL_LAPS ?? 0);
+  assert.ok(Number.isSafeInteger(laps) && laps >= 0, 'Invalid PICKER_WALL_LAPS');
   const resize = pickerResize(app, w);
   const before = (await load()).history;
   const ids = await w.evaluate(async () => (await window.steamPicker.getLibrary()).games.map(g => g.appid));
@@ -62,6 +164,7 @@ export async function checkPosterWall({ w, app, load, shot, bootPicker }) {
   try {
     await w.emulateMedia({ reducedMotion:'no-preference' });
     await show(18);
+    if (laps) await checkPlayback(w, wall, laps);
     for (const [width, height] of [[1080,680], [1280,720], [1920,1080]]) {
       await resize(width, height);
       const { angle, margin, tracks } = await wall.evaluate(measureWall);
@@ -103,6 +206,7 @@ export async function checkPosterWall({ w, app, load, shot, bootPicker }) {
     await shot('wall-low');
     assert.deepEqual((await load()).history, before);
     console.log('PASS wall six themes, live reduced motion, five/six threshold, small poster fade and low performance');
+    await checkFallbacks(ctx, wall, checkStatic);
   } finally {
     await w.emulateMedia({ reducedMotion:null });
   }

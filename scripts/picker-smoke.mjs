@@ -18,7 +18,8 @@ if (critical) {
 }
 // The wall needs its own 18-cover fixture and exits after the geometry checks.
 const audit = process.env.PICKER_AUDIT;
-if (audit?.split(',').some(item => item.trim() === 'wall') && audit !== 'wall')
+if (audit !== 'wall' && (process.env.PICKER_WALL_LAPS !== undefined ||
+    audit?.split(',').some(item => item.trim() === 'wall')))
   throw Error('请单独运行 PICKER_AUDIT=wall，其他用例另行运行。');
 const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
 const { executablePath, packaged } = target;

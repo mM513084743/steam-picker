@@ -42,9 +42,12 @@ it('启动和重启分别核对运行文件、打包状态、版本和隔离档�
     .rejects.toThrow(/disposable test profile/);
 });
 
-it('拒绝把独立海报墙专项混入其他用例，防止遗漏后报通过', () => {
+it.each([
+  { PICKER_AUDIT: 'pool,wall' },
+  { PICKER_AUDIT: 'pool', PICKER_WALL_LAPS: '2' },
+])('未单独指定海报墙时拒绝混合或漏测 $PICKER_AUDIT', options => {
   const result = spawnSync(process.execPath, [resolve('scripts/picker-smoke.mjs')], {
-    env: { ...process.env, PICKER_AUDIT: 'pool,wall', PICKER_HEADLESS: '1' },
+    env: { ...process.env, ...options, PICKER_HEADLESS: '1' },
     encoding: 'utf8', windowsHide: true, timeout: 10000,
   });
   expect(result.status).toBe(1);
@@ -57,7 +60,7 @@ it.each(['minimal-smoke', 'picker-smoke'])('%s 在创建档案前拒绝不存在
     const output = join(dir, 'shots');
     const missing = join(dir, '空 目录', 'missing-app.exe');
     const result = spawnSync(process.execPath, [resolve('scripts', name + '.mjs'), missing], {
-      env: { ...process.env, PICKER_OUTPUT: output, PICKER_HEADLESS: '1', PICKER_AUDIT: '' },
+      env: { ...process.env, PICKER_OUTPUT: output, PICKER_HEADLESS: '1', PICKER_AUDIT: '', PICKER_WALL_LAPS: undefined },
       encoding: 'utf8', windowsHide: true, timeout: 10000,
     });
     expect(result.error).toBeUndefined();

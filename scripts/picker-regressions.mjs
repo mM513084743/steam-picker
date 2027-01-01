@@ -52,7 +52,7 @@ export async function checkPickerAudit(ctx) {
   };
   if (process.env.PICKER_AUDIT === 'wall') {
     const { checkPosterWall } = await import('./picker-wall.mjs');
-    return checkPosterWall({ w, app, load, shot, bootPicker });
+    return checkPosterWall({ w, app, dir, btn, load, shot, bootPicker, other: JSON.parse(snapshot(other)) });
   }
   const immersive = async n => {
     const trigger = btn('沉浸开包');
