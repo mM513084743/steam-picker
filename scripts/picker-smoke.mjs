@@ -675,8 +675,11 @@ try {
     assert.equal(pack.items.length, 10);
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
     await w.getByRole('group', {name:'切换沉浸开包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
-    await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
+    const rhine = immersiveFrame().locator('html[data-pack-theme="rhine"]');
+    await rhine.waitFor();
     await openImmersiveCards(pack);
+    // The initial flag requests 3D. Check the actual mode after the model loads or falls back.
+    assert.equal(await rhine.getAttribute('data-vessel3d'), env.PICKER_NO_GPU === '1' ? '0' : '1');
     await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
     await w.waitForTimeout(900);
     assert.ok(await immersiveFrame().locator('.card[data-card-id]').evaluateAll(cards =>
@@ -1206,11 +1209,22 @@ async function checkSound() {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
   }
+  const noWebGL = env.PICKER_NO_GPU === '1';
+  const trigger = noWebGL ? '#grabZone' : '#vesselCanvas';
+  async function waitForPack(frame) {
+    if (noWebGL) {
+      await frame.locator('html[data-vessel3d="0"] #grabZone').waitFor({timeout:14000});
+      // The wrapper accepts keyboard input after the 900 ms entrance animation.
+      await w.waitForTimeout(1050);
+    } else {
+      await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
+    }
+  }
   async function pack() {
     await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
     const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
-    await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
+    await waitForPack(frame);
     return frame;
   }
 
@@ -1220,7 +1234,7 @@ async function checkSound() {
   assert.equal(await w.locator('.pk-pack').count(), 0);
   await configure(false);
   const muted = await pack();
-  await muted.locator('#vesselCanvas').press('Enter');
+  await muted.locator(trigger).press('Enter');
   await muted.locator('.card[data-card-id]').first().waitFor({timeout:12000});
   for (const frame of [w, muted]) assert.equal(await frame.evaluate(() => window.sfxPeak), 0);
 
@@ -1232,7 +1246,7 @@ async function checkSound() {
     await switcher.getByRole('button', { name: label, exact: true }).click();
     await live.waitForFunction(key => document.documentElement.dataset.packTheme === key, theme);
   }
-  await live.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout:14000 });
+  await waitForPack(live);
   // Decode the recordings actually requested by the built app, including the
   // three original host-side switcher clicks, rather than unused bundled files.
   const counts = await w.evaluate(async () => {
@@ -1250,7 +1264,7 @@ async function checkSound() {
   console.log('PASS active recordings', counts);
   await w.waitForTimeout(1750);
   await live.evaluate(() => { window.sfxPeak = 0; });
-  await live.locator('#vesselCanvas').press('Enter');
+  await live.locator(trigger).press('Enter');
   await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
   await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
   await live.locator('#againBtn').waitFor({timeout:12000});

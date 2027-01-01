@@ -12,4 +12,4 @@
 - [ ] 独立审查记录包含提交号、问题、修复与复核，未审查时明确说明
 - [ ] 已更新任务板与进度，或注明无需更新
 
-提交前可用 `npm run handoff -- origin/develop` 生成摘要。发布分支以 origin/main 对比。
+按 PR 的目标分支选择 `npm run handoff -- origin/develop` 或 `npm run handoff -- origin/main`。单列未提交内容，区分[按改动选检查](../docs/ENGINEERING.md#c050-按改动选检查)与完整验证。
