@@ -16,7 +16,7 @@ npm run verify
 - doctor 检查本地分支、依赖、SQLite 加载和资料一致性。工作树落后数按已有引用计算，必要时先运行 `git fetch origin`。
 - verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。可单独运行 `npm run docs:check`，构建后可重跑 `npm run test:desktop`、`npm run test:minimal` 和 `npm run test:picker`。跨端核对和独立脚本导出见[工程验收](ENGINEERING.md#日常怎么验收)。
 - [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。额外的隐藏窗口、掌机尺寸与开包内存复测命令见[核心专项](CORE_LAB.md)。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
-- [v0.6.0 跨版验收](versions/v0.6.0.md#复测旧版升级)用 `npm run test:upgrade` 从实际 v0.5.9 源码创建合成档案，构建后可加 `-- --desktop` 验证窗口、重启与批次日历。此项需要旧提交，单独运行，常规浅检出的 `verify` 不包含它。安装器升级仍需在隔离的 Windows 环境实测。
+- [v0.6.0 跨版验收](versions/v0.6.0.md#复测旧版升级)用 `npm run test:upgrade` 从实际 v0.5.9 源码创建合成档案，构建后可加 `-- --desktop` 验证窗口、重启与批次日历。涉及日课或回顾时用 `npm run test:upgrade -- --journal --desktop` 加测 [v0.6.0 读写与跨时区恢复](ENGINEERING.md#c044-开发版联验)。基础验证需要本地提交 `648c25e`，`--journal` 还需要 `1f790f2`，常规浅检出的 `verify` 不包含它们。安装器升级仍需在隔离的 Windows 环境实测。
 - 功能分支向 develop 提 PR，发布前由 develop 向 main 提 PR。检查名为 Windows verification。变更涉及跨端接口时使用[协作步骤](TEAM.md)。
 
 ## 2. 准备版本与本地验证
@@ -48,7 +48,7 @@ $env:PICKER_UPGRADE_EXE = $exe
 $env:PICKER_HEADLESS = '1'
 $env:PICKER_UPGRADE_DRAWS = '252'
 try {
-  npm.cmd run test:upgrade -- --desktop
+  npm.cmd run test:upgrade -- --journal --desktop
   if ($LASTEXITCODE) { throw '升级或重启验证未通过' }
   node.exe scripts/minimal-smoke.mjs $exe
   if ($LASTEXITCODE) { throw '已安装程序的极简模式验证未通过' }
