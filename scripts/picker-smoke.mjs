@@ -7,16 +7,21 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const ids = [383870, 413150, 1868140];
 const names = ['看火人', '星露谷物语', '潜水员戴夫'];
 const critical = process.argv[2] === '--critical';
-const packaged = critical ? undefined : process.argv[2];
-if (critical) process.env.PICKER_AUDIT = 'modes,journal,pool,draft,history';
-const executablePath = packaged
-  ? path.resolve(packaged)
-  : createRequire(import.meta.url)('electron');
+if (critical) {
+  assert.equal(process.argv.length, 3, '--critical uses a development-only test entry');
+  process.env.PICKER_AUDIT = 'modes,journal,pool,draft,history';
+}
+// The wall needs its own 18-cover fixture and exits after the geometry checks.
+const audit = process.env.PICKER_AUDIT;
+if (audit?.split(',').some(item => item.trim() === 'wall') && audit !== 'wall')
+  throw Error('请单独运行 PICKER_AUDIT=wall，其他用例另行运行。');
+const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
+const { executablePath, packaged } = target;
 // Output belongs to the caller. Only the fresh profile created below is disposable.
 const output = process.env.PICKER_OUTPUT
   ? path.resolve(process.env.PICKER_OUTPUT)
@@ -167,14 +172,13 @@ async function boot() {
     timeout: 25000,
   });
   w = await app.firstWindow();
+  await verifyDesktopTarget(app, target, dir);
   w.setDefaultTimeout(desktopTimeout);
   w.on('pageerror', (err) => errors.push(err.message));
   await checkGraphics(env, app, w);
   if (process.env.PICKER_FX_STRESS) w.on('console', msg => {
     if (/vessel3d|WebGLRenderer|3D 卡盒不可用/.test(msg.text())) console.warn(msg.text().slice(0,240));
   });
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
-  assert.equal(await app.evaluate(({ app }) => app.getVersion()), createRequire(import.meta.url)('../package.json').version);
   await app.evaluate(({ shell, BrowserWindow }) => {
     // Keep desktop clicks out of the synthetic profile during automated navigation.
     const win = BrowserWindow.getAllWindows()[0];
@@ -197,8 +201,6 @@ async function boot() {
 }
 try {
   fs.mkdirSync(covers);
-  // On Windows a missing executable can abort Playwright outside this try/finally.
-  fs.accessSync(executablePath, fs.constants.X_OK);
   if (critical) entry = (await import('./picker-critical.mjs')).criticalEntry(root, dir);
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();

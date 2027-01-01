@@ -1,6 +1,7 @@
 /** Offline Electron checks. No real profiles, Steam launches or external HTTP. */
 import { _electron } from 'playwright-core';
-import { createRequire } from 'node:module';
+import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
+import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -8,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
+const target = desktopTarget(...process.argv.slice(2));
 const dir = mkdtempSync(path.join(os.tmpdir(), 'picker-minimal-'));
 const env = { ...process.env, STEAM_PICKER_USER_DATA: dir, STEAM_PICKER_TEST_ART: '1', PICKER_HEADLESS: '1' };
 delete env.ELECTRON_RUN_AS_NODE;
@@ -53,13 +55,15 @@ const shoot = async name => {
 };
 async function start() {
   app = await _electron.launch({
-    executablePath: createRequire(import.meta.url)('electron'), cwd: root, env,
-    args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', root],
+    executablePath: target.executablePath, cwd: root, env,
+    args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+      ...graphicsArgs(env), ...(target.packaged ? [] : [root])],
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on('pageerror', err => errors.push(err.message));
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir);
+  await verifyDesktopTarget(app, target, dir);
+  await checkGraphics(env, app, page);
   await app.evaluate(({ shell, BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false);
     globalThis.opened = [];

@@ -68,7 +68,9 @@ for (const name of names) {
   run(process.execPath, ['scripts/check-windows-payload.mjs', app, unpacked]);
   sums.push(digest(exe)+'  '+name);
 }
-run(process.execPath,['scripts/picker-smoke.mjs',path.join(app,productName + '.exe')]);
+for (const smoke of ['picker-smoke.mjs', 'minimal-smoke.mjs']) {
+  run(process.execPath, [path.join('scripts', smoke), path.join(app, productName + '.exe')]);
+}
 const deliver = path.join(out,'deliver');
 fs.mkdirSync(deliver);
 for (const name of names) fs.copyFileSync(path.join(out,name),path.join(deliver,name));

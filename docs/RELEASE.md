@@ -23,7 +23,7 @@ npm run verify
 
 1. 正式发版时确认目标版本与授权。本地候选版按下方单独步骤保留现有公开下载。使用 `npm version X.Y.Z --no-git-tag-version` 同步更新两个包文件，修改 [README](../README.md) 下载链接和 [CHANGELOG](../CHANGELOG.md) 最上方的二级标题与说明。核对[项目许可](../LICENSE)和[第三方声明](../THIRD-PARTY-NOTICES.txt)。
 2. 在干净环境运行 `npm run release:prepare`。它先执行 verify，再用[打包脚本](../scripts/release.mjs)生成独立 release-auto 目录。脚本优先使用本地 release 目录的 StdUtils 1.14 源码包，否则从声明所列上游下载。SHA256 不匹配时停止，升级插件时重新核实许可与摘要。
-3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再跑一次合成档案冒烟。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
+3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再用合成档案分别验证完整模式和极简模式，启动和重启都核对实际程序路径、打包状态、版本及临时数据目录。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
 4. 在目标 Windows 环境分别体验安装、升级、便携启动、SQLite、主题和音效。目录版测试不能证明安装及升级路径已验证。两种包默认共用个人数据，使用隔离的测试账号。
 5. 准备流程不会推送标签或公开发布。试打包时不要覆盖已有版本。
 
@@ -50,6 +50,8 @@ $env:PICKER_UPGRADE_DRAWS = '252'
 try {
   npm.cmd run test:upgrade -- --desktop
   if ($LASTEXITCODE) { throw '升级或重启验证未通过' }
+  node.exe scripts/minimal-smoke.mjs $exe
+  if ($LASTEXITCODE) { throw '已安装程序的极简模式验证未通过' }
   $env:PICKER_LOW_MEMORY = '1'
   $env:PICKER_NO_GPU = '1'
   $env:PICKER_AUDIT = 'print,backs'
@@ -60,7 +62,7 @@ try {
 }
 ~~~
 
-在离线沙盒里单独复测上面的二维开包时，复制同一打包提交的 `package.json`，保留 `scripts/picker-smoke.mjs`、`scripts/picker-graphics.mjs`、`scripts/picker-regressions.mjs` 的相对位置。另备 Node.js 和锁文件指定版本的 `node_modules/playwright-core`。脚本从上一级的 `package.json` 读取期望版本。缺文件导致测试中断时保留日志，补齐测试目录后用同一摘要的安装包在新沙盒重测。不要把这些测试文件放进程序安装目录或交付包。
+在离线沙盒里单独复测上面的二维开包时，复制同一打包提交的 `package.json`，保留 `scripts/picker-smoke.mjs`、`scripts/picker-target.mjs`、`scripts/picker-graphics.mjs`、`scripts/picker-regressions.mjs` 的相对位置。只测极简时保留 `scripts/minimal-smoke.mjs`、`scripts/picker-target.mjs` 和 `scripts/picker-graphics.mjs`。另备 Node.js 和锁文件指定版本的 `node_modules/playwright-core`。脚本从上一级的 `package.json` 读取期望版本。缺文件导致测试中断时保留日志，补齐测试目录后用同一摘要的安装包在新沙盒重测。不要把这些测试文件放进程序安装目录或交付包。
 
 用调试端口核对便携版时，在原超时内等待本次启动生成的 `DevToolsActivePort` 可读且内容完整。临时占用、文件尚未出现、读到上次端口或写入未完成时继续等，其他读取错误保留现场。以实际读回的档案和写入结果判断迁移是否通过。
 
