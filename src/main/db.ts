@@ -143,6 +143,8 @@ export class AppDatabase {
   }
 
   close(): void {
+    this.invalidateProfile();
+    this.profileListeners.clear();
     try {
       this.db.pragma('wal_checkpoint(TRUNCATE)');
     } catch {
@@ -404,11 +406,22 @@ export class AppDatabase {
   }
 
   // 长请求开始时记录版本，切出再切回同一档案也会让旧结果失效。
+  private readonly profileListeners = new Set<()=>void>();
+  onProfileInvalidated(listener:()=>void) {
+    this.profileListeners.add(listener);
+    return ()=>this.profileListeners.delete(listener);
+  }
+  // Invalidate external grants synchronously, including a switch back to the
+  // same profile. A failed transaction may revoke but never restore a grant.
+  private invalidateProfile() {
+    this.profileVersion++;
+    for (const listener of this.profileListeners) listener();
+  }
   private profileVersion = 0;
   get profileRevision(): number { return this.profileVersion; }
 
   private activateProfileInTx(profileId: number): void {
-    this.profileVersion++;
+    this.invalidateProfile();
     this.db.prepare('UPDATE profiles SET is_active = CASE WHEN id = ? THEN 1 ELSE 0 END').run(profileId);
   }
 
@@ -426,7 +439,7 @@ export class AppDatabase {
     const tx = this.db.transaction(() => {
       const profile = this.getProfile(profileId);
       if (!profile) throw new Error('账号档案不存在');
-      this.profileVersion++;
+      this.invalidateProfile();
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       if (profile.isActive) {
         const next = this.db

@@ -20,6 +20,7 @@ import { IPC } from '../src/shared/channels';
 import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
+  copy:vi.fn(),
   backend:vi.fn(),
   partitions:vi.fn(),
   quit: vi.fn(),
@@ -33,6 +34,7 @@ const mock = vi.hoisted(() => ({
   script: vi.fn(),
 }));
 vi.mock('electron', () => ({
+  clipboard: {writeText: mock.copy},
   dialog: mock.dialog,
   app: { userAgentFallback: '', quit:mock.quit, getAppPath:() => process.cwd(), getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
@@ -110,7 +112,7 @@ afterEach(() => {
 });
 
 function mainEvent() {
-  const sender = {mainFrame:{},send:vi.fn()};
+  const sender = Object.assign(new EventEmitter(),{mainFrame:{},send:vi.fn(),isDestroyed:()=>false});
   const win = {webContents:sender,isDestroyed:()=>false};
   ctx.getMainWindow = () => win as any;
   return {sender,senderFrame:sender.mainFrame};
@@ -798,4 +800,78 @@ it('keeps save grants on the trusted main frame', async () => {
   const run = (frame: unknown) => mock.handlers.get(IPC.saves)!({sender,senderFrame:frame},profileId,{op:'list'});
   await expect(run({})).rejects.toThrow('主窗口');
   await expect(run(mainFrame)).resolves.toEqual({rows:[]});
+});
+
+it('本机助手只接受活动档案的主框架，授权和复制需各自确认，状态不带凭据',async()=>{
+  const event = mainEvent();
+  const invoke = mock.handlers.get(IPC.assistant)!;
+  const run = (cmd:unknown)=>invoke(event,profileId,cmd);
+  const grant = {op:'grant',label:'本机测试',personal:false};
+  const blank = {clients:[],log:[]};
+  expect(await run({op:'status'})).toEqual(blank);
+  await expect(invoke({...event,senderFrame:{}},profileId,grant)).rejects.toThrow(/主窗口/);
+  await expect(invoke({...event,sender:{}},profileId,grant)).rejects.toThrow(/主窗口/);
+  await expect(invoke(event,profileId+1,grant)).rejects.toThrow(/档案/);
+  for (const cmd of [null,[],{op:'unknown'},{...grant,personal:1},{...grant,label:'\u202e欺骗'},
+    {...grant,label:' '},{...grant,label:'x'.repeat(29)}])
+    await expect(run(cmd)).rejects.toThrow(/无效/);
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValueOnce({response:0}).mockResolvedValue({response:1});
+  expect(await run(grant)).toEqual(blank);
+  const data = await run(grant);
+  expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',personal:false,
+    connected:false,created:expect.any(Number),games:2}]);
+  expect(mock.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({
+    defaultId:0,cancelId:0,detail:expect.stringMatching(/外部 AI.*云端/),
+  });
+  const id = data.clients[0].id;
+  const copy = {op:'copy',id};
+  await expect(run(grant)).rejects.toThrow(/不同/);
+  mock.dialog.showMessageBox.mockResolvedValueOnce({response:0});
+  await run(copy);
+  expect(mock.copy).not.toHaveBeenCalled();
+  const result = await run(copy);
+  expect(mock.copy).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(result)).not.toMatch(/STEAM_PICKER_|query\.sock|mcp-stdio|[a-f0-9]{64}|7656119/);
+  const settings = JSON.parse(mock.copy.mock.calls[0][0]).mcpServers['steam-picker'];
+  expect(settings.command===process.execPath && settings.env.STEAM_PICKER_GRANT.length===64).toBe(true);
+  expect(settings.args[0].endsWith('mcp-stdio.cjs')).toBe(true);
+  mock.copy.mockImplementationOnce(()=>{throw Error('private fixture');});
+  await expect(run(copy)).rejects.toThrow(/^复制失败，请检查系统剪贴板$/);
+  expect(await run({op:'revoke',id})).toEqual(blank);
+  await expect(run(copy)).rejects.toThrow(/已失效/);
+  for (let i=0;i<4;i++) await run({...grant,label:'测试'+i});
+  await expect(run(grant)).rejects.toThrow(/最多/);
+  expect(await run({op:'disable'})).toEqual(blank);
+});
+
+it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{
+  const event = mainEvent();
+  const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
+  const grant = {op:'grant',personal:true,label:'测试'};
+  const empty = {clients:[],log:[]};
+  const approve = deferred<{response:number}>();
+  mock.dialog.showMessageBox.mockReturnValueOnce(approve.promise).mockResolvedValue({response:1});
+  const pending = run(grant);
+  await expect(run(grant)).rejects.toThrow(/正在处理/);
+  db.importSnapshot(snapshot(OTHER,999),{source:'test'});
+  db.setActiveProfile(profileId);
+  approve.resolve({response:1});
+  await expect(pending).rejects.toThrow(/档案/);
+  expect(await run({op:'status'})).toEqual(empty);
+  for (const cancel of ['revoke','disable','reload','import','destroy']) {
+    const state = await run(grant);
+    const id = state.clients[0].id;
+    const dialog = deferred<{response:number}>();
+    mock.dialog.showMessageBox.mockReturnValueOnce(dialog.promise);
+    const copy = run({op:'copy',id});
+    if (cancel==='reload') event.sender.emit('did-navigate');
+    else if (cancel==='destroy') event.sender.emit('destroyed');
+    else if (cancel==='import') db.importSnapshot(snapshot(ME,100,101,102),{source:'test'});
+    else await run({op:cancel,id});
+    dialog.resolve({response:1});
+    await expect(copy).rejects.toThrow(/档案/);
+    expect(await run({op:'status'})).toEqual(empty);
+    expect(mock.copy).not.toHaveBeenCalled();
+  }
 });

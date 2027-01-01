@@ -19,6 +19,7 @@
       "!resources/family-userscript.user.js",
       "package.json"
     ],
+    "extraResources": [{ "from": "scripts/mcp-stdio.cjs", "to": "mcp-stdio.cjs" }],
     "asarUnpack": [
       "node_modules/better-sqlite3/**"
     ],
@@ -69,6 +70,7 @@
     "release:prepare": "npm run verify && node scripts/release.mjs",
     "acceptance": "node scripts/acceptance.mjs",
     "handoff": "node scripts/handoff.mjs",
+    "test:assistant": "node scripts/lab-mcp/desktop.mjs",
     "lab": "node scripts/lab.mjs"
   },
   "dependencies": {

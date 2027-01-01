@@ -49,6 +49,8 @@ try {
   const folder = path.join(temporary,base);
   fs.renameSync(unpacked,folder);
   const resources = path.join(folder,'resources');
+  assert.ok(fs.readFileSync(path.join(resources,'mcp-stdio.cjs')).equals(fs.readFileSync('scripts/mcp-stdio.cjs')),
+    'Unexpected desktop MCP adapter');
   const runtime = path.join(resources,'app.asar.unpacked','node_modules','better-sqlite3','prebuilds');
   fs.accessSync(path.join(runtime,'linux-x64.node'));
   // The local Electron distribution includes its sample app. Do not ship

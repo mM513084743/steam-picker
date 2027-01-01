@@ -13,3 +13,5 @@
 本机报错、预览与导出采用[诊断报告契约](diagnostics.md)。
 
 已接入的示例见[库存概览](library-overview.md)。[活动报告与游戏黄历](activity.md)由 C042 接入完整模式并随 v0.6.1 发布，文档同时说明批次兼容与回顾归因。
+
+开发版已接入[库存与存档](storage.md)、[库存估值](prices.md)、[联机抽选](party.md)和[本机只读助手](assistant.md)。

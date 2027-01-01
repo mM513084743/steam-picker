@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { registerAssistantIpc } from './assistant/ipc';
 import { registerPartyIpc } from './partyIpc';
 import { registerPriceIpc } from './priceIpc';
 import { registerSaveIpc } from './saves/ipc';
@@ -249,6 +250,7 @@ export function registerIpc(ctx: AppContext): void {
   registerSaveIpc(ctx);
   registerPriceIpc(ctx);
   registerPartyIpc(ctx);
+  registerAssistantIpc(ctx);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     const stage = stageFor(channel);
     ipcMain.handle(channel, async (_event, ...args) => {
