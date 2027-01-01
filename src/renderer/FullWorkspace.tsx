@@ -54,7 +54,6 @@ export default function FullWorkspace({
   const profileId = library?.profile.id;
   // Keep the batch captions across navigation, but never across account changes.
   const sceneQuotes = useMemo(() => createSceneQuoteSession(), [profileId]);
-  const dailyBatches = useMemo(() => new Set<string>(), [profileId]);
   const acceptRating = useCallback((id: number, data: Insight) => {
     setLibrary(prev => {
       if (!prev || prev.profile.id !== profileId) return prev;
@@ -203,7 +202,6 @@ export default function FullWorkspace({
             <PickerPage key={library!.profile.id+'-'+(scoped?'library':origin?.id??'home')}
               onMinimal={onMinimal}
               sceneQuotes={sceneQuotes}
-              dailyBatches={dailyBatches}
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
               back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}

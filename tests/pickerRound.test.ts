@@ -95,6 +95,37 @@ describe('一批抽卡的计算与提交', () => {
     ...roundPool(pool, [1, 2, 3], [1]),
   };
 
+  it('日课只记录抽卡时的本地日期，不改变抽样、锁卡、等级或还原后的偏好', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(2028, 1, 29, 23, 59).getTime());
+    try {
+      const random = vi.fn(() => 0.9);
+      const daily = planDraw(round, { value: prefs, almanac: true }, random);
+      const normal = planDraw(round, { value: prefs }, () => 0.9);
+      if (daily.kind !== 'batch' || normal.kind !== 'batch') throw Error('expected both draws to succeed');
+      expect(daily.batch.almanacDay).toBe('2028-02-29');
+      expect(normal.batch).not.toHaveProperty('almanacDay');
+      expect(daily).toEqual({ ...normal, batch: { ...normal.batch, key: daily.batch.key, almanacDay: '2028-02-29' } });
+      expect(random).toHaveBeenCalledTimes(4);
+      expect(restorePreferences(prefs, daily.batch)).toEqual(restorePreferences(prefs, normal.batch));
+      now.mockReturnValue(new Date(2028, 2, 1, 0, 1).getTime());
+      expect(planDraw(round, { value: prefs, swap: 2, almanac: true }, () => 0)).toMatchObject({
+        kind: 'batch', batch: { almanacDay: '2028-03-01' },
+      });
+      expect(daily.batch.almanacDay).toBe('2028-02-29');
+    } finally { now.mockRestore(); }
+  });
+
+  it('切到其他场景或单个分组后，不沿用上一张日课的标记', () => {
+    for (const value of [
+      { ...prefs, scene: 'story' },
+      { ...prefs, scope: { include: [1], exclude: [], all: false } },
+    ]) {
+      const result = planDraw({ ...round, prefs: value }, { value, almanac: true }, () => 0.9);
+      if (result.kind !== 'batch') throw Error(result.kind);
+      expect(result.batch).not.toHaveProperty('almanacDay');
+    }
+  });
+
   it('只补新卡和新等级，回看中抽卡丢弃前进分支，提交时合并最新状态', () => {
     const random = vi.fn(() => 0.9);
     const result = planDraw(round, { value: prefs }, random);

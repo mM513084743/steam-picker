@@ -1,7 +1,8 @@
 import './picker.css';
 import { manualMembership } from '../../core/groups';
 import { initialHistoryView, PickerHistory } from './PickerHistory';
-import { localDay, type Rarity } from '../../core/cardRarity';
+import type { Rarity } from '../../core/cardRarity';
+import { useLocalToday } from '../lib/useLocalToday';
 import { libraryPreferences, type LibraryDraw } from '../../core/libraryOverview';
 import { PackReveal } from './PackReveal';
 import { ImmersivePackModal } from './ImmersivePackModal';
@@ -9,7 +10,7 @@ import { createStagePainter } from '../fx/stageBackdrop';
 import { EndfieldPassCanvas } from './EndfieldPassCanvas';
 import { SceneQuoteBanner } from '../components/SceneQuoteBanner';
 import { PoolBanner, DrawControls } from '../components/PoolBanner';
-import { activePool, adjacentPool, leadingGames, poolDirectory, savedDrawMode, selectPool, type DrawMode, type DrawPresentation, type PoolId } from '../lib/poolBanner';
+import { activePool, adjacentPool, batchSceneName, leadingGames, poolDirectory, savedDrawMode, selectPool, type DrawMode, type DrawPresentation, type PoolId } from '../lib/poolBanner';
 import { advanceRound, applyBatch, drawRules, planDraw, restorePreferences, roundPool, visibleBatch } from '../../core/pickerRound';
 import { createQuoteRotator, type createSceneQuoteSession } from '../lib/sceneCopy';
 import { badges, RatingBadge, type DetailContext } from '../components/Showcase';
@@ -74,7 +75,6 @@ const titles = {
 type Tab = keyof typeof titles;
 type Props = {
   sceneQuotes: ReturnType<typeof createSceneQuoteSession>;
-  dailyBatches: Set<string>;
   fromLibrary?: LibraryDraw;
   origin?: number;
   back?: () => void;
@@ -146,7 +146,6 @@ export function PickerPage(props: Props) {
 }
 function Picker({
   sceneQuotes,
-  dailyBatches,
   fromLibrary,
   origin,
   back,
@@ -246,8 +245,8 @@ function Picker({
   const batch = store.history.find(h => h.key === timeline[pos]);
   const batchKey = batch?.key;
   const sceneCopy = current?.copy ?? null;
-  const today = localDay(new Date());
-  const quoteDay = sceneCopy?.id === 'daily_fortune' && batch ? localDay(new Date(batch.at * 1000)) : undefined;
+  const today = useLocalToday();
+  const quoteDay = batch?.almanacDay;
   const [quote, setQuote] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!browsing) setQuote(batchKey ? sceneQuotes.read(sceneCopy, batchKey, quoteDay) : null);
@@ -502,7 +501,7 @@ function Picker({
     if (index < 0 || index >= timeline.length) return;
     setUndo(null);
     resetSelection();
-    setAlmanacActive(dailyBatches.has(timeline[index] ?? ''));
+    setAlmanacActive(!!store.history.find(h => h.key === timeline[index])?.almanacDay);
     go(index);
   }
   function toggle(id: number) {
@@ -566,7 +565,7 @@ function Picker({
   }: { swap?: number; remove?: 'feedback' | 'scene'; presentation?: DrawPresentation; value?: Preferences } = {}) {
     const plan = planDraw({
       candidates, byId, store, now, prefs: p, cards, locks: activeLocks, remaining, nextPool,
-    }, { swap, remove: !!remove, value });
+    }, { swap, remove: !!remove, value, almanac: almanacActive });
     if (plan.kind === 'locked') {
       setLockHintUntil(Date.now() + 4000);
       return;
@@ -586,11 +585,7 @@ function Picker({
       : remove === 'feedback' ? '补卡未保存，仍可撤销刚才的操作。'
       : batch ? '抽卡未保存，已保留原结果，请重试。' : '抽卡未保存，请重试。';
     await write({ op: 'batch', batch: next, shown, prefs: prefs && persistent(prefs) }, note);
-    // The persisted scene remains "any". Remember the poster only for this
-    // profile session, including history jumps after leaving the picker.
-    const daily = activePool(value, almanacActive)?.id === 'daily_fortune';
-    if (daily) dailyBatches.add(next.key);
-    setAlmanacActive(daily);
+    setAlmanacActive(!!next.almanacDay);
     if (!remove) setUndo(null);
     const updated = advanceRound(plan, timeline, pos, seen);
     setStore(s => applyBatch(s, plan, updated.timeline));
@@ -751,6 +746,8 @@ function Picker({
               setStore(s => ({ ...s, history: retainBatches(s.history, prior) }));
               markSeen(seen);
               setTimeline(timeline);
+              setAlmanacActive(!!batch?.almanacDay);
+              browse(false);
               go(pos);
               select(selected);
               finish(final);
@@ -779,7 +776,7 @@ function Picker({
       await write({ op: 'prefs', value: persistent(config) }, '未能恢复这一批，请重试。');
       setUndo(null);
       if (outsideRange(h)) setRestoredOutside(true);
-      setAlmanacActive(dailyBatches.has(h.key));
+      setAlmanacActive(!!h.almanacDay);
       setStore(s => ({ ...s, prefs: config, history: retainBatches(s.history, [h]) }));
       resetSelection();
       skipIds([]);
@@ -933,7 +930,7 @@ function Picker({
             {!final && (
               <>
                 {poster && !!cards.length && <button onClick={() => {
-                  setAlmanacActive(!!batchKey && dailyBatches.has(batchKey));
+                  setAlmanacActive(!!batch?.almanacDay);
                   browse(false);
                 }}>返回本批</button>}
                 {!!range.length && (
@@ -1003,7 +1000,7 @@ function Picker({
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
             </div>
             <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
-            <button onClick={() => open('history')}><Search />抽卡历史</button>
+            <button disabled={busy} onClick={() => open('history')}><Search />抽卡历史</button>
             <button
               type="button"
               aria-label="快捷键与帮助"
@@ -1019,7 +1016,7 @@ function Picker({
             <div className="pk-feature">
               <Art key={selected} game={picked} />
               <div>
-                <small>{batch?.scene.name} · 本次选择</small>
+                <small>{batch && batchSceneName(batch)} · 本次选择</small>
                 <h2>{picked.name}</h2>
                 <p>{picked.nameOriginal !== picked.name ? picked.nameOriginal : ''}</p>
                 <p>

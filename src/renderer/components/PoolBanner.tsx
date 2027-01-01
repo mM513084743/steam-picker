@@ -135,6 +135,17 @@ export function PoolBanner({
   const id = current?.id ?? 'any';
   const daily = id === 'daily_fortune';
   const almanac = useAlmanac(daily ? date : undefined);
+  // Midnight and pool switches can remove a focused suggestion. Space on the
+  // unfocused page would draw a batch instead of activating a control.
+  const summaryFocus = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const previous = summaryFocus.current;
+    if (busy || !previous || document.activeElement !== document.body) return;
+    summaryFocus.current = null;
+    const target = previous.isConnected ? previous : markers.current?.querySelector<HTMLButtonElement>('button[aria-current]');
+    target?.focus({ preventScroll: true });
+  }, [almanac, busy, id]);
+
   const { mood, accent, ink, tag, material, prefix, label } = poolArt[id];
   const previous = adjacentPool(pools, current, -1);
   const next = adjacentPool(pools, current, 1);
@@ -208,13 +219,15 @@ export function PoolBanner({
           aria-label="下一个卡池" aria-description={next.copy.name} onClick={() => jump(next.id)}>
           <ChevronsRight aria-hidden="true" /><span className="side-nav-hint">{next.copy.name}</span>
         </button>
-        <div className="pool-bottom">
+        <div className="pool-bottom"
+          onFocus={e => { summaryFocus.current = e.target.closest('.pool-summary') ? e.target : null; }}
+          onBlur={e => {
+            // A native dialog can return focus while React events are suspended.
+            if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('dialog')) return;
+            if (e.target.isConnected && !e.target.matches(':disabled')) summaryFocus.current = null;
+          }}>
           {daily ? (
-            <TodaySlip data={almanac} busy={busy} onJump={target => {
-              // The recommendation button disappears after navigation.
-              markers.current?.querySelectorAll('button')[pools.findIndex(pool => pool.id === target)]?.focus();
-              jump(target);
-            }} onOdds={() => show('odds')}>
+            <TodaySlip data={almanac} busy={busy} onJump={jump} onOdds={() => show('odds')}>
               {empty}
               {hints}
             </TodaySlip>

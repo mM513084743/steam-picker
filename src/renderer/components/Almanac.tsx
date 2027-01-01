@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { parseCalendarDay } from '../../core/reportPeriod';
 import type { SteamPickerApi } from '../../shared/api';
 import { getApi } from '../api';
 import { recommendedPool, type PoolId } from '../lib/poolBanner';
@@ -9,15 +10,22 @@ export type Almanac = Awaited<ReturnType<SteamPickerApi['gameAlmanac']>>;
 export type AlmanacResult = Almanac | null | undefined;
 
 export function supportsAlmanac(day: string) {
-  return day >= '1901-01-01' && day <= '2100-12-31';
+  if (day < '1901-01-01' || day > '2100-12-31') return false;
+  try {
+    parseCalendarDay(day);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // undefined means loading, null means unavailable. Never show an earlier
 // day's suggestions while the next IPC request is in flight.
 export function useAlmanac(day?: string): AlmanacResult {
+  const supportedDay = day && supportsAlmanac(day) ? day : undefined;
   const [result, setResult] = useState<{ day: string; data: Almanac | null }>();
   useEffect(() => {
-    if (!day || !supportsAlmanac(day)) return;
+    if (!supportedDay) return;
     let live = true;
     async function read(key: string) {
       try {
@@ -27,11 +35,11 @@ export function useAlmanac(day?: string): AlmanacResult {
         if (live) setResult({ day: key, data: null });
       }
     }
-    void read(day);
+    void read(supportedDay);
     return () => { live = false; };
-  }, [day]);
-  if (!day || !supportsAlmanac(day)) return null;
-  return result?.day === day ? result.data : undefined;
+  }, [supportedDay]);
+  if (!supportedDay) return null;
+  return result?.day === supportedDay ? result.data : undefined;
 }
 
 export function lunarDate(data: Almanac) {
@@ -61,7 +69,8 @@ function AlmanacLines({ data, onJump, busy }: {
           const pool = recommendedPool(item.scene);
           const text = (pool?.copy.name ?? '自由抽卡') + ' · ' + item.label;
           return pool && onJump
-            ? <button key={item.scene} type="button" disabled={busy} onClick={() => onJump(pool.id)}>
+            ? <button key={item.scene} type="button" disabled={busy} onClick={() => onJump(pool.id)}
+                aria-description="切换到该卡池，不会直接抽卡">
                 <span aria-hidden="true">★</span>{text}
               </button>
             : <span key={item.scene}>{text}</span>;
@@ -75,8 +84,9 @@ function AlmanacLines({ data, onJump, busy }: {
   );
 }
 
-function AlmanacStatus({ data }: { data: AlmanacResult }) {
-  return <span role="status">{data === undefined ? '正在读取黄历…' : '黄历暂不可用 · 黄历支持 1901 至 2100 年'}</span>;
+function AlmanacStatus({ data, day }: { data: AlmanacResult; day?: string }) {
+  return <span role="status">{data === undefined ? '正在读取黄历…' :
+    day && !supportsAlmanac(day) ? '黄历支持 1901 至 2100 年' : '黄历暂不可用，仍可正常抽卡'}</span>;
 }
 
 export function TodaySlip({ data, onJump, busy, onOdds, children }: {
@@ -122,7 +132,7 @@ export function CalendarSlip({ day, selected, busy, onDaily }: {
     <section className="al-slip al-calendar" aria-label="当日黄历签条">
       <div className="al-head">
         <strong className="al-seal">{selected ? '当日黄历' : '今日黄历'}</strong>
-        {data ? <AlmanacDate data={data} /> : <AlmanacStatus data={data} />}
+        {data ? <AlmanacDate data={data} /> : <AlmanacStatus data={data} day={day} />}
       </div>
       {data && <AlmanacLines data={data} />}
       <button type="button" disabled={busy} onClick={onDaily}>看今日首池 →</button>

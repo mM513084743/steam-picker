@@ -35,7 +35,7 @@ export function reportWindow(day: string, unit: ReportUnit, today: string) {
   const previous = new Date(start + 'T00:00:00Z');
   previous.setUTCDate(previous.getUTCDate() - 1);
   return {
-    label: start + ' – ' + end,
+    label: period.start + ' – ' + end,
     previous: start === firstDay ? null : previous.toISOString().slice(0, 10),
     next: end >= today || end >= lastDay ? null : period.endExclusive,
   };
@@ -44,7 +44,7 @@ export function reportWindow(day: string, unit: ReportUnit, today: string) {
 export function HistoryReport({ profile, today, ...actions }: Props) {
   const [unit, setUnit] = useState<ReportUnit>('week');
   const [cursor, setCursor] = useState<string>();
-  const day = cursor ?? today;
+  const day = cursor && cursor < today ? cursor : today;
   const { previous, next, label } = reportWindow(day, unit, today);
   return (
     <section className="hr-report" aria-label="抽卡回顾">
@@ -61,7 +61,10 @@ export function HistoryReport({ profile, today, ...actions }: Props) {
             <ChevronLeft aria-hidden="true" />
           </button>
           <strong aria-live="polite">{label}</strong>
-          <button disabled={!next} aria-label="下一周期" onClick={() => next && setCursor(next)}>
+          <button disabled={!next} aria-label="下一周期" onClick={() => {
+            // Returning to the current period should keep following the local date at midnight.
+            if (next) setCursor(next === reportPeriod(today, unit).start ? undefined : next);
+          }}>
             <ChevronRight aria-hidden="true" />
           </button>
         </div>
@@ -159,14 +162,18 @@ export function Distribution({ title, rows, unit, note }: ChartProps) {
     const part = total ? value / total : 0;
     const start = total ? cumulative / total : 0;
     cumulative += value;
-    const percent = Number((100 * part).toFixed(1)) + '%';
+    const rounded = Number((100 * part).toFixed(1));
+    const percent = rounded === 0 && value > 0 ? '<0.1%'
+      : rounded === 100 && value < total ? '>99.9%' : rounded + '%';
+    // A keyboard activation must take precedence over a stationary pointer on another slice.
+    const select = () => { hover(undefined); choose(i); };
     const interaction = {
       'aria-label': name + ' ' + value + ' ' + unit + '，占 ' + percent,
       'aria-pressed': active === i,
       onMouseEnter: () => hover(i),
       onMouseLeave: () => hover(undefined),
-      onFocus: () => { hover(undefined); choose(i); },
-      onClick: () => choose(i),
+      onFocus: select,
+      onClick: select,
     };
     return { name, value, percent, part, start, interaction };
   });
@@ -189,7 +196,7 @@ export function Distribution({ title, rows, unit, note }: ChartProps) {
                   {...interaction} onKeyDown={e => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      choose(i);
+                      interaction.onClick();
                     }
                   }} />)}
             </svg>
@@ -198,10 +205,10 @@ export function Distribution({ title, rows, unit, note }: ChartProps) {
             </span>
           </div>}
           <div className="hr-legend" role="group" aria-label={title + '图例'}>
-            {segments.map(({ name, value, percent, interaction }, i) =>
+            {segments.map(({ name, value, part, interaction }, i) =>
               <button key={i} data-slice={i} {...interaction} disabled={!value}>
                 <i aria-hidden="true" /><span title={name}>{name}</span>
-                {!pie && <i className="hr-track" aria-hidden="true"><i style={{ width: percent }} /></i>}
+                {!pie && <i className="hr-track" aria-hidden="true"><i style={{ width: 100 * part + '%' }} /></i>}
                 <b>{value} {unit}</b>
               </button>)}
           </div>
@@ -221,9 +228,9 @@ function LuckyStamp({ luckiest, day, onCalendar }: Pick<Report, 'luckiest'> & Ca
         {lunar && <span className="hr-note">农历{lunarDate(lunar)} · {lunar.officer}日</span>}
         <div className="hr-badges">{(['UR', 'SSR', 'SR'] as const).map((grade, i) =>
           <span key={grade} data-slice={i}>{grade} {luckiest[grade]}</span>)}</div>
-        <button onClick={() => onCalendar(luckiest.day, true)}>翻看当天日历 →</button>
+        {luckiest.day >= firstDay && <button onClick={() => onCalendar(luckiest.day, true)}>翻看当天日历 →</button>}
       </> : <>
-        <span className="hr-note">本期暂未出 SR 以上</span>
+        <span className="hr-note">本期暂无 SR 及以上记录</span>
         <button onClick={() => onCalendar(day, false)}>打开月历看看 →</button>
       </>}
     </section>

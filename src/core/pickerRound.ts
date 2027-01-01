@@ -1,9 +1,9 @@
 import type { GameView } from '../shared/types';
 import {
-  builtins, currentScene, rankPool, recentBatchLimit, retainBatches, sample,
+  allowsAlmanac, builtins, currentScene, rankPool, recentBatchLimit, retainBatches, sample,
   type Batch, type Item, type PickState, type Preferences,
 } from './batch';
-import { rollRarity } from './cardRarity';
+import { localDay, rollRarity } from './cardRarity';
 
 // Switching the number of cards or their presentation never resets locks or the round.
 export function drawRules(cfg: Preferences) {
@@ -90,6 +90,7 @@ interface Round {
 
 interface DrawRequest {
   value: Preferences;
+  almanac?: boolean;
   swap?: number;
   remove?: boolean;
 }
@@ -107,7 +108,7 @@ type DrawPlan = BatchPlan | { kind:'locked' } | { kind:'exhausted' } | { kind:'r
 // Plan once. The caller writes one batch, then uses that very batch for the
 // history, the quick view and the immersive view. No UI or persistence here.
 export function planDraw(
-  round: Round, { value, swap = 0, remove = false }: DrawRequest, random = Math.random,
+  round: Round, { value, almanac, swap = 0, remove = false }: DrawRequest, random = Math.random,
 ): DrawPlan {
   const { prefs, candidates, store, now, locks, cards, byId, remaining, nextPool } = round;
   const changed = value !== prefs && drawRules(value) !== drawRules(prefs);
@@ -139,6 +140,7 @@ export function planDraw(
     }),
     locks: retained.filter(id => id !== swap),
   };
+  if (almanac && allowsAlmanac(value)) batch.almanacDay = localDay(new Date(batch.at * 1000));
   return { kind:'batch', batch, shown, restart, prefs: value !== prefs ? value : undefined };
 }
 

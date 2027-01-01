@@ -12,7 +12,7 @@ import { TodaySlip } from '../src/renderer/components/Almanac';
 import { PoolMotif, PoolTitle } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, type PoolId,
+  activePool, adjacentPool, batchSceneName, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, type PoolId,
 } from '../src/renderer/lib/poolBanner';
 import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
@@ -27,6 +27,15 @@ const item = (id: number, weight = 1): Item => ({
 });
 
 describe('海报与卡池目录', () => {
+  it('最近记录和日历按批次标识日课与私藏，旧普通批次保留原名', () => {
+    const options = defaults();
+    const batch = { key: 'label', at: 1, scene: builtins[0], options, count: 1, items: [], locks: [] };
+    expect(batchSceneName(batch)).toBe(batch.scene.name);
+    expect(batchSceneName({ ...batch, almanacDay: '2027-01-01' })).toBe('日课宜忌');
+    const scope = { include: [1], exclude: [], all: false };
+    expect(batchSceneName({ ...batch, options: { ...options, scope } })).toBe('私藏别录');
+  });
+
   it('所有终稿都对应独立的 SVG、色值与材质，首池符印可显示实际值日', () => {
     expect(Object.keys(poolArt)).toHaveLength(15);
     const decorations: Record<PoolId, string[]> = {

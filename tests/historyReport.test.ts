@@ -6,7 +6,7 @@ import { localDay } from '../src/core/cardRarity';
 import { gameAlmanac } from '../src/core/gameAlmanac';
 import { reportPeriod } from '../src/core/reportPeriod';
 import { CalendarSlip, FullAlmanac, lunarDate, supportsAlmanac } from '../src/renderer/components/Almanac';
-import { Distribution, loadReport, ReportBody, reportWindow, type Report } from '../src/renderer/pages/HistoryReport';
+import { Distribution, HistoryReport, loadReport, ReportBody, reportWindow, type Report } from '../src/renderer/pages/HistoryReport';
 import { calendarView, initialHistoryView } from '../src/renderer/pages/PickerHistory';
 import { makeGame } from './helpers';
 
@@ -66,6 +66,33 @@ describe('回顾的本地日期与纯公历翻页', () => {
     }
   });
 
+  it.each([
+    ['week', '2026-12-27', '2026-12-20', '2026-12-21', '2027-01-04'],
+    ['month', '2026-12-31', '2026-11-30', '2026-12-01', '2027-02-01'],
+    ['year', '2026-12-31', '2025-12-31', '2026-01-01', '2028-01-01'],
+  ] as const)('从历史翻回本期后，%s 跟随本机日期跨期，停在历史时则不追随', (unit, previous, earlier, before, tomorrow) => {
+    const nextPage = (today: string, cursor?: string) => {
+      const setCursor = vi.fn();
+      vi.mocked(useState).mockReturnValueOnce([unit, vi.fn()]).mockReturnValueOnce([cursor, setCursor]);
+      const view = HistoryReport({
+        profile: 1, today, custom: [], byId: new Map(), busy: false,
+        onCalendar: vi.fn(), onDetail: vi.fn(), onDaily: vi.fn(),
+      });
+      const [head, page] = view.props.children;
+      const next = head.props.children[1].props.children[2];
+      if (!next.props.disabled) next.props.onClick();
+      return { query: page.props.day, setCursor };
+    };
+    const past = nextPage(day, earlier);
+    expect(past.setCursor).toHaveBeenCalledWith(before);
+    expect(nextPage(tomorrow, before).query).toBe(before);
+    const current = nextPage(day, previous);
+    expect(current.setCursor).toHaveBeenCalledWith(undefined);
+    const rolled = nextPage(tomorrow, current.setCursor.mock.calls[0][0]);
+    expect(rolled.query).toBe(tomorrow);
+    expect(rolled.setCursor).not.toHaveBeenCalled();
+  });
+
   it('只在支持年份加载黄历，闰月不重复加字，节气和闭日保留说明', () => {
     for (const key of ['1901-01-01', '2100-12-31']) expect(supportsAlmanac(key)).toBe(true);
     for (const key of ['1900-12-31', '2101-01-01']) {
@@ -84,6 +111,15 @@ describe('回顾的本地日期与纯公历翻页', () => {
 });
 
 describe('回顾手账', () => {
+  it('首周如实显示完整统计范围，边界前的最欧日不能跳往无效日历', () => {
+    expect(reportWindow('1000-01-01', 'week', day).label).toBe('0999-12-30 – 1000-01-05');
+    const r = fixture();
+    r.totals.newCards = 1;
+    r.luckiest = { day: '0999-12-31', UR: 1, SSR: 0, SR: 0, R: 0, N: 0 };
+    expect(render(r)).toContain('0999-12-31');
+    expect(render(r)).not.toContain('翻看当天日历');
+  });
+
   it('四项全空才显示空页，启动与快照破冰独立于抽卡计数', () => {
     const r = fixture();
     expect(render(r)).toContain('本机该周期暂无抽卡记录，不代表你在 Steam 上没玩过游戏');
@@ -91,13 +127,37 @@ describe('回顾手账', () => {
     for (const key of ['choices', 'launchRequests', 'newCards'] as const) {
       const html = render({ ...r, totals: { ...r.totals, [key]: 1 } });
       expect(html).toContain('仅记发起');
-      expect(html).toContain('本期暂未出 SR 以上');
+      expect(html).toContain('本期暂无 SR 及以上记录');
       expect(html).toContain('打开月历看看');
       expect(html).not.toContain('翻看当天日历');
     }
     r.observations.starts.push({ appid: 1, day });
     expect(render(r)).toContain('库内游戏 详情');
     expect(render(r)).toContain('0h → 开玩');
+  });
+
+  it('等级缺失时不把没有记录说成没抽到高等级', () => {
+    const r = fixture();
+    r.totals.newCards = 1;
+    r.grades.unknown = 1;
+    r.unattributedSceneCards = 1;
+    const html = render(r);
+    expect(html).toContain('本期暂无 SR 及以上记录');
+    expect(html).not.toContain('本期暂未出');
+    expect(html).toContain('本期暂无可统计的等级记录');
+    expect(html).toContain('旧版或未标等级 1 张');
+    expect(html).toContain('本期暂无可统计的卡池记录');
+  });
+
+  it('大样本中非零的比例不会显示为 0%，接近全数的比例不会显示为 100%', () => {
+    const rows = [{ name: 'UR', value: 1 }, { name: 'R', value: 9999 }, { name: 'N', value: 0 }];
+    for (const unit of ['张', '批'] as const) {
+      const html = renderToStaticMarkup(createElement(Distribution, { title: '占比', unit, rows }));
+      expect(html).toContain('UR 1 ' + unit + '，占 &lt;0.1%');
+      expect(html).toContain('R 9999 ' + unit + '，占 &gt;99.9%');
+      expect(html).toContain('N 0 ' + unit + '，占 0%');
+      if (unit === '批') expect(html).toContain('width:0.01%');
+    }
   });
 
   it('未知等级、缺情景与删库分别回退，卡池按批数，最欧按日', () => {
@@ -139,10 +199,17 @@ describe('回顾手账', () => {
     const ring = pie.props.children[1].props.children[0];
     const first = ring.props.children[0].props.children[0].props;
     expect(first).toMatchObject({ tabIndex: 0, role: 'button', 'aria-label': '甲 1 ' + unit + '，占 25%' });
-    first.onKeyDown({ key: ' ', preventDefault: vi.fn() });
-    first.onMouseEnter();
-    expect(choose).toHaveBeenCalledWith(0);
-    expect(hover).toHaveBeenCalledWith(0);
+    const second = ring.props.children[0].props.children[1].props;
+    for (const key of [' ', 'Enter']) {
+      first.onFocus();
+      second.onMouseEnter();
+      expect(hover).toHaveBeenLastCalledWith(1);
+      const preventDefault = vi.fn();
+      first.onKeyDown({ key, preventDefault });
+      expect(preventDefault).toHaveBeenCalledOnce();
+      expect(choose).toHaveBeenLastCalledWith(0);
+      expect(hover).toHaveBeenLastCalledWith(undefined);
+    }
     expect(renderToStaticMarkup(chart(true, 0))).toContain('<strong>25%</strong>');
     pie.props.children[0].props.children[1].props.children[0].props.onClick();
     expect(toggle).toHaveBeenLastCalledWith(false);

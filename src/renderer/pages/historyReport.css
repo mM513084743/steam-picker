@@ -199,6 +199,7 @@ body[data-theme] .pk-page .pk-panel .hr-report .hr-legend button:enabled:is(:hov
 .hr-legend b { margin-left: auto; white-space: nowrap; }
 .hr-legend .hr-track { flex: 1; min-width: 16px; background: var(--journal-line); }
 .hr-legend .hr-track i { background: var(--slice); }
+.hr-legend button:enabled .hr-track i { min-width: 1px; }
 .hr-legend:has(.hr-track) span { flex: 0 1 5.4em; text-align: left; }
 .hr-legend:has(.hr-track) b { min-width: 3em; text-align: right; }
 .hr-games { display: grid; gap: 5px; }
