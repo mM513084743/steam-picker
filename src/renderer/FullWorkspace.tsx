@@ -207,6 +207,7 @@ export default function FullWorkspace({
               back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
+              detailOpen={!!view || drawerAppid !== null}
               onOpenGame={showView}
               onGoSync={() => setPage('sync')}
               onSetPlaytimeTrusted={(trusted) => setTrust(active!.id, trusted)}

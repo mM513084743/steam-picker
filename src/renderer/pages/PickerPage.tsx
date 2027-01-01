@@ -80,6 +80,7 @@ type Props = {
   back?: () => void;
   library: LibraryResponse;
   refreshKey: number;
+  detailOpen: boolean;
   onOpenGame: (context: DetailContext) => void;
   onGoSync: () => void;
   onMinimal: () => void;
@@ -152,6 +153,7 @@ function Picker({
   library,
   initial,
   meta,
+  detailOpen,
   onOpenGame,
   onChanged,
   onGoSync,
@@ -273,8 +275,8 @@ function Picker({
   const newRound = pos >= 0 && !remaining.length && !!pool.items.length;
   const countLabel = newRound ? '新一轮可抽' : pos < 0 ? '本轮可抽' : '本轮剩余';
   const featured = useMemo(() => poster && !entering
-    ? leadingGames(nextPool).map(item => byId.get(item.id)!)
-    : [], [poster, entering, nextPool, byId]);
+    ? leadingGames(nextPool, p.lowPerf ? 9 : 18).map(item => byId.get(item.id)!)
+    : [], [poster, entering, nextPool, p.lowPerf, byId]);
   const main = useRef<HTMLElement>(null);
   const view = immersivePack || entering ? 'pending' : final && selectedVisible ? 'final' : poster ? 'poster' : 'results';
   const previousView = useRef(view);
@@ -1042,6 +1044,7 @@ function Picker({
         ) : poster ? (
           <PoolBanner pools={pools} current={current} prefs={p} quotes={posterQuotes} groups={collections}
             games={featured} count={nextPool.length} countLabel={countLabel} date={today} busy={busy}
+            paused={tab !== null || detailOpen || !!immersivePack}
             onPool={switchPool} onApply={apply} onOpen={open}
             context={
               lockHint || undoBar || (cards.length && activeLocks.length ? <span>已锁定 {activeLocks.length} 款，抽卡条件变化时开始新一轮</span>

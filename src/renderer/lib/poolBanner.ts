@@ -159,13 +159,27 @@ export function selectPool(p: Preferences, id: PoolId, groups?: Group[], groupId
 }
 
 // rankPool returns candidates in library order. Never sort that sampling array in place.
-export function leadingGames(items: readonly Item[]) {
+export function leadingGames(items: readonly Item[], limit = 9) {
   const top: Item[] = [];
+  if (limit <= 0) return top;
   for (const item of items) {
-    if (top.length === 9 && item.weight <= top[8].weight) continue;
+    if (top.length === limit && item.weight <= top[limit - 1].weight) continue;
     const at = top.findIndex(other => item.weight > other.weight);
     top.splice(at === -1 ? top.length : at, 0, item);
-    if (top.length > 9) top.pop();
+    if (top.length > limit) top.pop();
   }
   return top;
+}
+
+export function wallColumns(games: readonly GameView[]) {
+  if (games.length < 6) return [];
+  const columns: GameView[][] = [[], [], []];
+  games.slice(0, 18).forEach((game, i) => columns[i % 3].push(game));
+  for (const column of columns) {
+    const size = column.length;
+    // With five covers, repeating the first would put it next to itself at the seam.
+    if (size === 5) column.push(column[1]);
+    while (column.length < 6) column.push(column[column.length % size]);
+  }
+  return columns;
 }
