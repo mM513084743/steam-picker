@@ -50,7 +50,7 @@ export function registerPriceIpc(ctx:AppContext) {
       return {
         ...estimate(selected,feed,region,Date.now()), label,scope,source,
         family:games.filter(g => !g.ownedByMe && g.familyOnly && isGameLike(g)).length,
-        unknownTime:selected.filter(g => timeBucket(g) === 'unknown').length,
+        unknownTime:owned(games).filter(g => timeBucket(g) === 'unknown').length,
       };
     };
     if (cmd.op === 'read') {

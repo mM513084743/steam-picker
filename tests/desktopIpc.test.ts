@@ -272,6 +272,20 @@ it('估值限制主窗口、本人编号和确认范围，取消、缺价或错�
   expect(await run(read)).toBeNull();
 });
 
+it('仅查没玩过的报价仍说明全库自有游戏中有多少时长未知',async()=>{
+  profileId = db.importSnapshot(snapshot(ME,100,101,102),{source:'test'}).profileId;
+  db.raw().prepare("UPDATE games SET playtime_minutes=CASE WHEN appid=100 THEN 0 WHEN appid=101 THEN 12 END, "+
+    "playtime_source=CASE WHEN appid=102 THEN 'unknown' ELSE 'api' END WHERE profile_id=?").run(profileId);
+  const event = mainEvent();
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  fetchImpl.mockResolvedValueOnce(Response.json({response:{store_items:[
+    {appid:100,success:1,visible:true,type:0,is_free:true}]}}));
+  const result = await mock.handlers.get(IPC.prices)!(event,profileId,
+    {op:'query',source:'steam',scope:'untouched',region:'CN',ids:[100]});
+  expect(result).toMatchObject({unknownTime:1,untouched:{games:1},rows:[{appid:100}]});
+  expect(JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!).ids).toEqual([{appid:100}]);
+});
+
 it('本机报价只打开对话框选中的 JSON，不触发网络，取消不会丢失已有报价', async()=>{
   const event = mainEvent();
   const run = (op:string) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN'});

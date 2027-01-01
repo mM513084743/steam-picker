@@ -352,6 +352,19 @@ describe('local save grants and archive lifecycle', () => {
     expect(fs.readdirSync(game)).toHaveLength(48);
   });
 
+  it('allows a restore when an unrelated, previously empty grant is offline',async()=>{
+    await choose();write('1.sav','original');
+    const unused = folder('unused');
+    await choose(unused);
+    await backup();
+    const [version] = await list();
+    fs.rmdirSync(unused);
+    write('1.sav','now');
+    await restore(version.id);
+    expect(read('1.sav')).toBe('original');
+    expect(fs.existsSync(unused)).toBe(false);
+  });
+
   it('expires and cancels single-use tickets and checks the current cloud state without reloading a library per game',async()=>{
     await choose();write('1.sav','one');
     await choose(folder('two'),20); fs.writeFileSync(path.join(selected,'2.sav'),'two');

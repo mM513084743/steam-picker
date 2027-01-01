@@ -207,9 +207,17 @@ export class LocalSaveFiles implements SaveStorage {
     }
     return result.sort((a,b) => b.savedAt - a.savedAt);
   }
-  retireStages(nonce: string) {
+  private destination(rel: string) {
+    if (!rel.startsWith(this.prefix)) throw Error('存档目录不匹配');
+    const [slot] = segments(rel.slice(this.prefix.length));
+    const grant = this.grants.find(g=>g.slot === slot);
+    if (!grant) throw Error('未授权这个存档目录');
+    return grant;
+  }
+  retireStages(nonce: string, targets: Iterable<string>) {
     this.guard();
-    for (const grant of this.grants) {
+    const touched = new Set(Array.from(targets,rel=>this.destination(rel)));
+    for (const grant of touched) {
       assertFolder(grant);
       new GuardedDirectory(grant.path,true).checkStages(nonce);
     }
@@ -224,17 +232,16 @@ export class LocalSaveFiles implements SaveStorage {
   checkDestinations(writes: Map<string,number>) {
     this.guard();
     const volumes = new Map<string,{root:string;bytes:number}>();
+    const touched = new Set<FolderGrant>();
     for (const [rel,size] of writes) {
-      if (!rel.startsWith(this.prefix)) throw Error('存档目录不匹配');
-      const [slot] = segments(rel.slice(this.prefix.length));
-      const grant = this.grants.find(g=>g.slot === slot);
-      if (!grant) throw Error('未授权这个存档目录');
+      const grant = this.destination(rel);
+      touched.add(grant);
       const device = grant.identity.split(':')[0];
       const volume = volumes.get(device) ?? {root:grant.path,bytes:0};
       volume.bytes += size;
       volumes.set(device,volume);
     }
-    for (const grant of this.grants) assertFolder(grant);
+    for (const grant of touched) assertFolder(grant);
     for (const {root,bytes} of volumes.values()) {
       const stats = fs.statfsSync(root);
       if (stats.bavail * stats.bsize < bytes) throw Error('存档目标盘剩余空间不足');

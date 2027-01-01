@@ -9,7 +9,7 @@ import { reconcileCloud } from '../../core/cloud';
 export type SaveStorage = Pick<GuardedDirectory, 'root' | 'read' | 'write' | 'remove' | 'collect' | 'assertExactCase'> & {
   record?: (ref: ArchiveRef) => void;
   checkDestinations?: (writes: Map<string,number>) => void;
-  retireStages?: (nonce: string) => void;
+  retireStages?: (nonce: string, targets: Iterable<string>) => void;
 };
 
 export type State = 'running' | 'stopped' | 'unknown';
@@ -324,7 +324,7 @@ export class SaveWorkflow {
     const pending = assertRecovery();
     const journal = this.journal(plan);
     const nonce = pending ? pending.nonce : this.storage.retireStages ? randomUUID() : undefined;
-    if (pending && nonce) this.storage.retireStages?.(nonce);
+    if (pending && nonce) this.storage.retireStages?.(nonce,targets.values());
     if (!pending) {
       try {
         this.storage.write(journal, Buffer.from(JSON.stringify({...rollback,nonce})));
