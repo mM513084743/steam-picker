@@ -70,7 +70,10 @@ function fixture() {
   };
   // Simulate a separate developer command even when this test runs inside
   // the tagged Windows build or another desktop audit.
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PICKER_/i.test(key)));
+  // Windows keeps the first case-insensitive key on spawn. Drop NPM_EXECPATH
+  // before setting npm_execpath so the fixture never runs the real npm CLI.
+  const inherited = Object.fromEntries(Object.entries(process.env)
+    .filter(([key]) => !/^(?:PICKER_|npm_execpath$|FAIL_AT$)/i.test(key)));
   const run = (args:string[], env:NodeJS.ProcessEnv = {}) => {
     const result = spawnSync(process.execPath, [tool, ...args], {
       cwd:dir, encoding:'utf8', windowsHide:true, env:{ ...inherited, npm_execpath:join(dir,'.git','npm.cjs'), ...env },
@@ -110,7 +113,7 @@ describe('临时仓库中的日常入口', () => {
       expect(git('status', '--porcelain', '-uall')).toBe(before);
       expect(run(['--plan']).text).not.toContain('test:diagnostics');
       const failed = run([], { FAIL_AT:'typecheck' });
-      expect(failed.status).toBe(17);
+      expect(failed.status, failed.text).toBe(17);
       expect(failed.text).toContain('RAN run typecheck');
       expect(failed.text).not.toContain('RAN run build');
       const conflict = run([], { PICKER_AUDIT:'wall' });
@@ -129,7 +132,9 @@ describe('临时仓库中的日常入口', () => {
         expect(result.text).not.toContain('RAN');
       }
       write('docs/说明.md', 'local');
-      expect(run([]).text.match(/RAN .+/g)).toEqual(['RAN run docs:check']);
+      const docs = run([]);
+      expect(docs.status, docs.text).toBe(0);
+      expect(docs.text.match(/RAN .+/g)).toEqual(['RAN run docs:check']);
       write('tests/b.test.ts', 'changed');
       expect(run([]).text).toContain('RAN run test -- --maxWorkers=2 tests/b.test.ts');
       renameSync(join(dir, 'tests/a.test.ts'), join(dir, 'tests/moved.test.ts'));
