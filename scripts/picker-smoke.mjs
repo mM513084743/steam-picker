@@ -1,6 +1,6 @@
 /** Offline functional checks for development or a packaged executable. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics, checkPouchEdges, captureFailure } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, checkPouchEdges, captureHiddenWindow, captureFailure } from './picker-graphics.mjs';
 import { accountFixture, checkAccounts, checkPickerAudit } from './picker-regressions.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -59,12 +59,8 @@ async function shot(name) {
     return w.screenshot({ scale: 'css', path: file });
   // DevTools can stall when a window is hidden or WebGL is software-rendered.
   await w.evaluate(async () => { await document.fonts.ready; });
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    const image = await win.webContents.capturePage(undefined, { stayHidden: true });
-    if (image.isEmpty()) throw Error('Empty hidden window capture');
-    return image.toPNG().toString('base64');
-  });
+  const { png, repainted } = await app.evaluate(captureHiddenWindow);
+  if (repainted) console.log('Captured fresh offscreen paint after UnknownVizError:', name);
   fs.writeFileSync(file, Buffer.from(png,'base64'));
 }
 const immersiveFrame = () => w.frameLocator('.pk-immersive-frame');
