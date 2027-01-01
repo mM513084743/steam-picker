@@ -39,7 +39,9 @@
 | 3D 切换与回退 | `PICKER_SHELF_ONLY=1 npm run test:desktop`，另将 `PICKER_SHELF_RECOVERY` 分别设为 `initial`、`members`、`inspect` 跑 `npm run test:desktop` | 第一项走 1,200 款的正常流程。其余模拟 WebGL 不可用、组内或特写停帧。核对等待提示、组内搜索、当前选择与重试，不能产生新抽卡记录。用 `npm test -- tests/shelf.test.ts` 检查目标帧已提交但尚未画完的情形。 |
 | 文案、寄语与极简 | `npm test -- tests/sceneCopy.test.ts tests/minimal.test.ts`，`PICKER_AUDIT=scene npm run test:desktop` 和 `npm run test:minimal` | 对照可见文字及无障碍名称，不能只检查 CSS 选择器能点。极简搜索应只从命中的可推荐游戏中抽，切回保留完整模式现场。 |
 
-[C034](POOL_HANDOFF.md) 已在本地集成。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
+[C034](POOL_HANDOFF.md) 已随 v0.6.0 发布。Windows 使用 150% 等缩放比例时，离屏窗口可能跳过偶数高度，精确断点专项为测试进程固定倍率。Electron 离屏窗口调整大小时可能丢失未重画的加速画布图层。先设视口再验收恢复画面，原生窗口另测调整尺寸。
+
+C041 在 WSL 的 `PICKER_HEADLESS=1 PICKER_SWIFTSHADER=1 PICKER_LAYOUT=1 PICKER_DECK=1 npm run test:desktop` 中两次复现 `capturePage` 返回 `UnknownVizError`。开发分支 `fd69902` 只在离屏复制出现此错误时请求重绘，忽略旧尺寸，空帧、超时或其他错误仍失败。复测在终末地 1280×800、1280×720 和紧凑布局 1080×721 均取得正确尺寸的新帧。禁用硬件加速和 WebGL 的低内存对照也通过。
 
 ## 后续改动要保留的场景
 

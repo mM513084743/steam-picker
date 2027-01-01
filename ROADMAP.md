@@ -2,21 +2,21 @@
 
 已发布功能查[变更记录](CHANGELOG.md)，当前范围看[任务板](TASKS.md)和[交接进度](docs/CURRENT.md)。林确认具体排期后再分配版本号。
 
-## 已合入 develop · 尚未发布
+## 已随 v0.6.0 发布
 
 - [x] [v0.5.10](docs/versions/v0.5.10.md) 的库存概览、吃灰游戏、从统计结果抽选与返回、ProtonDB 单款外链。
-- [x] [v0.5.11](docs/versions/v0.5.11.md) 的抽卡历史日历、卡面稀有度、组内游戏浏览、两套卡背、音效恢复、[极简模式](docs/MINIMAL_MODE.md)、情景寄语与说明。与 v0.5.10 一同经 [PR #3](https://github.com/mM513084743/steam-picker/pull/3) 合入。公开下载仍是 v0.5.9。
-- [x] [C034 完整模式卡池](docs/POOL_HANDOFF.md) 的海报、四档直抽、卡池目录与公示、终末地通行证高清显示已在本地合入，计划随 v0.6.0 发布。
+- [x] [v0.5.11](docs/versions/v0.5.11.md) 的抽卡历史日历、卡面稀有度、组内游戏浏览、两套卡背、音效恢复、[极简模式](docs/MINIMAL_MODE.md)、情景寄语与说明。与 v0.5.10 一同经 [PR #3](https://github.com/mM513084743/steam-picker/pull/3) 合入。两个里程碑均未单独发布。
+- [x] [C034 完整模式卡池](docs/POOL_HANDOFF.md) 的海报、四档直抽、卡池目录与公示、终末地通行证高清显示已随 v0.6.0 发布。
 - [x] [C037 工程整理](docs/ENGINEERING.md) 已在本地完成。跨端验收、保存回滚、抽卡与收藏架故障回归见工程记录。
 
-## v0.6.0 · 发布前验收
+## v0.6.0 · 验收与发布
 
 - [x] [C038 复核修复](docs/ENGINEERING.md) 已汇总独立审查和中文审校意见，记录各自复核到的提交与后续自测。
 - [x] [C039 发布前质量保障](docs/versions/v0.6.0.md) 覆盖旧版数据升级与恢复、大型库存、长时间运行、图形回退和 Windows 本机启动。
 - [x] [C040-5 本地 RC2](docs/versions/v0.6.0.md#c040-5-本地候选版-rc2) 已完成本机与沙盒验收，显存超限，暂缓发布。
 - [x] [C040-6 本地 RC3](docs/versions/v0.6.0.md#c040-6-本地候选版-rc3) 已完成本机、低内存与 3 GB 沙盒验收。
 - [ ] 独立低配机后补，关注显存增量接近告警线的两个固定主题。保留[原机缺件](docs/KNOWN_ISSUES.md#问题登记)的首次失败记录和后续取证步骤。
-- [ ] [C041 正式发布](docs/versions/v0.6.0.md#c041-发布核验) 按[发布手册](docs/RELEASE.md)核对标签与来源证明，发布后核实下载和应用内更新。
+- [x] [C041 正式发布](docs/versions/v0.6.0.md#c041-发布核验) 已核对[正式附件](https://github.com/mM513084743/steam-picker/releases/tag/v0.6.0)、来源证明、安装升级、应用内更新和官网。
 
 ## 已有数据或实验 · 尚待排期
 
