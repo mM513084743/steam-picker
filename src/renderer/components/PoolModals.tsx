@@ -4,6 +4,7 @@ import type { GameView } from '../../shared/types';
 import { rarityRates, type Pool, type PoolId } from '../lib/poolBanner';
 import { Art } from '../pages/PickerPanels';
 import { Modal } from './Modal';
+import { FullAlmanac, type AlmanacResult } from './Almanac';
 
 type Close = { onClose: () => void };
 
@@ -85,10 +86,13 @@ export function PoolConfessions({ onClose, onHistory }: Close & { onHistory: () 
   );
 }
 
-export function PoolOdds({ games, equal, onClose }: Close & { games: GameView[]; equal?: boolean }) {
+export function PoolOdds({ games, equal, onClose, daily, almanac }: Close & {
+  games: GameView[]; equal?: boolean; daily?: boolean; almanac?: AlmanacResult;
+}) {
   return (
-    <Modal title="卡池概率公示" size="lg" onClose={onClose}>
+    <Modal title={daily ? '完整黄历与概率' : '卡池概率公示'} size="lg" onClose={onClose}>
       <div className="pool-dialog">
+        {daily && <FullAlmanac data={almanac} />}
         <p className="pool-disclosure">每次抽卡消耗 <strong>¥0.00 Steam 钱包余额</strong>。只从当前游戏库抽取，可能包含家庭共享游戏。</p>
         <table className="pool-rates">
           <caption>卡面稀有度 · 基础概率</caption>

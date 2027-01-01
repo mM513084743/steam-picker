@@ -80,7 +80,7 @@ export const PoolMotif = memo(function PoolMotif({ id }: { id: PoolId }) {
   </svg>;
 });
 
-const titles: Record<PoolId, (heading: ReactNode) => ReactNode> = {
+const titles: Record<PoolId, (heading: ReactNode, officer?: string) => ReactNode> = {
   any: heading => <>
     <svg aria-hidden="true" className="art-ornament" viewBox="0 0 100 100" fill="none">
       <circle cx="50" cy="50" r="44" stroke="#f5c249" strokeWidth="1.2" strokeDasharray="3 4" />
@@ -122,12 +122,12 @@ const titles: Record<PoolId, (heading: ReactNode) => ReactNode> = {
       <div aria-hidden="true" className="coord-badge">SEC·06<br />SOLVER</div>
     </div>
   </>,
-  daily_fortune: heading => <>
+  daily_fortune: (heading, officer) => <>
     <svg aria-hidden="true" className="diamond-bg" viewBox="0 0 80 80" fill="none">
       <rect x="14" y="14" width="52" height="52" transform="rotate(45 40 40)" fill="#b42318" stroke="#fde047" strokeWidth="1.5" opacity="0.72" />
     </svg>
     {heading}
-    <span aria-hidden="true" className="talisman">大吉</span>
+    <span aria-hidden="true" className="talisman">{officer ? officer + '日' : '大吉'}</span>
   </>,
   custom_collection: heading => <>
     <svg aria-hidden="true" className="wax-seal" viewBox="0 0 50 50" fill="none">
@@ -174,11 +174,11 @@ const titles: Record<PoolId, (heading: ReactNode) => ReactNode> = {
   </>,
 };
 
-export function PoolTitle({ id, name }: { id?: PoolId; name: string }) {
+export function PoolTitle({ id, name, officer }: { id?: PoolId; name: string; officer?: string }) {
   const heading = <h2 className="art-title" title={id ? undefined : name}>{name}</h2>;
   return (
     <div className={'pool-title art-lockup lockup-' + (id ?? 'user')} aria-live="polite">
-      {id ? titles[id](heading) : heading}
+      {id ? titles[id](heading, officer) : heading}
     </div>
   );
 }

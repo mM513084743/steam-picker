@@ -26,6 +26,9 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await bootPicker({ scene:'any', pack:'forest', equal:true, lowPerf:true, cooling:'off', votes:{} });
   const before = (await load()).history.length;
   const next = btn('下一个卡池');
+  await w.locator('.pool-banner[data-pool="daily_fortune"]').waitFor();
+  await next.click();
+  await w.locator('.pool-banner[data-pool="any"]').waitFor();
   await next.focus();
   await arm('prefs');
   await w.keyboard.press('Space');

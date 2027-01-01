@@ -5,17 +5,21 @@ import { normal, untilTime, type Personal, type Preferences } from '../../core/b
 import { formatDateTime } from '../lib/format';
 import { Labeled } from './PickerSettings';
 import { openDialog } from '../components/dialogFocus';
+import { keepFocus } from '../components/Modal';
 import { getApi, cleanError } from '../api';
 import { useToast } from '../components/Toast';
 
-export function Panel({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Panel({ title, close, children, wide }: {
+  title: string; close: () => void; children: ReactNode; wide?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => openDialog(ref.current!), []);
   return (
     <dialog
       ref={ref}
-      className="pk-panel"
+      className={wide ? 'pk-panel is-wide' : 'pk-panel'}
       aria-label={title}
+      onKeyDown={event => { if (event.key === 'Tab') keepFocus(event); }}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();

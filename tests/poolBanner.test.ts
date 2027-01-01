@@ -3,16 +3,18 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { builtins, defaults, rankPool, type Item } from '../src/core/batch';
+import { gameAlmanac } from '../src/core/gameAlmanac';
 import { nextDrawPool, sampleWithLocks } from '../src/core/pickerRound';
 import { rollRarity } from '../src/core/cardRarity';
 import { emptyGroup } from '../src/core/groups';
-import { DrawControls } from '../src/renderer/components/PoolBanner';
+import { DrawControls, PoolBanner } from '../src/renderer/components/PoolBanner';
+import { TodaySlip } from '../src/renderer/components/Almanac';
 import { PoolMotif, PoolTitle } from '../src/renderer/components/PoolMotif';
 import { PoolConfessions, PoolDirectory, PoolOdds } from '../src/renderer/components/PoolModals';
 import {
-  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, savedDrawMode, selectPool, type PoolId,
+  activePool, adjacentPool, drawTiers, leadingGames, poolArt, poolDirectory, rarityRates, recommendedPool, savedDrawMode, selectPool, type PoolId,
 } from '../src/renderer/lib/poolBanner';
-import { getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
+import { createQuoteRotator, getSceneCopy, sceneCopies } from '../src/renderer/lib/sceneCopy';
 import { makeGame } from './helpers';
 
 const groups = [
@@ -25,7 +27,7 @@ const item = (id: number, weight = 1): Item => ({
 });
 
 describe('海报与卡池目录', () => {
-  it('所有终稿都对应独立的 SVG、色值与材质，日课保留但尚未上架', () => {
+  it('所有终稿都对应独立的 SVG、色值与材质，首池符印可显示实际值日', () => {
     expect(Object.keys(poolArt)).toHaveLength(15);
     const decorations: Record<PoolId, string[]> = {
       any: ['art-ornament', '归藏'], stock: ['逾期未玩', 'BILL #00H · PAID IN FULL · 立即兑现'],
@@ -53,21 +55,23 @@ describe('海报与卡池目录', () => {
     }
     expect(motifs.size).toBe(15);
     expect(labels.size).toBe(15);
-    expect(poolDirectory(games, groups).pools.some(pool => pool.id === 'daily_fortune')).toBe(false);
-    const p = defaults();
-    expect(selectPool(p, 'daily_fortune', groups)).toBe(p);
+    expect(renderToStaticMarkup(createElement(PoolTitle, {
+      id: 'daily_fortune', name: '日课宜忌', officer: '闭',
+    }))).toContain('闭日');
   });
 
   it('原有的 13 个内置情景可直达，有非空分组时只增加一个私藏池', () => {
     const builtinIds = builtins.map(s => s.id);
-    expect(poolDirectory(games).pools).toHaveLength(13);
-    expect(poolDirectory(games, []).pools.map(pool => pool.id).sort()).toEqual([...builtinIds].sort());
+    const ids = poolDirectory(games).pools.map(pool => pool.id);
+    expect(ids).toHaveLength(14);
+    expect(ids.slice(0, 2)).toEqual(['daily_fortune', 'any']);
+    expect(ids.slice(1).sort()).toEqual([...builtinIds].sort());
     for (const pool of poolDirectory(games).pools) {
       expect(pool.copy).toBe(getSceneCopy(pool.id));
-      expect(activePool(selectPool(defaults(), pool.id))).toBe(pool);
+      expect(activePool(selectPool(defaults(), pool.id), pool.id === 'daily_fortune')).toBe(pool);
     }
     for (const list of [groups.slice(0, 1), groups]) {
-      expect(poolDirectory(games, list).pools).toHaveLength(14);
+      expect(poolDirectory(games, list).pools).toHaveLength(15);
       expect(poolDirectory(games, list).pools.at(-1)?.copy).toBe(getSceneCopy('custom_collection'));
     }
   });
@@ -79,15 +83,69 @@ describe('海报与卡池目录', () => {
     const auto = { ...empty, id: 9, mode: 'auto' as const, libraryRules: ['installed' as const] };
     const range = games.slice(0, 2);
     const skipped = [empty, groups[1], followed];
-    expect(poolDirectory(range, skipped).pools).toHaveLength(13);
+    expect(poolDirectory(range, skipped).pools).toHaveLength(14);
     expect(poolDirectory([], [...groups, auto]).collections).toEqual([]);
     const { pools, collections } = poolDirectory(range, [...skipped, auto, groups[0]]);
-    expect(pools).toHaveLength(14);
+    expect(pools).toHaveLength(15);
     expect(collections.map(g => g.id)).toEqual([9, 4]);
     const p = defaults();
     expect(selectPool(p, 'custom_collection', collections).scope?.include).toEqual([9]);
     expect(selectPool(p, 'custom_collection', collections, 6)).toBe(p);
     expect(selectPool(p, 'custom_collection', collections, 4).scope?.include).toEqual([4]);
+  });
+
+  it('日课与万游仅切海报，共用同一份规则、候选和权重，保留组合范围', () => {
+    const p = { ...defaults(), scope: { include: [4, 8], exclude: [], all: false } };
+    p.filters.install = 'installed';
+    const before = structuredClone(p);
+    const daily = selectPool(p, 'daily_fortune');
+    expect(daily).toBe(p);
+    expect(selectPool(daily, 'any')).toBe(p);
+    expect(activePool(p, true)?.id).toBe('daily_fortune');
+    expect(activePool(p, false)?.id).toBe('any');
+    expect(rankPool(games, daily, {}, {}, 100, groups)).toEqual(rankPool(games, before, {}, {}, 100, groups));
+    expect(p).toEqual(before);
+    const single = selectPool(p, 'custom_collection', groups);
+    expect(activePool(single, true)?.id).toBe('custom_collection');
+    expect(selectPool(single, 'daily_fortune')).toEqual({ ...p, scope: undefined });
+    expect(selectPool({ ...single, scene: 'story' }, 'daily_fortune')).toEqual({ ...p, scope: undefined });
+  });
+
+  it('宜标签映射实际池，闭日仍可抽，完整黄历和普通池公示共用基础概率', () => {
+    for (const day of ['2027-01-01', '2027-01-09', '2027-01-10']) {
+      const data = gameAlmanac(day);
+      const slip = renderToStaticMarkup(createElement(TodaySlip, {
+        data, onJump: vi.fn(), busy: false, onOdds: vi.fn(), children: null,
+      }));
+      for (const item of data.recommended) {
+        const target = recommendedPool(item.scene)!;
+        expect(slip).toContain(target.copy.name + ' · ' + item.label);
+        expect(activePool(selectPool(defaults(), target.id))?.id).toBe(item.scene);
+      }
+      expect(slip).not.toContain('disabled');
+      const odds = (daily: boolean) => renderToStaticMarkup(createElement(PoolOdds, {
+        daily, almanac: data, games, onClose: vi.fn(),
+      }));
+      expect(odds(true)).toContain('闭日也可正常抽卡');
+      expect(odds(false)).not.toContain('今日完整黄历');
+      expect(odds(true).split('pool-disclosure')[1]).toEqual(odds(false).split('pool-disclosure')[1]);
+    }
+  });
+
+  it('只有首池渲染历签，空候选操作和提示仍在', () => {
+    const { pools } = poolDirectory(games, groups);
+    for (const current of pools) {
+      const html = renderToStaticMarkup(createElement(PoolBanner, {
+        pools, current, prefs: selectPool(defaults(), current.id, groups), quotes: createQuoteRotator(),
+        games: [], groups, busy: false, count: 0, countLabel: '本轮可抽', date: '2027-01-01',
+        onPool: vi.fn(), onOpen: vi.fn(), onApply: vi.fn(), children: null, context: '缺少标签',
+      }));
+      expect(html.includes('今日历签')).toBe(current.id === 'daily_fortune');
+      expect(html.includes('卡池范围')).toBe(current.id !== 'daily_fortune');
+      expect(html).toContain('缺少标签');
+      expect(html).toContain('调整筛选');
+      expect(html).toContain('查看原因');
+    }
   });
 
   it('双向切换可循环，也能从用户自建情景返回首尾两个池', () => {

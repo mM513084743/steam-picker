@@ -37,8 +37,8 @@ function parseMonth(month: string): { year: number; monthIndex: number } {
 }
 
 function formatMonth(year: number, monthIndex: number): string {
-  const date = new Date(year, monthIndex, 1);
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
+  const date = new Date(Date.UTC(year, monthIndex, 1));
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}`;
 }
 
 function getTodayKey(): string {
@@ -69,8 +69,8 @@ export function HistoryCalendar({
   const currentMonthKey = todayKey.slice(0, 7);
 
   const { cells, summary, maxDraws } = useMemo(() => {
-    const firstDow = (new Date(year, monthIndex, 1).getDay() + 6) % 7; // Monday = 0
-    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const firstDow = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 
     let draws = 0;
     let chosen = 0;
@@ -128,6 +128,7 @@ export function HistoryCalendar({
             className="hc-nav-btn"
             aria-label="上个月"
             data-testid="history-cal-prev"
+            disabled={normalizedMonth <= '1000-01'}
             onClick={() => onMonth(formatMonth(year, monthIndex - 1))}
           >
             <ChevronLeft size={16} aria-hidden="true" />
@@ -140,6 +141,7 @@ export function HistoryCalendar({
             className="hc-nav-btn"
             aria-label="下个月"
             data-testid="history-cal-next"
+            disabled={normalizedMonth >= '9999-12'}
             onClick={() => onMonth(formatMonth(year, monthIndex + 1))}
           >
             <ChevronRight size={16} aria-hidden="true" />
