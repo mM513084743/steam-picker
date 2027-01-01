@@ -96,7 +96,8 @@ export function loadReport({ profile, day, unit }: Query, deliver: (result: Resu
 function ReportPage({ profile, day, unit, ...actions }: Query & Actions) {
   const [result, setResult] = useState<Result>();
   const [attempt, retry] = useState(0);
-  useEffect(() => loadReport({ profile, day, unit }, setResult), [profile, day, unit, attempt]);
+  // The drawer may have been opened while a choice or launch was still saving.
+  useEffect(() => loadReport({ profile, day, unit }, setResult), [profile, day, unit, attempt, actions.busy]);
   if (!result) return <div className="hr-card hr-blank" role="status">正在读取本机记录…</div>;
   if ('error' in result) return (
     <div className="hr-card hr-blank" role="alert">

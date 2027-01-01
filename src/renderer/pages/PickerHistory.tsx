@@ -76,11 +76,12 @@ export function PickerHistory({
   const showMonth = (m: string) => onView({ ...calendarView(m, false), followToday: m === currentMonth });
   const showPage = (offset: number) => onView({ tab: 'calendar', month, date, offset });
   const [result, setResult] = useState<{ profile: number; view: View; month: string; archive: Archive }>();
+  // History remains readable during a write. Refresh the same page when it settles.
   useEffect(() => {
     if (view.tab !== 'calendar') return;
     return loadCalendar(profile, { month, date: view.date, offset: view.offset },
       archive => setResult({ profile, view, month, archive }));
-  }, [profile, view, month]);
+  }, [profile, view, month, busy]);
   const page = result?.profile === profile && result.view === view && result.month === month
     ? result.archive : undefined;
   const archive = page && 'data' in page ? page.data : undefined;

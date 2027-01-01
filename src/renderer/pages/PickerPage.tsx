@@ -1000,7 +1000,7 @@ function Picker({
                   onChange={e => apply({ ...p, lowPerf: e.target.checked })} /></label>
             </div>
             <button onClick={() => open('weights')}><Settings2 />抽卡偏好</button>
-            <button disabled={busy} onClick={() => open('history')}><Search />抽卡历史</button>
+            <button onClick={() => open('history')}><Search />抽卡历史</button>
             <button
               type="button"
               aria-label="快捷键与帮助"

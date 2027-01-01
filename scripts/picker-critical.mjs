@@ -178,7 +178,14 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   await btn('取消选择').evaluate(node => node.click());
   await w.keyboard.press('3');
   assert.equal(await w.locator('.pk-cards article.picked').getAttribute('data-appid'), String(originalIds[0]));
+  await btn('抽卡历史').click();
+  await btn('回顾').click();
+  const choices = w.locator('.hr-funnel strong').nth(1);
+  const beforeChoose = parseInt(await choices.textContent(), 10);
   assert.deepEqual(await release(), ['choose']);
+  await w.waitForFunction(n => parseInt(document.querySelectorAll('.hr-funnel strong')[1]?.textContent, 10) === n,
+    beforeChoose + 1);
+  await w.keyboard.press('Escape');
   await w.locator('.pk-final').waitFor();
   assert.equal((await load()).history.find(h => h.key === current.key).chosen, originalIds[0]);
   console.log('PASS rapid locks queue in order, pending choice cannot be replaced or cancelled');
@@ -249,4 +256,19 @@ export async function checkPendingCommands({ w, app, btn, bootPicker, direct, id
   assert.deepEqual((await load()).history[0], confirmed);
   assert.deepEqual(await app.evaluate(() => globalThis.testUrls.splice(0)), ['steam://rungameid/' + confirmed.chosen]);
   console.log('PASS failed feedback, undo, bulk restore and launch history, one intercepted launch request');
+
+  // The shell remains intercepted. Check a real pending database write while
+  // the calendar is open, without navigating away to force another read.
+  await arm('launch');
+  await btn('启动游戏').click();
+  await btn('抽卡历史').click();
+  await btn('日历').click();
+  const pendingRow = w.locator('.pk-rule[data-batch-key="' + confirmed.key + '"]');
+  await pendingRow.getByText(/已选/).first().waitFor();
+  assert.ok(await pendingRow.locator('.pk-outline').isDisabled());
+  assert.deepEqual(await release(), ['launch']);
+  await pendingRow.getByText(/已发起启动/).first().waitFor();
+  assert.deepEqual(await app.evaluate(() => globalThis.testUrls.splice(0)), ['steam://rungameid/' + confirmed.chosen]);
+  await w.keyboard.press('Escape');
+  console.log('PASS open report and calendar refresh after pending choice and intercepted launch');
 }

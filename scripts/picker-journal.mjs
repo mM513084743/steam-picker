@@ -193,7 +193,15 @@ async function checkJournalLayout({ w, app, bootPicker, btn, shot }) {
     await inspect(pack, '.hr-report, .hr-head, .hr-card, .hr-nav, .hr-section-head, .hr-legend');
     await shot('journal-' + pack + '-report');
     ratios.push(await contrast('.hr-funnel strong'), await contrast('.hr-ice .hr-note'));
-    await panel.locator('.hr-report > :last-child').scrollIntoViewIfNeeded();
+    const visible = await panel.locator('.hr-report > :last-child').evaluate(async section => {
+      const dialog = section.closest('dialog');
+      dialog.scrollTo({ top:dialog.scrollHeight, behavior:'instant' });
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const last = section.lastElementChild.getBoundingClientRect();
+      return last.top >= 0 && last.bottom <= innerHeight;
+    });
+    assert.ok(visible, pack + ' last report note must fit after scrolling');
+    ratios.push(await contrast('.hr-report > :last-child .hr-note'));
     await shot('journal-' + pack + '-charts');
     await panel.getByRole('button', { name:'日历', exact:true }).click();
     await panel.locator('.al-calendar .al-date').waitFor();

@@ -12,7 +12,7 @@ ipcMain.handle = (channel, handler) => {
   ipcMain.handle = register;
   return register(channel, async (event, id, command) => {
     const op = command?.op;
-    if (['batch', 'prefs', 'choose', 'locks'].includes(op)) fixture.writes.push(op);
+    if (['batch', 'prefs', 'choose', 'locks', 'launch'].includes(op)) fixture.writes.push(op);
     if (fixture.hold === op) {
       fixture.hold = null;
       await new Promise((resolve, reject) => {
