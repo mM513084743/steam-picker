@@ -575,6 +575,7 @@ try {
   const old = await takeConfig();
   const endOld = closed(await connect(old));
   const withFactorio=JSON.parse(snapshot('76561197960265730',5));
+  Object.assign(withFactorio.apps[3],{appid:413150,name:'Stardew Valley'});
   Object.assign(withFactorio.apps[4],{appid:427520,name:'Factorio'});
   await importGames(JSON.stringify(withFactorio));
   await endOld;
@@ -591,7 +592,7 @@ try {
     if (process.platform==='win32') {
       const cp=process.getBuiltinModule('child_process');
       const original=cp.execFileSync;
-      cp.execFileSync=(command,args,options)=>args?.[1]?.endsWith('Apps'+String.fromCharCode(92)+'427520')
+      cp.execFileSync=(command,args,options)=>['427520','413150'].some(id=>args?.[1]?.endsWith('Apps'+String.fromCharCode(92)+id))
         ? 'Running REG_DWORD 0x0' : original(command,args,options);
     }
   },mods);
@@ -651,6 +652,32 @@ try {
   await assert.rejects(connect(modConfig));
   assert.equal((await manage(other,{op:'status'})).clients.length,0);
   console.log('PASS Factorio proposal, local undo, write-only scope and disconnect',linux?'unknown state denied':'mock stopped auto-install and update');
+  const farmRoot=path.join(home,'farm');
+  const farmMods=path.join(farmRoot,'Mods');
+  const cpDir=path.join(farmMods,'ContentPatcher');
+  fs.mkdirSync(cpDir,{recursive:true});
+  fs.writeFileSync(path.join(farmRoot,'Stardew Valley.deps.json'),JSON.stringify({libraries:{'Stardew Valley/1.6.15.1':{}}}));
+  fs.writeFileSync(path.join(farmRoot,'StardewModdingAPI.exe'),'fixture');
+  fs.writeFileSync(path.join(cpDir,'ContentPatcher.dll'),'fixture');
+  fs.writeFileSync(path.join(cpDir,'manifest.json'),JSON.stringify({
+    UniqueID:'Pathoschild.ContentPatcher',Version:'2.3.0',EntryDll:'ContentPatcher.dll'}));
+  await app.evaluate(({dialog},dir)=>{
+    dialog.showOpenDialog=async()=>({filePaths:[dir],canceled:false});
+  },farmMods);
+  const farmGrant=await manage(other,{op:'grant',label:'农场',target:413150,rights:['modAssistant']});
+  const farmId=farmGrant.clients[0].id;
+  await manage(other,{op:'copy',id:farmId});
+  const farm=await connect(await takeConfig());
+  assert.deepEqual((await call(farm,'get_mod_settings')).settings,{parsnipPrice:35});
+  await call(farm,'propose_mod_settings',{extraSlots:4},true);
+  await call(farm,'propose_mod_settings',{parsnipPrice:50});
+  const farmTicket=(await manage(other,{op:'status'})).clients[0].mod.ticket;
+  await manage(other,{op:'mod-apply',id:farmId,ticket:farmTicket});
+  assert.equal((await call(farm,'get_mod_settings')).settings.parsnipPrice,50);
+  await manage(other,{op:'revoke',id:farmId});
+  await manage(other,{op:'mod-local-restore',appid:413150});
+  assert(!fs.existsSync(path.join(farmMods,'PickDeck.Parsnip')));
+  console.log('PASS Stardew scoped proposal, readback, offline restore');
   async function grantOther() {
     const state = await manage(other,{op:'grant',target:'library',rights:[],label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});

@@ -13,6 +13,7 @@ import { pickerCommand } from '../pickerStore';
 import { LaunchGate } from './launch';
 import { assistantOptions, type AssistantRight } from '../../shared/assistant';
 import { selectMod, confirmMod } from './modDialogs';
+import { stardewId } from './stardew';
 import { factorioId } from './factorio';
 import { AssistantGrant } from './grant';
 
@@ -29,7 +30,7 @@ function grantRequest(cmd:Extract<AssistantAction,{op:'grant'}>) {
       !Array.isArray(rights) || rights.length>assistantOptions.length || new Set(rights).size!==rights.length)
     throw Error(bad);
   if ((rights.includes('modAssistant') || rights.includes('autoMod')) &&
-      (target!==factorioId || (rights.includes('modAssistant') && rights.includes('autoMod')))) throw Error(bad);
+      ((target!==factorioId && target!==stardewId) || (rights.includes('modAssistant') && rights.includes('autoMod')))) throw Error(bad);
   const opted = assistantOptions.filter(o=>rights.includes(o.id) && (!o.libraryOnly || target==='library'));
   if ((target==='library' && (rights.includes('full') || rights.includes('modInfo'))) ||
       (rights.includes('full') && (rights.includes('launch') || rights.includes('modInfo')))) throw Error(bad);
@@ -62,7 +63,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         const pending = grant.pending?.ref;
         const mod=grant.mod;
         list.push({...view,connected:grant.connected,
-          ...(mod ? {mod:{mode:mod.mode,restore:mod.canRestore,ticket:grant.connected?mod.pending?.ticket:undefined}} : {}),...(pending ? {pending} : {})});
+          ...(mod ? {mod:{appid:mod.appid,mode:mod.mode,restore:mod.canRestore,ticket:grant.connected?mod.pending?.ticket:undefined}} : {}),...(pending ? {pending} : {})});
       }
     }
     return {clients:list,log:[...calls].reverse()};
@@ -91,8 +92,9 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
     busy = true;
     try {
       if (cmd.op==='mod-local-restore') {
-        if (!db.getGamesById(profile,[factorioId]).some(g=>g.appid===factorioId && isGameLike(g))) throw Error(bad);
-        const workspace=await selectMod(win,valid,false,tools,true);
+        const appid=cmd.appid??factorioId;
+        if ((appid!==stardewId && appid!==factorioId) || !db.getGamesById(profile,[appid]).some(g=>g.appid===appid && isGameLike(g))) throw Error(bad);
+        const workspace=await selectMod(win,valid,false,tools,true,appid);
         if (!workspace || !valid()) return status();
         const applied=await tools.withGameLock(()=>confirmMod(win,'本机',workspace,'restore',valid));
         if (valid()) record({label:'本机',tool:'mod_restore',status:applied?'ok':'cancelled',at:Date.now()});
@@ -112,7 +114,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         if (valid()) record({label:client.label,tool:restore?'mod_restore':'mod_decision',
           status:applied?'ok':'cancelled',at:Date.now()});
         return {...status(),message:applied ? (restore?'已还原上次修改。':
-          workspace.mode==='mod'?'已生成模组。请在游戏模组菜单中检查 PickDeck Helper。':'自动保存设置已更新。') :
+          workspace.mode==='mod'?'已生成模组。请启动游戏核对 PickDeck Helper 是否加载。':'自动保存设置已更新。') :
           cmd.op==='mod-dismiss'?'已放弃模组提案。':'已取消。'};
       }
       if (cmd.op==='review' || cmd.op==='dismiss' || cmd.op==='accept') {
@@ -195,7 +197,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         '仅限 '+(safeName(games[0].nameOriginal) || '名称未知')+'（AppID '+target+'）';
       const choice = await dialog.showMessageBox(win,{
         type:'warning',title:'AI 助手 · 确认授权',message:direct ? '允许“'+label+'”免确认启动这款游戏？' : '允许“'+label+'”使用以下权限？',
-        detail:(automatic?'自动制作并安装：持有配置的程序能反复免确认写入移速和背包设置，不能删除、卸载或还原。可能影响成就和已有存档，缩小背包可能丢失物品。仅限单机，先备份存档。断开后旧配置失效。\n\n':'')+(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
+        detail:(automatic?target===stardewId?'允许反复免确认写入防风草基础售价，影响所有存档。不能删除或还原。仅用于单机，请先退出游戏并备份。断开即失效。\n\n':'自动制作并安装：持有配置的程序能反复免确认写入移速和背包设置，不能删除、卸载或还原。可能影响成就和已有存档，缩小背包可能丢失物品。仅限单机，先备份存档。断开后旧配置失效。\n\n':'')+(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
           opted.map(o=>o.label+'：'+o.detail+'。\n').join('')+
           '\n外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器后授权失效。',
         buttons:['取消','确认授权'],defaultId:0,cancelId:0,noLink:true,
@@ -203,7 +205,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
       if (!valid()) throw Error(stale);
       if (choice.response!==1) return status();
       const wantsMod=rights.includes('modAssistant') || automatic;
-      const mod=wantsMod?await selectMod(win,valid,automatic,tools):undefined;
+      const mod=wantsMod?await selectMod(win,valid,automatic,tools,false,games[0].appid):undefined;
       if (!valid()) throw Error(stale);
       if (wantsMod && !mod) return status();
       const created = Date.now();

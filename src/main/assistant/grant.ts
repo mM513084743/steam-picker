@@ -1,4 +1,4 @@
-import { factorioId, type FactorioWorkspace } from './factorio';
+import { type ModWorkspace } from './factorio';
 import { modSnapshot } from './modInfo';
 import { ProposalBox } from './proposals';
 import type { AssistantRight } from '../../shared/assistant';
@@ -30,8 +30,8 @@ export class AssistantGrant {
   private readonly info?:ReturnType<typeof modSnapshot>;
   private readonly launch?: Launch;
   constructor(data: LibraryData, rights:readonly AssistantRight[], private valid:()=>boolean,
-    private record:(entry:ProtocolEntry)=>void,launch?:Launch,readonly mod?:FactorioWorkspace) {
-    if (mod && (!rights.includes(mod.auto?'autoMod':'modAssistant') || data.games.length!==1 || data.games[0].appid!==factorioId))
+    private record:(entry:ProtocolEntry)=>void,launch?:Launch,readonly mod?:ModWorkspace) {
+    if (mod && (!rights.includes(mod.auto?'autoMod':'modAssistant') || data.games.length!==1 || data.games[0].appid!==mod.appid))
       throw Error('模组权限无效');
     this.session = new ReadOnlySession(data,this.scope,rights);
     if (rights.includes('proposeGroup') || rights.includes('proposePool')) this.proposals=new ProposalBox(data,rights);

@@ -1,4 +1,4 @@
-import type { FactorioWorkspace } from './factorio';
+import type { ModWorkspace } from './factorio';
 import { modTool, type modSnapshot } from './modInfo';
 import type { ProposalBox } from './proposals';
 import type { Launch, LaunchResult } from './launch';
@@ -27,7 +27,7 @@ export class ToolProtocol {
   private pending?:{id:unknown; controller:AbortController};
   constructor(private session:ReadOnlySession,private scope:Scope,private record:(entry:ProtocolEntry)=>void,
     private launch?:Launch,private live:()=>boolean=()=>true,private proposals?:ProposalBox,
-    private info?:ReturnType<typeof modSnapshot>,private direct=false,private mod?:FactorioWorkspace) {}
+    private info?:ReturnType<typeof modSnapshot>,private direct=false,private mod?:ModWorkspace) {}
 
   close() {
     this.pending?.controller.abort();
@@ -110,7 +110,7 @@ export class ToolProtocol {
           install!==this.mod.auto ? 'denied' : install?this.mod.install(args,this.live):this.mod.propose(args);
       if (this.live()) this.record({tool:params.name,status,at:Date.now()});
       const result=status!=='ok' ? {status,message:'请检查授权、游戏是否退出、数值或文件变化，不要自动重试。'} :
-        install ? {status,message:'PickDeck Helper 已写入所选目录，请用户在游戏模组菜单核对加载状态。'} :
+        install ? {status,message:'PickDeck Helper 已写入所选目录，请用户启动游戏核对加载状态。'} :
         read ? this.mod!.settings() : {status,message:'仅提交提案。请在十分钟内回助手刷新状态，核对后决定是否应用。'};
       return ok({content:[{type:'text',text:JSON.stringify(result)}],...(status==='ok'?{}:{isError:true})});
     }

@@ -43,8 +43,8 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 | 提议临时卡池 | `propose_draw_pool` | 仅全库。提交 1–100 个不重复的授权 AppID。不开放模拟抽选 |
 | 模组开发资料 | `game_mod_info` | 仅单款。用数字 `appid` 读取授权时的 Build ID 和商店资料。不会附带启动权 |
 | 完全权限（实验性） | `game_mod_info`、`request_game_launch` | 仅单款，包含资料与免确认启动。连接期间不限时，断开即失效 |
-| AI 单机模组助手 | `get_mod_settings`、`propose_mod_settings` | 仅异星工厂。读选定设置、提交数值，用户本机确认后应用 |
-| 自动制作并安装 | `get_mod_settings`、`install_single_player_mod` | 仅异星工厂。可直接新建和更新助手模组，不能删除、卸载或还原 |
+| AI 单机模组助手 | `get_mod_settings`、`propose_mod_settings` | 异星工厂、星露谷物语。读选定设置、提交数值，用户本机确认后应用 |
+| 自动制作并安装 | `get_mod_settings`、`install_single_player_mod` | 异星工厂、星露谷物语。可直接新建和更新助手模组，不能删除、卸载或还原 |
 
 单款模式只取指定游戏，排除非游戏和测试应用 480。IPC 授权显式传 `target`（正整数 AppID 或 `library`）及 `rights`（`activity`、`installation`、`groups`、`draw`、`launch`、`proposeGroup`、`proposePool`、`modInfo`、`full`、`modAssistant`、`autoMod` 的无重复子集）。拒绝旧 `personal` 请求、越界、重复或全库专属权限与单款范围的组合。权限决定工具清单、参数、过滤条件、返回数据及摘要。启动权限不会额外开放安装统计，但请求是否获准可能透露该游戏是否已安装。
 
@@ -62,7 +62,11 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 
 ## AI 单机模组助手
 
-首个内置模板支持《异星工厂》2.0（AppID 427520）。游戏版本请在游戏内确认，Steam Build ID 不能直接换算为版本号。实现依据为[官方模组教程](https://wiki.factorio.com/Tutorial:Modding_tutorial/Gangsir)和[角色原型字段](https://lua-api.factorio.com/latest/prototypes/CharacterPrototype.html)。其他游戏暂时只能查询开发资料。
+首个内置模板支持《异星工厂》2.0（AppID 427520）。游戏版本请在游戏内确认，Steam Build ID 不能直接换算为版本号。实现依据为[官方模组教程](https://wiki.factorio.com/Tutorial:Modding_tutorial/Gangsir)和[角色原型字段](https://lua-api.factorio.com/latest/prototypes/CharacterPrototype.html)。授权和写入时检查目录中其他同名版本或压缩包。此项不验证游戏版本。
+
+《星露谷物语》1.6（413150）选择安装目录下的 Mods。只向 PickDeck.Parsnip 写入固定 manifest.json 和 content.json，使用 Content Patcher 的 EditData 修改 Data/Objects 中物品 24 的 Price。授权和写入时检查游戏依赖清单、SMAPI 启动文件、ContentPatcher 目录的清单和 DLL。仅接受 2.x 并检查最低游戏版本。此检查无法证明 SMAPI 版本匹配或排除其他内容包覆盖。请自行确认 SMAPI 已退出，Steam 可能看不到独立启动的游戏。使用 SMAPI 启动后核对加载结果。初值 35 为原版默认值，未读取其他内容包或存档。更改影响所有存档。两种授权方式及本机还原规则同下，星露谷不支持自动保存配置。
+
+以下以异星工厂为例。
 
 1. 退出游戏，先另存游戏进度。使用模组可能影响成就、联机兼容性和已有存档。缩小背包前先腾空物品。只用于单机。
 2. 在「AI 助手」选「仅一款游戏」，搜索 `427520` 并选定。展开「AI 单机模组助手与完全权限」。下列两个选项默认关闭、互斥，均包含模组开发资料，均不授予启动游戏的权限。已有「完全权限」也不包含模组写入。
@@ -72,7 +76,8 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 
 | 目标 | 可用参数 | 可以这样问 |
 |---|---|---|
-| PickDeck Helper | `speedPercent` 为原跑速的 100–300%，`extraSlots` 增加 0–100 格。固定的 `info.json` 和 `data.lua` 模板，拒绝外部脚本 | 请把移速调到 150%，背包多加 20 格 |
+| 星露谷物语 | `parsnipPrice` 为防风草基础售价，1–500 金币 | 把防风草基础售价设为 50 金币 |
+| 异星工厂 PickDeck Helper | `speedPercent` 为原跑速的 100–300%，`extraSlots` 增加 0–100 格。固定的 `info.json` 和 `data.lua` 模板，拒绝外部脚本 | 请把移速调到 150%，背包多加 20 格 |
 | 自动保存（仅普通提案） | 仅接受 `[other]` 已启用的十进制整数 `autosave-interval`（1–60 分钟）或 `autosave-slots`（1–30 个），注释、重复项或不兼容格式不自动开启 | 请把自动保存改到每 5 分钟一次 |
 
 只向客户端提供受支持的数值，不提供本机路径、原始配置或存档。模组以外的文件不能自动写入。助手不接收任意代码、不读取进程内存、不提供删除、卸载、清理历史或执行命令的工具。应用前在所选目录保存 `.pickdeck-mod-undo.json` 或 `.pickdeck-ini-undo.json`，包含更改前的数值和文件校验信息。模组还在 `.pickdeck-mod-history` 逐次保留旧参数。界面可还原最近一次修改。外部改动、链接或不匹配的文件会中止操作。每份授权独立持有设置快照，其他程序修改后请重新授权。

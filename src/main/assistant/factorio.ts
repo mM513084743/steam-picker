@@ -1,3 +1,4 @@
+import { checkStardew, parsnipPack, stardewId, stardewPack } from './stardew';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -6,7 +7,9 @@ export const factorioId = 427520;
 const folder = 'pickdeck-helper_1.0.0';
 const info = JSON.stringify({name:'pickdeck-helper',version:'1.0.0',title:'PickDeck Helper',
   author:'PickDeck',factorio_version:'2.0',dependencies:['base >= 2.0.0']},null,2)+'\n';
+const factorioPack={folder,info,manifest:'info.json',file:'data.lua'};
 const specs = {
+  parsnipPrice:['防风草基础售价（金币）',1,500],
   speedPercent:['跑速（原速百分比）',100,300],
   extraSlots:['增加背包格数',0,100],
   'autosave-interval':['自动保存间隔（分钟）',1,60],
@@ -15,7 +18,6 @@ const specs = {
 type Key = keyof typeof specs;
 type Settings = Partial<Record<Key,number>>;
 type Mode = 'mod'|'ini';
-const modKeys:Key[] = ['speedPercent','extraSlots'];
 const iniKeys:Key[] = ['autosave-interval','autosave-slots'];
 const fail = ():never=>{throw Error('不支持此配置或文件已变化，请检查所选位置并重新授权。');};
 const hash = (data:string)=>createHash('sha256').update(data).digest('hex');
@@ -86,7 +88,19 @@ function replace(file:string,expected:string,text:string) {
 
 type Snapshot = {text:string;values:Settings;fresh:boolean};
 type Plan = {before:Snapshot;after:Snapshot;ticket:string;expires:number};
-export class FactorioWorkspace {
+export class ModWorkspace {
+  private get farm() {return this.appid===stardewId;}
+  private get pack() {return this.farm?stardewPack:factorioPack;}
+  private defaults():Settings {return this.farm?{parsnipPrice:35}:{speedPercent:100,extraSlots:0};}
+  private compatible() {
+    if (this.mode!=='mod') return;
+    if (fs.realpathSync.native(this.root)!==this.root) fail();
+    if (this.farm) {
+      if (!entry(path.join(this.root,'ContentPatcher'))?.isDirectory()) fail();
+      checkStardew(this.root,read,p=>!!entry(p)?.isFile());
+    } else if (entry(path.join(path.dirname(this.root),'Stardew Valley.deps.json')) ||
+        fs.readdirSync(this.root).some(n=>/^pickdeck-helper(?:_|\.|$)/i.test(n) && n!==folder)) fail();
+  }
   private root:string;
   private dir:string;
   private target:string;
@@ -94,16 +108,19 @@ export class FactorioWorkspace {
   private initial:Snapshot;
   private plan?:Plan;
   private writes:number[]=[];
-  constructor(readonly mode:Mode,selection:string,private automatic?:()=>boolean) {
+  constructor(readonly mode:Mode,selection:string,private automatic?:()=>boolean,
+    readonly appid:number=factorioId,restoreOnly=false) {
+    if (appid!==factorioId && (appid!==stardewId || mode!=='mod')) fail();
     if (automatic && mode!=='mod') fail();
     if (!path.isAbsolute(selection) || /^[/\\]{2}/.test(selection)) fail();
     if (mode==='ini' && path.basename(selection)!=='config.ini') fail();
     this.root=mode==='mod'?selection:path.dirname(selection);
     if (path.basename(this.root).toLowerCase()!==(mode==='mod'?'mods':'config')) fail();
-    this.dir=path.join(this.root,folder);
-    this.target=mode==='mod'?path.join(this.dir,'data.lua'):selection;
+    this.dir=path.join(this.root,this.pack.folder);
+    this.target=mode==='mod'?path.join(this.dir,this.pack.file):selection;
     this.backup=path.join(this.root,'.pickdeck-'+mode+'-undo.json');
     this.initial=this.snapshot();
+    if (!restoreOnly) this.compatible();
   }
   private snapshot():Snapshot {
     if (!entry(this.root)?.isDirectory() || fs.realpathSync.native(this.root)!==path.resolve(this.root)) return fail();
@@ -112,14 +129,19 @@ export class FactorioWorkspace {
       return {text,values:ini(text).values,fresh:false};
     }
     const stat=entry(this.dir);
-    if (!stat) return {text:'',values:{speedPercent:100,extraSlots:0},fresh:true};
-    if (!stat.isDirectory() || fs.readdirSync(this.dir).sort().join('|')!=='data.lua|info.json' ||
-        read(path.join(this.dir,'info.json'))!==info) return fail();
+    if (!stat) return {text:'',values:this.defaults(),fresh:true};
+    if (!stat.isDirectory() || fs.readdirSync(this.dir).sort().join('|')!==[this.pack.file,this.pack.manifest].sort().join('|') ||
+        read(path.join(this.dir,this.pack.manifest))!==this.pack.info) return fail();
     const text=read(this.target);
+    if (this.farm) {
+      const parsnipPrice=JSON.parse(text)?.Changes?.[0]?.Fields?.['24']?.Price;
+      if (!numberOk('parsnipPrice',parsnipPrice) || parsnipPack(parsnipPrice)!==text) return fail();
+      return {text,values:{parsnipPrice},fresh:false};
+    }
     return {text,values:modValues(text),fresh:false};
   }
   private build(base:Snapshot,values:Settings):Snapshot {
-    const text=this.mode==='mod'?lua(values):ini(base.text,values).output;
+    const text=this.farm?parsnipPack(values.parsnipPrice!):this.mode==='mod'?lua(values):ini(base.text,values).output;
     return {text,values,fresh:false};
   }
   private get keys() { return Object.keys(this.initial.values) as Key[]; }
@@ -147,20 +169,21 @@ export class FactorioWorkspace {
     finally {this.clear();}
   }
   list() {
+    const title=this.farm?'星露谷物语 1.6':'异星工厂 2.0';
     const properties=Object.fromEntries(this.keys.map(k=>[k,{type:'integer',description:specs[k][0],
       minimum:specs[k][1],maximum:specs[k][2]}]));
     return [
-      {name:'get_mod_settings',description:'异星工厂 2.0 单机助手，读取获准的设置快照及数值范围。',
+      {name:'get_mod_settings',description:title+' 单机助手，读取获准的设置快照及数值范围。',
         inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:false}},
       {name:this.auto?'install_single_player_mod':'propose_mod_settings',
-        description:this.auto?'直接制作并安装或更新异星工厂 2.0 的 PickDeck Helper。仅用于单机。按用户要求提交数值，写入无需再确认，不自动重试。':
-          '仅提议修改异星工厂 2.0 单机设置。用户在抽选器确认才写入，禁止自动重试。',
+        description:this.auto?'直接制作并安装或更新'+title+' 的 PickDeck Helper。仅用于单机。按用户要求提交数值，写入无需再确认，不自动重试。':
+          '仅提议修改'+title+' 单机设置。用户在抽选器确认才写入，禁止自动重试。',
         inputSchema:{type:'object',properties,minProperties:1,additionalProperties:false},
         annotations:{readOnlyHint:false,destructiveHint:this.auto,openWorldHint:false}},
     ];
   }
   settings() {
-    return {appid:factorioId,mode:this.mode,version:'2.0',settings:{...this.initial.values},
+    return {appid:this.appid,mode:this.mode,version:this.farm?'1.6':'2.0',settings:{...this.initial.values},
       ranges:this.list()[1].inputSchema.properties};
   }
   propose(args:Record<string,unknown>) {
@@ -182,12 +205,13 @@ export class FactorioWorkspace {
     if (raw?.format!=='pickdeck-v1' || raw.current!==hash(before.text) || before.fresh ||
         !raw.values || Object.keys(raw.values).length!==this.keys.length ||
         !this.keys.every(k=>numberOk(k,raw.values[k]))) return fail();
-    const after=raw.fresh===true && this.mode==='mod' ? {text:'',values:{speedPercent:100,extraSlots:0},fresh:true} :
+    const after=raw.fresh===true && this.mode==='mod' ? {text:'',values:this.defaults(),fresh:true} :
       this.build(before,raw.values);
     if (hash(after.text)!==raw.previous) return fail();
     return {before,after,ticket:'restore',expires:Infinity};
   }
   private resolve(ticket:string) {
+    if (ticket!=='restore') this.compatible();
     const plan=ticket==='restore'?this.undo():this.pending;
     if (!plan || ticket!==plan.ticket || this.snapshot().text!==plan.before.text) return fail();
     return plan;
@@ -244,17 +268,17 @@ export class FactorioWorkspace {
     if (this.snapshot().text!==before.text) fail();
     if (after.fresh) {
       const retired=fs.mkdtempSync(path.join(this.root,'.pickdeck-disabled-'));
-      fs.renameSync(this.dir,path.join(retired,folder));
+      fs.renameSync(this.dir,path.join(retired,this.pack.folder));
     } else if (before.fresh) {
       const temp=fs.mkdtempSync(path.join(this.root,'.pickdeck-new-'));
       try {
-        write(path.join(temp,'info.json'),info);
-        write(path.join(temp,'data.lua'),after.text);
+        write(path.join(temp,this.pack.manifest),this.pack.info);
+        write(path.join(temp,this.pack.file),after.text);
         if (entry(this.dir)) fail();
         fs.renameSync(temp,this.dir);
       } finally {
         if (fs.existsSync(temp)) {
-          for (const name of ['info.json','data.lua']) fs.rmSync(path.join(temp,name),{force:true});
+          for (const name of [this.pack.manifest,this.pack.file]) fs.rmSync(path.join(temp,name),{force:true});
           fs.rmdirSync(temp);
         }
       }

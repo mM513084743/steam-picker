@@ -37,7 +37,7 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     setQuery('');
   };
   const full = rights.includes('full');
-  const supportsMod = chosen?.appid===427520;
+  const supportsMod = chosen?.appid===427520 || chosen?.appid===413150;
   const autoMod = rights.includes('autoMod');
   const advanced = assistantOptions.filter(o=>whole ? o.libraryOnly && o.id.startsWith('propose') :
     o.id==='modInfo' || o.id==='full' || (supportsMod && (o.id==='modAssistant' || o.id==='autoMod')));
@@ -111,7 +111,7 @@ export function AssistantGrantForm({library,busy,onGrant}:{
           <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.id==='full' && !canLaunch ? '先扫描安装情况，选择已完整安装的可玩游戏' : o.detail}</span>
         </label>)}
         {supportsMod && <button className="btn btn-ghost btn-sm" disabled={busy}
-          onClick={()=>onGrant({op:'mod-local-restore'})}>还原上次模组或配置修改</button>}
+          onClick={()=>onGrant({op:'mod-local-restore',appid:chosen?.appid})}>还原上次模组或配置修改</button>}
       </details>}
     </fieldset>
     <div className="assistant-line assistant-apply">
