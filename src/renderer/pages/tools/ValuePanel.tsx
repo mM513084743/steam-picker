@@ -203,7 +203,7 @@ export function ValuePanel({profile,games,onOpen,options,setOptions}:{
       </div>
       {report.queriedBelowHours !== undefined && report.queriedBelowHours !== belowHours &&
         <p className="tool-secondary" role="status">已按「{valueHoursLabel(belowHours)}」在本机重算。
-          {belowHours > report.queriedBelowHours && '新增范围内未查询的游戏按缺价显示。'}</p>}
+          {belowHours > report.queriedBelowHours && '调高上限后，新纳入但还没查过价的游戏暂计为缺价。重新查询可获取报价。'}</p>}
       {report.stale && <p className="tool-error">这份报价超过 24 小时，现价已失效。超过 30 天的历史低价也不计入。</p>}
       <div className="tool-value-grid">
         {(report.scope === 'owned' ? [report.owned,report.untouched] : [report.untouched]).map(group =>

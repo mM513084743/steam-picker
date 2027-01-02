@@ -607,6 +607,9 @@ try {
   assert.equal(await autoBox.isChecked(),false);
   await manualBox.check();
   await autoBox.check();
+  const impliedInfo=panel.getByRole('checkbox',{name:'模组开发资料'});
+  assert.ok(await impliedInfo.isChecked() && await impliedInfo.isDisabled());
+  assert.match(await grantButton.innerText(),/核对免确认授权/);
   assert.equal(await manualBox.isChecked(),false);
   await shot('assistant-mod');
   await layout('assistant-mod');

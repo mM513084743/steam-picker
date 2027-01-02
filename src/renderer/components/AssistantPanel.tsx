@@ -119,15 +119,17 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
               <div className="assistant-muted">{['基础资料',...assistantOptions.filter(o=>client.rights.includes(o.id))
                 .map(o=>o.label)].join('、')}</div>
             </div>
-            <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void run({op:'copy',id:client.id})}>
-              <Copy size={14} aria-hidden/>复制配置
-            </button>
-            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'copy-dsh',id:client.id})}>
-              复制 DSH 配置
-            </button>
-            <button className="btn btn-danger-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'revoke',id:client.id})}>
-              撤销授权
-            </button>
+            <div className="assistant-line assistant-client-actions">
+              <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void run({op:'copy',id:client.id})}>
+                <Copy size={14} aria-hidden/>复制配置
+              </button>
+              <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void run({op:'copy-dsh',id:client.id})}>
+                复制 DSH 配置
+              </button>
+              <button className="btn btn-danger-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'revoke',id:client.id})}>
+                撤销授权
+              </button>
+            </div>
             {client.mod && <div className="assistant-line assistant-pending">
               <strong>{client.mod.appid===413150?'星露谷物语 1.6':'异星工厂 2.0'} · {client.mod.mode==='stack'?'堆叠上限':client.mod.mode==='ini'?'自动保存':client.rights.includes('autoMod')?'免确认写入 · 不可删除':'单机模组'}</strong>
               {client.mod.ticket && <>

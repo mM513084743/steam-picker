@@ -85,3 +85,21 @@
   .assistant-factorio .assistant-permissions label { padding-block:3px; }
   .assistant-factorio .assistant-range { gap:5px; }
 }
+
+.assistant-client-actions { flex-basis:100%; }
+.assistant-client-actions .btn-danger-ghost { margin-inline-start:auto; }
+.assistant-advanced > button { margin-top:10px; }
+.assistant-advanced[data-direct="true"] summary, .assistant-review [role="alert"] {
+  border-inline-start:4px solid var(--red);
+  padding-inline-start:8px;
+}
+body:is([data-theme="endfield"],[data-theme="rhine"]) .assistant-controls .btn-danger-ghost {
+  color:#991b1b;
+  border-color:#b45454;
+}
+body:is([data-theme="endfield"],[data-theme="rhine"]) :is(.assistant-controls,.assistant-review,.tool-stack) .btn-primary:disabled {
+  opacity:1;
+  background:#e7e5e4;
+  border:1px dashed #78716c;
+  color:#484340;
+}

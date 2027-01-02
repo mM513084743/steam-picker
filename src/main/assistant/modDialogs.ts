@@ -8,7 +8,7 @@ export async function selectMod(win:BrowserWindow,valid:()=>boolean,automatic:bo
   const farm=appid===stardewId;
   const answer=automatic?{response:1}:farm?await dialog.showMessageBox(win,{
     type:'question',title:'星露谷物语 1.6',message:restore?'选择要还原的设置':'选择本次授权范围',
-    detail:'作物售价：选择 Mods 文件夹。堆叠上限：选择已安装的 Stack More Things 1.x 的 config.json。仅向 AI 提供所选范围的数值，写入前由你确认。',
+    detail:restore?'请选择上次使用的 Mods 文件夹或 Stack More Things 的 config.json。还原只在本机进行，无需连接 AI。':'作物售价：选择 Mods 文件夹。堆叠上限：选择已安装的 Stack More Things 1.x 的 config.json。仅向 AI 提供所选范围的数值，写入前由你确认。',
     buttons:['取消','作物售价','堆叠上限'],defaultId:0,cancelId:0,noLink:true,
   }):await dialog.showMessageBox(win,{
     type:'question',title:'AI 单机模组助手',message:restore?'选择要还原的原始位置':'《异星工厂》2.0 · 选择本次授权范围',
@@ -24,7 +24,7 @@ export async function selectMod(win:BrowserWindow,valid:()=>boolean,automatic:bo
   if (automatic) {
     const consent=await dialog.showMessageBox(win,{
       type:'warning',title:'自动制作并安装（实验性）',message:'允许在此目录免确认安装和更新 PickDeck Helper？',
-      detail:picked.filePaths[0]+(farm?'\n\n星露谷物语 1.6 · 仅调整8 种作物基础售价，影响所有存档。请先退出游戏并备份。连接期间不限时，可免确认安装和更新，不能删除或还原。撤销不会卸载。':'\n\n请核对这是《异星工厂》2.0 的 mods 目录，先退出游戏并备份存档。仅允许修改移速和背包。连接期间不限时，可新建或更新，不能删除、卸载或还原。每次更新会保留旧参数，可能影响成就或物品。撤销不会卸载模组。'),
+      detail:picked.filePaths[0]+(farm?'\n\n星露谷物语 1.6 · 仅调整 8 种作物基础售价，影响所有存档。请先退出游戏并备份。连接期间不限时，可免确认安装和更新，不能删除或还原。撤销不会卸载。':'\n\n请核对这是《异星工厂》2.0 的 mods 目录，先退出游戏并备份存档。仅允许修改移速和背包。连接期间不限时，可新建或更新，不能删除、卸载或还原。每次更新会保留旧参数，可能影响成就或物品。撤销不会卸载模组。'),
       buttons:['取消','允许自动安装'],cancelId:0,defaultId:0,noLink:true,
     });
     if (!valid() || consent.response!==1) return;
@@ -51,7 +51,7 @@ export async function confirmMod(win:BrowserWindow,label:string,workspace:ModWor
     type:'warning',title:workspace.mode==='stack'?'星露谷物语 · 堆叠上限':workspace.appid===stardewId?'星露谷物语 1.6 · 8 种作物基础售价':'AI 单机模组助手 · 异星工厂 2.0',
     message:restore?'还原上次修改？':'应用「'+label+'」的单机设置提案？',
     detail:preview+(workspace.mode==='stack'?'\n\n请退出游戏并备份。降低上限前先拆分超量物品，以免丢失。':workspace.appid===stardewId?'\n\n请退出游戏并备份。售价影响所有存档，其他内容包可能覆盖此设置。':'\n\n请确认游戏已退出，先另存游戏进度。模组会影响成就，缩小背包前先腾空物品。')+
-      (restore?'还原不会恢复游戏存档。':'可在本机还原上一次修改。不会修改存档。'),
+      (restore?'只还原上次设置，不会更改游戏存档。':'可在本机还原上一次修改。不会修改存档。'),
     buttons:['取消',restore?'已退出游戏，还原':'已退出游戏，应用'],defaultId:0,cancelId:0,noLink:true,
   });
   if (choice.response!==1) return false;

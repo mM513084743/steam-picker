@@ -39,6 +39,7 @@ export function AssistantGrantForm({library,busy,onGrant}:{
   const full = rights.includes('full');
   const supportsMod = chosen?.appid===427520 || chosen?.appid===413150;
   const autoMod = rights.includes('autoMod');
+  const includesInfo = full || autoMod || rights.includes('modAssistant');
   const advanced = assistantOptions.filter(o=>whole ? o.libraryOnly && o.id.startsWith('propose') :
     o.id==='modInfo' || o.id==='full' || (supportsMod && (o.id==='modAssistant' || o.id==='autoMod')));
   const selected = advanced.filter(o=>rights.includes(o.id)).length;
@@ -96,11 +97,11 @@ export function AssistantGrantForm({library,busy,onGrant}:{
             full && o.id==='launch' ? '已选择免确认启动' : unavailable && (!!target || !library.install?.ok) ? '请先扫描安装情况，选择已完整安装的游戏' : o.detail}</span>
         </label>;
       })}
-      {(whole || chosen) && <details key={whole?"library":"single"} className="assistant-advanced">
+      {(whole || chosen) && <details key={whole?"library":"single"} className="assistant-advanced" data-direct={full || autoMod}>
         <summary>{whole ? '高级操作 · 需本机确认' : autoMod ? '免确认安装'+(full?'及启动':'') : full ? '完全权限 · 启动不再询问' : supportsMod ? 'AI 单机模组助手与完全权限（实验性）' : '模组资料与完全权限（实验性）'}{selected>0 && ' · 已选 '+selected+' 项'}</summary>
         {advanced.map(o=><label key={o.id}>
-          <input type="checkbox" aria-label={o.label} disabled={busy || (o.id==='full' && !canLaunch) || (o.id==='modInfo' && full)}
-            checked={rights.includes(o.id) || (o.id==='modInfo' && full)}
+          <input type="checkbox" aria-label={o.label} disabled={busy || (o.id==='full' && !canLaunch) || (o.id==='modInfo' && includesInfo)}
+            checked={rights.includes(o.id) || (o.id==='modInfo' && includesInfo)}
             aria-describedby={'assistant-option-'+o.id}
             onChange={e=>{
               const keep = rights.filter(r=>o.id==='full' ? r!=='launch' && r!=='modInfo' :
@@ -110,14 +111,14 @@ export function AssistantGrantForm({library,busy,onGrant}:{
           <span>{o.label}</span>
           <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.id==='full' && !canLaunch ? '先扫描安装情况，选择已完整安装的可玩游戏' : o.detail}</span>
         </label>)}
-        {supportsMod && <button className="btn btn-ghost btn-sm" disabled={busy}
+        {supportsMod && <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
           onClick={()=>onGrant({op:'mod-local-restore',appid:chosen?.appid})}>还原上次模组或配置修改</button>}
       </details>}
     </fieldset>
     <div className="assistant-line assistant-apply">
       <button className="btn btn-primary" data-testid="assistant-grant" disabled={busy || !allowed}
         onClick={()=>{if(target && allowed) onGrant({op:'grant',label,target,rights});}}>
-        <ShieldCheck size={16} aria-hidden/>授权客户端
+        <ShieldCheck size={16} aria-hidden/>{full || autoMod ? '核对免确认授权' : '授权客户端'}
       </button>
       <span className="assistant-muted">{rights.length ? '基础资料 + '+rights.length+' 项额外权限' : '仅基础资料'}</span>
     </div>

@@ -86,13 +86,19 @@ export class AssistantGrant {
   private accept(socket:Socket) {
     if (!this.live() || this.connected || ((this.direct || this.mod?.auto) && this.authorized)) { socket.destroy();return; }
     this.clients.add(socket);
-    socket.once('close',()=>{
-      this.clients.delete(socket);
+    // EOF can precede close. Release only this socket's authority so a late
+    // close cannot discard a replacement connection's proposals.
+    const release=()=>{
       if (this.authorized===socket) {
         this.discard();
         this.authorized = undefined;
         if (this.direct || this.mod?.auto) this.close();
       }
+    };
+    socket.once('end',release);
+    socket.once('close',()=>{
+      this.clients.delete(socket);
+      release();
     });
     socket.on('error',()=>socket.destroy());
     socket.setTimeout(5000,()=>socket.destroy());

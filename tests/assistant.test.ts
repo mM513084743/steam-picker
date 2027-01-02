@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { defaults } from '../src/core/batch';
 import { emptyGroup } from '../src/core/groups';
 import { ReadOnlySession } from '../src/core/readOnly';
+import { ModWorkspace } from '../src/main/assistant/factorio';
 import { AssistantGrant } from '../src/main/assistant/grant';
 import { ToolProtocol } from '../src/main/assistant/protocol';
 import { makeGame, ME } from './helpers';
@@ -144,6 +145,32 @@ async function open(client:Awaited<ReturnType<typeof connect>>) {
 }
 
 describe('local per-client transport',()=>{
+  it.each(['ordinary','full','autoMod'] as const)('releases %s on EOF before socket close',async mode=>{
+    const data={...fixture().data,games:[makeGame({appid:427520})]};
+    const root=fs.mkdtempSync(path.join(process.cwd(),'.test-eof-'));
+    const mods=path.join(root,'mods');
+    fs.mkdirSync(mods);
+    const grant=new AssistantGrant(data,mode==='ordinary'?[]:[mode],()=>true,vi.fn(),undefined,
+      mode==='autoMod'?new ModWorkspace('mod',mods,()=>true):undefined);
+    try {
+      await grant.start();
+      const atEnd=new Promise<boolean>(resolve=>grant['server'].once('connection',socket=>{
+        socket.once('end',()=>resolve(mode==='ordinary'?!grant['authorized']:grant.closed));
+      }));
+      const first=await connect(grant);
+      await open(first);
+      first.socket.end();
+      expect(await atEnd).toBe(true);
+      if(mode==='ordinary'){
+        const second=await connect(grant);
+        await open(second);
+        second.socket.end();
+        await second.done;
+      }else expect(()=>grant.config('test','test')).toThrow(/失效/);
+      await first.done;
+    } finally {grant.close();fs.rmSync(root,{recursive:true,force:true});}
+  });
+
   it('only accepts a fresh proof and drops stale connections synchronously when the profile is invalidated',async()=>{
     let active = true;
     const grant = new AssistantGrant(fixture().data,[],()=>active,vi.fn());
