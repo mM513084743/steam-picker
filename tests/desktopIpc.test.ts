@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SaveController } from '../src/main/saves/controller';
+import { ToolSession } from '../src/main/toolSession';
+import { LaunchGate } from '../src/main/assistant/launch';
+import { scanInstalledGames } from '../src/main/installScanner';
 import type { AppContext } from '../src/main/context';
 import type { FetchLike } from '../src/core/familyGateway';
 import { AppDatabase } from '../src/main/db';
@@ -21,6 +25,7 @@ import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
   copy:vi.fn(),
+  open:vi.fn(),
   backend:vi.fn(),
   partitions:vi.fn(),
   quit: vi.fn(),
@@ -35,6 +40,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   clipboard: {writeText: mock.copy},
+  shell:{openExternal:mock.open},
   dialog: mock.dialog,
   app: { userAgentFallback: '', quit:mock.quit, getAppPath:() => process.cwd(), getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
@@ -61,8 +67,9 @@ vi.mock('electron', () => ({
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
-  const promise = new Promise<T>(ok => { resolve = ok; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function call(channel: string, ...args: unknown[]) { return mock.handlers.get(channel)!(null, ...args); }
@@ -387,6 +394,43 @@ it('仅查没玩过的报价仍说明全库自有游戏中有多少时长未知'
   expect(JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!).ids).toEqual([{appid:100}]);
 });
 
+it('估值按实际分钟复核查询范围，修改上限只重算本地缓存并保留上次发送范围',async()=>{
+  profileId = db.importSnapshot(snapshot(ME,100,101,102,103),{source:'test'}).profileId;
+  db.raw().prepare("UPDATE games SET playtime_minutes=CASE appid WHEN 100 THEN 0 WHEN 101 THEN 149 WHEN 102 THEN 150 END, "+
+    "playtime_source=CASE WHEN appid=103 THEN 'unknown' ELSE 'api' END WHERE profile_id=?").run(profileId);
+  const event = mainEvent();
+  const run = (cmd:object) => mock.handlers.get(IPC.prices)!(event,profileId,{region:'CN',...cmd});
+  const query = {op:'query',source:'steam',scope:'untouched',ids:[100,101],belowHours:2.5};
+  for (const belowHours of [-1,NaN,null,Infinity,'2.5',0.001,1_000_001]) {
+    await expect(run({...query,belowHours})).rejects.toThrow(/时长/);
+    await expect(run({op:'read',belowHours})).rejects.toThrow(/时长/);
+  }
+  for (const ids of [[100],[100,102],[100,101,102],[100,101,103]]) await expect(run({...query,ids})).rejects.toThrow(/范围/);
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  fetchImpl.mockResolvedValueOnce(Response.json({response:{store_items:[100,101].map(appid=>
+    ({appid,success:1,visible:true,type:0,is_free:true}))}}));
+  const first = await run(query);
+  expect(first).toMatchObject({unknownTime:1,queriedBelowHours:2.5,untouched:{games:2,current:{count:2,missing:0}}});
+  expect(mock.dialog.showMessageBox.mock.calls[0][1].detail).toContain('低于 2.5 小时');
+  const sent = JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!);
+  expect(sent.ids).toEqual([{appid:100},{appid:101}]);
+  expect(JSON.stringify(sent)).not.toMatch(/belowHours|playtime|2\.5|149|150/i);
+  expect(await run({op:'read',belowHours:3})).toMatchObject({
+    queriedBelowHours:2.5,untouched:{games:3,current:{count:2,missing:1}},
+    rows:[{appid:100},{appid:101},{appid:102,current:null,low:null}],
+  });
+  expect(await run({op:'read'})).toMatchObject({queriedBelowHours:2.5,untouched:{games:1}});
+  expect(await run({op:'read',belowHours:2.5})).toEqual(first);
+  expect(mock.dialog.showMessageBox).toHaveBeenCalledOnce();
+  mock.dialog.showMessageBox.mockImplementationOnce(async()=>{
+    db.raw().prepare("UPDATE games SET playtime_minutes=150 WHERE profile_id=? AND appid=101").run(profileId);
+    return {response:1};
+  });
+  await expect(run(query)).rejects.toThrow(/变更/);
+  expect(fetchImpl).toHaveBeenCalledOnce();
+});
+
 it('本机清单和报价拒绝网络路径、文件流、多选和虚拟归档，不回显原生错误',async()=>{
   const event = mainEvent();
   const run = (filePaths:string[])=>{
@@ -407,7 +451,9 @@ it('本机清单和报价拒绝网络路径、文件流、多选和虚拟归档�
 
 it('本机报价只打开对话框选中的 JSON，不触发网络，取消不会丢失已有报价', async()=>{
   const event = mainEvent();
-  const run = (op:string) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN'});
+  const run = (op:string,belowHours?:number) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN',belowHours});
+  db.raw().prepare("UPDATE games SET playtime_minutes=CASE appid WHEN 100 THEN 149 ELSE 150 END, "+
+    "playtime_source='family' WHERE profile_id=?").run(profileId);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-local-price-'));
   try {
     const file = path.join(dir,'测试价格.json');
@@ -416,9 +462,15 @@ it('本机报价只打开对话框选中的 JSON，不触发网络，取消不�
       currency:'CNY',collectedAt:new Date().toISOString(),prices}));
     mock.dialog.showOpenDialog.mockResolvedValueOnce({canceled:false,filePaths:[file]})
       .mockResolvedValueOnce({canceled:true}).mockResolvedValue({canceled:false,filePaths:[file]});
-    const saved = await run('file');
-    expect(saved.owned).toMatchObject({games:2,current:{minor:700,count:1},low:{minor:110}});
-    expect(await run('file')).toEqual(saved);
+    const adjusted = await run('file',2.5);
+    expect(adjusted.owned).toMatchObject({games:2,current:{minor:700,count:1},low:{minor:110}});
+    expect(adjusted.untouched).toMatchObject({games:1,current:{minor:700,count:1},low:{minor:110}});
+    expect(adjusted.queriedBelowHours).toBeUndefined();
+    expect(await run('file',2.5)).toEqual(adjusted);
+    const saved = await run('read');
+    expect(saved.untouched.games).toBe(0);
+    expect(saved.owned).toEqual(adjusted.owned);
+    expect(await run('read',2.5)).toEqual(adjusted);
     fs.writeFileSync(file,'not-json');
     await expect(run('file')).rejects.toThrow(/^无法读取文件/);
     expect(await run('read')).toEqual(saved);
@@ -1053,7 +1105,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   const event = mainEvent();
   const invoke = mock.handlers.get(IPC.assistant)!;
   const run = (cmd:unknown)=>invoke(event,profileId,cmd);
-  const grant = {op:'grant',label:'本机测试',personal:false};
+  const grant = {op:'grant',label:'本机测试',target:'library',rights:[]};
   const blank = {clients:[],log:[]};
   expect(await run({op:'status'})).toEqual(blank);
   await expect(invoke({...event,senderFrame:{}},profileId,grant)).rejects.toThrow(/主窗口/);
@@ -1068,7 +1120,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   const changes = ()=>db.raw().prepare('SELECT total_changes()').pluck().get();
   const original = changes();
   const data = await run(grant);
-  expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',personal:false,
+  expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',target:'library',rights:[],
     connected:false,created:expect.any(Number),games:2}]);
   expect(mock.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({
     defaultId:0,cancelId:0,detail:expect.stringMatching(/外部 AI.*云端/),
@@ -1092,7 +1144,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   for (let i=0;i<4;i++) await run({...grant,label:'测试'+i});
   await expect(run(grant)).rejects.toThrow(/最多/);
   expect(await run({op:'disable'})).toEqual({...blank,message:expect.stringContaining('均已失效')});
-  await run({...grant,personal:true});
+  await run({...grant,target:'library',rights:['activity','groups','draw','installation']});
   await run({op:'disable'});
   expect(changes()).toBe(original);
 });
@@ -1100,7 +1152,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
 it('新主窗口不能继承旧助手授权，旧窗口迟到的关闭事件也不影响新授权',async()=>{
   const first = mainEvent();
   const run = (event:ReturnType<typeof mainEvent>,op:string)=>
-    mock.handlers.get(IPC.assistant)!(event,profileId,{op,personal:false,label:'测试'});
+    mock.handlers.get(IPC.assistant)!(event,profileId,{op,target:'library',rights:[],label:'测试'});
   mock.dialog.showMessageBox.mockResolvedValue({response:1});
   await run(first,'grant');
   const second = mainEvent();
@@ -1116,7 +1168,7 @@ it('新主窗口不能继承旧助手授权，旧窗口迟到的关闭事件也�
 it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{
   const event = mainEvent();
   const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
-  const grant = {op:'grant',personal:true,label:'测试'};
+  const grant = {op:'grant',target:'library',rights:['activity','groups','draw','installation'],label:'测试'};
   const empty = {clients:[],log:[]};
   const approve = deferred<{response:number}>();
   mock.dialog.showMessageBox.mockReturnValueOnce(approve.promise).mockResolvedValue({response:1});
@@ -1144,3 +1196,133 @@ it('助手授权期间换档再切回、撤销或重载，不能迟到授权或�
     expect(mock.copy).not.toHaveBeenCalled();
   }
 });
+
+it('AI 授权明确校验单款范围和权限，拒绝旧授权、越界、缺扫描和全库限定功能',async()=>{
+  const event = mainEvent();
+  const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
+  const single = {op:'grant',label:'单款',target:100,rights:['activity']};
+  const bulk = vi.spyOn(db,'getLibrary');
+  const limited = vi.spyOn(db,'getGamesById');
+  for (const cmd of [{op:'grant',label:'旧版',personal:true},{...single,target:undefined},
+    ...[-1,0,480,'100',1.2,2**32,999].map(target=>({...single,target})),
+    ...[null,['groups'],['draw'],['install'],['activity','activity'],['launch'],['shell'],['launch',null]]
+      .map(rights=>({...single,rights}))]) await expect(run(cmd)).rejects.toThrow();
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  try {
+    const state = await run(single);
+    expect(state.clients).toMatchObject([{label:'单款',games:1,target:100,rights:['activity']}]);
+    const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
+    expect(bulk).not.toHaveBeenCalled();
+    expect(limited).toHaveBeenLastCalledWith(profileId,[100]);
+    expect(dialog.detail).toContain('AppID 100');
+    expect(dialog.detail).toContain('游玩与归属');
+    expect(dialog.detail).not.toMatch(/安装与磁盘|请求启动|试抽|7656119/);
+  } finally { await run({op:'disable'}); }
+});
+
+it('备份确认期间重建同一档案，旧确认失效，等待旧窗口关闭才释放游戏操作锁', async()=>{
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'sp-save-lock-'));
+  try {
+    const dir = path.join(root,'fixture-game');
+    const userData = path.join(root,'fixture-data');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(userData);
+    const file = path.join(dir,'one.sav');
+    fs.writeFileSync(file,'original');
+    const tools = new ToolSession(ctx);
+    const opened = deferred<void>();
+    const answer = deferred<boolean>();
+    const create = () => new SaveController({
+      db,userData,deviceId:'test',broad:[root],protected:[],steamRoot:()=>null,
+      choose:async()=>dir, state:()=> 'stopped',reveal:vi.fn(),
+      confirm:()=>{ opened.resolve(); return answer.promise; },
+    });
+    let saves = create();
+    tools.onReset(()=>{ saves = create(); });
+    const run = (cmd:unknown)=>tools.withGameLock(()=>saves.run(profileId,cmd));
+    await run({op:'pick',appid:100});
+    const {ticket} = await run({op:'scan',scope:'all'});
+    const pending = run({op:'backup',ticket});
+    await opened.promise;
+    expect(tools.gameBusy).toBe(true);
+    expect(db.importSnapshot(snapshot(ME,100,101),{source:'test'}).profileId).toBe(profileId);
+    await expect(run({op:'list'})).rejects.toThrow(/存档或启动/);
+    answer.resolve(true);
+    await expect(pending).rejects.toThrow(/切换/);
+    expect(tools.gameBusy).toBe(false);
+    expect((await run({op:'list'})).rows).toEqual([]);
+    expect(fs.readFileSync(file,'utf8')).toBe('original');
+    expect(fs.readdirSync(userData,{recursive:true,encoding:'utf8'}).filter(f=>f.endsWith('.zip'))).toEqual([]);
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
+
+it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','timeout','timeout-error','dialog-error','error'] as const)(
+  'AI 启动仅允许当前授权、当前档案、完整安装的一款游戏，一次确认一次交给 Steam · %s',async scenario=>{
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-launch-'));
+    const ac = new AbortController();
+    try {
+      fs.mkdirSync(path.join(dir,'steamapps'));
+      const manifest = path.join(dir,'steamapps','appmanifest_100.acf');
+      fs.writeFileSync(manifest,'"AppState" { "appid" "100" "StateFlags" "4" "SizeOnDisk" "12345" }');
+      db.storeInstallScan(scanInstalledGames({steamRootOverride:dir}));
+      const event = mainEvent();
+      const tools = new ToolSession(ctx);
+      const gate = new LaunchGate(db,tools);
+      const win = ctx.getMainWindow()!;
+      const action = gate.forClient({win,label:'桌面助手',profile:profileId,allowed:new Set([100])});
+      const other = gate.forClient({win,label:'其他',profile:profileId,allowed:new Set([100])});
+      let current = true;
+      const send = (id=100)=>action(id,ac.signal,()=>current);
+      for (const id of [0,101,480,100.5,2**32]) expect((await send(id)).status).toBe('denied');
+      await tools.withGameLock(async()=>expect((await send()).status).toBe('denied'));
+      expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+      const pending = deferred<{response:number}>();
+      mock.dialog.showMessageBox.mockReturnValueOnce(pending.promise);
+      const expiry = new AbortController();
+      const timeout = vi.spyOn(AbortSignal,'timeout').mockReturnValueOnce(expiry.signal);
+      const request = send();
+      timeout.mockRestore();
+      expect(mock.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+      const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
+      expect(dialog).toMatchObject({buttons:['取消','启动游戏'],defaultId:0,cancelId:0});
+      expect(dialog.message).toContain('桌面助手');
+      expect(dialog.detail).toMatch(/游戏原名.*\nAppID：100.*\n.*\n.*游玩时间/);
+      expect(dialog.detail).not.toContain(dir);
+      expect((await other(100,ac.signal,()=>true)).status).toBe('denied');
+      await expect(tools.withGameLock(async()=>true)).rejects.toThrow(/启动/);
+      if (scenario==='client') ac.abort();
+      if (scenario==='revoke') current = false;
+      if (scenario==='uninstall') fs.unlinkSync(manifest);
+      if (scenario==='rescan') db.clearInstallState();
+      if (scenario==='profile') db.importSnapshot(snapshot(OTHER,100),{source:'test'});
+      if (scenario==='timeout' || scenario==='timeout-error') expiry.abort();
+      if (scenario==='error') mock.open.mockRejectedValueOnce(Error('fixture'));
+      if (scenario==='timeout-error' || scenario==='dialog-error') pending.reject(Error('fixture'));
+      else pending.resolve({response:scenario==='cancel' ? 0 : 1});
+      if (scenario==='error' || scenario==='dialog-error') await expect(request).rejects.toThrow('fixture');
+      else {
+        const result = await request;
+        expect(result.status==='ok').toBe(scenario==='accepted');
+        if (scenario==='timeout' || scenario==='timeout-error') {
+          expect(result.status).toBe('cancelled');
+          expect(result.message).toContain('请勿自动重试');
+        }
+        if (scenario==='accepted') expect(result.message).toContain('无法确认');
+      }
+      expect(mock.open).toHaveBeenCalledTimes(scenario==='accepted' || scenario==='error' ? 1 : 0);
+      if (mock.open.mock.calls.length) expect(mock.open.mock.calls[0]).toEqual(['steam://rungameid/100']);
+      expect(tools.gameBusy).toBe(false);
+      if (scenario==='accepted') {
+        mock.dialog.showMessageBox.mockResolvedValue({response:0});
+        for (let i=0;i<2;i++) expect((await send()).status).toBe('cancelled');
+        expect((await other(100,ac.signal,()=>true)).status).toBe('denied');
+        expect(mock.dialog.showMessageBox).toHaveBeenCalledTimes(3);
+        expect(mock.open).toHaveBeenCalledOnce();
+      }
+      event.sender.emit('destroyed');
+    } finally {
+      ac.abort();
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
+  });

@@ -108,12 +108,22 @@ export async function copyText(text: string): Promise<boolean> {
     ta.style.position = 'fixed';
     ta.style.top = '-1000px';
     ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, text.length);
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
+    // A modal dialog makes fields in the rest of the document inert.
+    const previous = document.activeElement;
+    const parent = previous?.closest('dialog:modal') ?? document.body;
+    ta.tabIndex = -1;
+    parent.appendChild(ta);
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      return document.activeElement === ta && document.execCommand('copy');
+    } finally {
+      const restore = document.activeElement === ta;
+      ta.value = '';
+      ta.remove();
+      if (restore && previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    }
   } catch {
     return false;
   }

@@ -1,6 +1,7 @@
+import type { OnlinePriceSource, PriceProgress } from '../shared/value';
 import { setTimeout as delay } from 'node:timers/promises';
 import { withRequestDeadline } from './requestDeadline';
-import { gameId, money, owned, pricePlan, regions, type Deal, type Feed, type Money, type PriceV3, type Region } from '../core/value';
+import { gameId, money, owned, pricePlan, regions, type Deal, type Feed, type Money, type StoreLow, type PriceV3, type Region } from '../core/value';
 import type { GameView } from '../shared/types';
 import type { FetchLike } from '../core/familyGateway';
 
@@ -102,14 +103,35 @@ function itadMoney(value:unknown,currency:string) {
   const minor = money(value as Money,currency);
   return minor != null && minor <= 1_000_000_000 ? amount(minor,currency) : null;
 }
-function quote(data:Dict, id:string, currency:string, now:number):PriceV3 {
-  const low = record(data.historyLow) ? itadMoney(data.historyLow.all,currency) : null;
+function steamOffer(item:unknown):item is Dict {
+  return record(item) && record(item.shop) && item.shop.id===61;
+}
+
+// The historical date belongs to the offer, not to the cache expiry clock.
+// Accept an unambiguous Steam row only. Never keep tracking URLs or raw text.
+function steamLow(row:Dict,currency:string,now:number):StoreLow|null {
+  if (!Array.isArray(row.lows)) return null;
+  const matches = row.lows.filter(steamOffer);
+  if (matches.length!==1) return null;
+  const {timestamp,price} = matches[0];
+  const value = itadMoney(price,currency);
+  if (!value || typeof timestamp!=='string' ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(timestamp)) return null;
+  const at = Date.parse(timestamp);
+  const day = timestamp.slice(0,10);
+  const date = Date.parse(day+'T00:00:00Z');
+  if (!(at>=0 && at<=now) || !Number.isFinite(date) || new Date(date).toISOString().slice(0,10)!==day) return null;
+  return {price:value,at};
+}
+
+function quote(data:Dict, id:string, currency:string, now:number, steamOnly:boolean):PriceV3 {
+  const low = !steamOnly && record(data.historyLow) ? itadMoney(data.historyLow.all,currency) : null;
   // Keep no vendor links, tracking data, voucher strings or arbitrary response fields.
   // Retain the best verified quote at collection time, not an unbounded
   // list of listings. Once that offer expires a new query is needed.
   let best: Deal | undefined;
   if (Array.isArray(data.deals)) for (const item of data.deals) {
-    if (!record(item) || item.voucher != null || (item.expiry !== null &&
+    if (!record(item) || (steamOnly && !steamOffer(item)) || item.voucher != null || (item.expiry !== null &&
         (typeof item.expiry !== 'string' || !(Date.parse(item.expiry)>now))) ||
         typeof item.timestamp !== 'string' || !(Date.parse(item.timestamp)<=now)) continue;
     const price = itadMoney(item.price,currency);
@@ -149,9 +171,9 @@ export async function limitedJson(response:Response,limit:number,signal?:AbortSi
 }
 
 type Query = {
-  games:GameView[]; region:Region; source:'steam'|'itad'; key?:string;
+  games:GameView[]; region:Region; source:OnlinePriceSource; key?:string;
   signal:AbortSignal; check:()=>void;
-  progress:(stage:'lookup'|'prices',current:number,total:number)=>void;
+  progress:(stage:PriceProgress['stage'],current:number,total:number)=>void;
 };
 
 function retryMs(header:string|null) {
@@ -167,12 +189,14 @@ export class PriceSourceClient {
 
   async query({ games,region,source,key,signal,check,progress }:Query) {
     games = owned(games);
-    if ((source !== 'steam' && source !== 'itad') || !validRegion(region) || !games.length || games.length > maxGames) throw Error('请选择有效的报价范围');
-    if (source === 'itad' && (typeof key !== 'string' || !/^[!-~]{1,512}$/.test(key)))
+    if ((source !== 'steam' && source !== 'itad' && source !== 'itad-steam') || !validRegion(region) || !games.length || games.length > maxGames) throw Error('请选择有效的报价范围');
+    const service = source==='steam' ? 'steam' : 'itad';
+    if (service === 'itad' && (typeof key !== 'string' || !/^[!-~]{1,512}$/.test(key)))
       throw Error('请填写已获授权的 IsThereAnyDeal 密钥');
-    if (Date.now() < this.pause[source]) throw Error('报价服务已暂停，请稍后再试');
+    const pauseText = ()=> '已暂停查询，请等 '+Math.max(1,Math.ceil((this.pause[service]-Date.now())/1000))+' 秒再试。';
+    if (Date.now() < this.pause[service]) throw Error(pauseText());
     const guard = () => { if (signal.aborted) throw Error(priceStopped); check(); };
-    const fetchJson = async (url:string,body?:string[]) => {
+    const fetchJson = async (url:string,body?:string[],stage:PriceProgress['stage']='prices') => {
       guard();
       const wait = this.next-Date.now();
       if (wait > 0) await delay(wait,undefined,{signal}).catch(guard);
@@ -193,11 +217,20 @@ export class PriceSourceClient {
           guard();
           if (!response.ok) {
             void response.body?.cancel().catch(()=>{});
+            const part = stage==='lookup' ? '游戏编号匹配' : stage==='storelow' ? 'Steam 历史低价' : '报价';
+            const title = (service==='itad' ? 'IsThereAnyDeal ' : 'Steam 商店')+part;
             if (response.status === 403 || response.status === 429) {
-              this.pause[source] = Date.now()+retryMs(response.headers.get('retry-after'));
-              throw Error(response.status === 429 ? '请求过于频繁，已暂停查询' : '服务拒绝访问，已暂停查询');
+              this.pause[service] = Date.now()+retryMs(response.headers.get('retry-after'));
+              if (response.status === 429) throw Error(title+'请求过于频繁（429）。'+pauseText());
+              // Only report the response class. Never display provider text,
+              // request headers or a reflected key in the UI or diagnostics.
+              const hint = response.headers.get('content-type')?.toLowerCase().includes('text/html')
+                ? '收到网页响应，请检查网络或代理。'
+                : service==='itad' ? '请核对应用 API Key 和接口权限。' : '';
+              throw Error(title+'请求被拒绝（403）。'+hint+pauseText());
             }
-            throw Error(response.status === 401 ? '密钥无效或未获此接口授权' : '未能取得报价，请稍后再试');
+            throw Error(response.status === 401 && service==='itad'
+              ? title+'未通过验证（401），请检查应用 API Key 和接口权限。' : '未能取得报价，请稍后再试');
           }
           try { return await limitedJson(response,8*1024*1024,requestSignal); }
           catch { throw Error('未能读取完整报价，原有数据未变'); }
@@ -230,20 +263,39 @@ export class PriceSourceClient {
       const plan = pricePlan(games,feed);
       for (const [i,req] of plan.lookup.entries()) {
         progress('lookup',i,plan.lookup.length);
-        const json = await fetchJson(api+req.path,req.body);
+        const json = await fetchJson(api+req.path,req.body,'lookup');
         if (!record(json)) throw Error('游戏编号响应无效');
         for (const shop of req.body) feed.lookup[shop] = gameId(json[shop]);
       }
       const prices = pricePlan(games,feed).prices;
+      const steamOnly = source==='itad-steam';
+      const currency = regions[region];
       for (const [i,req] of prices.entries()) {
-        progress('prices',i,prices.length);
-        const json = await fetchJson(api+req.path,req.body);
-        if (!Array.isArray(json) || json.length > req.body.length) throw Error('价格服务响应无效');
         const selected = new Set(req.body);
-        for (const row of json) {
-          if (!record(row)) continue;
-          const id = gameId(row.id);
-          if (id && selected.has(id)) feed.prices.push(quote(row,id,regions[region],Date.now()));
+        const batch = async (path:string,stage:'prices'|'storelow')=>{
+          progress(stage,i,prices.length);
+          const json = await fetchJson(api+path,req.body,stage);
+          if (!Array.isArray(json) || json.length>req.body.length) throw Error('价格服务响应无效');
+          const rows = new Map<string,Dict|null>();
+          for (const row of json) {
+            if (!record(row)) continue;
+            const id = gameId(row.id);
+            if (id && selected.has(id)) rows.set(id,rows.has(id) ? null : row);
+          }
+          return rows;
+        };
+        const lows = steamOnly ? await batch('/games/storelow/v2?country='+region+'&shops=61','storelow') : undefined;
+        const offers = await batch(req.path+(steamOnly ? '&shops=61' : ''),'prices');
+        for (const id of selected) {
+          const offer = offers.get(id), history = lows?.get(id);
+          if (offer===null || history===null) {
+            feed.prices.push({id,historyLow:{all:null},deals:[],ambiguous:true});
+            continue;
+          }
+          if (!offer && !history) continue;
+          const entry = quote(offer ?? {},id,currency,Date.now(),steamOnly);
+          if (steamOnly) entry.steamLow = history ? steamLow(history,currency,Date.now()) : null;
+          feed.prices.push(entry);
         }
       }
     }

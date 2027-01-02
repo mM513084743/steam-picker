@@ -8,6 +8,19 @@ export class ToolSession {
   private sender?: WebContents;
   private frame?: WebFrameMain;
   private generation = 0;
+  private handlingGame = false;
+
+  get gameBusy() { return this.handlingGame; }
+
+  // A profile reset revokes the authorizations, but does not release this
+  // lock until pending dialog / save I/O has actually stopped.
+  async withGameLock<T>(work:()=>Promise<T>):Promise<T> {
+    if (this.handlingGame) throw Error('正在处理存档或启动请求，请稍候');
+    this.handlingGame = true;
+    try { return await work(); }
+    finally { this.handlingGame = false; }
+  }
+
   private readonly cleanup: Array<() => void> = [];
 
   constructor(private readonly ctx: AppContext) {

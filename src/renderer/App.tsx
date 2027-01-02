@@ -123,6 +123,7 @@ export default function App() {
       const token = ++request.current;
       const b = await api.deleteProfile(profileId);
       try { localStorage.removeItem('library.overview.' + profileId); } catch {}
+      try { localStorage.removeItem('valuation.belowHours.' + profileId); } catch {}
       const lib = await api.getLibrary();
       if (token !== request.current || b.activeProfile?.id !== lib?.profile.id) return;
       setBoot(b);

@@ -149,3 +149,68 @@ it('取消或档案切换后不再发下一批',async()=>{
     expect(fetch).toHaveBeenCalledTimes(1);
   }
 });
+
+const itadGames = ['cabeeeee-0011-1234-1234-000000000220','cabeeeee-0011-1234-1234-000000000330'];
+const lookup = {'app/220':itadGames[0],'app/330':itadGames[1]};
+const stamp = '2025-02-06T19:21:30+01:00';
+const steamOffer = {price:{amount:3.45,amountInt:345,currency},timestamp:stamp,shop:{id:61},expiry:null};
+const otherOffer = {...steamOffer,shop:{id:13},price:{amount:1,amountInt:100,currency}};
+const steamQuery = {...opts,source:'itad-steam' as const,key};
+
+it('仅 Steam 查单店史低和日期，现价与史低按 UUID 合并，绝不混用其他商店或跨店最低价',async()=>{
+  const fetch = vi.fn<FetchLike>()
+    .mockResolvedValueOnce(Response.json(lookup))
+    .mockResolvedValueOnce(Response.json([
+      {id:itadGames[1],lows:[otherOffer]},
+      {id:itadGames[0],lows:[otherOffer,{...steamOffer,url:key}]},
+    ]))
+    .mockResolvedValueOnce(Response.json(itadGames.map((id,i)=>({
+      id,historyLow:{all:otherOffer.price},deals:[otherOffer,...(i ? [] : [steamOffer])],
+    }))));
+  const feed = await new PriceSourceClient(fetch,0).query(steamQuery);
+  expect(fetch.mock.calls.map(([url,init])=>{
+    expect(init).toMatchObject({method:'POST',headers:{'ITAD-API-Key':key},credentials:'omit',redirect:'error'});
+    expect(String(init?.body)).not.toContain(key);
+    return url;
+  })).toEqual([api+'/lookup/id/shop/61/v1',api+'/games/storelow/v2?country=CN&shops=61',
+    api+'/games/prices/v3?country=CN&vouchers=false&shops=61']);
+  expect(JSON.stringify(feed)).not.toContain(key);
+  const report = estimate(opts.games,feed,'CN',Date.now());
+  expect(report.rows[0]).toMatchObject({current:345,low:345,lowAt:Date.parse(stamp)});
+  expect(report.rows[1]).toMatchObject({current:null,low:null});
+  expect(report.owned.low).toEqual({count:1,minor:345,missing:1});
+  expect(estimate(opts.games,feed,'CN',feed.collectedMs+31*86400000).rows[0].lowAt).toBeUndefined();
+});
+it('仅 Steam 支持缺现价的史低、零价和无报价。错币、伪造时间、重复商店和冲突编号均不采信',async()=>{
+  const free = {...steamOffer,price:{amount:0,amountInt:0,currency}};
+  for (const bad of [
+    [steamOffer,steamOffer],[{...steamOffer,price:{...steamOffer.price,currency:'USD'}}],
+    [{...steamOffer,timestamp:'2025-02-30T00:00:00Z'}],[{...steamOffer,timestamp:'2222-01-01T00:00:00Z'}],
+    [{...steamOffer,shop:{id:'61'}}],[],[null],
+  ]) {
+    const fetch = vi.fn<FetchLike>()
+      .mockResolvedValueOnce(Response.json(lookup))
+      .mockResolvedValueOnce(Response.json([{id:itadGames[0],lows:bad},{id:itadGames[1],lows:[free]}]))
+      .mockResolvedValueOnce(Response.json([]));
+    const feed = await new PriceSourceClient(fetch,0).query(steamQuery);
+    expect(estimate(opts.games,feed,'CN',Date.now()).owned.low).toEqual({count:1,minor:0,missing:1});
+  }
+  const conflict = vi.fn<FetchLike>()
+    .mockResolvedValueOnce(Response.json(lookup))
+    .mockResolvedValueOnce(Response.json(Array(2).fill({id:itadGames[0],lows:[free]})))
+    .mockResolvedValueOnce(Response.json([]));
+  const feed = await new PriceSourceClient(conflict,0).query(steamQuery);
+  expect(estimate(opts.games,feed,'CN',Date.now()).rows[0]).toMatchObject({ambiguous:true,low:null});
+});
+it.each([403,429])('ITAD 两个入口共用退避，%i 指明被拒绝的步骤和等待，不回显服务端正文',async status=>{
+  const fetch = vi.fn<FetchLike>().mockResolvedValueOnce(Response.json(lookup)).mockResolvedValueOnce(
+    new Response(key,{status,headers:{'Retry-After':'90','Content-Type':'application/json'}}));
+  const client = new PriceSourceClient(fetch,0);
+  const message = await client.query(steamQuery).then(()=>'',e=>e.message);
+  expect(message).toContain('Steam 历史低价');
+  expect(message).toContain(String(status));
+  expect(message).toMatch(/90 秒/);
+  expect(message).not.toContain(key);
+  await expect(client.query({...steamQuery,source:'itad'})).rejects.toThrow(/暂停/);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

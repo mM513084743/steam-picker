@@ -17,6 +17,7 @@ npm run verify
 - verify 顺序检查文档链接、包和锁文件版本、更新日志及下载地址、类型、单元测试、构建和 Electron 合成档案。可单独运行 `npm run docs:check`，构建后可重跑 `npm run test:desktop`、`npm run test:minimal`、`npm run test:picker` 和 [`npm run test:diagnostics`](contracts/diagnostics.md#回归)。打包时也在实际目录版复测预览、取消、另存、重启、清空与问号说明。跨端核对和独立脚本导出见[工程验收](ENGINEERING.md#日常怎么验收)。
 - [桌面脚本](../scripts/picker-smoke.mjs)使用独立临时用户目录。分组、音效和布局专项可按需设置 `$env:PICKER_GROUPS='1'`、`$env:PICKER_AUDIO='1'` 或 `$env:PICKER_LAYOUT='1'`。额外的隐藏窗口、掌机尺寸与开包内存复测命令见[核心专项](CORE_LAB.md)。常规 CI 不上传个人库、不使用真实 Steam 登录或个人快照。
 - [v0.6.0 跨版验收](versions/v0.6.0.md#复测旧版升级)用 `npm run test:upgrade` 从实际 v0.5.9 源码创建合成档案，构建后可加 `-- --desktop` 验证窗口、重启与批次日历。涉及日课或回顾时用 `npm run test:upgrade -- --journal --desktop` 加测 [v0.6.0 读写与跨时区恢复](ENGINEERING.md#c044-开发版联验)。基础验证需要本地提交 `648c25e`，`--journal` 还需要 `1f790f2`，常规浅检出的 `verify` 不包含它们。安装器升级仍需在隔离的 Windows 环境实测。
+- 从 v0.6.1 验证工具箱数据时运行 `npm run test:upgrade -- --journal --toolbox`。额外需要本地提交 `194c980`。新增选项只用合成库，检查同款游戏的跨档案云标记、单档案小队、备份恢复与旧版编辑后的再次读取。`--desktop` 仍使用原有桌面测试档案。数据库演练不涵盖安装器和真实游戏文件，见 [C065](versions/v0.7.0.md#c065-工程核验)。
 - 功能分支向 develop 提 PR，发布前由 develop 向 main 提 PR。检查名为 Windows verification。变更涉及跨端接口时使用[协作步骤](TEAM.md)。
 
 ## 2. 准备版本与本地验证
@@ -26,6 +27,11 @@ npm run verify
 3. 两个安装载荷均需核对程序、app.asar、许可、第三方声明和附带源码包。目录版再用合成档案分别验证完整模式和极简模式，启动和重启都核对实际程序路径、打包状态、版本及临时数据目录。通过后 deliver 目录中只有安装版、便携版和 SHA256SUMS.txt。勿上传整个工作目录。
 4. 在目标 Windows 环境分别体验安装、升级、便携启动、SQLite、主题和音效。目录版测试不能证明安装及升级路径已验证。两种包默认共用个人数据，使用隔离的测试账号。
 5. 准备流程不会推送标签或公开发布。试打包时不要覆盖已有版本。
+
+### 第三方服务与随包许可
+
+- 确认本版实际启用的服务、授权范围、必要的署名及发送字段。核对新应用注册、接口状态、限流与取消。仅凭模拟响应或一次公开调用，不能确认可对外提供服务。v0.7.0 见[报价服务复核](versions/v0.7.0.md#第三方服务和未决项)。
+- `npm test -- tests/releaseNotices.test.ts` 检查已列出的程序包版本和上游许可原文，已纳入常规单测。增加依赖时也要更新测试清单。候选包另查 `resources/app.asar` 内的 `resources/save-archive-LICENSE.txt`、拼音、历法及主题许可，核实应用目录内的第三方声明与 StdUtils 对应源码。源码测试通过不能替代成品验收。
 
 ### 本地候选版
 

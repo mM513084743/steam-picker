@@ -1,0 +1,18 @@
+.tool-project-note,
+.tool-projects,
+.tool-projects p { margin: 0; }
+.tool-project-note,
+.tool-project-caution { color: var(--text-2); font-size: 13px; }
+.tool-projects { padding: 0; list-style: none; }
+.tool-projects li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px;
+}
+.tool-projects li + li { border-top: 1px solid var(--line); }
+.tool-projects li:last-child { padding-bottom: 0; }
+.tool-projects h4 { margin: 0 0 4px; font-size: 15px; }
+.tool-projects a { flex: none; min-width: 96px; }
+.tool-projects a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

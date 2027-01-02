@@ -1,6 +1,7 @@
 import { CloudBadge } from '../components/CloudSupport';
 import { cloudInfo } from '../../core/cloud';
 import { isGameLike } from '../../core/picker';
+import { ToolboxHeader } from './tools/ToolboxHeader';
 import type { ToolNavigation } from './tools/useToolNavigation';
 import { ExplorationReport } from './ExplorationReport';
 import type { ExplorationSlice } from '../../core/exploration';
@@ -109,18 +110,20 @@ export function LibraryPage({
   onManageGroups: (id?:number) => void;
   onDraw: (draw: LibraryDraw) => void;
   suspended: boolean;
-  tools: ToolNavigation;
+  tools?: ToolNavigation;
 }) {
   const profile = library.profile.id;
   const modeKey = 'library.overview.' + profile;
+  // The two sidebar pages share the library session so filters survive a
+  // round trip. A legacy 'tools' value must never redirect a library visit.
   const [tab, setTab] = useState<LibraryTab>(() => {
     try {
       const saved = localStorage.getItem(modeKey);
-      return saved === '1' ? 'overview' : saved === 'explore' || saved === 'tools' ? saved : 'list';
+      return saved === '1' ? 'overview' : saved === 'explore' ? saved : 'list';
     } catch { return 'list'; }
   });
-  const overview = tab === 'overview';
-  const listing = tab === 'list';
+  const overview = !tools && tab === 'overview';
+  const listing = !tools && tab === 'list';
   function changeMode(value: LibraryTab) {
     setTab(value);
     try { localStorage.setItem(modeKey, value === 'overview' ? '1' : value === 'list' ? '0' : value); } catch {}
@@ -149,7 +152,7 @@ export function LibraryPage({
     const timer = window.setInterval(tick,60000);
     return () => { live = false; window.clearInterval(timer); };
   }, [profile, suspended, refreshKey]);
-  const groups = useLibraryGroups(library, undefined, suspended);
+  const groups = useLibraryGroups(library, undefined, suspended || !!tools);
   const subset = selection?.group === groups.selected ? selection : null;
   useEffect(() => {
     if (selection && selection.group !== groups.selected) selectSlice(null);
@@ -158,12 +161,12 @@ export function LibraryPage({
   // Wait for React to commit the enabled button or its fallback before restoring focus.
   useLayoutEffect(() => {
     const target = focus.current;
-    if (suspended || !target || (!pick && !error) || (!scopeReady && !groups.failed)) return;
+    if (suspended || !target || (!pick && !error) || (!tools && !scopeReady && !groups.failed)) return;
     const next = target.isConnected && !target.matches(':disabled') ? target :
-      document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]');
+      document.querySelector<HTMLElement>(tools ? '.tool-switch-item[aria-pressed=true]' : '.lo-tab[aria-pressed=true]');
     next?.focus({preventScroll:true});
     focus.current = null;
-  }, [suspended, pick, error, scopeReady, groups.failed]);
+  }, [suspended, pick, error, scopeReady, groups.failed, tools]);
   const stats = library.stats;
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -291,7 +294,7 @@ export function LibraryPage({
     if (!summary.drawable || suspended) return;
     focus.current = document.activeElement as HTMLElement;
     setPick(null);
-    onDraw({profile, ids:drawGames.map(g=>g.appid), immersive,
+    onDraw({returnTo:'library', profile, ids:drawGames.map(g=>g.appid), immersive,
       label: overview ? treasureLabel : subset?.title || metricName || groups.active?.name || '游戏库筛选'});
   };
 
@@ -343,7 +346,7 @@ export function LibraryPage({
     if (drawNow) {
       if (!pick || !drawSummary(slice.games, pick, now).drawable) return;
       setPick(null);
-      onDraw({ profile, ids, immersive: false, label: slice.title });
+      onDraw({ returnTo:'library', profile, ids, immersive: false, label: slice.title });
     } else {
       clear();
       setSortBy('name');
@@ -357,22 +360,20 @@ export function LibraryPage({
     && filters.every(key=>Object.hasOwn(ruleNames,key));
 
   return (
-    <div className={'library-page' + (suspended ? ' library-suspended' : '')} aria-hidden={suspended} data-testid="library-page">
-      <header className="page-head library-head">
+    <div className={'library-page' + (suspended ? ' library-suspended' : '')} aria-hidden={suspended} data-testid={tools ? 'tools-page' : 'library-page'}>
+      {tools ? <ToolboxHeader /> : <header className="page-head library-head">
         <h1><LibraryBig size={24} className="text-blue" /> 游戏库</h1>
-        {!listing && tab !== 'tools' && <div className="overview-scope">统计范围 {groups.selector}</div>}
-        <LibraryTabs active={tab} onChange={next => {
-          if (next !== tab) tools.leave(() => changeMode(next));
-        }} />
-      </header>
-      {tab === 'tools' ? (
+        {!listing && <div className="overview-scope">统计范围 {groups.selector}</div>}
+        <LibraryTabs active={tab} onChange={changeMode} />
+      </header>}
+      {tools ? (
         <Suspense fallback={<div className="xp-state" role="status">正在打开工具箱…</div>}>
           <LibraryTools key={profile} tools={tools} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
             onDraw={(games,immersive,label)=>{
               if (suspended || !pick || !drawSummary(games,pick,now).drawable) return;
               focus.current = document.activeElement as HTMLElement;
               setPick(null);
-              onDraw({profile,ids:games.map(g=>g.appid),immersive,label});
+              onDraw({returnTo:'tools',profile,ids:games.map(g=>g.appid),immersive,label});
             }} />
         </Suspense>
       ) : tab === 'explore' ? (

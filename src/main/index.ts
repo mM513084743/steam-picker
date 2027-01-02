@@ -86,6 +86,7 @@ function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: app.isPackaged ? [] : ['--picker-development-prices'],
       spellcheck: false,
       webSecurity: true,
       // A hidden native window can be throttled to ~3 fps on Windows even

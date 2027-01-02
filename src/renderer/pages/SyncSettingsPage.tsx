@@ -1,4 +1,3 @@
-import { AssistantPanel } from '../components/AssistantPanel';
 import { DiagnosticButton } from '../components/DiagnosticReport';
 import { diagnosticLimit } from '../../shared/diagnostics';
 import { BrowserLibrary } from '../components/BrowserLibrary';
@@ -1942,14 +1941,6 @@ export function SyncSettingsPage({
           <>
             <NetworkProxyPanel boot={boot} onChanged={onChanged} />
             <SettingsPanel boot={boot} onChanged={onChanged} />
-            <Section id="assistant" icon={<ShieldCheck size={18} />} title="本机只读助手（MCP）"
-              subtitle={<>
-                <p>给每个可信客户端单独授权，再复制配置，粘贴到该客户端本机的 MCP 服务器设置中。请勿发给聊天机器人。请保持抽选器开启。</p>
-                <p>同一配置只能同时连接一个程序。称呼方便本人识别，不验证软件身份。任何持有配置的程序都可以使用该权限。要更新快照，请撤销后重新授权。</p>
-              </>}>
-              {boot.activeProfileId ? <AssistantPanel key={boot.activeProfileId} profile={boot.activeProfileId}/> :
-                <p className="muted small">已关闭。添加游戏库后可按档案授权。</p>}
-            </Section>
             <Section
               id="scripts"
               icon={<FileCode2 size={18} />}

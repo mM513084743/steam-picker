@@ -206,6 +206,16 @@ try {
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
+  if (env.PICKER_OVERVIEW_ONLY) {
+    await w.getByTestId('nav-tools').press('Enter');
+    await w.getByRole('heading',{name:'工具箱'}).waitFor();
+    assert.equal(await w.getByTestId('library-tools').count(),0);
+    await w.getByRole('button',{name:'推荐插件'}).waitFor();
+    await w.waitForFunction(()=>!document.getAnimations().some(a=>a instanceof CSSTransition && a.effect.target.closest('.sidebar')));
+    await shot('tools-empty');
+    await w.getByRole('button',{name:'去导入游戏库'}).click();
+    await w.getByTestId('onboarding').waitFor();
+  }
   await checkFallbackScripts();
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
@@ -1007,8 +1017,16 @@ async function checkOverview() {
   await w.reload();
   const test = key => w.getByTestId(key);
   await test('picker-page').waitFor();
+  await w.evaluate(async()=>{
+    const profile = (await window.steamPicker.getBootstrap()).activeProfile.id;
+    localStorage.setItem('library.overview.'+profile,'tools');
+  });
   await test('nav-library').click();
   await test('library-search').fill('看火人');
+  assert.equal(await test('library-mode-tabs').getByRole('button').count(),3);
+  assert.equal(await test('library-tab-tools').count(),0);
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
+  assert.equal(await test('tools-page').count(),0);
   await test('library-tab-overview').click();
   const hero = w.locator('.lo-treasure-name');
   await hero.first().waitFor();
@@ -1037,6 +1055,7 @@ async function checkOverview() {
   assert.equal(firstBatch.history[0].count,18);
   await test('return-library').click();
   await focusOn('overview-treasure-draw');
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
   await w.locator('.lo-kpi-card[data-metric-key="zero"]').click();
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
@@ -1236,14 +1255,23 @@ async function checkOverview() {
   await test('cloud-panel').locator('[data-cloud="unknown"]').waitFor();
   await w.locator('.drawer-close').click();
   await test('game-card-413150').waitFor({state:'detached'});
-  await test('library-tab-tools').click();
+  await test('nav-tools').press('Enter');
   await test('save-tool').waitFor();
+  assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+  assert.equal(await test('library-mode-tabs').count(),0);
+  assert.equal(await test('tools-page').getByRole('heading',{level:1}).innerText(),'工具箱');
+  await test('nav-library').click();
+  assert.equal(await test('library-search').inputValue(),'413150');
+  assert.equal(await test('library-status').inputValue(),'cloud-no');
+  await test('nav-tools').click();
+  await test('save-tool').waitFor();
+  console.log('PASS sidebar toolbox, legacy tab, library filters and independent active page');
   const fixture = fs.mkdtempSync(path.join(tempRoot,'sp-game-save-'));
   const saveFile = path.join(fixture,'slot.sav');
   fs.writeFileSync(saveFile,'original');
   const settings = await app.evaluate(({dialog,shell}, fixture) => {
     globalThis.restoreSaveDialogs = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,reveal:shell.showItemInFolder};
-    shell.showItemInFolder = () => { globalThis.restoreSaveDialogs.revealed = true; };
+    shell.showItemInFolder = file => { globalThis.restoreSaveDialogs.revealed = file; };
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[fixture]});
     dialog.showMessageBox = async (_win,opts) => {
       const mock = globalThis.restoreSaveDialogs;
@@ -1283,21 +1311,44 @@ async function checkOverview() {
       await save.getByRole('button',{name:'备份记录',exact:true}).click();
       await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
     } else {
-      await save.getByRole('button',{name:'授权存档文件夹'}).click();
+      const authorize = save.getByRole('button',{name:'授权存档文件夹'});
+      await authorize.press('Enter');
       await save.getByText('待预览',{exact:false}).waitFor();
-      await save.getByRole('button',{name:'预览备份'}).click();
+      assert.ok(await authorize.evaluate(btn=>btn===document.activeElement));
+      await save.getByRole('button',{name:'预览备份'}).press('Enter');
     }
     if (settings === 'win32') {
-      await save.getByRole('button',{name:/备份 1 款/}).click();
+      const backup = save.getByRole('button',{name:/备份 1 款/});
+      const scan = save.getByRole('button',{name:'预览备份',exact:true});
+      await backup.waitFor();
+      assert.ok(await save.getByRole('button',{name:'重新预览'}).evaluate(btn=>btn===document.activeElement));
+      await w.keyboard.press('Tab');
+      assert.ok(await backup.evaluate(btn=>btn===document.activeElement));
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
+      await w.keyboard.press('Enter');
+      await save.getByRole('status').filter({hasText:'已取消备份'}).waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认已退出游戏并备份',defaultId:0,cancelId:0});
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      assert.equal(await backup.count(),0);
+      assert.equal(fs.readdirSync(path.join(dir,'save-backups'),{recursive:true}).filter(f=>f.endsWith('.zip')).length,0);
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
+      await w.keyboard.press('Enter');
+      await backup.press('Enter');
       await save.getByText('已备份 1 款到本机',{exact:false}).waitFor();
       await save.getByText('已备份到本机 8 B',{exact:true}).waitFor();
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-complete');
       fs.writeFileSync(saveFile,'updated');
       const rowRecords = save.getByRole('button',{name:/星露谷物语的备份记录/});
       await rowRecords.click();
       const reveal = save.getByRole('button',{name:'显示文件'});
       await reveal.click();
       await w.waitForFunction(()=>document.activeElement?.textContent==='显示文件' && !document.activeElement.disabled);
-      assert.equal(await app.evaluate(()=>globalThis.restoreSaveDialogs.revealed),true);
+      const {checkRevealedSave} = await import('./picker-tools.mjs');
+      await checkRevealedSave(dir,await app.evaluate(()=>globalThis.restoreSaveDialogs.revealed),packaged);
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-versions');
       await save.getByRole('button',{name:'收起记录'}).click();
       assert.ok(await rowRecords.evaluate(btn=>btn===document.activeElement));
       await records.click();
@@ -1306,14 +1357,20 @@ async function checkOverview() {
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       if (env.PICKER_OVERVIEW_ONLY) await shot('save-restore');
       await libraryLayout('save-restore');
+      const recordsFocused = async () => {
+        const heading = test('save-versions').getByRole('heading',{name:/备份记录/});
+        await heading.waitFor();
+        assert.ok(await heading.evaluate(el=>el===document.activeElement),'Focus should return to backup history');
+      };
       await test('save-review').getByRole('button',{name:'取消'}).click();
-      await test('save-versions').waitFor();
+      await recordsFocused();
       assert.equal(await test('save-review').count(),0);
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:'预览恢复'}).click();
       await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
       await save.getByRole('status').filter({hasText:'已取消恢复'}).waitFor();
+      await recordsFocused();
       assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
         {action:'确认恢复存档',defaultId:0,cancelId:0});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
@@ -1321,15 +1378,19 @@ async function checkOverview() {
       await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
       await save.getByRole('button',{name:'预览恢复'}).click();
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await recordsFocused();
       await save.getByRole('button',{name:'预览回滚'}).click();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
       await save.getByRole('button',{name:'核对目录并确认回滚'}).click();
       await save.getByText(/已处理 1 个文件/).waitFor();
+      await recordsFocused();
       assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
         {action:'确认回滚存档',defaultId:0,cancelId:0});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:/解除授权/}).click();
       await test('save-folders').waitFor({state:'detached'});
+      assert.ok(await w.getByLabel('搜索存档游戏').evaluate(input=>input===document.activeElement));
+      console.log('PASS keyboard backup, default cancellation without ZIP, retry and grant removal');
       await save.getByRole('button',{name:'授权存档文件夹'}).click();
       await test('save-folders').waitFor();
       const id = await resetActiveProfile();
@@ -1357,7 +1418,10 @@ async function checkOverview() {
   console.log('PASS local save grants and state gate');
   await checkPrices();
   await checkParty(focusOn);
+  await test('nav-library').click();
   await test('library-tab-overview').click();
+  const {checkValueHours} = await import('./picker-tools.mjs');
+  await checkValueHours({app,w,snapshot,libraryLayout,packaged});
   console.log('PASS library overview, exploration and cloud checks');
 }
 
@@ -1419,12 +1483,51 @@ async function checkParty(focusOn) {
       await panel.getByRole('checkbox',{name}).waitFor();
     };
     await w.getByLabel('好友的本地称呼').fill('临时称呼');
+    const recommendation = test('tools-page').getByRole('button',{name:'推荐插件'});
+    const projects = w.getByRole('dialog',{name:'推荐插件'});
+    const urls = ['https://github.com/Auk1sa/FamilyNext','https://github.com/dyang886/Game-Cheats-Manager',
+      'https://www.dogfight360.com/blog/18682/'];
+    const prior = await app.evaluate(()=>globalThis.testUrls.slice());
+    assert.ok(!urls.some(url=>prior.includes(url)));
+    await recommendation.press('Enter');
+    await projects.waitFor();
+    assert.equal(await projects.getByRole('link').count(),3);
+    assert.equal(await projects.getByRole('link',{name:/作者博客/}).count(),1);
+    for (const risk of ['Steam 用户协议','仅限单机','系统证书']) await projects.getByText(new RegExp(risk)).waitFor();
+    await libraryLayout('recommendations');
+    if (env.PICKER_OVERVIEW_ONLY) await shot('recommended-projects');
+    assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),prior);
+    for (const [index,url] of urls.entries()) {
+      const link = projects.getByRole('link').nth(index);
+      assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.equal(await link.getAttribute('href'),url);
+      await link.press('Enter');
+      assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),[...prior,...urls.slice(0,index+1)]);
+    }
+    await w.keyboard.press('Escape');
+    await projects.waitFor({state:'detached'});
+    assert.ok(await recommendation.evaluate(btn=>btn===document.activeElement));
+    assert.equal(await guard.count(),0);
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    assert.equal(await test('tools-party').getAttribute('aria-pressed'),'true');
+    console.log('PASS three external project links, no automatic navigation, keyboard return and preserved draft');
     await test('nav-sync').click();
     await guard.getByRole('button',{name:'继续编辑'}).click();
     assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
-    await test('library-tab-list').click();
+    await test('nav-tools').click();
+    assert.equal(await guard.count(),0);
+    await test('nav-library').press('Enter');
+    await guard.waitFor();
+    await w.keyboard.press('Escape');
+    await guard.waitFor({state:'detached'});
+    await focusOn('nav-library');
+    assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    await test('nav-library').click();
     await guard.getByRole('button',{name:'放弃并离开'}).click();
-    await test('library-tab-tools').click();
+    await test('library-page').waitFor();
+    await test('nav-tools').click();
     await panel.waitFor();
     assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'');
     assert.equal(await saved(),undefined);
@@ -1494,8 +1597,15 @@ async function checkParty(focusOn) {
         await test('nav-sync').click();
         await guard.getByRole('button',{name:'继续编辑'}).click();
       }
-      await test('return-library').click();
+      assert.equal(await test('return-library').innerText(),'返回工具箱');
+      if (immersive) await test('return-library').click();
+      else {
+        await test('nav-library').click();
+        await guard.getByRole('button',{name:'继续编辑'}).click();
+        await test('nav-tools').click();
+      }
       await focusOn(id);
+      assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
       assert.equal(await friend.isChecked(),false);
       assert.equal((await saved()).members[1].active,true);
       assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
@@ -1562,6 +1672,19 @@ async function checkPrices() {
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]});
     dialog.showMessageBox = async (_win,opts) => ({response:opts.title === '确认联网查询' && opts.defaultId === 0 ? 1 : 0});
     globalThis.fetch = async (url,init) => {
+      if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-steam-low') {
+        const id = '00000000-0000-4000-8000-000000383870';
+        const stamp = {shop:{id:61},timestamp:'2025-02-06T12:00:00+08:00',expiry:null};
+        if (url.endsWith('/lookup/id/shop/61/v1')) return Response.json({'app/383870':id});
+        if (url.endsWith('/games/storelow/v2?country=CN&shops=61')) return Response.json([
+          {id,lows:[{...stamp,price:{amount:3,amountInt:300,currency:'CNY'}}]},
+        ]);
+        if (url.endsWith('/games/prices/v3?country=CN&vouchers=false&shops=61')) return Response.json([
+          {id,historyLow:{all:{amount:0,amountInt:0,currency:'CNY'}},
+            deals:[{...stamp,price:{amount:5,amountInt:500,currency:'CNY'}}]},
+        ]);
+        throw Error('Unexpected test endpoint');
+      }
       if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-cancel') {
         const state = globalThis.valueMocks;
         state.itad = (state.itad ?? 0)+1;
@@ -1584,11 +1707,24 @@ async function checkPrices() {
   try {
     await test('tools-value').click();
     const panel = test('price-tool');
+    if (packaged) {
+      await panel.getByRole('button',{name:'导入报价'}).waitFor();
+      assert.equal(await w.getByLabel('报价来源').locator('option').count(),1);
+      assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
+      for (const source of ['steam','itad','itad-steam']) {
+        await assert.rejects(w.evaluate(async source=>{
+          const api=window.steamPicker;
+          return api.prices((await api.getBootstrap()).activeProfileId,
+            {op:'query',region:'CN',scope:'owned',ids:[413150],source});
+        },source),/仅支持本地报价文件/);
+      }
+    } else {
     await panel.getByRole('button',{name:'查看发送清单'}).waitFor();
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-start');
     await panel.getByRole('button',{name:'查看发送清单'}).click();
     await panel.locator('.tool-identifiers').filter({hasText:/383870/}).waitFor();
     await w.getByLabel('报价来源').selectOption('file');
+    }
     await panel.getByRole('button',{name:'导入报价'}).click();
     await test('price-report').filter({hasText:/本地文件.*隔离测试.*CNY/}).waitFor();
     assert.match(await panel.locator('.tool-number').first().innerText(),/10\.99/);
@@ -1598,8 +1734,8 @@ async function checkPrices() {
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-file');
     await w.getByLabel('报价地区').selectOption('DE');
     await test('price-report').waitFor({state:'detached'});
-    await test('library-tab-list').click();
-    await test('library-tab-tools').click();
+    await test('nav-library').click();
+    await test('nav-tools').click();
     assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
     assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
     assert.equal(await panel.locator('.tool-identifiers').count(),0);
@@ -1612,6 +1748,14 @@ async function checkPrices() {
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     await w.getByLabel('报价地区').selectOption('CN');
     await test('price-report').waitFor();
+    if (packaged) {
+      const profile=await resetActiveProfile();
+      await test('price-report').waitFor({state:'detached'});
+      assert.equal(await w.evaluate(id=>window.steamPicker.prices(id,{op:'read',region:'DE'}),profile),null);
+      assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+      console.log('PASS packaged offline prices, IPC denial, import and reset');
+      return;
+    }
     await w.getByLabel('报价来源').selectOption('itad');
     await w.getByLabel('查询哪些游戏').selectOption('untouched');
     const credential = w.getByLabel('IsThereAnyDeal 密钥');
@@ -1647,6 +1791,18 @@ async function checkPrices() {
     await dialog.getByRole('button',{name:'确认清除'}).click();
     await test('price-report').waitFor({state:'detached'});
     await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='报价地区');
+    await w.getByLabel('报价来源').selectOption('itad-steam');
+    await credential.fill('fixture-steam-low');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await test('price-report').filter({hasText:/仅 Steam.*CNY/}).waitFor();
+    assert.equal(await credential.inputValue(),'');
+    const priced = panel.locator('tbody tr').filter({hasText:/比史低高/});
+    assert.match(await priced.innerText(),/5\.00.*比史低高.*2\.00.*3\.00.*2025\/2\/6/s);
+    await libraryLayout('value-itad-steam');
+    await w.getByLabel('报价来源').selectOption('itad');
+    assert.match(await test('price-report').innerText(),/仅 Steam/);
+    assert.equal(await panel.getByText('Steam 史低合计').count(),2);
+    console.log('PASS Steam low date, difference and store provenance after switching sources');
     await w.getByLabel('报价地区').selectOption('DE');
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     assert.equal(fs.readFileSync(file,'utf8'),euro);

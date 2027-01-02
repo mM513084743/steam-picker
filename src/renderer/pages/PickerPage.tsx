@@ -922,7 +922,7 @@ function Picker({
           )}
           <div className="pk-toolbar">
             {fromLibrary && back && <button type="button" data-testid="return-library" title={fromLibrary.label} onClick={back}>
-              <ChevronLeft />返回游戏库
+              <ChevronLeft />{fromLibrary.returnTo === 'assistant' ? '返回 AI 助手' : fromLibrary.returnTo === 'tools' ? '返回工具箱' : '返回游戏库'}
             </button>}
             {back && !fromLibrary && <button onClick={back}><ChevronLeft />返回分组</button>}
             {!final && (

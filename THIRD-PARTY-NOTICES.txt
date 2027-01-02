@@ -1,9 +1,12 @@
 STEAM PICKER - THIRD-PARTY SOFTWARE NOTICES
-Windows x64 installer and portable packages, including development builds
+Windows x64 installer and portable packages, and Linux x64 development builds
 
 This file identifies third-party software included in these distributions and
 preserves the applicable notices. It does not grant a license to Steam Picker
-itself. Third-party names identify their respective software.
+itself. Third-party names identify their respective software. Application
+paths under resources/ and fx-assets/ below are relative to the app inside
+resources/app.asar (resources/ and dist/renderer/fx-assets/ respectively).
+Windows installer components and the StdUtils archive are Windows-only.
 
 Application runtime:
 - Electron 45.7.0 and its Chromium and other runtime components. The packages

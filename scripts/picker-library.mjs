@@ -90,7 +90,10 @@ async function exercise(profile) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await verifyDesktopTarget(app, target, profile);
-    await app.evaluate(({ shell, BrowserWindow }) => {
+    await app.evaluate(({ dialog, shell, BrowserWindow }) => {
+      dialog.showMessageBox = async (_win,options) => ({
+        response:options.title==='AI 助手 · 确认授权' && options.defaultId===0 ? 1 : 0,
+      });
       shell.openExternal = async () => { throw Error('Unexpected external launch'); };
       globalThis.fetch = async () => new Response(null, { status: 404 });
       BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false);
@@ -172,7 +175,7 @@ async function exercise(profile) {
       });
       assert.ok((await test('explore-total').innerText()).endsWith(' / ' + count));
       await measure('tools', async () => {
-        await test('library-tab-tools').click();
+        await test('nav-tools').click();
         await test('save-selection').locator('input:enabled').waitFor();
       });
       await measure('saveSearch', async () => {
@@ -192,6 +195,25 @@ async function exercise(profile) {
         await test('tools-saves').click();
         await test('save-selection').locator('input:enabled').waitFor();
       });
+      await measure('assistant',async()=>{
+        await test('nav-assistant').click();
+        await test('assistant-panel').locator('input[aria-label="客户端称呼"]:enabled').waitFor();
+      });
+      const choose = page.getByLabel('选择要授权的游戏');
+      assert.ok(await choose.locator('option').count()<=51,'Bounded picker choices');
+      await measure('assistantSearch',async()=>{
+        await page.getByLabel('搜索要授权的游戏').fill(String(last));
+        await choose.selectOption(String(last));
+      });
+      await page.getByLabel('客户端称呼').fill('本机性能验证');
+      await measure('assistantSingle',async()=>{
+        await test('assistant-grant').click();
+        await page.locator('.assistant-client').filter({hasText:'AppID '+last}).waitFor();
+      });
+      await test('assistant-panel').getByRole('button',{name:'撤销授权'}).click();
+      await test('assistant-count').filter({hasText:'已关闭'}).waitFor();
+      await test('nav-library').click();
+      assert.equal(await test('library-tab-explore').getAttribute('aria-pressed'),'true');
       await test('library-tab-list').click();
       await results(count);
       await measure('picker', async () => {
