@@ -5,6 +5,7 @@ import { owned, regions, type Region } from '../../../core/value';
 import type { PriceAction, PriceProgress, PriceReport, PriceScope } from '../../../shared/value';
 import type { GameView } from '../../../shared/types';
 import { cleanError, getApi } from '../../api';
+import { Modal } from '../../components/Modal';
 import { HelpTip } from '../../components/HelpTip';
 
 const labels = {CN:'中国大陆',HK:'中国香港',US:'美国',DE:'德国'};
@@ -12,12 +13,24 @@ const pageSize = 25;
 type Mode = 'steam' | 'itad' | 'file';
 type Filter = 'all' | 'untouched' | 'missing' | 'free';
 
+export function ValueNotice() {
+  return <div className="tool-notice">仅估算自有游戏，不代表实际花费或账号售价。
+    <HelpTip label="估值依据" title="价格与覆盖范围">
+      只计自己拥有的游戏，家庭共享不计入。仅明确为零分钟的游戏算没玩过。
+      Steam 只计单款现价和明确的免费游戏。IsThereAnyDeal 使用其收录商店中无需优惠码的最低现价和地区历史低价。
+      现价最多保留 24 小时，历史低价最多 30 天。缺价或过期的项目不计入合计。
+      每个地区只在本次会话保留一份，切换档案或重开应用会清除。
+    </HelpTip>
+  </div>;
+}
+
 // Always put scope, coverage and source beside the totals. A missing amount
 // displays as a dash. File import and network access are separate actions.
-export function ValuePanel({profile,games,onOpen}:{
+export function ValuePanel({profile,games,onOpen,region,setRegion}:{
   profile:number;games:GameView[];onOpen:(id:number)=>void;
+  region: Region; setRegion: (region: Region) => void;
 }) {
-  const [region,setRegion] = useState<Region>('CN');
+  const [confirmClear,setConfirmClear] = useState(false);
   const [mode,setMode] = useState<Mode>('steam');
   const [scope,setScope] = useState<PriceScope>('owned');
   const [filter,setFilter] = useState<Filter>('all');
@@ -96,22 +109,14 @@ export function ValuePanel({profile,games,onOpen}:{
     void act({op:'query',region,scope,ids:picks.map(g => g.appid),source:mode,...(mode === 'itad' ? {key:secret} : {})});
   };
   return <div className="tool-stack" data-testid="price-tool">
-    <div className="tool-notice">仅估算自有游戏的参考价，不代表实际花费或账号售价。
-      <HelpTip label="估值依据" title="价格与覆盖范围">
-        只计自己拥有的游戏，家庭共享不计入。仅明确为零分钟的游戏算没玩过。
-        Steam 只计单款现价和明确的免费游戏。IsThereAnyDeal 使用其收录商店中无需优惠码的最低现价和地区历史低价。
-        现价最多保留 24 小时，历史低价最多 30 天。缺价或过期的项目不计入合计。
-        每个地区只在本次会话保留一份，切换档案或重开应用会清除。
-      </HelpTip>
-    </div>
     <section className="tool-card">
-      <div className="tool-line">
+      <div className="tool-line price-controls">
         <select aria-label="报价地区" className="select" value={region} disabled={busy}
-          onChange={e=>{setRegion(e.target.value as Region);setReport(null);}}>
+          onChange={e=>{setRegion(e.target.value as Region);setReport(null);setShowIds(false);setConfirmClear(false);}}>
           {(Object.keys(regions) as Region[]).map(r=><option key={r} value={r}>{labels[r]} · {regions[r]}</option>)}
         </select>
         <select aria-label="报价来源" className="select" value={mode} disabled={busy}
-          onChange={e=>{setMode(e.target.value as Mode);setError('');}}>
+          onChange={e=>{setMode(e.target.value as Mode);setError('');setShowIds(false);}}>
           <option value="steam">Steam 商店 · 现价</option>
           <option value="itad">IsThereAnyDeal · 含历史低价</option>
           <option value="file">本地报价文件</option>
@@ -146,16 +151,31 @@ export function ValuePanel({profile,games,onOpen}:{
         <pre>{JSON.stringify({format:'steam-picker-prices-v1',source:'个人记录',country:region,currency:regions[region],
           collectedAt:new Date().toISOString(),prices:[{appid:220,current:12.50,low:null}]},null,2)}</pre>
       </details>}
+      {!busy && !error && mode !== 'file' && !picks.length && <p role="status">
+        {source.length ? '没有明确为零分钟的自有游戏。试试改选「全部自有游戏」。' : '没有可估价的自有游戏，家庭共享游戏不计入。'}
+      </p>}
       {busy && <p role="status">{progress ?
         (progress.stage === 'lookup' ? '正在匹配游戏' : '正在读取报价') + ' · ' + progress.current + ' / ' + progress.total :
         '正在准备…'}</p>}
       {error && <p className="tool-error" role="alert">{error}</p>}
     </section>
     {report ? <>
-      <div className="tool-line"><strong className="tool-grow" data-testid="price-report">
-        {report.source === 'file' && '本地文件 · '}{report.label} · {report.currency} · {new Date(report.asOf).toLocaleString('zh-CN')}
-      </strong>
-        <button className="lo-btn" disabled={busy} onClick={()=>void act({op:'clear',region})}>清除本区报价</button>
+      <div className="tool-line price-source">
+        <strong data-testid="price-report">
+          上次报价 · {report.source === 'file' && '本地文件 · '}{report.label} · {report.currency} · {new Date(report.asOf).toLocaleString('zh-CN')}
+        </strong>
+        <span className="tool-grow tool-secondary">{report.scope === 'owned' ? '全部自有游戏' : '仅没玩过的自有游戏'}</span>
+        <button className="lo-btn lo-btn-outline tool-remove" disabled={busy} onClick={()=>setConfirmClear(true)}>清除本区报价</button>
+        {confirmClear && <Modal title={'清除' + labels[region] + '的报价？'} size="sm" onClose={()=>setConfirmClear(false)}>
+          <p>清除后需要重新查询或导入。其他地区的报价和本地文件不受影响。</p>
+          <div className="row gap-10 tool-confirm-actions">
+            <button className="btn btn-secondary" autoFocus onClick={()=>setConfirmClear(false)}>取消</button>
+            <button className="btn btn-danger-ghost" disabled={busy} onClick={()=>{
+              setConfirmClear(false);
+              void act({op:'clear',region});
+            }}>确认清除</button>
+          </div>
+        </Modal>}
       </div>
       {report.stale && <p className="tool-error">这份报价超过 24 小时，现价已失效。超过 30 天的历史低价也不计入。</p>}
       <div className="tool-value-grid">
@@ -166,16 +186,21 @@ export function ValuePanel({profile,games,onOpen}:{
               <div key={k} className="tool-grow">
                 <span className="tool-secondary">{k === 'current' ? '现价合计' : '历史低价合计'}</span>
                 <strong className="tool-number">{fmt(group[k].minor)}</strong>
+                <div className="price-coverage" aria-hidden="true">
+                  <span style={{width:(group.games ? group[k].count / group.games * 100 : 0) + '%'}} />
+                </div>
                 <span className="tool-secondary">{k === 'low' && report.source === 'steam' ? 'Steam 未提供历史低价' :
                   '有报价 ' + group[k].count + ' 款 · 缺价 ' + group[k].missing + ' 款'}</span>
               </div>)}</div>
           </section>)}
       </div>
-      <section className="tool-card">
+      <section className="tool-card price-details">
         <div className="tool-line">
           <h2 className="tool-grow">报价明细 · {rows.length} 款</h2>
-          <span className="tool-secondary">已排除仅家庭共享 {report.family} 款
-            {report.unknownTime > 0 && ' · 自有时长未知 ' + report.unknownTime + ' 款'}</span>
+          {(report.family > 0 || report.unknownTime > 0) && <span className="tool-secondary">
+            {[report.family > 0 && '已排除仅家庭共享 ' + report.family + ' 款',
+              report.unknownTime > 0 && '自有时长未知 ' + report.unknownTime + ' 款'].filter(Boolean).join(' · ')}
+          </span>}
           <select className="select" aria-label="筛选报价明细" value={filter}
             onChange={e=>{setFilter(e.target.value as Filter);setPage(0);}}>
             <option value="all">全部明细</option><option value="untouched">没玩过</option>
@@ -188,16 +213,18 @@ export function ValuePanel({profile,games,onOpen}:{
               {row.name} <ArrowUpRight size={13} aria-hidden /></button>
               {row.ambiguous && ' · 编号冲突'}</td><td>{fmt(row.current)}</td><td>{fmt(row.low)}</td></tr>)}</tbody>
         </table>
-        {!rows.length && <p>此筛选下没有游戏。</p>}
+        {!rows.length && <p role="status">此筛选下没有游戏。可切换到「全部明细」。</p>}
         {pages > 1 && <div className="tool-line">
           <button className="lo-btn" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button>
           第 {current+1} / {pages} 页
           <button className="lo-btn" disabled={current+1 >= pages} onClick={()=>setPage(current+1)}>下一页</button>
         </div>}
       </section>
-    </> : <section className="tool-card">
-      <h2>当前有 {source.length} 款自有游戏</h2>
-      <p className="tool-secondary">选择来源后查询或导入报价，结果会按地区分别显示。Steam 商店无需密钥。</p>
-    </section>}
+    </> : !busy && !error && (mode === 'file' || picks.length > 0) && <div className="tool-empty">
+      <strong>{labels[region]} · 暂无报价</strong>
+      <p>{mode === 'file' ? '导入该地区的 JSON 报价文件，查看有报价的自有游戏。' :
+        mode === 'steam' ? 'Steam 商店无需密钥。确认后才联网，缺价的游戏不计入合计。' :
+        '填写自己的 IsThereAnyDeal 密钥，或切换到无需密钥的 Steam 商店。'}</p>
+    </div>}
   </div>;
 }

@@ -64,6 +64,7 @@ export function LibraryTabs({ active, onChange }: {
     <div className="lo-tabs" role="group" aria-label="游戏库视图切换" data-testid="library-mode-tabs">
       {libraryViews.map(([key, label, Icon]) => (
         <button type="button" className="lo-tab" key={key} aria-pressed={active === key}
+          title={key === 'tools' ? '存档备份、库存估值、联机抽选' : key === 'explore' ? '查看游玩进度，按范围抽卡' : undefined}
           data-testid={'library-tab-' + key} onClick={() => onChange(key)}>
           <Icon size={14} aria-hidden="true" />
           <span>{label}</span>

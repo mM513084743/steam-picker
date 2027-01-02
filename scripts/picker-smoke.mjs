@@ -979,6 +979,13 @@ try {
   else fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }
 
+async function libraryLayout(stage) {
+  if (env.PICKER_OVERVIEW_ONLY && env.PICKER_TOOLS_LAYOUT) {
+    const {checkLibraryLayout} = await import('./picker-tools.mjs');
+    await checkLibraryLayout({app,w,shot},stage);
+  }
+}
+
 async function checkOverview() {
   const steamRoot = path.join(dir,'overview-steam');
   fs.mkdirSync(path.join(steamRoot,'steamapps'), {recursive:true});
@@ -1170,9 +1177,11 @@ async function checkOverview() {
       await shot('exploration-' + theme);
     }
   }
+  await libraryLayout('explore');
   const rows = w.locator('.xp-table button');
   assert.equal(await rows.count(),6);
   await rows.first().click();
+  await focusOn('library-tab-list');
   assert.equal(await test('library-subset').innerText(),'休闲');
   await test('library-tab-explore').click();
   await test('explore-zero').click();
@@ -1191,6 +1200,7 @@ async function checkOverview() {
   assert.ok(current[0].items.every(g => ids.slice(1).includes(g.id)));
   await test('return-library').click();
   await test('library-exploration').waitFor();
+  await w.waitForFunction(() => document.activeElement?.id === 'explore-draw-installed');
   const expectedDrawn = await w.evaluate(async () => {
     const api = window.steamPicker;
     return (await api.exploration((await api.getBootstrap()).activeProfile.id)).filter(row => row.views).length;
@@ -1251,16 +1261,18 @@ async function checkOverview() {
   },fixture);
   try {
     const save = test('save-tool');
+    if (env.PICKER_OVERVIEW_ONLY) await shot('save-start');
+    await libraryLayout('save-start');
     await w.getByLabel('搜索存档游戏').fill('413150');
     if (settings==='linux') {
-      await save.getByText(/存档备份和恢复已暂停/).waitFor();
-      for (const name of ['选择存档文件夹','查找 Steam 存档'])
+      await test('library-tools').getByText(/备份和恢复已暂停/).waitFor();
+      for (const name of ['授权存档文件夹','查找 Steam 存档'])
         assert.ok(await save.getByRole('button',{name}).isDisabled());
       assert.equal(await test('save-folders').count(),0);
-      await save.getByRole('button',{name:'备份记录'}).click();
+      await save.getByRole('button',{name:'备份记录',exact:true}).click();
       await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
     } else {
-      await save.getByRole('button',{name:'选择存档文件夹'}).click();
+      await save.getByRole('button',{name:'授权存档文件夹'}).click();
       await save.getByText('待预览',{exact:false}).waitFor();
       await save.getByRole('button',{name:'预览备份'}).click();
     }
@@ -1269,18 +1281,26 @@ async function checkOverview() {
       await save.getByText('已备份 1 款到本机',{exact:false}).waitFor();
       await save.getByText('已备份到本机 8 B',{exact:true}).waitFor();
       fs.writeFileSync(saveFile,'updated');
-      await save.getByRole('button',{name:'备份记录'}).click();
+      await save.getByRole('button',{name:'备份记录',exact:true}).click();
       await save.getByRole('button',{name:'预览恢复'}).click();
       await save.getByText(/将覆盖/).waitFor();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       if (env.PICKER_OVERVIEW_ONLY) await shot('save-restore');
+      await libraryLayout('save-restore');
+      await test('save-review').getByRole('button',{name:'取消'}).click();
+      await test('save-versions').waitFor();
+      assert.equal(await test('save-review').count(),0);
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      await save.getByRole('button',{name:'预览恢复'}).click();
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
       await save.getByRole('button',{name:'预览回滚'}).click();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
-      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await save.getByRole('button',{name:'核对目录并确认回滚'}).click();
       await save.getByText(/已处理 1 个文件/).waitFor();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
-      await save.getByRole('button',{name:'移出本次'}).click();
+      await save.getByRole('button',{name:/解除授权/}).click();
+      await test('save-folders').waitFor({state:'detached'});
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
     } else {
       if (settings!=='linux') await save.getByText('游戏正在运行或状态未知').waitFor();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
@@ -1316,12 +1336,17 @@ async function checkParty(focusOn) {
     globalThis.partyMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,save:dialog.showSaveDialog};
     dialog.showOpenDialog = async()=>({canceled:false,filePaths:[globalThis.partyFixture ?? file]});
     dialog.showSaveDialog = async()=>({canceled:false,filePath:file});
-    dialog.showMessageBox = async(_win,opts)=>({response:opts.defaultId===0 && opts.cancelId===0 ? 1 : 0});
+    dialog.showMessageBox = async(_win,opts)=>({
+      response:!globalThis.partyMocks.cancel && opts.defaultId===0 && opts.cancelId===0 ? 1 : 0,
+    });
   },file);
   try {
     await test('tools-party').click();
     const panel = test('party-tool');
     const button = name=>panel.getByRole('button',{name,exact:true});
+    await button('制作我的清单').waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-start');
+    await libraryLayout('party-start');
     await button('制作我的清单').click();
     const out = test('party-export');
     assert.ok(await out.getByRole('button',{name:'预览清单'}).isDisabled());
@@ -1332,8 +1357,16 @@ async function checkParty(focusOn) {
     await out.getByRole('button',{name:'预览清单'}).click();
     assert.equal(await out.locator('tbody tr').count(),2);
     if (env.PICKER_OVERVIEW_ONLY) await shot('party-preview');
+    await libraryLayout('party-preview');
+    const guard = w.getByRole('dialog',{name:'放弃本次更改？'});
+    await out.getByRole('button',{name:'返回小队'}).click();
+    await guard.getByText(/这次勾选/).waitFor();
+    await w.keyboard.press('Escape');
+    await guard.waitFor({state:'detached'});
+    assert.equal(await out.locator('tbody tr').count(),2);
     await out.getByRole('button',{name:'导出 JSON'}).click();
     await panel.getByRole('status').filter({hasText:'清单已保存'}).waitFor();
+    assert.ok(await button('制作我的清单').evaluate(node => node===document.activeElement));
     const share = JSON.parse(fs.readFileSync(file,'utf8'));
     assert.deepEqual(share,{format:'pickdeck-party-1',date:share.date,games:[{appid:413150},{appid:383870}]});
     const add = async name=>{
@@ -1341,7 +1374,22 @@ async function checkParty(focusOn) {
       await button('导入好友清单').click();
       await panel.getByRole('checkbox',{name}).waitFor();
     };
+    await w.getByLabel('好友的本地称呼').fill('临时称呼');
+    await test('nav-sync').click();
+    await guard.getByRole('button',{name:'继续编辑'}).click();
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    await test('library-tab-list').click();
+    await guard.getByRole('button',{name:'放弃并离开'}).click();
+    await test('library-tab-tools').click();
+    await panel.waitFor();
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'');
+    assert.equal(await saved(),undefined);
     await add('队友甲');
+    await test('tools-value').click();
+    await guard.getByText(/小队里未保存/).waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-leave');
+    await libraryLayout('party-leave');
+    await guard.getByRole('button',{name:'继续编辑'}).click();
     await test('party-count').filter({hasText:/匹配 2 款/}).waitFor();
     fs.writeFileSync(alternate,JSON.stringify({...share,games:[{appid:413150,minutes:0}]}));
     await app.evaluate((_,file)=>{ globalThis.partyFixture = file; },alternate);
@@ -1360,6 +1408,12 @@ async function checkParty(focusOn) {
     await button('保存小队').click();
     await panel.getByRole('status').filter({hasText:'已保存到当前档案'}).waitFor();
     assert.equal((await saved()).members.length,2);
+    await condition.selectOption('fresh');
+    assert.ok(await button('保存小队').isEnabled());
+    await condition.selectOption('all');
+    await panel.getByRole('checkbox',{name:'队友甲'}).uncheck();
+    await panel.getByRole('checkbox',{name:'队友甲'}).check();
+    assert.ok(await button('保存小队').isDisabled());
     await test('tools-value').click();
     await test('tools-party').click();
     await test('party-count').filter({hasText:/可抽 1 款/}).waitFor();
@@ -1367,6 +1421,7 @@ async function checkParty(focusOn) {
     await w.getByLabel('搜索联机游戏').fill('413150');
     assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if (env.PICKER_OVERVIEW_ONLY) await shot('party-match');
+    await libraryLayout('party-match');
     for (const immersive of [false,true]) {
       const id = immersive ? 'party-immersive' : 'party-draw';
       const before = (await load()).history.length;
@@ -1382,6 +1437,12 @@ async function checkParty(focusOn) {
       assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
       assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
     }
+    await app.evaluate(()=>{globalThis.partyMocks.cancel=true;});
+    await button('清空小队').click();
+    await w.waitForFunction(()=>!document.querySelector('[aria-label="好友的本地称呼"]').disabled);
+    assert.equal((await saved()).members.length,2);
+    assert.ok(await panel.getByRole('checkbox',{name:'队友甲'}).isChecked());
+    await app.evaluate(()=>{globalThis.partyMocks.cancel=false;});
     await button('清空小队').click();
     await panel.getByRole('status').filter({hasText:'已清空小队'}).waitFor();
     assert.equal(await saved(),undefined);
@@ -1421,6 +1482,8 @@ async function checkPrices() {
   try {
     await test('tools-value').click();
     const panel = test('price-tool');
+    await panel.getByRole('button',{name:'查看发送清单'}).waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-start');
     await panel.getByRole('button',{name:'查看发送清单'}).click();
     await panel.locator('.tool-identifiers').filter({hasText:/383870/}).waitFor();
     await w.getByLabel('报价来源').selectOption('file');
@@ -1433,6 +1496,17 @@ async function checkPrices() {
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-file');
     await w.getByLabel('报价地区').selectOption('DE');
     await test('price-report').waitFor({state:'detached'});
+    await test('library-tab-list').click();
+    await test('library-tab-tools').click();
+    assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
+    assert.equal(await panel.locator('.tool-identifiers').count(),0);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+    const euro = JSON.stringify({format:'steam-picker-prices-v1',source:'独立地区',country:'DE',currency:'EUR',
+      collectedAt:new Date().toISOString(),prices:[{appid:413150,current:7,low:2}]});
+    fs.writeFileSync(file,euro);
+    await w.getByLabel('报价来源').selectOption('file');
+    await panel.getByRole('button',{name:'导入报价'}).click();
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     await w.getByLabel('报价地区').selectOption('CN');
     await test('price-report').waitFor();
     await w.getByLabel('报价来源').selectOption('itad');
@@ -1447,9 +1521,23 @@ async function checkPrices() {
     assert.equal(await panel.locator('.tool-number').nth(1).innerText(),'—');
     assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-steam');
-    await panel.getByRole('button',{name:'清除本区报价'}).click();
+    await libraryLayout('value-steam');
+    const clear = panel.getByRole('button',{name:'清除本区报价'});
+    await clear.click();
+    const dialog = w.getByRole('dialog',{name:'清除中国大陆的报价？'});
+    await dialog.waitFor();
+    await libraryLayout('value-clear');
+    await w.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.ok(await test('price-report').isVisible());
+    await clear.click();
+    await dialog.getByRole('button',{name:'确认清除'}).click();
     await test('price-report').waitFor({state:'detached'});
-    console.log('PASS local price privacy, currency and coverage');
+    await w.getByLabel('报价地区').selectOption('DE');
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
+    assert.equal(fs.readFileSync(file,'utf8'),euro);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    console.log('PASS local price privacy, currency, region isolation and coverage');
   } finally {
     await app.evaluate(({dialog})=>{
       const old = globalThis.valueMocks;

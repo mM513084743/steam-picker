@@ -1,5 +1,5 @@
 /* Shared library hierarchy, no animated graphs or extra work in low-memory mode. */
-.library-subset span, .xp-table > button > span:first-child {
+.library-subset span, .xp-tag span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -35,18 +35,33 @@
 .xp-breakdown i:first-child, .xp-key button:first-child i { background: var(--xp-played); }
 .xp-breakdown i:nth-child(2), .xp-key button:nth-child(2) i { background: var(--xp-zero); }
 .xp-breakdown i:nth-child(3), .xp-key button:nth-child(3) i { background: var(--xp-unknown); }
-.xp-key { gap: 16px; margin-top: 4px; flex-wrap: wrap; }
+.xp-key { gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .xp-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
-.xp-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: auto -6px; }
+.xp-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: auto 0; }
 .xp-numbers strong { display: block; margin-bottom: 6px; }
 .xp-key button, .xp-numbers button, .xp-table button {
   color: var(--text); border: 0; background: transparent; font: inherit;
   cursor: pointer; padding: 6px 0; border-radius: 4px;
 }
-.xp-numbers button { text-align: left; padding-inline: 6px; color: var(--muted); }
-.xp-key button:disabled, .xp-numbers button:disabled { cursor: default; opacity: 1; }
-.xp-numbers button:enabled:hover, .xp-table button:hover { background: var(--t-hover, var(--bg-2)); }
-.xp-key button:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
+.xp-key button, .xp-numbers button {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+.xp-numbers button { text-align: left; padding: 8px 12px; color: var(--text-2); }
+.xp-key button, .xp-numbers span, .xp-tag { display: flex; align-items: center; }
+.xp-numbers span { justify-content: space-between; }
+.xp-tag { min-width: 0; gap: 6px; }
+.xp-tag svg, .xp-numbers svg, .xp-key svg { flex: none; color: var(--muted); }
+.xp-key svg { margin-left: 3px; }
+.xp-key button:enabled, .xp-numbers button:enabled { background: var(--bg-2); border-color: var(--line); }
+.xp-key button:disabled, .xp-numbers button:disabled { cursor: default; opacity: 1; color: var(--muted); }
+.xp-numbers button:disabled strong { color: var(--muted); }
+.xp-numbers button:enabled:hover, .xp-key button:enabled:hover { border-color: var(--text-2); }
+.xp-table button:hover { background: var(--t-hover, var(--bg-2)); }
+.xp-report button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.xp-report .lo-btn:disabled { opacity: 1; color: var(--muted); background: var(--bg-2); }
+.xp-actions .btn:disabled { opacity: 1; color: var(--muted); }
 .xp-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
 .xp-report p { color: var(--muted); min-height: 22px; margin: 5px 0 14px; }
 .xp-table { margin: 4px -8px 0; }
@@ -59,7 +74,9 @@
 @media (max-width: 1150px) {
   .xp-report { padding-inline: 20px; }
   .xp-report section { padding: 12px 14px; }
-  .xp-key, .xp-columns { gap: 10px; }
+  .xp-columns { gap: 10px; }
+  .xp-key { gap: 4px; }
+  .xp-key button { padding-inline: 5px; }
   .xp-record { padding-left: 20px; }
   .library-head .overview-scope .select { max-width: 190px; }
 }

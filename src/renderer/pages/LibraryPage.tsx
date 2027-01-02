@@ -1,6 +1,7 @@
 import { CloudBadge } from '../components/CloudSupport';
 import { cloudInfo } from '../../core/cloud';
 import { isGameLike } from '../../core/picker';
+import type { ToolNavigation } from './tools/useToolNavigation';
 import { ExplorationReport } from './ExplorationReport';
 import type { ExplorationSlice } from '../../core/exploration';
 import { LibraryOverview, LibraryTabs, LibraryDrawBar, treasureLabel, type LibraryTab } from './LibraryOverview';
@@ -99,7 +100,7 @@ export function LibraryPage({
   library,
   refreshKey,
   onOpenGame,
-  onGoSync, onManageGroups, onDraw, suspended,
+  onGoSync, onManageGroups, onDraw, suspended, tools,
 }: {
   library: LibraryResponse;
   refreshKey: number;
@@ -108,6 +109,7 @@ export function LibraryPage({
   onManageGroups: (id?:number) => void;
   onDraw: (draw: LibraryDraw) => void;
   suspended: boolean;
+  tools: ToolNavigation;
 }) {
   const profile = library.profile.id;
   const modeKey = 'library.overview.' + profile;
@@ -329,7 +331,6 @@ export function LibraryPage({
     const ids = slice.games.map(g => g.appid);
     if (drawNow) {
       if (!pick || !drawSummary(slice.games, pick, now).drawable) return;
-      focus.current = document.activeElement as HTMLElement;
       setPick(null);
       onDraw({ profile, ids, immersive: false, label: slice.title });
     } else {
@@ -337,6 +338,7 @@ export function LibraryPage({
       setSortBy('name');
       selectSlice({ group: groups.selected, title: slice.title, ids: new Set(ids) });
       changeMode('list');
+      document.querySelector<HTMLElement>('[data-testid="library-tab-list"]')?.focus();
     }
   }
   const filters = [metric, sourceFilter, statusFilter, high ? 'high' : ''].filter(key => key && key !== 'all');
@@ -348,11 +350,13 @@ export function LibraryPage({
       <header className="page-head library-head">
         <h1><LibraryBig size={24} className="text-blue" /> 游戏库</h1>
         {!listing && tab !== 'tools' && <div className="overview-scope">统计范围 {groups.selector}</div>}
-        <LibraryTabs active={tab} onChange={changeMode} />
+        <LibraryTabs active={tab} onChange={next => {
+          if (next !== tab) tools.leave(() => changeMode(next));
+        }} />
       </header>
       {tab === 'tools' ? (
         <Suspense fallback={<div className="xp-state" role="status">正在打开工具箱…</div>}>
-          <LibraryTools key={profile} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
+          <LibraryTools key={profile} tools={tools} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
             onDraw={(games,immersive,label)=>{
               if (suspended || !pick || !drawSummary(games,pick,now).drawable) return;
               focus.current = document.activeElement as HTMLElement;
@@ -462,7 +466,7 @@ export function LibraryPage({
       <LibraryDrawBar matched={filtered.length} drawable={summary.drawable} reason={error || summary.reason}
         onDraw={draw} onSave={canSave ? ()=>groups.createRule([...new Set(filters)] as LibraryRule[],tag) : undefined}>
         {subset && <button type="button" className="btn btn-secondary btn-sm library-subset"
-          data-testid="library-subset" title={subset.title} onClick={() => selectSlice(null)}>
+          data-testid="library-subset" aria-label={'移除探索筛选「' + subset.title + '」'} title={subset.title} onClick={() => selectSlice(null)}>
           <span>{subset.title}</span> <X size={13} />
         </button>}
         {metric && <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setMetric('')}>

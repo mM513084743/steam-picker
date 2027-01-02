@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FileOutput } from 'lucide-react';
 import { localDay } from '../../../core/cardRarity';
 import { shareSelected, type Share } from '../../../core/party';
@@ -24,15 +24,20 @@ export function includesGame(game:{appid:number;name:string},query:string) {
 
 // The preview is an immutable copy. A change to the library while the dialog
 // is open is caught by recomputing it from the active database before export.
-export function PartyExport({games,profile,scanned,onClose}:{
+export function PartyExport({games,profile,scanned,onClose,onSelection}:{
+  onSelection:(selected:boolean)=>void;
   games:GameView[]; profile:number; scanned:boolean; onClose:(exported:boolean)=>void;
 }) {
   const [query,setQuery] = useState('');
   const [selected,setSelected] = useState(new Set<number>());
+  useLayoutEffect(() => { onSelection(selected.size > 0); },[selected.size,onSelection]);
   const [minutes,setMinutes] = useState(false);
   const [installed,setInstalled] = useState(false);
   const [preview,setPreview] = useState<Share>();
   const [page,setPage] = useState(0);
+  const [reviewPage,setReviewPage] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => { heading.current?.focus(); },[preview]);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const visible = useMemo(()=>games.filter(game=>game.ownedByMe && includesGame(game,query)),[games,query]);
@@ -49,7 +54,7 @@ export function PartyExport({games,profile,scanned,onClose}:{
     setError('');
     try {
       setPreview(shareSelected(games,[...selected],localDay(new Date()),{minutes,installed:installed && scanned}));
-      setPage(0);
+      setReviewPage(0);
     } catch (e) { setError(cleanError(e)); }
   };
   const save = async()=>{
@@ -62,30 +67,30 @@ export function PartyExport({games,profile,scanned,onClose}:{
     } catch (e) { setError(cleanError(e)); }
     finally { setBusy(false); }
   };
-  return <section className="tool-card" data-testid="party-export">
+  return <section className="tool-stack tool-card" data-testid="party-export">
     <div className="tool-line">
-      <h2 className="tool-grow">{preview ? '核对导出内容' : '勾选要分享的自有游戏'} · {selected.size} 款</h2>
+      <h2 className="tool-grow" tabIndex={-1} ref={heading}>{preview ? '核对导出内容' : '勾选要分享的自有游戏'} · {selected.size} 款</h2>
       <button className="lo-btn" disabled={busy} onClick={()=>onClose(false)}>返回小队</button>
     </div>
-    <p>文件会透露游戏偏好。只发给信任的人，不含账号、密码、路径和备注。</p>
+    <p>清单会透露游戏偏好，只发给信任的人。导出的文件不含账号、密码、路径和备注。</p>
     {error && <p className="tool-error" role="alert">{error}</p>}
     {preview ? <>
       <div className="tool-line">
         <span className="tool-grow">日期 {preview.date} · 游戏名称仅供核对，不写入文件</span>
-        <button className="lo-btn" disabled={busy} onClick={()=>{setPage(0);setPreview(undefined);setError('');}}>修改选择</button>
+        <button className="lo-btn" disabled={busy} onClick={()=>{setPreview(undefined);setError('');}}>修改选择</button>
         <button className="lo-btn lo-btn-primary" disabled={busy} onClick={()=>void save()}>
           <FileOutput size={16} aria-hidden />导出 JSON
         </button>
       </div>
       <table className="tool-table"><thead><tr><th>游戏</th><th>AppID</th>
         {installed && <th>已完整安装</th>}{minutes && <th>游玩分钟</th>}</tr></thead>
-        <tbody>{preview.games.slice(page*size,(page+1)*size).map(g=><tr key={g.appid}>
+        <tbody>{preview.games.slice(reviewPage*size,(reviewPage+1)*size).map(g=><tr key={g.appid}>
           <td>{names.get(g.appid) ?? '未知游戏'}</td><td>{g.appid}</td>
           {installed && <td>{g.installed ? '是' : '否'}</td>}
           {minutes && <td>{g.minutes ?? '不提供'}</td>}
         </tr>)}</tbody>
       </table>
-      <PartyPages page={page} change={setPage} total={preview.games.length} size={size}/>
+      <PartyPages page={reviewPage} change={setReviewPage} total={preview.games.length} size={size}/>
     </> : <>
       <div className="tool-line">
         <span>默认只含日期和 AppID</span>
