@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SaveController } from '../src/main/saves/controller';
 import { ToolSession } from '../src/main/toolSession';
 import { LaunchGate } from '../src/main/assistant/launch';
 import { scanInstalledGames } from '../src/main/installScanner';
@@ -66,8 +67,9 @@ vi.mock('electron', () => ({
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
-  const promise = new Promise<T>(ok => { resolve = ok; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function call(channel: string, ...args: unknown[]) { return mock.handlers.get(channel)!(null, ...args); }
@@ -1219,7 +1221,43 @@ it('AI 授权明确校验单款范围和权限，拒绝旧授权、越界、缺�
   } finally { await run({op:'disable'}); }
 });
 
-it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','timeout','error'] as const)(
+it('备份确认期间重建同一档案，旧确认失效，等待旧窗口关闭才释放游戏操作锁', async()=>{
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'sp-save-lock-'));
+  try {
+    const dir = path.join(root,'fixture-game');
+    const userData = path.join(root,'fixture-data');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(userData);
+    const file = path.join(dir,'one.sav');
+    fs.writeFileSync(file,'original');
+    const tools = new ToolSession(ctx);
+    const opened = deferred<void>();
+    const answer = deferred<boolean>();
+    const create = () => new SaveController({
+      db,userData,deviceId:'test',broad:[root],protected:[],steamRoot:()=>null,
+      choose:async()=>dir, state:()=> 'stopped',reveal:vi.fn(),
+      confirm:()=>{ opened.resolve(); return answer.promise; },
+    });
+    let saves = create();
+    tools.onReset(()=>{ saves = create(); });
+    const run = (cmd:unknown)=>tools.withGameLock(()=>saves.run(profileId,cmd));
+    await run({op:'pick',appid:100});
+    const {ticket} = await run({op:'scan',scope:'all'});
+    const pending = run({op:'backup',ticket});
+    await opened.promise;
+    expect(tools.gameBusy).toBe(true);
+    expect(db.importSnapshot(snapshot(ME,100,101),{source:'test'}).profileId).toBe(profileId);
+    await expect(run({op:'list'})).rejects.toThrow(/存档或启动/);
+    answer.resolve(true);
+    await expect(pending).rejects.toThrow(/切换/);
+    expect(tools.gameBusy).toBe(false);
+    expect((await run({op:'list'})).rows).toEqual([]);
+    expect(fs.readFileSync(file,'utf8')).toBe('original');
+    expect(fs.readdirSync(userData,{recursive:true,encoding:'utf8'}).filter(f=>f.endsWith('.zip'))).toEqual([]);
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
+
+it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','timeout','timeout-error','dialog-error','error'] as const)(
   'AI 启动仅允许当前授权、当前档案、完整安装的一款游戏，一次确认一次交给 Steam · %s',async scenario=>{
     const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-launch-'));
     const ac = new AbortController();
@@ -1241,7 +1279,10 @@ it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','t
       expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
       const pending = deferred<{response:number}>();
       mock.dialog.showMessageBox.mockReturnValueOnce(pending.promise);
+      const expiry = new AbortController();
+      const timeout = vi.spyOn(AbortSignal,'timeout').mockReturnValueOnce(expiry.signal);
       const request = send();
+      timeout.mockRestore();
       expect(mock.dialog.showMessageBox).toHaveBeenCalledTimes(1);
       const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
       expect(dialog).toMatchObject({buttons:['取消','启动游戏'],defaultId:0,cancelId:0});
@@ -1255,13 +1296,18 @@ it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','t
       if (scenario==='uninstall') fs.unlinkSync(manifest);
       if (scenario==='rescan') db.clearInstallState();
       if (scenario==='profile') db.importSnapshot(snapshot(OTHER,100),{source:'test'});
-      if (scenario==='timeout') vi.spyOn(dialog.signal,'aborted','get').mockReturnValue(true);
+      if (scenario==='timeout' || scenario==='timeout-error') expiry.abort();
       if (scenario==='error') mock.open.mockRejectedValueOnce(Error('fixture'));
-      pending.resolve({response:scenario==='cancel' ? 0 : 1});
-      if (scenario==='error') await expect(request).rejects.toThrow('fixture');
+      if (scenario==='timeout-error' || scenario==='dialog-error') pending.reject(Error('fixture'));
+      else pending.resolve({response:scenario==='cancel' ? 0 : 1});
+      if (scenario==='error' || scenario==='dialog-error') await expect(request).rejects.toThrow('fixture');
       else {
         const result = await request;
         expect(result.status==='ok').toBe(scenario==='accepted');
+        if (scenario==='timeout' || scenario==='timeout-error') {
+          expect(result.status).toBe('cancelled');
+          expect(result.message).toContain('请勿自动重试');
+        }
         if (scenario==='accepted') expect(result.message).toContain('无法确认');
       }
       expect(mock.open).toHaveBeenCalledTimes(scenario==='accepted' || scenario==='error' ? 1 : 0);

@@ -1357,14 +1357,20 @@ async function checkOverview() {
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       if (env.PICKER_OVERVIEW_ONLY) await shot('save-restore');
       await libraryLayout('save-restore');
+      const recordsFocused = async () => {
+        const heading = test('save-versions').getByRole('heading',{name:/备份记录/});
+        await heading.waitFor();
+        assert.ok(await heading.evaluate(el=>el===document.activeElement),'Focus should return to backup history');
+      };
       await test('save-review').getByRole('button',{name:'取消'}).click();
-      await test('save-versions').waitFor();
+      await recordsFocused();
       assert.equal(await test('save-review').count(),0);
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:'预览恢复'}).click();
       await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
       await save.getByRole('status').filter({hasText:'已取消恢复'}).waitFor();
+      await recordsFocused();
       assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
         {action:'确认恢复存档',defaultId:0,cancelId:0});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
@@ -1372,10 +1378,12 @@ async function checkOverview() {
       await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
       await save.getByRole('button',{name:'预览恢复'}).click();
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await recordsFocused();
       await save.getByRole('button',{name:'预览回滚'}).click();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
       await save.getByRole('button',{name:'核对目录并确认回滚'}).click();
       await save.getByText(/已处理 1 个文件/).waitFor();
+      await recordsFocused();
       assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
         {action:'确认回滚存档',defaultId:0,cancelId:0});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');

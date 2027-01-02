@@ -130,11 +130,26 @@ export class CoverCache {
   }
   private async scan() {
     const names = (await fsp.readdir(this.cacheDir)).filter((n) =>
-      /^(library_hero-|library_600x900-|capsule_616x353-)?\d+\.jpg$/.test(n),
+      /^(library_hero-|library_600x900-|capsule_616x353-)?\d+\.jpg(?:\.part)?$/.test(n),
     );
+    const ownDirectory = (await fsp.lstat(this.cacheDir)).isDirectory();
     for (let i = 0; i < names.length; i += 32)
       await Promise.all(
         names.slice(i, i + 32).map(async (n) => {
+          // Only our own interrupted writes in the private cache. No links,
+          // directories, arbitrary .part files or Steam artwork are removed.
+          if (n.endsWith('.part')) {
+            const key = n.slice(0, -'.jpg.part'.length);
+            const id = idOf(key);
+            if (ownDirectory && valid(id) && kinds.some(kind => keyOf(id, kind) === key)) {
+              const file = path.join(this.cacheDir, n);
+              try {
+                const stat = await fsp.lstat(file);
+                if (stat.isFile() && stat.nlink === 1 && stat.size <= max) await fsp.unlink(file);
+              } catch { /* Leave locked files alone and retry on the next startup. */ }
+            }
+            return;
+          }
           const k = n.slice(0, -4);
           try {
             const s = await fsp.lstat(this.file(k));
@@ -196,6 +211,32 @@ export class CoverCache {
       if (this.state.failedAssets) delete this.state.failedAssets[k];
     }
   }
+  // Network requests stay concurrent. Serialize just the space check and
+  // disk commit with scans/clears so each writer sees the previous allocation.
+  private async persist(k: string, b: Buffer) {
+    if (this.closed) return;
+    if ((await this.space()) < 512 * 1024 * 1024 + max) {
+      this.stop('space');
+      return;
+    }
+    const target = this.file(k);
+    const temp = target + '.part';
+    if (this.closed || !(await fsp.lstat(this.cacheDir)).isDirectory()) return;
+    const handle = await fsp.open(temp, 'wx');
+    try {
+      try {
+        await handle.writeFile(b);
+      } finally {
+        await handle.close();
+      }
+      await fsp.rename(temp, target);
+    } catch (error) {
+      await fsp.unlink(temp).catch(() => {});
+      throw error;
+    }
+    this.sizes.set(k, b.length);
+    if (this.phase === 'running') this.bytes += b.length;
+  }
   private async download(k: string) {
     const id = idOf(k),
       kind = k.includes('-') ? k.split('-')[0] : 'header';
@@ -228,15 +269,7 @@ export class CoverCache {
         this.fail.delete(k);
         if (this.state.failedAssets) delete this.state.failedAssets[k];
         try {
-          if ((await this.space()) < 512 * 1024 * 1024 + max) {
-            this.stop('space');
-            return b;
-          }
-          const target = this.file(k);
-          await fsp.writeFile(target + '.part', b);
-          await fsp.rename(target + '.part', target);
-          this.sizes.set(k, b.length);
-          if (this.phase === 'running') this.bytes += b.length;
+          await this.serialize(() => this.persist(k, b));
         } catch {
           this.stop('disk');
         }
@@ -369,7 +402,10 @@ export class CoverCache {
     this.fill();
   }
   command(action: ImageAction, value?: boolean) {
-    const result = this.serial.then(() => this.execute(action, value));
+    return this.serialize(() => this.execute(action, value));
+  }
+  private serialize<T>(work: () => Promise<T>) {
+    const result = this.serial.then(work);
     this.serial = result.then(
       () => {},
       () => {},
@@ -599,10 +635,13 @@ export class CoverCache {
       if (n === kinds.length) complete++;
     }
     const elapsed = Math.max(1, (Date.now() - this.started) / 1000);
+    // Resume retries transient errors immediately, but respects the longer
+    // cooldown on images that all official sources reported as absent.
+    const retryBefore = Date.now() + 60000;
     const pending =
       this.phase === 'running'
         ? this.pending.size + this.background
-        : s.plan.filter((k) => !this.available(k)).length;
+        : s.plan.filter((k) => !this.available(k) && (this.fail.get(k) ?? 0) <= retryBefore).length;
     return {
       counts,
       complete,

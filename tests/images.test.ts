@@ -265,3 +265,102 @@ it('retries a missing poster immediately when metadata supplies a new path', asy
   expect((await cache.handle(req)).ok).toBe(true);
   expect(calls).toHaveLength(4);
 });
+
+it('扫描时仅清理本软件中断的图片临时文件，保留其他文件和目录', async () => {
+  const {boot,dir} = setup([10],async()=>ok());
+  const kept = ['notes.jpg.part','0.jpg.part','10.png.part','library_hero-10.jpg.part.bak','11.jpg.part'];
+  for (const name of [...kept.slice(0,-1),'10.jpg.part','library_hero-10.jpg.part']) {
+    fs.writeFileSync(path.join(dir,name),'partial');
+  }
+  fs.mkdirSync(path.join(dir,'11.jpg.part'));
+  const c = boot();
+  await c.command('sync');
+  expect(fs.readdirSync(dir).sort()).toEqual(kept.sort());
+  expect(await c.stats()).toEqual({files:0,bytes:0});
+});
+
+it('已有临时文件是硬链接时不会写入或移除原文件', async () => {
+  const {boot,dir} = setup([1],async()=>ok());
+  const source = path.join(dir,'source');
+  const link = path.join(dir,'1.jpg.part');
+  fs.writeFileSync(source,'untouched');
+  fs.linkSync(source,link);
+  const c = boot();
+  await c.command('sync');
+  expect((await c.handle(new Request('steamcover://cover/1'))).ok).toBe(true);
+  await c.clear();
+  for (const file of [source,link]) expect(fs.readFileSync(file,'utf8')).toBe('untouched');
+});
+
+it('退出时仍在下载的图片不会在关闭后落盘，重启可以重试', async () => {
+  let release!:()=>void;
+  const block = new Promise<void>(resolve=>{release=resolve;});
+  let calls = 0;
+  const {boot,dir} = setup([1],async()=>{
+    calls++;
+    await block;
+    return ok();
+  });
+  const c = boot();
+  const req = new Request('steamcover://hero/1');
+  const old = c.handle(req);
+  try {
+    await vi.waitFor(()=>expect(calls).toBe(1));
+    c.close();
+  } finally { release(); }
+  await old;
+  expect(fs.readdirSync(dir)).toEqual([]);
+  const next = boot();
+  expect((await next.handle(req)).ok).toBe(true);
+  expect((await next.stats()).files).toBe(1);
+  expect(calls).toBe(2);
+});
+
+it('写入后改名失败不会遗留部分文件，也不会删除同名目录', async () => {
+  const {boot,dir} = setup([1],async()=>ok());
+  fs.mkdirSync(path.join(dir,'1.jpg'));
+  const c = boot();
+  expect((await c.handle(new Request('steamcover://cover/1'))).ok).toBe(true);
+  expect(fs.readdirSync(dir)).toEqual(['1.jpg']);
+  expect((await c.stats()).files).toBe(0);
+});
+
+it('四路并发在空间边界不会同时使用最后一份磁盘余量', async () => {
+  const MiB = 1024 * 1024;
+  const {boot,dir} = setup([10],async()=>ok(),async()=>{
+    const used = fs.readdirSync(dir).reduce((n,file)=>n+fs.statSync(path.join(dir,file)).size,0);
+    await delay(20);
+    return 515 * MiB - used;
+  });
+  const c = boot();
+  await c.command('sync');
+  const jobs = ['hero','capsule','cover','poster'].map(kind=>c.handle(new Request('steamcover://'+kind+'/10')));
+  expect((await Promise.all(jobs)).every(r=>r.ok)).toBe(true);
+  expect((await c.stats()).files).toBe(1);
+});
+
+it('暂停时不把官方暂缺列入可继续的任务，普通失败仍可立即重试', async () => {
+  let release!:()=>void;
+  const block = new Promise<void>(resolve=>{release=resolve;});
+  let attempts = 0;
+  const {boot} = setup([1,2],async url=>{
+    attempts++;
+    await block;
+    if (url.endsWith('/header.jpg')) return new Response(null,{status:404});
+    if (url.endsWith('/library_hero.jpg')) return new Response(null,{status:503});
+    return ok();
+  });
+  const c = boot();
+  await c.command('all');
+  try {
+    await vi.waitFor(()=>expect(attempts).toBe(4));
+    await c.command('pause');
+  } finally { release(); }
+  await vi.waitFor(async()=>expect(await c.command('status')).toMatchObject({files:2,missing:1,failed:1}));
+  expect((await c.command('status')).pending).toBe(5);
+  c.close();
+  const next = boot();
+  expect(await next.command('sync')).toMatchObject({phase:'paused',pending:5});
+  expect((await next.command('resume')).pending).toBe(5);
+  await until(next,'idle');
+});

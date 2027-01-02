@@ -44,6 +44,10 @@ export class LaunchGate {
           detail:'游戏原名：'+title+'\nAppID：'+appid+
             '\n\n请核对当前 Steam 账号和游戏编号。Steam 可能记录游玩时间。这次确认只对本次请求有效。',
           buttons:['取消','启动游戏'],defaultId:0,cancelId:0,noLink:true,signal,
+        }).catch(error=>{
+          // Some hosts may reject instead of resolving with cancelId on abort.
+          if (signal.aborted) return {response:0};
+          throw error;
         });
         if (answer.response!==1 || signal.aborted || !valid()) return cancelled;
         if (!stillInstalled(game.libraryPath,appid)) return denied;
