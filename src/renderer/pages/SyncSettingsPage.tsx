@@ -3,7 +3,7 @@ import { DiagnosticButton } from '../components/DiagnosticReport';
 import { diagnosticLimit } from '../../shared/diagnostics';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { ImageSettings } from './ImageSync';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1107,7 +1107,7 @@ function ApiKeyPanel({
 }) {
   const api = getApi();
   const notify = useToast();
-  const [apiKey, setApiKey] = useState('');
+  const keyInput = useRef<HTMLInputElement>(null);
   const [steamidInput, setSteamidInput] = useState(
     boot.activeProfile?.steamid ?? '',
   );
@@ -1115,6 +1115,16 @@ function ApiKeyPanel({
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
+  useLayoutEffect(() => {
+    const input = keyInput.current;
+    const clear = () => { if (input) input.value = ''; };
+    const off = api.onProfileReset(() => {
+      clear();
+      setRemember(false);
+      setSummary(null);
+    });
+    return () => { off(); clear(); };
+  }, [api]);
 
   const chooseLocal = async (token: string) => {
     setSyncing(true);
@@ -1136,7 +1146,7 @@ function ApiKeyPanel({
   const canReuse = boot.settings.hasApiKey && steamidInput.trim() === boot.activeProfile?.steamid;
   const changeTarget = (id: string) => {
     if (id !== steamidInput) {
-      setApiKey('');
+      if (keyInput.current) keyInput.current.value = '';
       setRemember(false);
       setSummary(null);
     }
@@ -1144,21 +1154,23 @@ function ApiKeyPanel({
   };
 
   const runSync = async () => {
-    if (syncing) return;
+    if (syncing || clearing) return;
     const targetId = steamidInput.trim() || boot.activeProfile?.steamid || '';
     if (!targetId) {
       notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
       return;
     }
-    if (!apiKey.trim() && !canReuse) {
+    const apiKey = keyInput.current?.value.trim() ?? '';
+    if (!apiKey && !canReuse) {
       notify('请填写这个 Steam 账号的 API Key。', 'error');
       return;
     }
+    if (keyInput.current) keyInput.current.value = '';
     setSyncing(true);
     try {
       const res = await api.syncOwned({
         expectedProfileId: boot.activeProfileId,
-        apiKey: apiKey.trim(),
+        apiKey,
         remember:canRemember && remember,
         steamid: targetId,
         createProfile: createProfile || !boot.activeProfile,
@@ -1166,7 +1178,6 @@ function ApiKeyPanel({
       setSummary(res);
       if (res.ok) {
         notify(res.message ?? 'Steam Web API 同步完成', 'success');
-        if (apiKey.trim()) setApiKey('');
         await onChanged();
       } else {
         notify(res.error ?? '同步失败', 'error');
@@ -1183,8 +1194,9 @@ function ApiKeyPanel({
     if (clearing) return;
     setClearing(true);
     try {
+      if (keyInput.current) keyInput.current.value = '';
+      setRemember(false);
       await api.clearApiKey();
-      setApiKey('');
       setSummary(null);
       notify('已清除临时和本机保存的 API Key', 'success');
       await onChanged();
@@ -1263,10 +1275,10 @@ function ApiKeyPanel({
               ? '留空使用当前档案的授权，或输入新的 API Key'
               : '粘贴 32 位十六进制 Steam Web API Key'
           }
-          value={apiKey}
+          ref={keyInput}
+          disabled={syncing || clearing}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => setApiKey(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') void runSync();
           }}

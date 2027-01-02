@@ -87,7 +87,17 @@ async function start() {
     win.webContents.setBackgroundThrottling(false);
     globalThis.reportRequests = 0;
     globalThis.reportSaves = 0;
-    globalThis.fetch = async () => { globalThis.reportRequests++; return new Response(null, { status:503 }); };
+    globalThis.keyRequests = 0;
+    globalThis.fetch = async (url,init) => {
+      if (url.startsWith('https://api.steampowered.com/IPlayerService/GetOwnedGames/')) {
+        if (init.redirect !== 'error' || init.credentials !== 'omit' || init.cache !== 'no-store' ||
+            init.referrerPolicy !== 'no-referrer') throw Error('Unsafe request options');
+        globalThis.keyRequests++;
+        return new Response(null,{status:403});
+      }
+      globalThis.reportRequests++;
+      return new Response(null, { status:503 });
+    };
     shell.openExternal = async () => { throw Error('No external links in this test'); };
     dialog.showSaveDialog = async () => {
       globalThis.reportSaves++;
@@ -213,6 +223,20 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.dataset.testid), 'open-diagnostics');
   console.log('PASS pre-login privacy notices, no-profile report and focus return');
 
+  await test('sync-tab-hub').click();
+  await test('source-method-api').click();
+  const input = test('api-key-input');
+  await input.fill(key);
+  await test('api-steamid-input').fill(account);
+  assert.equal(await input.inputValue(),'');
+  await input.fill(key);
+  await test('sync-owned-button').click();
+  await test('owned-sync-summary').filter({hasText:'401/403'}).waitFor();
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await app.evaluate(()=>globalThis.keyRequests),1);
+  checkPrivate(await test('owned-sync-summary').innerText());
+  await settings();
+  console.log('PASS Steam key cleared on target change and rejected sync, restricted request');
   const response = await page.evaluate(text => window.steamPicker.previewSnapshot(text), canary + ' ' + account + ' key=' + key);
   assert.equal(response.ok, false);
   checkPrivate(JSON.stringify(response));
@@ -221,6 +245,7 @@ try {
   await preview();
   const text = await original();
   checkPrivate(text);
+  assert.match(text, /SYNC\/FAILED/);
   assert.match(text, /IMPORT\/FAILED/);
   assert.match(text, /NETWORK\/FAILED/);
   assert.match(await modal().innerText(), /不会自动上传/);

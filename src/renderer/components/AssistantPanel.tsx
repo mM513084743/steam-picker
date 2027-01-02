@@ -35,7 +35,7 @@ export function AssistantPanel({profile}:{profile:number}) {
     finally { if (n===seq.current) setBusy(false); }
   }
   useEffect(()=>{
-    const unsubscribe = getApi().onAssistantReset(()=>{
+    const unsubscribe = getApi().onProfileReset(()=>{
       ++seq.current;
       setData({clients:[],log:[]});
       setLabel('');setPersonal(false);setBusy(false);setError('');

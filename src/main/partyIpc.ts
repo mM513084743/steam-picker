@@ -1,29 +1,24 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import type { ToolSession } from './toolSession';
 import { dialog, ipcMain } from 'electron';
 import { localDay } from '../core/cardRarity';
 import { checkedSquad, desktopShare, maxShareBytes, parseShare, shareSelected } from '../core/party';
 import { IPC } from '../shared/channels';
 import type { PartyAction, PartyResult } from '../shared/party';
 import type { AppContext } from './context';
-import { chooseJson } from './libraryFiles';
+import { chooseJson, localJsonFile } from './libraryFiles';
 
 // No friend graph, network or snapshot import. Only the explicit "save team"
 // action persists lists. The exchange format has no labels or account data.
-export function registerPartyIpc(ctx: AppContext) {
+export function registerPartyIpc(ctx: AppContext, tools: ToolSession) {
   let busy = false;
   ipcMain.handle(IPC.party,async(event,profile:unknown,input:unknown):Promise<PartyResult>=>{
-    const win = ctx.getMainWindow();
-    const frame = event.senderFrame;
+    const {win,current} = tools.enter(event,'请在主窗口管理联机清单');
     const db = ctx.db;
-    const revision = db.profileRevision;
-    if (!win || win.isDestroyed() || !frame || event.sender !== win.webContents || frame !== win.webContents.mainFrame)
-      throw Error('请在主窗口管理联机清单');
     if (typeof profile !== 'number' || !input || typeof input !== 'object' || Array.isArray(input))
       throw Error('联机请求无效');
     const check = () => {
-      if (db.profileRevision !== revision || db.getActiveProfile()?.id !== profile ||
-          win.isDestroyed() || ctx.getMainWindow() !== win || win.webContents.mainFrame !== frame)
+      if (!current() || db.getActiveProfile()?.id !== profile)
         throw Error('档案或窗口已变化，请重新打开联机抽选');
     };
     check();
@@ -39,7 +34,7 @@ export function registerPartyIpc(ctx: AppContext) {
     busy = true;
     try {
       if (cmd.op === 'import') {
-        const raw = await chooseJson(win,'导入好友主动分享的联机清单',maxShareBytes);
+        const raw = await chooseJson(win,'导入好友主动分享的联机清单',maxShareBytes,check);
         check();
         if (raw === undefined) return {};
         const list = desktopShare(JSON.stringify(raw));
@@ -93,8 +88,7 @@ export function registerPartyIpc(ctx: AppContext) {
       check();
       if (dest.canceled || !dest.filePath) return {};
       const file = dest.filePath;
-      if (!path.isAbsolute(file) || !/\.json$/i.test(file) || file.startsWith('\\\\') || file.startsWith('//') ||
-          /\.asar[/\\]/i.test(file) || path.basename(file).includes(':')) throw Error('请使用本机的 JSON 文件名');
+      if (!localJsonFile(file)) throw Error('请使用本机的 JSON 文件名');
       // Recompute the exact outbound fields after both native dialogs.
       const body = JSON.stringify(verify());
       try { fs.writeFileSync(file,body,{encoding:'utf8',flag:'wx',mode:0o600,flush:true}); }

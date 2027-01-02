@@ -14,7 +14,7 @@ export interface OwnedSyncDeps {
   allowDirectBuild?: boolean;
   sleep?: (ms: number) => Promise<void>;
   nowSec?: () => number;
-  authorizationCurrent?: () => boolean;
+  authorization?: AbortSignal;
 }
 
 export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSummary> {
@@ -41,37 +41,37 @@ export async function syncOwnedGames(deps: OwnedSyncDeps): Promise<OwnedSyncSumm
     return { ...base, error: 'API Key 格式不对：应为 32 位十六进制字符（不要带空格、域名或其他文字）。' };
   }
 
-  const profileRevision = db.profileRevision;
-  const stale = () => db.profileRevision !== profileRevision || deps.authorizationCurrent?.() === false;
+  // Changing profile (including a round trip) or revoking the key stops
+  // both requests and their retries, even while waiting for a response body.
+  const profile = new AbortController();
+  const unsubscribe = db.onProfileInvalidated(() => profile.abort());
+  const signal = deps.authorization ? AbortSignal.any([profile.signal, deps.authorization]) : profile.signal;
+  const options = { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000, signal };
   const cancelled = () => ({ ...base, cancelled: true, error: '档案或授权已变化，本次同步已取消。' });
-  // fetchOwnedGames may retry after a delay. Re-check ownership on every attempt,
-  // not only between the two logical queries.
-  const authorizedFetch: FetchLike = async (url, init) => {
-    if (stale()) throw Error('本次授权已失效。');
-    return fetchImpl(url, init);
-  };
   const startedSec = nowSec();
   let standard;
   let withFamily;
   try {
-    standard = await fetchOwnedGames(authorizedFetch, apiKey, steamid, false, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
-    if (stale()) return cancelled();
-    withFamily = await fetchOwnedGames(authorizedFetch, apiKey, steamid, true, { sleep, retries: 1, timeoutMs: 25000, retryDelayMs: 1000 });
+    standard = await fetchOwnedGames(fetchImpl, apiKey, steamid, false, options);
+    if (signal.aborted) return cancelled();
+    withFamily = await fetchOwnedGames(fetchImpl, apiKey, steamid, true, options);
   } catch (error) {
-    if (stale()) return cancelled();
+    if (signal.aborted) return cancelled();
     let message: string;
     if (error instanceof StoreApiError) {
       if (error.status === 401 || error.status === 403) message = error.message;
       else if (/网络失败|请求超时/.test(error.message)) message = '无法连接 Steam Web API，请检查网络或代理后重试。';
       else message = `Steam Web API 调用失败：${error.message}`;
     } else {
-      message = `Steam Web API 调用失败：${error instanceof Error ? error.message : String(error)}`;
+      message = 'Steam Web API 调用失败，请稍后重试。';
     }
     if (profileId) db.addSyncLog(profileId, 'owned_api', startedSec, nowSec(), false, { error: message });
     return { ...base, error: message, message };
+  } finally {
+    unsubscribe();
   }
 
-  if (stale()) return cancelled();
+  if (signal.aborted) return cancelled();
   const standardSet = new Set(standard.games.map((g) => g.appid));
   const extras = withFamily.games.filter((g) => !standardSet.has(g.appid));
 

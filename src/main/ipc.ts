@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { ToolSession } from './toolSession';
 import { registerAssistantIpc } from './assistant/ipc';
 import { registerPartyIpc } from './partyIpc';
 import { registerPriceIpc } from './priceIpc';
@@ -247,10 +248,11 @@ function emptyOwnedSummary(error: string): OwnedSyncSummary {
 
 export function registerIpc(ctx: AppContext): void {
   registerDiagnosticIpc(ctx);
-  registerSaveIpc(ctx);
-  registerPriceIpc(ctx);
-  registerPartyIpc(ctx);
-  registerAssistantIpc(ctx);
+  const tools = new ToolSession(ctx);
+  registerSaveIpc(ctx, tools);
+  registerPriceIpc(ctx, tools);
+  registerPartyIpc(ctx, tools);
+  registerAssistantIpc(ctx, tools);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     const stage = stageFor(channel);
     ipcMain.handle(channel, async (_event, ...args) => {
@@ -646,7 +648,7 @@ export function registerIpc(ctx: AppContext): void {
     if (active && active.steamid !== targetSteamId && !allowDirectBuild) {
       return emptyOwnedSummary('请切换到对应档案，或选择直接建立该账号的游戏库。');
     }
-    const keyVersion = ctx.settings.keyRevision;
+    const authorization = ctx.settings.keyAuthorization;
     const apiKey = providedKey || ctx.settings.resolveApiKey(targetSteamId);
     if (!apiKey) {
       return {
@@ -661,17 +663,17 @@ export function registerIpc(ctx: AppContext): void {
       apiKey,
       steamid: targetSteamId,
       allowDirectBuild,
-      authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
+      authorization,
       sleep,
     });
     if (summary.ok && providedKey && summary.profileId && summary.profileId === ctx.db.getActiveProfile()?.id
-        && keyVersion === ctx.settings.keyRevision) {
+        && !authorization.aborted) {
       if (rec.remember === true) {
         try {
           ctx.settings.storeApiKey(providedKey, summary.profileId);
-        } catch (error) {
+        } catch {
           ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
-          summary.message = `${summary.message ?? ''}（未能记住 API Key：${error instanceof Error ? error.message : String(error)}）`;
+          summary.message = `${summary.message ?? ''}（未能加密保存 API Key，仅本次运行可用）`;
         }
       } else {
         ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
@@ -812,7 +814,7 @@ export function registerIpc(ctx: AppContext): void {
     // Step 1: 尝试静默复用内嵌登录态 -> 退回 Web API 直连 -> 退回本机 VDF -> 沿用当前档案
     emitStep('library', 1, '第 1/5 步：正在检查并同步最新的 Steam 游戏清单……');
     const revision = ctx.db.profileRevision;
-    const keyVersion = ctx.settings.keyRevision;
+    const authorization = ctx.settings.keyAuthorization;
     const silent = await ctx.steam.syncSilent();
     // 取消或写入失败均为终止结果。不要再尝试其他来源，也不继续改标签、安装与隐藏记录。
     const stop = (message: string): OneClickSyncResult => {
@@ -824,7 +826,7 @@ export function registerIpc(ctx: AppContext): void {
       };
     }
     if (silent.code === 'cancelled' || silent.code === 'save_failed') return stop(silent.message ?? '游戏库未更新。');
-    if (!silent.ok && (ctx.db.profileRevision !== revision || ctx.settings.keyRevision !== keyVersion)) {
+    if (!silent.ok && (ctx.db.profileRevision !== revision || authorization.aborted)) {
       return stop('档案或授权已变化，本次同步已取消。');
     }
     if (silent.ok) {
@@ -853,7 +855,7 @@ export function registerIpc(ctx: AppContext): void {
           apiKey,
           steamid: fallbackSteamId,
           allowDirectBuild: true,
-          authorizationCurrent: () => keyVersion === ctx.settings.keyRevision,
+          authorization,
           sleep,
         });
         if (owned.cancelled) return stop(owned.error ?? '已取消同步。');

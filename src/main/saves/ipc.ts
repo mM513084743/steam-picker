@@ -1,4 +1,5 @@
-import { app, dialog, ipcMain, shell, type WebFrameMain } from 'electron';
+import type { ToolSession } from '../toolSession';
+import { app, dialog, ipcMain, shell } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { IPC } from '../../shared/channels';
@@ -6,24 +7,19 @@ import type { AppContext } from '../context';
 import { SaveController } from './controller';
 import { steamState } from './running';
 
-export function registerSaveIpc(ctx: AppContext) {
-  let active: WebFrameMain | undefined;
+export function registerSaveIpc(ctx: AppContext, tools: ToolSession) {
   let controller: SaveController | undefined;
   let busy = false;
+  tools.onReset(() => { controller = undefined; });
   ipcMain.handle(IPC.saves, async (event, profile: unknown, cmd: unknown) => {
-    const win = ctx.getMainWindow();
-    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
-        !event.senderFrame || event.senderFrame !== win.webContents.mainFrame)
-      throw Error('只允许从主窗口管理存档');
+    const {win,current} = tools.enter(event,'只允许从主窗口管理存档');
     // No trustworthy per-game running signal is available on Linux yet.
     // Decline requests before opening a folder dialog or walking a save tree.
     if (process.platform==='linux' && (!cmd || typeof cmd!=='object' || !('op' in cmd) ||
         !['list','versions','reveal','cancel'].some(op=>cmd.op===op)))
       throw Error('Linux 桌面暂不支持存档备份和恢复');
     if (busy) throw Error('正在处理存档，请稍候');
-    const owner = event.senderFrame;
-    if (!controller || owner !== active) {
-      active = owner;
+    if (!controller) {
       const home = app.getPath('home');
       controller = new SaveController({
         db: ctx.db,
@@ -34,7 +30,7 @@ export function registerSaveIpc(ctx: AppContext) {
           '.local/share','.config','Documents/My Games'].map(p => path.join(home,p))],
         protected:[path.dirname(process.execPath),app.getAppPath()],
         steamRoot:ctx.locateSteam,
-        current:() => !win.isDestroyed() && ctx.getMainWindow() === win && win.webContents.mainFrame === owner,
+        current,
         state:steamState,
         choose:async title => {
           const result = await dialog.showOpenDialog(win,{

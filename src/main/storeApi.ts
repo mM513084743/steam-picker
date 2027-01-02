@@ -137,7 +137,7 @@ function isRetryableStatus(status: number): boolean {
 async function fetchJson(
   fetchImpl: FetchLike,
   url: string,
-  opts: StoreFetchOptions & { label: string },
+  opts: StoreFetchOptions & { label: string; sensitive?: boolean; signal?: AbortSignal },
 ): Promise<{ json: unknown; status: number }> {
   const timeoutMs = opts.timeoutMs ?? 20000;
   const retries = opts.retries ?? 3;
@@ -146,19 +146,27 @@ async function fetchJson(
   let lastError: StoreApiError | null = null;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
+    opts.signal?.throwIfAborted();
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let cancel: () => void;
     // Electron 收到响应头后，正文仍可能卡住。信号通知连接终止，独立的截止时间保证调用方也能退出。
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
+      cancel = () => {
         controller.abort();
-        reject(new DOMException('请求超时', 'AbortError'));
-      }, timeoutMs);
+        reject(new DOMException('请求已停止', 'AbortError'));
+      };
+      opts.signal?.addEventListener('abort', cancel, { once: true });
+      timer = setTimeout(cancel, timeoutMs);
     });
     try {
       const request = async () => {
         const response = await fetchImpl(url, {
           method: 'GET',
+          // GetOwnedGames includes the SteamID and key in the URL.
+          ...(opts.sensitive && {
+            credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+          }),
           headers: {
             Accept: 'application/json, text/plain, */*',
             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
@@ -178,6 +186,7 @@ async function fetchJson(
         lastError = new StoreApiError(`${opts.label} 返回了非 JSON 内容`, response.status);
       }
     } catch (error) {
+      opts.signal?.throwIfAborted();
       if (error instanceof StoreApiError) {
         if (error.status !== null && !isRetryableStatus(error.status)) throw error;
         lastError = error;
@@ -186,6 +195,7 @@ async function fetchJson(
         lastError = new StoreApiError(`${opts.label} 网络失败：${reason}`);
       }
     } finally {
+      opts.signal?.removeEventListener('abort', cancel!);
       clearTimeout(timer!);
     }
     if (attempt < retries) await sleep(retryDelayMs * (attempt + 1));
@@ -307,7 +317,7 @@ export async function fetchOwnedGames(
   apiKey: string,
   steamid: string,
   includeFamilyLicenses: boolean,
-  opts: StoreFetchOptions = {},
+  opts: StoreFetchOptions & { signal?: AbortSignal } = {},
 ): Promise<OwnedGamesResult> {
   const params = new URLSearchParams({
     key: apiKey,
@@ -320,7 +330,7 @@ export async function fetchOwnedGames(
   const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${params.toString()}`;
   let json: unknown;
   try {
-    ({ json } = await fetchJson(fetchImpl, url, { ...opts, timeoutMs: opts.timeoutMs ?? 25000, retries: opts.retries ?? 2, label: 'GetOwnedGames' }));
+    ({ json } = await fetchJson(fetchImpl, url, { ...opts, timeoutMs: opts.timeoutMs ?? 25000, retries: opts.retries ?? 2, label: 'GetOwnedGames', sensitive: true }));
   } catch (error) {
     if (error instanceof StoreApiError && (error.status === 401 || error.status === 403)) {
       throw new StoreApiError('Steam 拒绝了 API Key（HTTP 401/403）。请确认 Key 是 32 位十六进制字符，且与当前账号匹配。', error.status);

@@ -1330,7 +1330,13 @@ async function checkOverview() {
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:/解除授权/}).click();
       await test('save-folders').waitFor({state:'detached'});
+      await save.getByRole('button',{name:'授权存档文件夹'}).click();
+      await test('save-folders').waitFor();
+      const id = await resetActiveProfile();
+      await test('save-folders').waitFor({state:'detached'});
+      assert.deepEqual(await w.evaluate(id=>window.steamPicker.saves(id,{op:'list'}),id),{rows:[]});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      console.log('PASS same-profile reset releases save folder without touching save files');
     } else {
       if (settings!=='linux') await save.getByText('游戏正在运行或状态未知').waitFor();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
@@ -1536,6 +1542,15 @@ async function checkParty(focusOn) {
   }
 }
 
+async function resetActiveProfile() {
+  return w.evaluate(async()=>{
+    const api = window.steamPicker;
+    const id = (await api.getBootstrap()).activeProfileId;
+    await api.switchProfile(id);
+    return id;
+  });
+}
+
 async function checkPrices() {
   const test = key => w.getByTestId(key);
   const file = path.join(dir,'本地报价.json');
@@ -1626,7 +1641,16 @@ async function checkPrices() {
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     assert.equal(fs.readFileSync(file,'utf8'),euro);
     assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    await w.getByLabel('报价来源').selectOption('itad');
+    await credential.fill('fixture-never-sent');
+    const id = await resetActiveProfile();
+    await test('price-report').waitFor({state:'detached'});
+    assert.equal(await credential.inputValue(),'');
+    assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
+    assert.equal(await w.evaluate(id=>window.steamPicker.prices(id,{op:'read',region:'DE'}),id),null);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
     console.log('PASS local price privacy, currency, region isolation and coverage');
+    console.log('PASS same-profile reset clears quote and unsent key without a network request');
   } finally {
     await app.evaluate(({dialog})=>{
       const old = globalThis.valueMocks;

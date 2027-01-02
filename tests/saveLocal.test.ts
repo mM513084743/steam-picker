@@ -395,6 +395,29 @@ describe('local save grants and archive lifecycle', () => {
     expect(read('1.sav')).toBe('one');
   });
 
+  it.each(['restore','rollback'])('rejects a same-profile rebuild during the final %s confirmation without writing',async kind=>{
+    write('1.sav','original');
+    await choose();
+    await backup();
+    write('1.sav','edited');
+    const [first] = await list();
+    if (kind === 'rollback') await restore(first.id);
+    const before = await list();
+    const ref = before.find(v => v.kind === (kind === 'restore' ? 'save' : 'rollback'))!;
+    const {ticket} = await inspect(ref.id);
+    const value = read('1.sav');
+    host.confirm = async () => {
+      app.importSnapshot(makeSnapshot(ME,[makeApp({appid:10})]),{source:'test'});
+      return true;
+    };
+    await expect(act({op:'restore',ticket:ticket!})).rejects.toThrow('切换');
+    expect(read('1.sav')).toBe(value);
+    expect(await act({op:'list'})).toEqual({rows:[]});
+    await expect(act({op:'restore',ticket:ticket!})).rejects.toThrow('失效');
+    await choose();
+    expect(await list()).toEqual(before);
+  });
+
   it('does not accept renderer paths or arbitrary archive names and never grants a stale dialog', async () => {
     await expect(controller.run(profile,{op:'preview',appid:10,version:'../../backup.zip'})).rejects.toThrow();
     await expect(controller.run(profile,{op:'delete'})).rejects.toThrow();

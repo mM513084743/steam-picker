@@ -53,6 +53,11 @@ export function ValuePanel({profile,games,onOpen,options,setOptions}:{
     }
   },[busy,confirmClear,report]);
   const key = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const input = key.current;
+    // Activity can hide a panel without removing its input from the DOM.
+    return () => { if (input) input.value = ''; };
+  },[mode,profile]);
   const request = useRef(0);
   const querying = useRef(false);
   const source = useMemo(()=>owned(games),[games]);

@@ -16,7 +16,7 @@ import { registerIpc } from '../src/main/ipc';
 import { canPersistSecrets } from '../src/main/secureStore';
 import { SettingsService } from '../src/main/settings';
 import { SteamSession } from '../src/main/steamSession';
-import { IPC } from '../src/shared/channels';
+import { EVENTS, IPC } from '../src/shared/channels';
 import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
@@ -198,6 +198,38 @@ it('联机导出在两次确认后重新核对内容，禁止未授权字段、�
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+it('联机导出选择位置时重载主窗口，即使复用原框架也不再写文件',async()=>{
+  const event = mainEvent();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-party-navigation-'));
+  try {
+    const preview = shareSelected(db.getLibrary(profileId).games,[101],localDay(new Date()));
+    mock.dialog.showMessageBox.mockResolvedValue({response:1});
+    mock.dialog.showSaveDialog.mockImplementationOnce(async()=>{
+      event.sender.emit('did-navigate');
+      return {canceled:false,filePath:path.join(dir,'share.json')};
+    });
+    await expect(mock.handlers.get(IPC.party)!(event,profileId,{op:'export',preview,minutes:false,installed:false}))
+      .rejects.toThrow(/档案或窗口/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+it.each([IPC.party,IPC.prices])('%s · 选择文件期间档案重建，返回后不访问选中的文件',async channel=>{
+  const event = mainEvent();
+  const file = path.join(os.tmpdir(),'sp-test-stale-choice.json');
+  mock.dialog.showOpenDialog.mockImplementationOnce(async()=>{
+    db.importSnapshot(snapshot(ME,100,101),{source:'test'});
+    return {canceled:false,filePaths:[file]};
+  });
+  const stat = vi.spyOn(fs.promises,'lstat').mockRejectedValue(Error('fixture'));
+  try {
+    const cmd = channel===IPC.party ? {op:'import'} : {op:'file',region:'CN'};
+    await expect(mock.handlers.get(channel)!(event,profileId,cmd)).rejects.toThrow(/档案|变更/);
+    expect(stat).not.toHaveBeenCalledWith(file);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  } finally { stat.mockRestore(); }
+});
+
 it('好友清单隔离于库存和其他档案，只有确认后才持久化或清空，删档时级联移除',async()=>{
   const event = mainEvent();
   const run = (op:string,extra:object={},profile=profileId)=>mock.handlers.get(IPC.party)!(event,profile,{op,...extra});
@@ -289,6 +321,28 @@ it('估值限制主窗口、本人编号和确认范围，取消、缺价或错�
   expect(await run(read)).toBeNull();
 });
 
+it.each(['resync','did-navigate','render-process-gone','destroyed'])('估值 %s 后立即取消在途密钥请求，丢弃迟到响应',async reason=>{
+  const event = mainEvent();
+  const run = (cmd:object)=>mock.handlers.get(IPC.prices)!(event,profileId,cmd);
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  const reply = deferred<Response>();
+  const sent = deferred<AbortSignal>();
+  fetchImpl.mockImplementationOnce((_,options)=>{
+    sent.resolve(options!.signal!);
+    return reply.promise;
+  });
+  const task = run({op:'query',source:'itad',scope:'owned',region:'CN',ids:[100,101],key:'fixture-key'});
+  const signal = await sent.promise;
+  if (reason==='resync') db.importSnapshot(snapshot(ME,100,101),{source:'test'});
+  else event.sender.emit(reason);
+  const aborted = signal.aborted;
+  reply.resolve(Response.json({}));
+  await expect(task).rejects.toThrow(/停止|变更/);
+  expect(aborted).toBe(true);
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  expect(await run({op:'read',region:'CN'})).toBeNull();
+});
+
 it('仅查没玩过的报价仍说明全库自有游戏中有多少时长未知',async()=>{
   profileId = db.importSnapshot(snapshot(ME,100,101,102),{source:'test'}).profileId;
   db.raw().prepare("UPDATE games SET playtime_minutes=CASE WHEN appid=100 THEN 0 WHEN appid=101 THEN 12 END, "+
@@ -301,6 +355,24 @@ it('仅查没玩过的报价仍说明全库自有游戏中有多少时长未知'
     {op:'query',source:'steam',scope:'untouched',region:'CN',ids:[100]});
   expect(result).toMatchObject({unknownTime:1,untouched:{games:1},rows:[{appid:100}]});
   expect(JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!).ids).toEqual([{appid:100}]);
+});
+
+it('本机清单和报价拒绝网络路径、文件流、多选和虚拟归档，不回显原生错误',async()=>{
+  const event = mainEvent();
+  const run = (filePaths:string[])=>{
+    mock.dialog.showOpenDialog.mockResolvedValueOnce({canceled:false,filePaths});
+    return mock.handlers.get(IPC.party)!(event,profileId,{op:'import'});
+  };
+  const file = path.join(os.tmpdir(),'fixture.json');
+  const stat = vi.spyOn(fs.promises,'lstat').mockRejectedValue(Error('private fixture'));
+  try {
+    for (const files of [['//fixture/demo.json'],[file+':data.json'],[file,file],[path.join(os.tmpdir(),'file.asar','demo.json')]])
+      await expect(run(files)).rejects.toThrow(/^请选择本机 JSON 文件$/);
+    expect(stat).not.toHaveBeenCalled();
+    mock.dialog.showOpenDialog.mockRejectedValueOnce(Error('private fixture'));
+    await expect(mock.handlers.get(IPC.prices)!(event,profileId,{op:'file',region:'CN'}))
+      .rejects.toThrow(/^无法打开文件选择窗口$/);
+  } finally { stat.mockRestore(); }
 });
 
 it('本机报价只打开对话框选中的 JSON，不触发网络，取消不会丢失已有报价', async()=>{
@@ -529,6 +601,31 @@ it('D2 · 网络异常仍可按授权回退并报告真实新增数', async () =
   expect(db.getGameAppIds(profileId).sort()).toEqual([100,101,200]);
 });
 
+it('一键同步回退到 API 时清除密钥，正文即使一直未返回也能退出且不继续处理',async()=>{
+  settings.useApiKeyThisSession(apiKey, profileId);
+  mock.script.mockResolvedValue({ok:false, code:'network'});
+  const started = deferred<AbortSignal>();
+  const body = deferred<string>();
+  fetchImpl.mockImplementationOnce(async (_,options)=>{
+    const response = new Response();
+    response.text = () => {
+      started.resolve(options!.signal!);
+      return body.promise;
+    };
+    return response;
+  });
+  const task = call(IPC.oneClickSync);
+  const signal = await started.promise;
+  await call(IPC.clearApiKey);
+  try {
+    expect(signal.aborted).toBe(true);
+    expect(await task).toMatchObject({ok:false,librarySource:'none',error:expect.stringContaining('取消')});
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(ctx.scanAndStoreInstall).not.toHaveBeenCalled();
+    expect(ctx.coverCache.command).not.toHaveBeenCalled();
+  } finally { body.resolve('{}'); }
+});
+
 it('D3 · 201 款中单批正文卡住，有界重试后释放同步状态，下轮能继续', async () => {
   vi.useFakeTimers();
   db.importSnapshot(snapshot(ME, ...Array.from({length:201}, (_, i) => 100 + i)), {source:'embedded'});
@@ -645,10 +742,36 @@ it.each(['clear', 'switch', 'delete'])('S2 · 授权变化 %s 后不继续请求
     await call(IPC.switchProfile,second);
     await call(IPC.switchProfile,profileId);
   }
+  const aborted = fetchImpl.mock.calls[0][1]?.signal?.aborted;
   wait.resolve(Response.json({response:{games:[{appid:200, playtime_forever:10}]}}));
   expect(await task).toMatchObject({ok:false, cancelled:true});
+  expect(aborted).toBe(true);
   expect(fetchImpl).toHaveBeenCalledOnce();
   expect(db.getGameAppIds(profileId)).not.toContain(200);
+  expect(settings.getSettings().apiKeyState).toBe('none');
+});
+
+it('Steam 密钥查询只访问官方接口，拒绝重定向、缓存、Cookie 和来源信息',async()=>{
+  const result = await call(IPC.syncOwned,{apiKey,steamid:ME,expectedProfileId:profileId});
+  expect(result.ok).toBe(true);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  for (const [url,options] of fetchImpl.mock.calls) {
+    expect(new URL(url).origin).toBe('https://api.steampowered.com');
+    expect(options).toMatchObject({redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+  }
+});
+
+it('损坏的旧授权不可用，系统加密失败只显示固定提示且本次授权仍能清除',async()=>{
+  db.setMeta('apiKeyEncrypted', Buffer.from('invalid').toString('base64'));
+  db.setMeta('apiKeyProfileId', String(profileId));
+  expect(settings.getSettings()).toMatchObject({apiKeyState:'unavailable',hasApiKey:false});
+  expect(settings.resolveApiKey(ME)).toBeNull();
+  vi.spyOn(settings,'storeApiKey').mockImplementationOnce(()=>{ throw Error('private '+apiKey); });
+  const result = await call(IPC.syncOwned,{apiKey,remember:true,steamid:ME,expectedProfileId:profileId});
+  expect(result).toMatchObject({ok:true,message:expect.stringContaining('仅本次运行可用')});
+  expect(JSON.stringify(result)).not.toContain(apiKey);
+  expect(settings.getSettings().apiKeyState).toBe('session');
+  await call(IPC.clearApiKey);
   expect(settings.getSettings().apiKeyState).toBe('none');
 });
 
@@ -807,11 +930,19 @@ it('routes only valid exploration and cloud operations for the active game and p
   await expect(call(IPC.exploration,profileId)).rejects.toThrow('切换');
 });
 
+it('存档确认随主框架重载而失效，不接受旧窗口的目录选择',async()=>{
+  const event = mainEvent();
+  // The platform gate remains in place. Use a list to exercise the same frame check on Linux.
+  const run = (op:string)=>mock.handlers.get(IPC.saves)!(event,profileId,{op,appid:100});
+  mock.dialog.showOpenDialog.mockResolvedValue({canceled:true,filePaths:[]});
+  const task = run(process.platform==='linux' ? 'list' : 'pick');
+  event.sender.emit('did-navigate');
+  await expect(task).rejects.toThrow(/切换/);
+  expect(await run('list')).toEqual({rows:[]});
+});
+
 it('keeps save grants on the trusted main frame', async () => {
-  const mainFrame = {};
-  const sender = {mainFrame};
-  const window = {webContents:sender,isDestroyed:()=>false};
-  ctx.getMainWindow = () => window as any;
+  const {sender,senderFrame:mainFrame} = mainEvent();
   const run = (frame: unknown) => mock.handlers.get(IPC.saves)!({sender,senderFrame:frame},profileId,{op:'list'});
   await expect(run({})).rejects.toThrow('主窗口');
   await expect(run(mainFrame)).resolves.toEqual({rows:[]});
@@ -873,6 +1004,22 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   expect(changes()).toBe(original);
 });
 
+it('新主窗口不能继承旧助手授权，旧窗口迟到的关闭事件也不影响新授权',async()=>{
+  const first = mainEvent();
+  const run = (event:ReturnType<typeof mainEvent>,op:string)=>
+    mock.handlers.get(IPC.assistant)!(event,profileId,{op,personal:false,label:'测试'});
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  await run(first,'grant');
+  const second = mainEvent();
+  expect(await run(second,'status')).toEqual({clients:[],log:[]});
+  const current = await run(second,'grant');
+  first.sender.emit('destroyed');
+  expect((await run(second,'status')).clients).toEqual(current.clients);
+  db.importSnapshot(snapshot(ME,100,101),{source:'test'});
+  expect(ctx.emit).toHaveBeenCalledWith(EVENTS.profileReset,null);
+  expect(await run(second,'status')).toEqual({clients:[],log:[]});
+});
+
 it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{
   const event = mainEvent();
   const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
@@ -887,13 +1034,14 @@ it('助手授权期间换档再切回、撤销或重载，不能迟到授权或�
   approve.resolve({response:1});
   await expect(pending).rejects.toThrow(/档案/);
   expect(await run({op:'status'})).toEqual(empty);
-  for (const cancel of ['revoke','disable','reload','import','destroy']) {
+  for (const cancel of ['revoke','disable','reload','import','gone','destroy']) {
     const state = await run(grant);
     const id = state.clients[0].id;
     const dialog = deferred<{response:number}>();
     mock.dialog.showMessageBox.mockReturnValueOnce(dialog.promise);
     const copy = run({op:'copy',id});
     if (cancel==='reload') event.sender.emit('did-navigate');
+    else if (cancel==='gone') event.sender.emit('render-process-gone');
     else if (cancel==='destroy') event.sender.emit('destroyed');
     else if (cancel==='import') db.importSnapshot(snapshot(ME,100,101,102),{source:'test'});
     else await run({op:cancel,id});

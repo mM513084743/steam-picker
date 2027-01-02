@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { getApi } from '../api';
 import { ChartColumn, Archive, Users } from 'lucide-react';
 import type { LibraryResponse } from '../../shared/types';
 import { isGameLike } from '../../core/picker';
@@ -19,6 +20,10 @@ export default function LibraryTools({ library, onOpen, onDraw, pick, now, drawE
   library: LibraryResponse; onOpen: (id: number) => void;
 }) {
   const {active} = tools;
+  // A same-profile rebuild invalidates prices, keys and save previews.
+  // Keep the current tab, non-sensitive options and the unsaved squad draft.
+  const [revision, reset] = useState(0);
+  useLayoutEffect(() => getApi().onProfileReset(() => reset(n => n+1)), []);
   const games = useMemo(() => library.games.filter(g => g.appid !== 480 && isGameLike(g)),[library.games]);
   return <div className="library-tools" data-testid="library-tools">
     <div className="tool-head">
@@ -32,7 +37,7 @@ export default function LibraryTools({ library, onOpen, onDraw, pick, now, drawE
       </div>
       {active === 'saves' ? <SaveNotice /> : active === 'value' ? <ValueNotice /> : <PartyNotice />}
     </div>
-    <div className="tool-body" key={active}>
+    <div className="tool-body" key={active === 'party' ? active : active + revision}>
       {active === 'party' && <PartyPanel tools={tools} key={tools.squadRevision} profile={library.profile.id} games={games}
         scanned={!!library.install?.ok} pick={pick} now={now} drawError={drawError} onOpen={onOpen} onDraw={onDraw} />}
       {active === 'value' && <ValuePanel options={tools.priceOptions} setOptions={tools.setPriceOptions}
