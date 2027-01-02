@@ -317,6 +317,10 @@ Windows 使用 electron-builder 的 x64 目录构建，使用锁定的本地 Ele
 
 [实测与复测步骤](PERFORMANCE_C063.md)覆盖万款与两万款、完整模式来回切页、旧档抽选、3 GB 沙盒和间歇性显存告警。`npm run test:library` 是按需专项。修改列表逻辑时可先在本机构建后设 `PICKER_LIBRARY_CYCLES=1` 验证一轮。计时对照和专用显存各自单独运行，不放入日常 `verify`。
 
+## C066 完整模式与工具箱验收
+
+[综合记录](ACCEPTANCE_C066.md)包含估值时长边界、ITAD 单店真实样本、助手权限、启动拦截、存档和双端回归。[复测入口](ACCEPTANCE_C066.md#独立复测入口)可按改动单独选择。C061 的入口位置和 C060 的助手权限以[现行决策](DECISIONS.md#改动前先对照)为准。
+
 ## Rhine Lab Dashboard 能借鉴什么
 
 参考 [Rhine Lab Dashboard V2.3.2](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/2026fef0ecb7443c3a8abc8ffe4434b49c4dbac7)。以下是源码和说明核对，未安装或运行对方客户端。我们的目标仍是整理自己的库、尽快选出今天玩的游戏。

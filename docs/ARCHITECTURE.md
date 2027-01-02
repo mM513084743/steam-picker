@@ -34,7 +34,7 @@ Windows 桌面端与 [Linux x64 开发包](LINUX_DESKTOP.md)使用 Electron、Re
 | [云存档与本机备份](contracts/storage.md) | [云标记](../src/core/cloud.ts) · [工具箱](../src/renderer/pages/LibraryTools.tsx) · [目录授权和确认](../src/main/saves/controller.ts) · [备份与恢复](../src/main/saves/workflow.ts) |
 | [库存估值](contracts/prices.md) | [授权和报价](../src/main/priceIpc.ts) · [统计](../src/core/value.ts) · [估值界面](../src/renderer/pages/tools/ValuePanel.tsx) |
 | [联机抽选](contracts/party.md) | [清单验证与交集](../src/core/party.ts) · [导入、导出和保存](../src/main/partyIpc.ts) · [小队界面](../src/renderer/pages/tools/PartyPanel.tsx) |
-| [本机只读助手](contracts/assistant.md) | [授权界面](../src/renderer/components/AssistantPanel.tsx) · [临时授权](../src/main/assistant/ipc.ts) · [连接](../src/main/assistant/grant.ts) · [查询和试抽](../src/core/readOnly.ts) · [进程间适配脚本](../scripts/mcp-stdio.cjs) |
+| [AI 助手（实验性）](contracts/assistant.md) | [授权界面](../src/renderer/components/AssistantPanel.tsx) · [临时授权](../src/main/assistant/ipc.ts) · [连接](../src/main/assistant/grant.ts) · [查询和试抽](../src/core/readOnly.ts) · [逐次启动确认](../src/main/assistant/launch.ts) · [教程](../src/renderer/components/AssistantGuide.tsx) · [进程间适配脚本](../scripts/mcp-stdio.cjs) |
 | 更新检查 | [版本入口](../src/renderer/components/UpdateCheck.tsx) · [检查逻辑](../src/main/checkUpdate.ts) · [仓库地址](../src/shared/releases.ts) |
 
 ## 数据保护与验证
