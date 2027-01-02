@@ -987,6 +987,28 @@ it('S5 · 本机账号先脱敏，只有用户选定的账号能读取个人记�
   } finally { fs.rmSync(root, { force:true, recursive:true }); }
 });
 
+it('returns current picker metadata, single-game details and cloud changes without rebuilding the library', async () => {
+  db.upsertTagDictionary([{tagid: 11, name: '探索'}], []);
+  db.applyStoreItems(profileId, [{appid:100, name:'游戏', type:'game', tagids:[11], visible:1}], 123);
+  db.setPlaytimeTrusted(profileId, true);
+  db.setManualAlias(profileId, 100, '自定译名');
+  const insert = db.raw().prepare('INSERT INTO draw_history(profile_id,appid,drawn_at,filters_json) VALUES(?,?,?,?)');
+  insert.run(profileId, 100, 123, '{"weight":4}');
+  insert.run(profileId, 777, 456, 'damaged');
+  insert.run(profileId, 100, 456, '{}');
+  const full = vi.spyOn(db, 'getLibrary');
+  const meta = await call(IPC.pickerMeta);
+  expect(meta).toMatchObject({activeProfileId:profileId, playtimeTrusted:true, tags:[{tagid:11,count:1}],
+    history:[{appid:100,name:'自定译名'}, {appid:777,name:'App 777',weight:1}, {appid:100,name:'自定译名',weight:4}]});
+  expect(db.getDrawHistory(profileId,1)).toEqual([meta.history[0]]);
+  await call(IPC.setCloudCheck,profileId,100,'no');
+  expect((await call(IPC.gameDetail,100)).game.cloudCheck.value).toBe('no');
+  const other = db.importSnapshot(snapshot(OTHER,200), {source:'test', playtimeTrusted:false}).profileId;
+  expect(await call(IPC.pickerMeta)).toMatchObject({activeProfileId:other, playtimeTrusted:false, tags:[]});
+  expect(await call(IPC.gameDetail,100)).toBeNull();
+  expect(full).not.toHaveBeenCalled();
+});
+
 it('routes only valid exploration and cloud operations for the active game and profile', async () => {
   expect(await call(IPC.exploration,profileId)).toEqual([]);
   await call(IPC.setCloudCheck,profileId,100,'no');

@@ -106,9 +106,11 @@ export class SaveController {
 
   private async perform(cmd: SaveCommand, profile: Profile, check: () => void, prior?: Approval): Promise<SaveReply> {
     const host = this.host;
-    const library = () => new Map(host.db.getLibrary(profile.id).games
+    // Read the current grants and the requested game together, before any dialog or file operation.
+    const ids = new Set(this.folders.keys());
+    if ('appid' in cmd && validId(cmd.appid)) ids.add(cmd.appid);
+    const games = new Map(host.db.getGamesById(profile.id, [...ids])
       .filter(g => isGameLike(g) && g.appid !== 480).map(g => [g.appid,g]));
-    const games = library();
     function game(id: unknown) {
       const g = validId(id) && games.get(id);
       if (!g) throw Error('游戏不在当前档案中');

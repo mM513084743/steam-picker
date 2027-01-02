@@ -421,18 +421,16 @@ export function registerIpc(ctx: AppContext): void {
         tags: [],
         presets: resolvePresets(new Map()),
         history: [],
-        familyPlaytimeUnknown: 0,
         playtimeTrusted: false,
         activeProfileId: null,
       };
     }
-    const lib = ctx.db.getLibrary(active.id);
+    // The library already supplies the count of unknown shared playtimes.
     return {
       tags: ctx.db.listTagsWithCounts(active.id),
       presets: resolvePresets(ctx.db.getPresetTagMap()),
       history: ctx.db.getDrawHistory(active.id),
-      familyPlaytimeUnknown: lib.stats.familyPlaytimeUnknown,
-      playtimeTrusted: lib.profile.playtimeTrusted,
+      playtimeTrusted: active.playtimeTrusted,
       activeProfileId: active.id,
     };
   });

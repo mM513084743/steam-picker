@@ -52,6 +52,24 @@ afterEach(() => {
 });
 
 describe('local save grants and archive lifecycle', () => {
+  it('loads only the selected games and current grants, including on an empty toolbox visit', async () => {
+    const full = vi.spyOn(app, 'getLibrary');
+    const selectedGames = vi.spyOn(app, 'getGamesById');
+    expect(await act({op:'list'})).toEqual({rows:[]});
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, []);
+    await choose();
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [10]);
+    await choose(folder('second'), 30);
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [10, 30]);
+    app.setCloudCheck(profile, 10, 'yes');
+    expect((await act({op:'list'})).rows.map(r => r.cloud)).toEqual(['yes', 'unknown']);
+    await act({op:'forget', appid:10});
+    expect((await act({op:'list'})).rows.map(r => r.appid)).toEqual([30]);
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [30]);
+    await expect(act({op:'versions',appid:999})).rejects.toThrow('当前档案');
+    expect(full).not.toHaveBeenCalled();
+  });
+
   it('requires a fresh preview for each write, validates multi-folder restore, and rolls back even new files', async () => {
     write('old.sav','original');
     write('one.dat','A');
@@ -423,7 +441,7 @@ describe('local save grants and archive lifecycle', () => {
     const library = vi.spyOn(app,'getLibrary');
     const result = await act({op:'backup',ticket:review.ticket!});
     expect(result.rows.map(r=>r.status)).toEqual(['saved','saved','saved']);
-    expect(library).toHaveBeenCalledTimes(1);
+    expect(library).not.toHaveBeenCalled();
     const pending = await inspect((await list())[0].id);
     host.confirm = async()=>{app.setCloudCheck(profile,10,'yes');return true;};
     await expect(act({op:'restore',ticket:pending.ticket!})).rejects.toThrow('失效');

@@ -93,6 +93,17 @@ function sourceRank(source: string): number {
   return 0;
 }
 
+// Only the number of placeholders varies. All IDs stay bound parameters.
+function gameQuery(profileId: number, ids?: readonly number[]) {
+  const filter = ids ? 'appid IN (' + ids.map(() => '?').join(',') + ')' : '';
+  return {
+    args: [profileId, ...(ids ?? [])],
+    where: filter && ' AND ' + filter,
+    gameWhere: filter && ' AND g.' + filter,
+    installWhere: filter && ' WHERE ' + filter,
+  };
+}
+
 export class AppDatabase {
   private db: Database.Database;
   readonly filePath: string;
@@ -453,8 +464,9 @@ export class AppDatabase {
     return tx();
   }
 
-  private sharedLicenses(profileId: number): Set<number> {
-    const rows = this.db.prepare('SELECT appid FROM shared_licenses WHERE profile_id = ?').pluck().all(profileId);
+  private sharedLicenses(profileId: number, ids?: readonly number[]): Set<number> {
+    const { args, where } = gameQuery(profileId, ids);
+    const rows = this.db.prepare('SELECT appid FROM shared_licenses WHERE profile_id = ?' + where).pluck().all(...args);
     return new Set(rows as number[]);
   }
 
@@ -953,10 +965,8 @@ export class AppDatabase {
     `).get(profileId, appid, mode === 'run' ? 1 : 0);
   }
 
-  private cloudFacts(profileId: number, appid?: number) {
-    const args = appid === undefined ? [profileId] : [profileId,appid];
-    const where = appid === undefined ? '' : ' AND appid=?';
-    const gameWhere = appid === undefined ? '' : ' AND g.appid=?';
+  private cloudFacts(profileId: number, ids?: readonly number[]) {
+    const { args, where, gameWhere } = gameQuery(profileId, ids);
     const checks = new Map<number, GameView['cloudCheck']>();
     for (const row of this.db.prepare('SELECT appid,value,checked_at FROM cloud_checks WHERE profile_id=?'+where)
       .all(...args) as {appid:number;value:string;checked_at:number}[]) {
@@ -982,20 +992,35 @@ export class AppDatabase {
     const game = this.db.prepare('SELECT store_type FROM games WHERE profile_id=? AND appid=?')
       .get(profileId,appid) as {store_type:string|null}|undefined;
     if (!game || appid === 480 || (game.store_type && game.store_type !== 'game')) return null;
-    const {checks,metadata} = this.cloudFacts(profileId,appid);
+    const {checks,metadata} = this.cloudFacts(profileId, [appid]);
     return cloudInfo({metadata:metadata.get(appid),cloudCheck:checks.get(appid)}).support;
   }
 
   getLibrary(profileId: number): LibraryResponse {
     const profile = this.getProfile(profileId);
     if (!profile) throw new Error('账号档案不存在');
+    const { games, unknownTagRefs } = this.readGames(profileId);
+    const stats = this.computeStats(games, profile, unknownTagRefs);
+    return { profile, games, stats, install: this.getInstallSummary(profileId) };
+  }
+
+  // Details and save operations need the same ownership, title and cloud rules as the library.
+  // An empty selection must not turn into a request for the whole profile.
+  getGamesById(profileId: number, ids: readonly number[]): GameView[] {
+    if (!ids.length) return [];
+    if (!this.getProfile(profileId)) throw new Error('账号档案不存在');
+    return this.readGames(profileId, ids).games;
+  }
+
+  private readGames(profileId: number, ids?: readonly number[]) {
+    const { args, where, gameWhere, installWhere } = gameQuery(profileId, ids);
     const gameRows = this.db
-      .prepare('SELECT * FROM games WHERE profile_id = ? ORDER BY appid')
-      .all(profileId) as Record<string, unknown>[];
+      .prepare('SELECT * FROM games WHERE profile_id = ?' + where + ' ORDER BY appid')
+      .all(...args) as Record<string, unknown>[];
 
     const ownerRows = this.db
-      .prepare('SELECT appid, owner_steamid, is_me FROM ownership WHERE profile_id = ?')
-      .all(profileId) as { appid: number; owner_steamid: string; is_me: number }[];
+      .prepare('SELECT appid, owner_steamid, is_me FROM ownership WHERE profile_id = ?' + where)
+      .all(...args) as { appid: number; owner_steamid: string; is_me: number }[];
     const ownersByApp = new Map<number, { ownerSteamid: string; isMe: boolean }[]>();
     for (const row of ownerRows) {
       const list = ownersByApp.get(Number(row.appid)) ?? [];
@@ -1004,18 +1029,18 @@ export class AppDatabase {
     }
 
     const installRows = this.db
-      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir, size_on_disk FROM install_state')
-      .all() as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null; size_on_disk: number | null }[];
+      .prepare('SELECT appid, fully_installed, state_flags, library_path, install_dir, size_on_disk FROM install_state' + installWhere)
+      .all(...(ids ?? [])) as { appid: number; fully_installed: number; state_flags: number | null; library_path: string | null; install_dir: string | null; size_on_disk: number | null }[];
     const installByApp = new Map(installRows.map((r) => [Number(r.appid), r]));
 
     const stateRows = this.db
-      .prepare('SELECT appid, blacklisted, completed, custom_tags, note FROM user_state WHERE profile_id = ?')
-      .all(profileId) as { appid: number; blacklisted: number; completed: number; custom_tags: string; note: string }[];
+      .prepare('SELECT appid, blacklisted, completed, custom_tags, note FROM user_state WHERE profile_id = ?' + where)
+      .all(...args) as { appid: number; blacklisted: number; completed: number; custom_tags: string; note: string }[];
     const stateByApp = new Map(stateRows.map((r) => [Number(r.appid), r]));
 
     const aliasRows = this.db
-      .prepare('SELECT id, appid, name_zh, source FROM aliases WHERE profile_id = ? AND is_display = 1')
-      .all(profileId) as { id: number; appid: number; name_zh: string; source: string }[];
+      .prepare('SELECT id, appid, name_zh, source FROM aliases WHERE profile_id = ? AND is_display = 1' + where)
+      .all(...args) as { id: number; appid: number; name_zh: string; source: string }[];
     const displayAliasByApp = new Map(aliasRows.map((r) => [Number(r.appid), r]));
 
     const tagRows = this.db
@@ -1023,10 +1048,10 @@ export class AppDatabase {
         `SELECT gt.appid, gt.tagid, gt.rank, gt.weight, t.name_schinese, t.name_fallback, t.tagid AS known_tagid
          FROM games g JOIN game_tags gt ON gt.appid = g.appid
          LEFT JOIN tags t ON t.tagid = gt.tagid
-         WHERE g.profile_id = ?
+         WHERE g.profile_id = ?${gameWhere}
          ORDER BY gt.appid, gt.rank`,
       )
-      .iterate(profileId) as Iterable<{
+      .iterate(...args) as Iterable<{
       appid: number;
       tagid: number;
       rank: number;
@@ -1051,9 +1076,9 @@ export class AppDatabase {
       tagsByApp.set(appid, list);
     }
 
-    const { checks, metadata } = this.cloudFacts(profileId);
+    const { checks, metadata } = this.cloudFacts(profileId, ids);
     const games: GameView[] = [];
-    const shared = this.sharedLicenses(profileId);
+    const shared = this.sharedLicenses(profileId, ids);
     for (const row of gameRows) {
       const appid = Number(row.appid);
       if (appid === 480) continue;
@@ -1117,8 +1142,7 @@ export class AppDatabase {
       });
     }
 
-    const stats = this.computeStats(games, profile, unknownTagRefs);
-    return { profile, games, stats, install: this.getInstallSummary(profileId) };
+    return { games, unknownTagRefs };
   }
 
   private computeStats(games: GameView[], profile: Profile, unknownTagRefs: number): LibraryStats {
@@ -1181,7 +1205,7 @@ export class AppDatabase {
     if (typeof appid !== 'number' || !Number.isSafeInteger(appid) || appid < 1 || appid > 0xffffffff ||
         appid === 480 || (value !== 'yes' && value !== 'no' && value !== 'unknown'))
       throw Error('云存档确认参数无效');
-    const game = this.getLibrary(profile).games.find(g => g.appid === appid);
+    const [game] = this.getGamesById(profile, [appid]);
     if (!game || (game.storeType && game.storeType !== 'game')) throw Error('游戏不在当前游戏库');
     if (value === 'unknown') {
       this.db.prepare('DELETE FROM cloud_checks WHERE profile_id=? AND appid=?').run(profile, appid);
@@ -1192,8 +1216,7 @@ export class AppDatabase {
   }
 
   getGameDetail(profileId: number, appid: number): GameDetail | null {
-    const lib = this.getLibrary(profileId);
-    const game = lib.games.find((g) => g.appid === appid);
+    const [game] = this.getGamesById(profileId, [appid]);
     if (!game) return null;
     const ownership = (
       this.db
@@ -1716,11 +1739,14 @@ export class AppDatabase {
   listTagsWithCounts(profileId: number): { tagid: number; name: string; fallback: string; count: number; avgRank: number }[] {
     const rows = this.db
       .prepare(
-        `SELECT t.tagid, t.name_schinese, t.name_fallback, COUNT(gt.appid) AS cnt, AVG(gt.rank) AS avg_rank
-         FROM tags t JOIN game_tags gt ON gt.tagid = t.tagid
-         JOIN games g ON g.appid = gt.appid AND g.profile_id = ?
-         GROUP BY t.tagid
-         ORDER BY cnt DESC, t.name_schinese ASC`,
+        `SELECT t.tagid, t.name_schinese, t.name_fallback, counts.cnt, counts.avg_rank
+         FROM tags t JOIN (
+           SELECT gt.tagid, COUNT(*) AS cnt, AVG(gt.rank) AS avg_rank
+           FROM games g JOIN game_tags gt ON gt.appid = g.appid
+           WHERE g.profile_id = ?
+           GROUP BY gt.tagid
+         ) counts ON counts.tagid = t.tagid
+         ORDER BY counts.cnt DESC, t.name_schinese ASC`,
       )
       .all(profileId) as { tagid: number; name_schinese: string; name_fallback: string; cnt: number; avg_rank: number }[];
     return rows.map((r) => ({
@@ -1805,11 +1831,11 @@ export class AppDatabase {
   }
 
   getDrawHistory(profileId: number, limit = 30): DrawHistoryItem[] {
-    const lib = this.getLibrary(profileId);
-    const names = new Map(lib.games.map((g) => [g.appid, g.name]));
     const rows = this.db
       .prepare('SELECT id, appid, drawn_at, filters_json FROM draw_history WHERE profile_id = ? ORDER BY drawn_at DESC, id DESC LIMIT ?')
       .all(profileId, limit) as { id: number; appid: number; drawn_at: number; filters_json: string }[];
+    const ids = [...new Set(rows.map(row => row.appid))];
+    const names = new Map(this.getGamesById(profileId, ids).map(g => [g.appid, g.name]));
     return rows.map((r) => {
       let meta: Record<string, unknown> = {};
       try {

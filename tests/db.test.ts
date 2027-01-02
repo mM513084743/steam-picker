@@ -22,6 +22,45 @@ describe('AppDatabase 别名与档案', () => {
     db.close();
   });
 
+  it('按编号读取与全库逐项一致，空选、重复编号和其他档案不会扩大范围', () => {
+    db.upsertTagDictionary([{tagid: 4, name: '建造'}], [{tagid: 9, name: 'Puzzle'}]);
+    db.applyStoreItems(profileId, [
+      {appid: 360, name: '商店名', type: 'game', visible: 1, tagids: [9, 4, 17], metadata: {features: ['单人']}},
+      {appid: 220, name: '另一款', type: 'game', visible: 1, tagids: [4]},
+    ], 123);
+    db.setManualAlias(profileId, 360, '我的译名');
+    db.setUserState(profileId, 360, {completed: true, note: '备注', customTags: '试试'});
+    db.setCloudCheck(profileId, 360, 'no');
+    db.raw().prepare('INSERT INTO install_state(appid,fully_installed,size_on_disk,scanned_at) VALUES(360,1,1234,123)').run();
+    const other = db.importSnapshot(makeSnapshot(OTHER, [
+      makeApp({appid: 360, owner_steamids: [], owned_by_me: false, owner_unknown: true}),
+      makeApp({appid: 99, owner_steamids: [OTHER]}),
+    ]), {source: 'import'}).profileId;
+    db.raw().prepare('INSERT INTO shared_licenses VALUES(?,360)').run(other);
+    db.setManualAlias(other, 360, '另一档案');
+    db.setCloudCheck(other, 360, 'yes');
+
+    const all = db.getLibrary(profileId);
+    const expected = all.games.find(game => game.appid === 360)!;
+    expect(expected).toMatchObject({name: '我的译名', installed: true, cloudCheck: {value: 'no'}, note: '备注'});
+    expect(expected.tags.map(t => t.name)).toEqual(['Puzzle', '建造', '#17']);
+    expect(all.stats.unknownTagRefs).toBe(1);
+    expect(db.listTagsWithCounts(profileId)).toEqual([
+      {tagid: 4, name: '建造', fallback: '建造', count: 2, avgRank: 1.5},
+      {tagid: 9, name: 'Puzzle', fallback: 'Puzzle', count: 1, avgRank: 1},
+    ]);
+    expect(db.listTagsWithCounts(other).map(t => t.count)).toEqual([1, 1]);
+    expect(db.getGamesById(profileId, [])).toEqual([]);
+    expect(db.getGamesById(profileId, [99, 480, 360, 360])).toEqual([expected]);
+    expect(db.getGamesById(profileId, [360, 220])).toEqual(all.games);
+    expect(db.getGameDetail(profileId, 99)).toBeNull();
+    expect(db.getGameDetail(profileId, 360)?.game).toEqual(expected);
+    const shared = db.getGameDetail(other, 360)?.game;
+    expect(shared).toEqual(db.getLibrary(other).games.find(game => game.appid === 360));
+    expect(shared).toMatchObject({name: '另一档案', familyOnly: true, cloudCheck: {value: 'yes'}, note: ''});
+    expect(db.getGamesById(other, [220])).toEqual([]);
+  });
+
   it('清空手动别名：删除手动行，回退到导入别名，再删除导入别名回退到官方/家庭名', () => {
     expect(db.setManualAlias(profileId, 360, '手动名').ok).toBe(true);
     const imported = db.importAliases(profileId, [
