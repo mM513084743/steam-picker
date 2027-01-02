@@ -4,11 +4,12 @@
 
 ## 当前状态
 
-最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。[C054–C060](docs/ENGINEERING.md#c054-至-c060-集成验收) 已通过 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `develop` 的 `c3cca22`。C061、[C062](docs/SECURITY_REVIEW_C062.md)、[C034 卡池后续](docs/POOL_HANDOFF.md#开发版五连与换卡池) 和 [C063 大库复测](docs/PERFORMANCE_C063.md) 通过 [PR #10](https://github.com/mM513084743/steam-picker/pull/10) 同步到 `develop`，尚未发布。Steam Deck 暂缓。
+最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。C054–C060 和 C061–C064 分别经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 与 [PR #10](https://github.com/mM513084743/steam-picker/pull/10) 合入 `develop`。C065 启用 [v0.7.0 开发版](docs/versions/v0.7.0.md)，尚未发布。Steam Deck 暂缓。
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
-| [C064 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex、大肥鱼 | GitHub `develop`、审查与交接 | 保留原 20 笔提交，Windows 必需检查通过后以合并提交同步，核对文件树与祖先关系 | [提交范围](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)覆盖 C061、C062、C034 后续和 C063。独立复核未发现阻断项，已修订存档读取范围说明。183 项定向回归通过。合并与检查见 [PR #10](https://github.com/mM513084743/steam-picker/pull/10) |
+| [C065 发布准备](docs/versions/v0.7.0.md) | Codex | 版本、说明、许可、升级脚本及回归测试 | 公开下载保持 v0.6.1，检查未发布保护、许可原文和双档案升级，记录未测项 | 开发版 `300d213`。WSL 完整回归、定向检查和 v0.6.1 备份往返通过。[联网报价](docs/versions/v0.7.0.md#第三方服务和未决项)待核实 |
+| [C064 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex、大肥鱼 | GitHub `develop`、审查与交接 | 保留原 20 笔提交，Windows 必需检查通过后以合并提交同步，核对文件树与祖先关系 | [提交范围](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)覆盖 C061、C062、C034 后续和 C063。独立复核未发现阻断项，已修订存档读取范围说明。183 项定向回归通过。已合入 `7a52f4e`，见 [PR #10](https://github.com/mM513084743/steam-picker/pull/10) |
 | C063 大型游戏库与低配复测 | Codex | 数据库、抽卡页、游戏库、存档、验收脚本 | 同脚本对照万款和两万款库，核验权限、排序、显存与降级 | [双端与离线沙盒记录](docs/PERFORMANCE_C063.md)。开发代码至 `ed8ccfb`，脚本至 `cd6ff78`。保留 3D 间歇告警，独立低配实机待补 |
 | C034 卡池后续 | Gemini、Codex | 完整模式海报、结果页、桌面回归 | 五连位于最右侧，换池入口在卡牌下方居中，像素皮肤适配低性能模式 | [林确认的定稿与双端验收](docs/POOL_HANDOFF.md#开发版五连与换卡池)。合入 `fb9e1c5`，修复与验证至 `a405b10`。极简、抽选规则与数据不变 |
 | C062 安全与隐私专项复核 | Codex、大肥鱼、Minmax M4 | 主进程、预加载、完整模式、测试与说明 | 旧确认失效，授权撤销能停止请求，导出与诊断不多带资料 | [开发版复核报告](docs/SECURITY_REVIEW_C062.md)至 `70e603f`。验证存档恢复与回滚、联机清单、Steam 与报价密钥、助手连接和失败提示。使用合成资料 |
@@ -29,6 +30,7 @@
 
 | 项目 | 何时继续 | 核对范围 |
 |---|---|---|
+| 联网报价 | 候选版确定范围前 | 核实 Steam 现价接口的使用范围和 IsThereAnyDeal 适用授权。缺少实钥时只记模拟结果，保留[本地文件](docs/contracts/prices.md#文件示例)的独立使用路径 |
 | 独立低配 Windows 实机 | 有合适设备时 | [显存及降级](docs/KNOWN_ISSUES.md#已知限制)。关注固定「莱茵」「像素」「暮色」和连续开关 3D 卡盒，沿用 192 MiB 告警线。现有低内存模式与沙盒结果分别记录 |
 | 下载复验 | 夸克客户端可用时 | 两份 EXE 从备用入口下载后逐项对照[正式版摘要](docs/versions/v0.6.1.md#正式附件)。[W7](docs/WEBSITE.md#w7-github-更新公告) 已核验分享范围和下载的清单 |
 | C040-1 安装缺件 | 原机再次出现时 | 按[取证步骤](docs/RELEASE.md#安装缺件时保留证据)记录失败操作。旧 RC1 已停用，恢复保护已发布，偶发缺件原因仍未确认 |

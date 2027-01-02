@@ -8,7 +8,13 @@ C057 · v1 · 开发版已实现。完整模式下打开「游戏库 → 工具�
 - [IsThereAnyDeal API](https://docs.isthereanydeal.com/)。按 Steam 商店编号 61 将 `app/数字` 映射成游戏 UUID，再按地区查询 V3 价格，每批至多 200 个。现价取采集时无需优惠码的有效最低价，历史低价取该地区 `historyLow.all`。两者可能来自不同商店，不承诺适用于你的 Steam 账号。重复或冲突的映射单独标记，不把同一报价计入两款游戏。
 - 本地文件。使用系统对话框选择 UTF-8 JSON，最多 8 MB、5 万条。文件名和路径不参与计算。文件来源由制作者填写，未由商店核验。只保留当前自有游戏的匹配项。
 
-2027-01-02 核对 [API 条款和申请说明](https://docs.isthereanydeal.com/)及[接口定义](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml)时，新应用注册暂停，已有授权仍可用。本应用与 IsThereAnyDeal 无隶属关系。仅限在许可范围内使用自己的密钥，不内置公用密钥。服务允许私人个人使用，禁止篡改价格、链接和从事竞争用途。发布前需复查条款和真实授权环境。本轮只对照公开接口定义和模拟数据验证该来源。
+### 外部服务的使用条件
+
+2027-01-02 按 [IsThereAnyDeal API 2.11.0](https://docs.isthereanydeal.com/) 和[接口定义](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml)复查。服务方暂停注册新应用，已注册应用可按原授权继续使用。只使用确认适用于本用途的密钥。允许个人自用，其他非公开使用需事先批准。可选择部分数据，但不得篡改价格或链接、暗示官方关联或为竞争服务提供数据。抽选器不隶属于该服务，不内置共用密钥。
+
+- Steam 游戏编号映射使用 `POST /lookup/id/shop/61/v1`，查询价格使用 `POST /games/prices/v3`。后者每次接受 1 至 200 个 UUID。代码对两步都按 200 个一批，查询设置 `vouchers=false`。密钥放在 `ITAD-API-Key` 请求头，避免出现在网址里。
+- 服务方按时间窗口限流，实际额度以授权账号的应用设置为准。客户端对 403 和 429 暂停该来源，使用重试等待提示。开发验证覆盖模拟响应，未使用真实密钥。
+- 无密钥时可导入个人报价文件。Steam 商店查询在当前实现中不传个人密钥。C057 的公开样本只验证当时的响应。在 [Steamworks 公开目录](https://partner.steamgames.com/doc/webapi)未查到该报价接口，公开分发前需要再核实适用范围。详见[版本记录](../versions/v0.7.0.md#第三方服务和未决项)。
 
 ## 数据和授权
 

@@ -1,6 +1,6 @@
 # 团队换会话交接
 
-2027-01-02（香港时间） · C064 开发分支同步 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
+2027-01-02（香港时间） · C065 发布准备 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
 
 先读主开发树的文档，再核对实际工作树。以下是整理时的快照。后续提交查 Git，功能是否发布查[版本档案](versions/README.md)，旧任务查[历史记录](TASK_HISTORY.md)。只交接时保留原分支和未提交工作。
 
@@ -22,9 +22,10 @@
 - **C062**　从 `2f26486` 开始，开发代码验收到 `70e603f`。见[安全与隐私复核](SECURITY_REVIEW_C062.md)。跨端验收逐一比对 640 个受版本控制的文件。窗口与档案授权、助手、密钥和清单有新增回归，主进程、预加载和页面要一起更新。正式版、官网与 Steam Deck 安排不变。
 - **C034 卡池后续**　主线以 C062 的 `c894c09` 为起点，合入 `fb9e1c5`，保留双方对桌面脚本的修改。按 [D29](DECISIONS.md#d29--2027-01-02--五连与换卡池) 验收至 `a405b10`。新改动先对照主线的像素低性能样式、状态提示与桌面脚本，避免从旧 UI 提交覆盖。
 - **C063**　从 `8923807` 起，`ff26333` 缩小详情、存档和历史的查询范围，`ed8ccfb` 优化列表。`8b4b962` 增加大库和固定主题显存专项，`cd6ff78` 复用离屏截图恢复。两端逐文件核对 642 项。见[性能记录](PERFORMANCE_C063.md)，继续保留 192 MiB 告警线。独立低配机待补。
-- **C064 开发分支同步**　[PR #10](https://github.com/mM513084743/steam-picker/pull/10) 以 `c3cca22` 为基线，保留 [C061 至 C063 含卡池后续的 20 笔提交](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)。本机未提交的文档差异不在范围内。`main`、v0.6.1 与官网不变。合并后用 `git merge-base --is-ancestor be16ff7 origin/develop` 核实原提交，再比较合并提交与其第二父提交的文件树。
+- **C064 开发分支同步**　[PR #10](https://github.com/mM513084743/steam-picker/pull/10) 以 `c3cca22` 为基线，保留 [C061 至 C063 含卡池后续的 20 笔提交](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)。本机未提交的文档差异不在范围内。`main`、v0.6.1 与官网不变。[Windows 检查](https://github.com/mM513084743/steam-picker/actions/runs/53265844303/job/164955022255)通过后合入 `7a52f4e`。已逐笔核实原 20 笔提交都在合并历史内，合并树与 PR 末端 `60a0aac` 一致。
   - 大肥鱼静态复核了 `c3cca22..be16ff7`，未发现阻断或重要问题。指出[存档契约](contracts/storage.md#边界和检查)仍称每次确认加载全库。已对照 `ff26333` 和[存档测试](../tests/saveLocal.test.ts)改为仅查已授权目录涉及的游戏及本次指定的游戏。
   - WSL 重跑本次改动涉及的 7 个测试文件，183 项通过。`cd6ff78` 之后仅修改文档。双端完整回归和实机限制见 [C063](PERFORMANCE_C063.md)。GitHub 的 Windows 合并检查见 PR。
+- **C065 发布准备**　从 `7a52f4e` 起，`300d213` 启用 0.7.0 开发版号，补入依赖许可检查和 v0.6.1 双档案备份往返。新增 [v0.7.0 记录](versions/v0.7.0.md)。复核以实际检出为准。旧 0.6.1 开发包和正式版均不能代替本次源码。公开下载、标签和官网未变，联网报价的适用范围见[第三方服务](versions/v0.7.0.md#第三方服务和未决项)。
 - **历史基线**　C051 整理时，`origin/develop` 的 `5392630` 和 `main` 的 `194c980` 文件树相同。三笔仅在 `main` 上的历史合并不代表开发分支漏了功能。
 - **协作工作树**　`ui/integration` 的提交已被主线包含，未跟踪文件仍只在原树。`steam-picker-gemini` 的 `feature/fx-holo-pack` 是历史原型，含未提交素材。两者分开保存。`copy/zh-review` 与主线有分叉，逐项核对，避免整分支覆盖。
 - **保留的历史分支**　`archive/name-probe-20261227`、`ci/windows-build-provenance`、`release/v0.5.5` 的最新提交均已在开发和正式历史内。`local/c027-integration` 的 `9c1033e`、`9bdecf6` 是本地试合并和说明，保留供追溯。正式构建来源见 [C027](RELEASE.md#verify-provenance) 与 [C049](versions/v0.6.1.md#c049-发布核验)。
