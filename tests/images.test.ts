@@ -73,23 +73,34 @@ it('四种图片共享四个下载槽，新增和移除后只处理差量', asyn
   expect(s.complete).toBe(4);
 });
 it('暂停和退出保留剩余任务，重启不重新下载已有图片', async () => {
-  let calls = 0;
-  const { boot } = setup([10, 11, 12], async () => {
-    calls++;
-    await delay(15);
+  const calls: string[] = [];
+  let release!: () => void;
+  const firstBatch = new Promise<void>(resolve => { release = resolve; });
+  const { boot } = setup([10, 11, 12], async url => {
+    calls.push(new URL(url).pathname);
+    await firstBatch;
     return ok();
   });
   const c = boot();
   await c.command('all');
-  await vi.waitFor(() => expect(calls).toBeGreaterThan(0), { interval: 2 });
-  await c.command('pause');
-  await delay(100);
+  try {
+    await vi.waitFor(() => expect(calls).toHaveLength(4), { timeout: 4000 });
+    await c.command('pause');
+  } finally {
+    release();
+  }
+  // A request still in flight at exit may legitimately be retried. Only
+  // count committed files as the checkpoint, including on slow Windows disks.
+  await vi.waitFor(async () => {
+    expect(await c.command('status')).toMatchObject({ phase: 'paused', files: 4, pending: 8 });
+  }, { timeout: 4000 });
   c.close();
   const next = boot();
-  expect((await next.command('sync')).phase).toBe('paused');
+  expect(await next.command('sync')).toMatchObject({ phase: 'paused', files: 4, pending: 8 });
   await next.command('resume');
   expect((await until(next, 'idle')).complete).toBe(3);
-  expect(calls).toBe(12);
+  expect(calls).toHaveLength(12);
+  expect(new Set(calls).size).toBe(12);
 });
 it('磁盘空间保护与恢复', async () => {
   let space = 0;
