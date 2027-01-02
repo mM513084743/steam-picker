@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import type { ToolSession } from './toolSession';
 import { dialog, ipcMain } from 'electron';
 import { localDay } from '../core/cardRarity';
@@ -6,7 +5,7 @@ import { checkedSquad, desktopShare, maxShareBytes, parseShare, shareSelected } 
 import { IPC } from '../shared/channels';
 import type { PartyAction, PartyResult } from '../shared/party';
 import type { AppContext } from './context';
-import { chooseJson, localJsonFile } from './libraryFiles';
+import { chooseJson, writeNewJson } from './libraryFiles';
 
 // No friend graph, network or snapshot import. Only the explicit "save team"
 // action persists lists. The exchange format has no labels or account data.
@@ -84,18 +83,11 @@ export function registerPartyIpc(ctx: AppContext, tools: ToolSession) {
       const dest = await dialog.showSaveDialog(win,{
         title:'保存为新的联机清单',defaultPath:'pickdeck-party-'+preview.date+'.json',
         properties:['dontAddToRecent'],filters:[{name:'JSON',extensions:['json']}],
-      });
+      }).catch(() => { throw Error('无法打开文件保存窗口'); });
       check();
       if (dest.canceled || !dest.filePath) return {};
-      const file = dest.filePath;
-      if (!localJsonFile(file)) throw Error('请使用本机的 JSON 文件名');
       // Recompute the exact outbound fields after both native dialogs.
-      const body = JSON.stringify(verify());
-      try { fs.writeFileSync(file,body,{encoding:'utf8',flag:'wx',mode:0o600,flush:true}); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw Error('文件已存在，请换一个新文件名');
-        throw Error('写入失败，请检查目标位置和剩余空间');
-      }
+      writeNewJson(dest.filePath,JSON.stringify(verify()));
       return {exported:true};
     } finally { busy = false; }
   });

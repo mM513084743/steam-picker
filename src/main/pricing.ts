@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { withRequestDeadline } from './requestDeadline';
 import { gameId, money, owned, pricePlan, regions, type Deal, type Feed, type Money, type PriceV3, type Region } from '../core/value';
 import type { GameView } from '../shared/types';
 import type { FetchLike } from '../core/familyGateway';
@@ -118,16 +120,32 @@ function quote(data:Dict, id:string, currency:string, now:number):PriceV3 {
   return {id,historyLow:{all:low},deals:best ? [best] : []};
 }
 
-export async function limitedJson(response:Response,limit:number) {
-  if (!response.body || Number(response.headers.get('content-length')) > limit) throw Error('报价响应异常');
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for await (const chunk of response.body) {
-    total += chunk.length;
-    if (total > limit) throw Error('报价响应过大');
-    chunks.push(chunk);
+export async function limitedJson(response:Response,limit:number,signal?:AbortSignal) {
+  if (!response.body) throw Error('报价响应异常');
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(()=>{}); };
+  signal?.addEventListener('abort', cancel, {once:true});
+  try {
+    if (Number(response.headers.get('content-length')) > limit) throw Error('报价响应异常');
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      signal?.throwIfAborted();
+      const {done,value} = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) throw Error('报价响应过大');
+      chunks.push(value);
+    }
+    signal?.throwIfAborted();
+    return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))) as unknown;
+  } catch (error) {
+    if (!signal?.aborted) cancel();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort',cancel);
+    reader.releaseLock();
   }
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))) as unknown;
 }
 
 type Query = {
@@ -157,27 +175,38 @@ export class PriceSourceClient {
     const fetchJson = async (url:string,body?:string[]) => {
       guard();
       const wait = this.next-Date.now();
-      if (wait > 0) await new Promise(done => setTimeout(done,wait));
+      if (wait > 0) await delay(wait,undefined,{signal}).catch(guard);
       guard();
       this.next = Date.now()+this.interval;
-      const init:RequestInit = {signal:AbortSignal.any([signal,AbortSignal.timeout(15_000)]),
-        credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'};
+      const init:RequestInit = {credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'};
       if (body) {
         init.headers = {'Content-Type':'application/json','ITAD-API-Key':key!};
         init.body = JSON.stringify(body);
         init.method = 'POST';
       }
-      let response:Response;
-      try { response = await this.request(url,init); }
-      catch { guard(); throw Error('报价连接失败，请检查网络或代理设置'); }
-      guard();
-      if (response.status === 403 || response.status === 429) {
-        this.pause[source] = Date.now()+retryMs(response.headers.get('retry-after'));
-        throw Error(response.status === 429 ? '请求过于频繁，已暂停查询' : '服务拒绝访问，已暂停查询');
+      try {
+        return await withRequestDeadline(15_000,signal,async requestSignal => {
+          let response:Response;
+          try { response = await this.request(url,{...init,signal:requestSignal}); }
+          catch { throw Error('报价连接失败，请检查网络或代理设置'); }
+          requestSignal.throwIfAborted();
+          guard();
+          if (!response.ok) {
+            void response.body?.cancel().catch(()=>{});
+            if (response.status === 403 || response.status === 429) {
+              this.pause[source] = Date.now()+retryMs(response.headers.get('retry-after'));
+              throw Error(response.status === 429 ? '请求过于频繁，已暂停查询' : '服务拒绝访问，已暂停查询');
+            }
+            throw Error(response.status === 401 ? '密钥无效或未获此接口授权' : '未能取得报价，请稍后再试');
+          }
+          try { return await limitedJson(response,8*1024*1024,requestSignal); }
+          catch { throw Error('未能读取完整报价，原有数据未变'); }
+        });
+      } catch (error) {
+        guard();
+        if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('报价查询超时，原有数据未变');
+        throw error;
       }
-      if (!response.ok) throw Error(response.status === 401 ? '密钥无效或未获此接口授权' : '未能取得报价，请稍后再试');
-      try { return await limitedJson(response,8*1024*1024); }
-      catch { guard(); throw Error('未能读取完整报价，原有数据未变'); }
     };
     const feed = empty(region,Date.now());
     if (source === 'steam') {

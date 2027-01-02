@@ -1,4 +1,5 @@
 /** Steam 商店公开 Web API：标签字典、GetItems 标签/简中名、可选 GetOwnedGames。 */
+import { withRequestDeadline } from './requestDeadline';
 import { artworkPath } from './artworkPaths';
 import type { FetchLike } from '../core/familyGateway';
 
@@ -146,21 +147,8 @@ async function fetchJson(
   let lastError: StoreApiError | null = null;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
-    opts.signal?.throwIfAborted();
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let cancel: () => void;
-    // Electron 收到响应头后，正文仍可能卡住。信号通知连接终止，独立的截止时间保证调用方也能退出。
-    const deadline = new Promise<never>((_, reject) => {
-      cancel = () => {
-        controller.abort();
-        reject(new DOMException('请求已停止', 'AbortError'));
-      };
-      opts.signal?.addEventListener('abort', cancel, { once: true });
-      timer = setTimeout(cancel, timeoutMs);
-    });
     try {
-      const request = async () => {
+      const { response, text } = await withRequestDeadline(timeoutMs, opts.signal, async signal => {
         const response = await fetchImpl(url, {
           method: 'GET',
           // GetOwnedGames includes the SteamID and key in the URL.
@@ -172,11 +160,11 @@ async function fetchJson(
             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
             'User-Agent': STORE_BROWSER_USER_AGENT,
           },
-          signal: controller.signal,
+          signal,
         });
+        signal.throwIfAborted();
         return { response, text: await response.text() };
-      };
-      const { response, text } = await Promise.race([request(), deadline]);
+      });
       if (!response.ok) {
         throw new StoreApiError(`${opts.label} 返回 HTTP ${response.status}`, response.status);
       }
@@ -191,12 +179,9 @@ async function fetchJson(
         if (error.status !== null && !isRetryableStatus(error.status)) throw error;
         lastError = error;
       } else {
-        const reason = controller.signal.aborted ? `请求超时（${timeoutMs}ms）` : '未能读取 Steam 响应';
+        const reason = error instanceof DOMException && error.name === 'TimeoutError' ? `请求超时（${timeoutMs}ms）` : '未能读取 Steam 响应';
         lastError = new StoreApiError(`${opts.label} 网络失败：${reason}`);
       }
-    } finally {
-      opts.signal?.removeEventListener('abort', cancel!);
-      clearTimeout(timer!);
     }
     if (attempt < retries) await sleep(retryDelayMs * (attempt + 1));
   }

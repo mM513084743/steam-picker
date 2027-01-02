@@ -4,10 +4,35 @@ import { dialog, type BrowserWindow } from 'electron';
 
 // Apply the same path policy to native open and save dialogs. In particular,
 // accept neither network paths nor a Windows alternate data stream.
-export function localJsonFile(file: string) {
+function localJsonFile(file: string) {
   return path.isAbsolute(file) && !/^[/\\]{2}/.test(file) && !/\.asar[/\\]/i.test(file) &&
     /\.json$/i.test(file) && !path.basename(file).includes(':') &&
     (process.platform !== 'win32' || /^[a-z]:[/\\][^:]+$/i.test(file));
+}
+
+// Only truncate our exclusively created handle on failure. Never look up
+// the name again for cleanup: a different file might now occupy that path.
+export function writeNewJson(file: string, body: string) {
+  if (!localJsonFile(file)) throw Error('请使用本机的 JSON 文件名');
+  let fd: number;
+  try { fd = fs.openSync(file,'wx',0o600); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw Error('文件已存在，请换一个新文件名');
+    throw Error('写入失败，请检查目标位置和剩余空间');
+  }
+  const uncertain = '写入失败，文件中可能留有清单内容。请检查后再分享。';
+  try {
+    fs.writeFileSync(fd,body,'utf8');
+    fs.fsyncSync(fd);
+  } catch {
+    try {
+      fs.ftruncateSync(fd,0);
+      fs.fsyncSync(fd);
+    } catch { throw Error(uncertain); }
+    throw Error('写入失败，新建的文件已清空。请检查剩余空间，换个文件名重试。');
+  } finally {
+    try { fs.closeSync(fd); } catch { throw Error(uncertain); }
+  }
 }
 
 // A native file selection, a single bounded regular file, and JSON only.

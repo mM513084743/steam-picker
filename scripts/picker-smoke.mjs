@@ -1558,9 +1558,19 @@ async function checkPrices() {
     collectedAt:new Date().toISOString(),prices:[{appid:383870,current:0,low:0},{appid:413150,current:10.99,low:3.5}]}));
   await app.evaluate(({dialog},file)=>{
     globalThis.valueMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,request:globalThis.fetch,count:0};
+    globalThis.valueMocks.reading = new Promise(resolve=>{globalThis.valueMocks.started = resolve;});
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]});
     dialog.showMessageBox = async (_win,opts) => ({response:opts.title === '确认联网查询' && opts.defaultId === 0 ? 1 : 0});
     globalThis.fetch = async (url,init) => {
+      if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-cancel') {
+        const state = globalThis.valueMocks;
+        state.itad = (state.itad ?? 0)+1;
+        // A stalled body that deliberately ignores init.signal.
+        return new Response(new ReadableStream({
+          pull() { state.started(); },
+          cancel() { state.canceled = true; },
+        },{highWaterMark:0}));
+      }
       if (!String(url).startsWith('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/'))
         throw Error('Unexpected mock request');
       const input = JSON.parse(new URL(url).searchParams.get('input_json'));
@@ -1642,6 +1652,20 @@ async function checkPrices() {
     assert.equal(fs.readFileSync(file,'utf8'),euro);
     assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
     await w.getByLabel('报价来源').selectOption('itad');
+    await credential.fill('fixture-cancel');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await app.evaluate(()=>Promise.race([
+      globalThis.valueMocks.reading,
+      new Promise((_,reject)=>AbortSignal.timeout(5000).addEventListener('abort',()=>reject(Error('No quote body read')))),
+    ]));
+    assert.equal(await credential.inputValue(),'');
+    await panel.getByRole('button',{name:'停止查询'}).click();
+    await panel.getByRole('alert').filter({hasText:/查询已停止/}).waitFor({timeout:5000});
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.canceled),true);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.itad),1);
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
+    assert.ok(await panel.getByRole('button',{name:/联网查询/}).isEnabled());
+    console.log('PASS stopped a stalled quote body, kept prior report and released controls');
     await credential.fill('fixture-never-sent');
     const id = await resetActiveProfile();
     await test('price-report').waitFor({state:'detached'});

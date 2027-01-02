@@ -198,6 +198,36 @@ it('联机导出在两次确认后重新核对内容，禁止未授权字段、�
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+it('联机导出中途失败，清空本次新建文件的残余内容，不回显原生错误',async()=>{
+  const event = mainEvent();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-party-write-'));
+  const file = path.join(dir,'share.json');
+  const write = fs.writeFileSync;
+  const stub = vi.spyOn(fs,'writeFileSync').mockImplementationOnce((fd,data)=>{
+    write(fd,String(data).slice(0,-1));
+    throw Error('private '+file);
+  });
+  try {
+    const preview = shareSelected(db.getLibrary(profileId).games,[101],localDay(new Date()));
+    const run = ()=>mock.handlers.get(IPC.party)!(event,profileId,{op:'export',preview,minutes:false,installed:false});
+    mock.dialog.showMessageBox.mockResolvedValue({response:1});
+    mock.dialog.showSaveDialog.mockResolvedValue({canceled:false,filePath:file});
+    await expect(run()).rejects.toThrow(/^写入失败[^/\\]*$/);
+    expect(stub).toHaveBeenCalledOnce();
+    expect(fs.statSync(file).size).toBe(0);
+    const second = path.join(dir,'other.json');
+    mock.dialog.showSaveDialog.mockResolvedValueOnce({canceled:false,filePath:second});
+    stub.mockImplementationOnce(fd=>{ write(fd,'fixture'); throw Error('private '+second); });
+    const truncate = vi.spyOn(fs,'ftruncateSync').mockImplementationOnce(()=>{ throw Error('private '+second); });
+    try {
+      await expect(run()).rejects.toThrow(/^写入失败，文件中可能留有清单内容。请检查后再分享。$/);
+      expect(fs.readFileSync(second,'utf8')).toBe('fixture');
+    } finally { truncate.mockRestore(); }
+    mock.dialog.showSaveDialog.mockRejectedValueOnce(Error('private '+file));
+    await expect(run()).rejects.toThrow(/^无法打开文件保存窗口$/);
+  } finally { stub.mockRestore(); fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
 it('联机导出选择位置时重载主窗口，即使复用原框架也不再写文件',async()=>{
   const event = mainEvent();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-party-navigation-'));
