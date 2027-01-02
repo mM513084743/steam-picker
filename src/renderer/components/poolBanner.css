@@ -835,7 +835,7 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
   --relief-depth: transparent;
   --relief-sub: rgba(255, 248, 220, .32);
 }
-.pool-tier-note {
+.pool-draw > .pool-tier-note {
   margin: -2px 0 0;
   justify-self: end;
   max-width: 100%;
@@ -1093,4 +1093,18 @@ body[data-theme='balatro'] .pool-tiers button small {
   font-weight: 400;
 }
 html[data-perf='low'] body[data-theme='balatro'] .pool-banner::after { display: none; }
-html[data-perf='low'] body[data-theme='balatro'] .pool-banner { box-shadow: none; }
+/* The pixel decorations override the generic low-performance rules above.
+   Keep the four draw buttons' press feedback even with a static wall. */
+html[data-perf='low'] body[data-theme='balatro'] .pool-banner {
+  box-shadow: none;
+  & :is(.wall-card, .side-nav, .pool-index, .pool-log, .pool-summary, .dock-header, .pool-tier-note,
+        .pool-eyebrow, .trb-pill, .bl-tag),
+  & .pool-markers button::before {
+    box-shadow: none;
+  }
+  & .pool-title :is(h2, span) {
+    filter: none;
+    text-shadow: none;
+    box-shadow: none;
+  }
+}

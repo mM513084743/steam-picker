@@ -284,6 +284,17 @@ async function checkJournalLayout({ w, app, bootPicker, btn, shot }) {
   for (const pack of ['forest','prism','balatro','endfield','rhine','apple']) {
     await bootPicker({ pack, scene:'any', lowPerf:true });
     await w.locator('html[data-theme="' + pack + '"] .al-today .al-line button').first().waitFor();
+    if (pack === 'balatro') {
+      const effects = await w.locator('.pool-banner').evaluate(el => {
+        const style = selector => getComputedStyle(el.querySelector(selector));
+        return [
+          getComputedStyle(el,'::after').display, getComputedStyle(el).boxShadow,
+          style('.wall-card').boxShadow, style('.al-today').boxShadow,
+          style('.art-title').textShadow, style('.art-title').filter,
+        ];
+      });
+      assert.ok(effects.every(value => value === 'none'), 'low-performance pixel decorations: ' + effects.join(', '));
+    }
     const contrast = async selector => {
       const target = w.locator(selector).first();
       await target.scrollIntoViewIfNeeded();

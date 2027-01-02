@@ -120,6 +120,42 @@ export function pickerResize(app, w) {
   };
 }
 
+// Check hit targets and visible order on the poster and below the cards.
+async function checkDrawLayout(w, label, count) {
+  const layout = await w.locator('.pk-main').evaluate((main, count) => {
+    const rect = el => el.getBoundingClientRect();
+    const visible = el => {
+      const r = rect(el);
+      return el.checkVisibility() && r.width > 0 && r.height > 0 && r.top >= -1 && r.left >= -1 &&
+        r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 &&
+        el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    };
+    const tiers = [...main.querySelectorAll('.pool-tiers button')];
+    const note = main.querySelector('.pool-tier-note');
+    const back = main.querySelector('.pk-back-pool');
+    const cards = [...main.querySelectorAll('.pk-cards article')];
+    const errors = [];
+    const sizes = tiers.map(el => Number(el.dataset.count));
+    if (tiers.length !== 4 || !note) return { sizes, errors:['missing draw controls'] };
+    if (tiers.some((el,i) => !visible(el) || (i && rect(el).left < rect(tiers[i-1]).right)) ||
+        rect(tiers[3]).width <= rect(tiers[2]).width) errors.push('tier order or emphasis');
+    if (!visible(note) || note.scrollWidth > note.clientWidth + 1 ||
+        rect(note).top < rect(tiers[3]).bottom || Math.abs(rect(note).right - rect(tiers[3]).right) > 1)
+      errors.push('five-draw note');
+    if (cards.length !== count || Boolean(back) !== Boolean(count)) errors.push('unexpected result view');
+    if (back && count) {
+      const button = rect(back), grid = rect(main.querySelector('.pk-cards'));
+      if (!visible(back) || Math.abs(button.left + button.right - grid.left - grid.right) > 2 ||
+          cards.some(card => rect(card).bottom > button.top + 1) ||
+          button.bottom > rect(main.querySelector('.pk-decision')).top + 1) errors.push('switch placement');
+      if (back.querySelector('.pk-back-pool-current').textContent !== main.querySelector('.pk-scene-heading strong').textContent)
+        errors.push('pool name');
+    }
+    return { sizes, errors };
+  }, count);
+  assert.deepEqual(layout, { sizes:[1,3,10,5], errors:[] }, label);
+}
+
 export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, history }) {
   const resize = pickerResize(app, w);
   const tile = w.getByTestId('pick-card').first();
@@ -287,37 +323,78 @@ export async function checkPickerVisuals({ w, app, btn, shot, draw, bootPicker, 
       localStorage.removeItem('picker.locks.' + id);
     });
     await bootPicker({ pack:theme, badge:'total' });
-    await draw();
     await w.locator('html[data-theme="' + theme + '"]').waitFor();
-    for (const height of [721,720]) {
-      await resize(1280,height);
-      const sizes = await w.locator('.pool-tiers button').evaluateAll(nodes =>
-        nodes.filter(button => button.checkVisibility() && button.getBoundingClientRect().bottom <= innerHeight)
-          .map(button => Number(button.dataset.count)));
-      assert.deepEqual(sizes, [1,3,5,10]);
+    await resize(1080,680);
+    await checkDrawLayout(w, theme + ' poster', 0);
+    if (theme === 'balatro') {
+      const pixel = await w.locator('.pool-banner').evaluate(el => {
+        const selectors = ['.art-title', '.quote-text', '.pool-next span', '.pool-tier-note', '.pool-tiers strong'];
+        return [...document.fonts].some(font => font.family.includes('BalatroPixel') && font.status === 'loaded') &&
+          selectors.every(selector => {
+            const style = getComputedStyle(el.querySelector(selector));
+            return style.fontFamily.startsWith('BalatroPixel') && style.fontSynthesisWeight === 'none';
+          });
+      });
+      assert.ok(pixel, 'pixel poster uses the bundled font without synthetic bold');
     }
+    assertContrast(theme + ' poster note', await textContrast(app,w,w.locator('.pool-tier-note')));
+    await shot('audit-' + theme + '-poster');
+    const ten = await draw(10);
+    await waitMotion();
+    await checkDrawLayout(w, theme + ' ×10', 10);
+    await shot('audit-' + theme + '-ten');
+    await resize(1280,720);
+    await checkDrawLayout(w, theme + ' ×10 at 1280×720', 10);
+    const back = btn('换卡池');
+    await back.focus();
+    await w.keyboard.press('Enter');
+    await w.locator('.pool-banner').waitFor();
+    await btn('返回本批').click();
+    assert.equal(await w.locator('.pk-cards').getAttribute('data-batch-key'), ten.key);
+    await draw(5);
+    await waitMotion();
+    for (const [width,height] of [[1080,680],[1280,721],[1280,720]]) {
+      await resize(width,height);
+      await checkDrawLayout(w, theme + ' ×5 ' + width + '×' + height, 5);
+    }
+    await shot('audit-' + theme + '-five');
     const rims = await w.locator('.pool-tiers button').evaluateAll(nodes =>
       nodes.map(node => getComputedStyle(node).borderColor));
-    assert.deepEqual(rims, Array(4).fill('rgba(255, 255, 255, 0.32)'), theme + ' draw button rims');
-    for (const count of [1,3,5,10]) {
+    const rim = theme === 'balatro' ? 'rgb(247, 244, 236)' : 'rgba(255, 255, 255, 0.32)';
+    assert.deepEqual(rims, Array(4).fill(rim), theme + ' draw button rims');
+    for (const count of [1,3,10,5]) {
       const tier = w.locator(`.pool-tiers button[data-count="${count}"]`);
       for (const line of ['strong', 'small']) {
-        assertContrast(theme + ' ×' + count + ' ' + line, await textContrast(app,w,tier.locator(line)), count === 10 ? 6.8 : 4.5);
+        assertContrast(theme + ' ×' + count + ' ' + line, await textContrast(app,w,tier.locator(line)), count === 5 ? 6.8 : 4.5);
       }
     }
     await w.mouse.move(5,5);
     await waitMotion();
+    for (const selector of ['.pk-back-pool span:first-of-type','.pk-back-pool-current','.pool-tier-note']) {
+      assertContrast(theme + ' ' + selector, await textContrast(app,w,w.locator(selector)));
+    }
     const hint = w.locator('.pk-decision > p');
     await hint.filter({hasText:'点击卡片锁定'}).waitFor();
-    assertContrast(theme + ' hint',await textContrast(app,w,hint));
+    const checkHint = async (state, token) => {
+      const colors = await hint.evaluate((el, token) => {
+        const style = getComputedStyle(el);
+        const swatch = document.createElement('span').style;
+        const ink = style.getPropertyValue(token).trim();
+        swatch.color = !ink && token === '--lock-note' ? style.getPropertyValue('--v56-border-locked').trim() : ink;
+        return [style.color, swatch.color];
+      }, token);
+      assert.equal(colors[0], colors[1], theme + ' ' + state + ' hint color');
+      assertContrast(theme + ' ' + state, await textContrast(app,w,hint));
+    };
+    await checkHint('hint', '--text-2');
     await tile.locator('.pk-pick').click();
     await hint.filter({hasText:'已锁定'}).waitFor();
     await waitMotion();
-    assertContrast(theme + ' locked',await textContrast(app,w,hint));
+    await checkHint('locked', '--lock-note');
     await w.keyboard.press('2');
     await hint.filter({hasText:'已选中'}).waitFor();
     await waitMotion();
-    assertContrast(theme + ' selected',await textContrast(app,w,hint));
+    await checkHint('selected', '--text');
     if (theme === 'apple') {
       assertContrast('apple primary',await textContrast(app,w,w.locator('.pk-decision .pk-primary')));
     }

@@ -848,30 +848,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A library range can also have a group chip. Keep the two draw actions together. */
-.pk-top .pk-back-pool,
-.pk-top .pk-back-pool ~ .pk-immersive-draw { order: -1; }
-.pk-top:has(.pk-scope) .pk-back-pool + .pk-title {
-  font-size: 16px;
-  letter-spacing: 0;
-}
 .pk-top .pk-toolbar {
   flex-wrap: nowrap;
   gap: clamp(5px, .72vw, 13px);
   margin-left: auto;
 }
 .pk-top .pk-toolbar > button { gap: 6px; padding-inline: 10px; font-size: 14px; }
-.pk-top .pk-back-pool {
-  flex: none;
-  color: var(--text);
-  background: var(--pool-glass);
-  border-radius: var(--pool-button-radius);
-  border: 1px solid var(--scene-border);
-  font-size: 16px;
-  font-weight: 650;
-  padding: 8px 16px;
-}
-.pk-top .pk-back-pool:hover { border-color: var(--scene-accent); }
 .pk-filter-mark { width: 6px; height: 6px; background: var(--scene-accent); border-radius: 50%; }
 .pk-top .pk-toolbar .pk-scope { max-width: clamp(80px, 11vw, 176px); }
 .pk-top .pk-toolbar > button:hover:not(:disabled) { border-color: var(--scene-accent); }
@@ -948,8 +930,8 @@ html[data-perf='low'] .pk-page .pk-pool-switch .pk-back-pool {
   backdrop-filter: none;
   box-shadow: none;
 }
-.pk-page .pk-stage + .pk-decision,
 .pk-page .pk-pool-switch + .pk-decision {
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) min(49%, 612px);
   gap: 6px 18px;
@@ -998,7 +980,7 @@ html[data-perf='low'] .pk-page .pk-pool-switch .pk-back-pool {
 .pk-decision .pool-tiers button { min-height: clamp(54px, 8vh, 72px); padding-block: 5px; }
 .pk-decision .pool-tiers strong { font-size: clamp(16px, 1.47vw, 21px); }
 .pk-decision .pool-tiers button small { font-size: clamp(12px, 1vw, 14px); }
-.pk-decision .pool-tier-note {
+.pk-decision .pool-draw > .pool-tier-note {
   margin-top: -1px;
   padding: 0 2px;
   border: 0;
@@ -1137,7 +1119,6 @@ body[data-theme='apple'] .pk-immersive-draw {
 @media (max-width: 1520px) {
   .pk-page .pk-top { gap: 8px; }
   .pk-top .pk-toolbar { gap: 4px; }
-  .pk-page .pk-back-pool { font-size: 14px; padding-inline: 10px; }
   .pk-top .pk-immersive-draw { padding-inline: 10px; font-size: 13px; gap: 5px; }
   .pk-top .pk-toolbar > button { padding-inline: clamp(5px, 3vw - 27px, 9px); font-size: 13px; gap: 4px; }
   .pk-top .pk-toolbar .pk-scope { max-width: 86px; }
@@ -1145,16 +1126,5 @@ body[data-theme='apple'] .pk-immersive-draw {
 @media (max-width: 1250px) {
   .pk-top:has(.pk-scope):has(.pk-title) .pk-toolbar > button > :is(.lucide-settings-2, .lucide-search, .lucide-sliders-horizontal, .lucide-chevron-left) {
     display: none;
-  }
-}
-
-@media (max-width: 1120px) {
-  .pk-top:has(.pk-scope):has(.pk-back-pool + .pk-title) {
-    gap: 5px;
-    .pk-title { font-size: 14px; }
-    .pk-toolbar { gap: 3px; }
-    .pk-toolbar > button { padding-inline: 4px; }
-    .pk-toolbar .pk-scope { max-width: 76px; }
-    .pk-toolbar .mode-shortcut { padding-right: 10px; }
   }
 }
