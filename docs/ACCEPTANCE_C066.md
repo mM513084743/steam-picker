@@ -117,3 +117,7 @@ PICKER_HEADLESS=1 PICKER_ASSISTANT_LAYOUT=1 npm run test:assistant
 基线 9074127。构建、类型检查、5 个测试文件 135 项通过。Windows 与 WSL 隔离 Electron 均通过 8 个界面状态 × 4 种尺寸 × 6 套主题。复制取消不写剪贴板。隔离环境临时安装 @deepseek-ai/dsh-mcp-client 0.4.0-rc.2，取包内 src/transport.ts 的 createTransport 和配套 @modelcontextprotocol/client，以 versionNegotiation.mode=auto 替换桌面测试中 autoMod 的客户端，使用截获的 DSH 插件配置中 config 字段。未引入产品依赖。
 
 两端都能发现工具、读取参数、拒绝删除和越权调用，关闭后原凭据不能重连。Windows 模拟游戏已退出，验证临时目录新建和更新，WSL 未知状态拒写。未验证 DSH Desktop 实际加载 YAML、模型调用或游戏加载。回退可移除新增配置入口及探测分支，无数据迁移。
+
+### 2027-01-02 · DSH Desktop 原生连接实测补验
+
+Windows 开发版 0.7.0，stdio 脚本与 8e45380 一致。通过「插件 → 连接器 → 添加 MCP 服务器 → 本地命令」，用本机 Node 直接运行 mcp-stdio.cjs，传入本次管道与临时凭据，凭据勾选「作为密钥」。仅授权一款合成游戏，无额外权限。默认模型 DeepSeek V4.1 Flash 在新对话中按要求查询，提示中未提供名称和编号。返回 Factorio - Lab 8731（427520），主进程日志只有一次 filter_games 成功。已撤权、关闭隔离实例、移除测试连接并确认自定义服务器列表为空。未测试 YAML 导入、打包版 Electron 启动、真实游戏库或模型写入。
