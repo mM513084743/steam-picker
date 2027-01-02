@@ -668,16 +668,43 @@ try {
   const farmId=farmGrant.clients[0].id;
   await manage(other,{op:'copy',id:farmId});
   const farm=await connect(await takeConfig());
-  assert.deepEqual((await call(farm,'get_mod_settings')).settings,{parsnipPrice:35});
+  assert.equal((await call(farm,'get_mod_settings')).settings.pumpkinPrice,320);
   await call(farm,'propose_mod_settings',{extraSlots:4},true);
-  await call(farm,'propose_mod_settings',{parsnipPrice:50});
+  await call(farm,'propose_mod_settings',{parsnipPrice:50,pumpkinPrice:410});
   const farmTicket=(await manage(other,{op:'status'})).clients[0].mod.ticket;
   await manage(other,{op:'mod-apply',id:farmId,ticket:farmTicket});
   assert.equal((await call(farm,'get_mod_settings')).settings.parsnipPrice,50);
+  assert.equal((await call(farm,'get_mod_settings')).settings.pumpkinPrice,410);
   await manage(other,{op:'revoke',id:farmId});
   await manage(other,{op:'mod-local-restore',appid:413150});
   assert(!fs.existsSync(path.join(farmMods,'PickDeck.Parsnip')));
   console.log('PASS Stardew scoped proposal, readback, offline restore');
+  const stackDir=path.join(farmMods,'StackMoreThings');
+  fs.mkdirSync(stackDir);
+  const stackFile=path.join(stackDir,'config.json');
+  fs.writeFileSync(path.join(stackDir,'manifest.json'),JSON.stringify({
+    Name:'Stack More Things',Version:'1.0.0',UpdateKeys:['Nexus:32562']}));
+  fs.writeFileSync(stackFile,'{"MaxStackSize":9999,"Other":true}');
+  await app.evaluate(({dialog},file)=>{
+    const normal=dialog.showMessageBox;
+    dialog.showMessageBox=async(win,options)=>options.buttons?.[2]==='堆叠上限'?{response:2}:normal(win,options);
+    dialog.showOpenDialog=async()=>({filePaths:[file],canceled:false});
+  },stackFile);
+  const stackGrant=await manage(other,{op:'grant',label:'堆叠',target:413150,rights:['modAssistant']});
+  const stackId=stackGrant.clients[0].id;
+  await manage(other,{op:'copy',id:stackId});
+  const stackClient=await connect(await takeConfig());
+  assert.deepEqual((await call(stackClient,'get_mod_settings')).settings,{maxStackSize:9999});
+  await call(stackClient,'install_single_player_mod',{maxStackSize:3000},true);
+  await call(stackClient,'propose_mod_settings',{pumpkinPrice:300},true);
+  await call(stackClient,'propose_mod_settings',{maxStackSize:3000});
+  const stackTicket=(await manage(other,{op:'status'})).clients[0].mod.ticket;
+  await manage(other,{op:'mod-apply',id:stackId,ticket:stackTicket});
+  assert.equal(fs.readFileSync(stackFile,'utf8'),'{"MaxStackSize":3000,"Other":true}');
+  await manage(other,{op:'revoke',id:stackId});
+  await manage(other,{op:'mod-local-restore',appid:413150});
+  assert.equal(fs.readFileSync(stackFile,'utf8'),'{"MaxStackSize":9999,"Other":true}');
+  console.log('PASS stack configuration proposal only, scoped read and offline restore');
   async function grantOther() {
     const state = await manage(other,{op:'grant',target:'library',rights:[],label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});

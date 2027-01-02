@@ -29,7 +29,7 @@ export type AssistantAction =
   | { op:'revoke'|'copy'|'copy-dsh'; id:string };
 export type AssistantClient = AssistantAccess & {
   id:string; label:string; games:number; created:number; connected:boolean;
-  mod?:{appid:number;mode:'ini'|'mod';ticket?:string;restore:boolean};
+  mod?:{appid:number;mode:'ini'|'mod'|'stack';ticket?:string;restore:boolean};
   pending?:ProposalRef;
 };
 export type AssistantLog = {

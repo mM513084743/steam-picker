@@ -114,7 +114,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         if (valid()) record({label:client.label,tool:restore?'mod_restore':'mod_decision',
           status:applied?'ok':'cancelled',at:Date.now()});
         return {...status(),message:applied ? (restore?'已还原上次修改。':
-          workspace.mode==='mod'?'已生成模组。请启动游戏核对 PickDeck Helper 是否加载。':'自动保存设置已更新。') :
+          workspace.mode==='mod'?'已生成模组。请启动游戏核对 PickDeck Helper 是否加载。':workspace.mode==='stack'?'堆叠上限已更新。':'自动保存设置已更新。') :
           cmd.op==='mod-dismiss'?'已放弃模组提案。':'已取消。'};
       }
       if (cmd.op==='review' || cmd.op==='dismiss' || cmd.op==='accept') {
@@ -197,7 +197,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         '仅限 '+(safeName(games[0].nameOriginal) || '名称未知')+'（AppID '+target+'）';
       const choice = await dialog.showMessageBox(win,{
         type:'warning',title:'AI 助手 · 确认授权',message:direct ? '允许“'+label+'”免确认启动这款游戏？' : '允许“'+label+'”使用以下权限？',
-        detail:(automatic?target===stardewId?'允许反复免确认写入防风草基础售价，影响所有存档。不能删除或还原。仅用于单机，请先退出游戏并备份。断开即失效。\n\n':'自动制作并安装：持有配置的程序能反复免确认写入移速和背包设置，不能删除、卸载或还原。可能影响成就和已有存档，缩小背包可能丢失物品。仅限单机，先备份存档。断开后旧配置失效。\n\n':'')+(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
+        detail:(automatic?target===stardewId?'允许反复免确认写入8 种作物基础售价，影响所有存档。不能删除或还原。仅用于单机，请先退出游戏并备份。断开即失效。\n\n':'自动制作并安装：持有配置的程序能反复免确认写入移速和背包设置，不能删除、卸载或还原。可能影响成就和已有存档，缩小背包可能丢失物品。仅限单机，先备份存档。断开后旧配置失效。\n\n':'')+(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
           opted.map(o=>o.label+'：'+o.detail+'。\n').join('')+
           '\n外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器后授权失效。',
         buttons:['取消','确认授权'],defaultId:0,cancelId:0,noLink:true,

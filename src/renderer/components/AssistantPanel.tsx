@@ -129,7 +129,7 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
               撤销授权
             </button>
             {client.mod && <div className="assistant-line assistant-pending">
-              <strong>{client.mod.appid===413150?'星露谷物语 1.6':'异星工厂 2.0'} · {client.mod.mode==='ini'?'自动保存':client.rights.includes('autoMod')?'免确认写入 · 不可删除':'单机模组'}</strong>
+              <strong>{client.mod.appid===413150?'星露谷物语 1.6':'异星工厂 2.0'} · {client.mod.mode==='stack'?'堆叠上限':client.mod.mode==='ini'?'自动保存':client.rights.includes('autoMod')?'免确认写入 · 不可删除':'单机模组'}</strong>
               {client.mod.ticket && <>
                 <button className="btn btn-secondary btn-sm" disabled={busy}
                   onClick={()=>void run({op:'mod-apply',id:client.id,ticket:client.mod!.ticket!})}>核对修改</button>

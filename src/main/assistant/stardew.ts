@@ -9,10 +9,49 @@ export const stardewPack={
     ContentPackFor:{UniqueID:'Pathoschild.ContentPatcher',MinimumVersion:'2.0.0'}},null,2)+'\n',
 };
 
-export function parsnipPack(price:number) {
+// Preserve the original package identity and byte layout for existing undo hashes.
+export const crops={
+  parsnipPrice:['24','防风草',35], potatoPrice:['192','土豆',80],
+  cauliflowerPrice:['190','花椰菜',175], melonPrice:['254','甜瓜',250],
+  blueberryPrice:['258','蓝莓',50], pumpkinPrice:['276','南瓜',320],
+  cranberryPrice:['282','蔓越莓',75], strawberryPrice:['400','草莓',120],
+} as const;
+type Crop=keyof typeof crops;
+const keys=Object.keys(crops) as Crop[];
+export const cropDefaults=Object.fromEntries(keys.map(k=>[k,crops[k][2]])) as Record<Crop,number>;
+export const cropSpecs=Object.fromEntries(keys.map(k=>[k,[crops[k][1]+'基础售价（金币）',1,500]])) as Record<Crop,[string,number,number]>;
+
+export function cropPack(values:Partial<Record<Crop,number>>) {
+  const fields:Record<string,{Price:number}>={};
+  for (const k of keys) {
+    const price=values[k];
+    if (price===undefined || !Number.isInteger(price) || price<1 || price>500) throw Error('售价超出范围');
+    if (price!==cropDefaults[k]) fields[crops[k][0]]={Price:price};
+  }
+  if (!Object.keys(fields).length) fields['24']={Price:35};
   return JSON.stringify({Format:'2.0.0',Changes:[
-    {Action:'EditData',Target:'Data/Objects',Fields:{'24':{Price:price}}},
+    {Action:'EditData',Target:'Data/Objects',Fields:fields},
   ]},null,2)+'\n';
+}
+
+export function cropValues(text:string) {
+  const fields=JSON.parse(text).Changes[0].Fields;
+  const values={...cropDefaults};
+  for (const k of keys) values[k]=fields[crops[k][0]]?.Price??values[k];
+  if (cropPack(values)!==text) throw Error('内容包已变化');
+  return values;
+}
+
+// This optional adapter edits one existing numeric token, never a whole config.
+export function stackSetting(text:string,value?:number) {
+  const data=JSON.parse(text.replace(/^\uFEFF/,''));
+  const limit=data?.MaxStackSize;
+  const pattern=/("MaxStackSize"\s*:\s*)(\d+)(?=\s*[,}])/g;
+  if (!Number.isInteger(limit) || limit<999 || limit>9999 ||
+      /[\\]/.test(text) || Object.values(data).some(v=>typeof v==='object') ||
+      [...text.matchAll(/"MaxStackSize"\s*:/gi)].length!==1 || [...text.matchAll(pattern)].length!==1) throw Error('不支持的堆叠设置');
+  const output=value===undefined?text:text.replace(pattern,(_,prefix)=>prefix+value);
+  return {values:{maxStackSize:limit},output};
 }
 
 export class CompatibilityError extends Error {}

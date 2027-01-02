@@ -1,4 +1,4 @@
-import { checkStardew, parsnipPack, stardewId, stardewPack } from './stardew';
+import { checkStardew, cropDefaults, cropPack, cropSpecs, cropValues, stackSetting, stardewId, stardewPack } from './stardew';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,7 +9,8 @@ const info = JSON.stringify({name:'pickdeck-helper',version:'1.0.0',title:'PickD
   author:'PickDeck',factorio_version:'2.0',dependencies:['base >= 2.0.0']},null,2)+'\n';
 const factorioPack={folder,info,manifest:'info.json',file:'data.lua'};
 const specs = {
-  parsnipPrice:['防风草基础售价（金币）',1,500],
+  ...cropSpecs,
+  maxStackSize:['单组物品上限',999,9999],
   speedPercent:['跑速（原速百分比）',100,300],
   extraSlots:['增加背包格数',0,100],
   'autosave-interval':['自动保存间隔（分钟）',1,60],
@@ -17,7 +18,7 @@ const specs = {
 } as const;
 type Key = keyof typeof specs;
 type Settings = Partial<Record<Key,number>>;
-type Mode = 'mod'|'ini';
+type Mode = 'mod'|'ini'|'stack';
 const iniKeys:Key[] = ['autosave-interval','autosave-slots'];
 const fail = ():never=>{throw Error('不支持此配置或文件已变化，请检查所选位置并重新授权。');};
 const hash = (data:string)=>createHash('sha256').update(data).digest('hex');
@@ -91,7 +92,7 @@ type Plan = {before:Snapshot;after:Snapshot;ticket:string;expires:number};
 export class ModWorkspace {
   private get farm() {return this.appid===stardewId;}
   private get pack() {return this.farm?stardewPack:factorioPack;}
-  private defaults():Settings {return this.farm?{parsnipPrice:35}:{speedPercent:100,extraSlots:0};}
+  private defaults():Settings {return this.farm?{...cropDefaults}:{speedPercent:100,extraSlots:0};}
   private compatible() {
     if (this.mode!=='mod') return;
     if (fs.realpathSync.native(this.root)!==this.root) fail();
@@ -110,12 +111,14 @@ export class ModWorkspace {
   private writes:number[]=[];
   constructor(readonly mode:Mode,selection:string,private automatic?:()=>boolean,
     readonly appid:number=factorioId,restoreOnly=false) {
-    if (appid!==factorioId && (appid!==stardewId || mode!=='mod')) fail();
+    if (appid===factorioId ? mode==='stack' : appid!==stardewId || mode==='ini') fail();
     if (automatic && mode!=='mod') fail();
     if (!path.isAbsolute(selection) || /^[/\\]{2}/.test(selection)) fail();
     if (mode==='ini' && path.basename(selection)!=='config.ini') fail();
     this.root=mode==='mod'?selection:path.dirname(selection);
-    if (path.basename(this.root).toLowerCase()!==(mode==='mod'?'mods':'config')) fail();
+    if (mode==='stack') {
+      if (path.basename(selection)!=='config.json' || path.basename(path.dirname(this.root)).toLowerCase()!=='mods') fail();
+    } else if (path.basename(this.root).toLowerCase()!==(mode==='mod'?'mods':'config')) fail();
     this.dir=path.join(this.root,this.pack.folder);
     this.target=mode==='mod'?path.join(this.dir,this.pack.file):selection;
     this.backup=path.join(this.root,'.pickdeck-'+mode+'-undo.json');
@@ -124,6 +127,13 @@ export class ModWorkspace {
   }
   private snapshot():Snapshot {
     if (!entry(this.root)?.isDirectory() || fs.realpathSync.native(this.root)!==path.resolve(this.root)) return fail();
+    if (this.mode==='stack') {
+      const meta=JSON.parse(read(path.join(this.root,'manifest.json')).replace(/^\uFEFF/,''));
+      if (meta?.Name!=='Stack More Things' || !/^1\.\d+\.\d+$/.test(meta.Version) ||
+          !Array.isArray(meta.UpdateKeys) || !meta.UpdateKeys.some((v:unknown)=>typeof v==='string' && /^Nexus:\s*32562$/i.test(v))) return fail();
+      const text=read(this.target);
+      return {text,values:stackSetting(text).values,fresh:false};
+    }
     if (this.mode==='ini') {
       const text=read(this.target);
       return {text,values:ini(text).values,fresh:false};
@@ -133,15 +143,12 @@ export class ModWorkspace {
     if (!stat.isDirectory() || fs.readdirSync(this.dir).sort().join('|')!==[this.pack.file,this.pack.manifest].sort().join('|') ||
         read(path.join(this.dir,this.pack.manifest))!==this.pack.info) return fail();
     const text=read(this.target);
-    if (this.farm) {
-      const parsnipPrice=JSON.parse(text)?.Changes?.[0]?.Fields?.['24']?.Price;
-      if (!numberOk('parsnipPrice',parsnipPrice) || parsnipPack(parsnipPrice)!==text) return fail();
-      return {text,values:{parsnipPrice},fresh:false};
-    }
+    if (this.farm) return {text,values:cropValues(text),fresh:false};
     return {text,values:modValues(text),fresh:false};
   }
   private build(base:Snapshot,values:Settings):Snapshot {
-    const text=this.farm?parsnipPack(values.parsnipPrice!):this.mode==='mod'?lua(values):ini(base.text,values).output;
+    const text=this.mode==='stack'?stackSetting(base.text,values.maxStackSize).output:
+      this.farm?cropPack(values):this.mode==='mod'?lua(values):ini(base.text,values).output;
     return {text,values,fresh:false};
   }
   private get keys() { return Object.keys(this.initial.values) as Key[]; }
@@ -202,6 +209,8 @@ export class ModWorkspace {
   private undo():Plan {
     const before=this.snapshot();
     const raw=JSON.parse(read(this.backup));
+    if (this.farm && this.mode==='mod' && raw?.values && Object.keys(raw.values).length===1 &&
+        Object.hasOwn(raw.values,'parsnipPrice')) raw.values={...cropDefaults,...raw.values};
     if (raw?.format!=='pickdeck-v1' || raw.current!==hash(before.text) || before.fresh ||
         !raw.values || Object.keys(raw.values).length!==this.keys.length ||
         !this.keys.every(k=>numberOk(k,raw.values[k]))) return fail();

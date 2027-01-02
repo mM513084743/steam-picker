@@ -64,7 +64,9 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 
 首个内置模板支持《异星工厂》2.0（AppID 427520）。游戏版本请在游戏内确认，Steam Build ID 不能直接换算为版本号。实现依据为[官方模组教程](https://wiki.factorio.com/Tutorial:Modding_tutorial/Gangsir)和[角色原型字段](https://lua-api.factorio.com/latest/prototypes/CharacterPrototype.html)。授权和写入时检查目录中其他同名版本或压缩包。此项不验证游戏版本。
 
-《星露谷物语》1.6（413150）选择安装目录下的 Mods。只向 PickDeck.Parsnip 写入固定 manifest.json 和 content.json，使用 Content Patcher 的 EditData 修改 Data/Objects 中物品 24 的 Price。授权和写入时检查游戏依赖清单、SMAPI 启动文件、ContentPatcher 目录的清单和 DLL。仅接受 2.x 并检查最低游戏版本。若清单声明最低 SMAPI 版本，读取 Windows 启动文件版本进行核对。已知游戏 1.6.15 与 Content Patcher 2.3.0 不兼容，会拒绝写入。实测可用组合为 SMAPI 4.5.2 和 Content Patcher 2.9.1。预检不能排除其他内容包覆盖。请自行确认 SMAPI 已退出，Steam 可能看不到独立启动的游戏。使用 SMAPI 启动后核对加载结果。初值 35 为原版默认值，未读取其他内容包或存档。更改影响所有存档。两种授权方式及本机还原规则同下，星露谷不支持自动保存配置。
+《星露谷物语》1.6（413150）调整作物售价时选择安装目录下的 Mods。只向 PickDeck.Parsnip 写入固定 manifest.json 和 content.json，使用 Content Patcher 的 EditData 修改 Data/Objects 中指定作物的 Price。授权和写入时检查游戏依赖清单、SMAPI 启动文件、ContentPatcher 目录的清单和 DLL。仅接受 2.x 并检查最低游戏版本。若清单声明最低 SMAPI 版本，读取 Windows 启动文件版本进行核对。已知游戏 1.6.15 与 Content Patcher 2.3.0 不兼容，会拒绝写入。实测可用组合为 SMAPI 4.5.2 和 Content Patcher 2.9.1。预检不能排除其他内容包覆盖。请自行确认 SMAPI 已退出，Steam 可能看不到独立启动的游戏。使用 SMAPI 启动后核对加载结果。初值为原版基础售价，未读取其他内容包或存档。更改影响所有存档。两种授权方式及本机还原规则同下，星露谷不支持自动保存配置。
+
+堆叠上限仅适用于已安装 [Stack More Things](https://www.nexusmods.com/stardewvalley/mods/32562) 的用户。在普通提案里选择「堆叠上限」，选 Mods 下该模组的 config.json。清单须匹配名称、1.x 版本和 Nexus 32562。只处理含唯一 MaxStackSize 整数的简单平面配置，不接收嵌套对象或转义字符串。其他配置内容不传给 AI。退出游戏并另存进度，降低前先拆分超量物品。此项只允许用户确认后写入，还原时选择同一个文件，备份为 .pickdeck-stack-undo.json。不会下载或安装依赖。
 
 以下以异星工厂为例。
 
@@ -76,7 +78,8 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 
 | 目标 | 可用参数 | 可以这样问 |
 |---|---|---|
-| 星露谷物语 | `parsnipPrice` 为防风草基础售价，1–500 金币 | 把防风草基础售价设为 50 金币 |
+| 星露谷物语售价 | 每项 1–500 金币。防风草 parsnipPrice、土豆 potatoPrice、花椰菜 cauliflowerPrice、甜瓜 melonPrice、蓝莓 blueberryPrice、南瓜 pumpkinPrice、蔓越莓 cranberryPrice、草莓 strawberryPrice | 把土豆售价设为 100，南瓜设为 400 |
+| 星露谷物语堆叠（仅普通提案） | maxStackSize 为 999–9999 的整数 | 把每组上限设为 3000 |
 | 异星工厂 PickDeck Helper | `speedPercent` 为原跑速的 100–300%，`extraSlots` 增加 0–100 格。固定的 `info.json` 和 `data.lua` 模板，拒绝外部脚本 | 请把移速调到 150%，背包多加 20 格 |
 | 自动保存（仅普通提案） | 仅接受 `[other]` 已启用的十进制整数 `autosave-interval`（1–60 分钟）或 `autosave-slots`（1–30 个），注释、重复项或不兼容格式不自动开启 | 请把自动保存改到每 5 分钟一次 |
 

@@ -127,7 +127,7 @@ function farmFixture() {
   return manifest;
 }
 
-it('星露谷只允许防风草整数价格，更新和离线还原都保留范围',()=>{
+it('星露谷只允许指定作物整数价格，更新和离线还原都保留范围',()=>{
   farmFixture();
   const w=new ModWorkspace('mod',mods,live,413150);
   expect(w.settings().appid).toBe(413150);
@@ -140,7 +140,7 @@ it('星露谷只允许防风草整数价格，更新和离线还原都保留范�
   expect(w.install({parsnipPrice:80},live)).toBe('ok');
   const next=new ModWorkspace('mod',mods,undefined,413150);
   approve(next,'restore');
-  expect(next.settings().settings).toEqual({parsnipPrice:50});
+  expect(next.settings().settings).toMatchObject({parsnipPrice:50});
   fs.appendFileSync(content,' ');
   expect(w.install({parsnipPrice:70},live)).toBe('failed');
 });
@@ -184,4 +184,63 @@ it('拒绝实测不兼容的加载器，检查 SMAPI 最低版本且写入前重
   version('4.0.8');
   expect(w.install({parsnipPrice:50},live)).toBe('failed');
   expect(fs.readdirSync(mods)).toEqual(['ContentPatcher']);
+});
+
+it('作物售价只覆盖指定物品，兼容旧版单项备份和后续更新',()=>{
+  farmFixture();
+  const open=()=>new ModWorkspace('mod',mods,live,413150);
+  const w=open();
+  expect(w.install({parsnipPrice:50},live)).toBe('ok');
+  const file=path.join(mods,'PickDeck.Parsnip','content.json');
+  const old=fs.readFileSync(file,'utf8');
+  expect(w.install({parsnipPrice:60},live)).toBe('ok');
+  const backup=path.join(mods,'.pickdeck-mod-undo.json');
+  const raw=JSON.parse(fs.readFileSync(backup,'utf8'));
+  raw.values={parsnipPrice:50};
+  fs.writeFileSync(backup,JSON.stringify(raw));
+  approve(open(),'restore');
+  expect(fs.readFileSync(file,'utf8')).toBe(old);
+  const next=open();
+  expect(next.install({potatoPrice:100,pumpkinPrice:400},live)).toBe('ok');
+  expect(JSON.parse(fs.readFileSync(file,'utf8')).Changes[0].Fields).toEqual({
+    24:{Price:50},192:{Price:100},276:{Price:400}});
+  expect(next.install({melonPrice:501},live)).toBe('invalid');
+  expect(next.install({maxStackSize:1000},live)).toBe('invalid');
+  approve(open(),'restore');
+  expect(fs.readFileSync(file,'utf8')).toBe(old);
+});
+
+it('堆叠上限仅限指定模组的本机提案，保留原格式且不能静默写入',()=>{
+  const dir=path.join(mods,'StackMoreThings');
+  fs.mkdirSync(dir);
+  const target=path.join(dir,'config.json');
+  const manifest=path.join(dir,'manifest.json');
+  const meta={Name:'Stack More Things',Version:'1.0.0',UpdateKeys:['Nexus:32562']};
+  const original='\ufeff{\r\n  "MaxStackSize": 9999,\r\n  "Other": true\r\n}\r\n';
+  const open=()=>new ModWorkspace('stack',target,undefined,413150);
+  fs.writeFileSync(target,original);
+  expect(open).toThrow();
+  fs.writeFileSync(manifest,JSON.stringify(meta));
+  expect(()=>new ModWorkspace('stack',target,live,413150)).toThrow();
+  expect(()=>new ModWorkspace('stack',target)).toThrow();
+  const w=open();
+  expect(w.settings().settings).toEqual({maxStackSize:9999});
+  expect(w.install({maxStackSize:1200},live)).toBe('denied');
+  for(const args of [{maxStackSize:998},{maxStackSize:10000},{maxStackSize:1200.5},{potatoPrice:30}])
+    expect(w.propose(args)).toBe('invalid');
+  expect(w.propose({maxStackSize:1200})).toBe('ok');
+  expect(fs.readFileSync(target,'utf8')).toBe(original);
+  approve(w);
+  expect(fs.readFileSync(target,'utf8')).toBe(original.replace('9999','1200'));
+  approve(open(),'restore');
+  expect(fs.readFileSync(target,'utf8')).toBe(original);
+  const stale=open();
+  stale.propose({maxStackSize:2000});
+  fs.writeFileSync(target,original+' ');
+  expect(()=>approve(stale)).toThrow();
+  for(const text of ['{"MaxStackSize":999,"MaxStackSize":1000}','{"MaxStackSize":"999"}',
+    '{"MaxStackSize":999,"Nested":{"MaxStackSize":1200}}']) {
+    fs.writeFileSync(target,text);
+    expect(open).toThrow();
+  }
 });
