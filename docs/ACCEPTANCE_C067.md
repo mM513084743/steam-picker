@@ -9,6 +9,10 @@
 - WSL 运行 `npm run test:upgrade -- --journal --desktop`，从 v0.5.9 合成的 10,000 + 10 款双档案升级，验证分组、别名、游玩时长、历史、模式切换、重启和跨月日历。没有使用私人档案。
 - Windows 对 win-unpacked 运行 `scripts/lab-mcp/desktop.mjs`，覆盖 1,024 款游戏分页、凭据错误、权限拒绝、撤销、断连、模组写入及本地恢复。另用临时测试副本将异星工厂自动写入客户端换成 DSH 的传输实现和自动协议协商，复测通过。全程使用隔离数据，拦截启动请求，未操作 DSH 桌面、启动真实游戏或连接模型。
 
+## 联网报价复核
+
+DeepSeek 对 RC1 源码归档与打包日志做只读复核，4 项断言通过，无阻塞项。主进程在网络调用前拒绝 Steam、ITAD 及 ITAD 单店查询。另用隔离档案对打包版附加 `--picker-development-prices` 启动，确认主进程收到该参数、应用处于打包状态，窗口桥接的 `onlinePrices` 仍为 false。
+
 ## 安装与升级
 
 从[正式版记录](versions/v0.6.1.md#正式附件)核对旧安装包 SHA-256，使用断网 Windows 沙盒，输入只读，输出按场景隔离。升级和回滚使用 `scripts/check-installer-recovery.mjs`。
