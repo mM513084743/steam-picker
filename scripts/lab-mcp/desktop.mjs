@@ -70,6 +70,10 @@ try {
     dialog.showMessageBox = async(_win,options)=>{
       if (options.defaultId!==0 || options.cancelId!==0 || options.buttons[0]!=='取消')
         throw Error('Dialogs must default to cancel');
+      if (globalThis.cancelAssistantDialog) {
+        globalThis.cancelAssistantDialog = false;
+        return {response:options.cancelId};
+      }
       return {response:1};
     };
   });
@@ -115,10 +119,37 @@ try {
   const button = name=>panel.getByRole('button',{name,exact:true});
   await panel.waitFor();
   assert.equal(await test('assistant-count').innerText(),'已关闭');
-  await panel.getByLabel('客户端称呼').fill('基础测试');
-  await test('assistant-grant').click();
-  await button('复制配置').click();
+  const focused = async locator=>assert.ok(await locator.evaluate(el=>document.activeElement===el),
+    'Expected keyboard focus on '+locator);
+  const label = panel.getByLabel('客户端称呼');
+  const personal = panel.getByRole('checkbox',{name:/另允许个人数据/});
+  const grantButton = test('assistant-grant');
+  const copyButton = button('复制配置');
+  const cancelDialog = async trigger=>{
+    await app.evaluate(()=>{globalThis.cancelAssistantDialog=true;});
+    await trigger.press('Enter');
+    await w.waitForFunction(()=>!document.querySelector('[data-testid=assistant-panel] input:disabled'));
+    assert.ok(await app.evaluate(()=>!globalThis.cancelAssistantDialog && !globalThis.testConfig));
+    await focused(trigger);
+  };
+  await label.fill('基础测试');
+  await personal.check();
+  await cancelDialog(grantButton);
+  assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
+  assert.equal(await label.inputValue(),'基础测试');
+  assert.ok(await personal.isChecked());
+  await personal.uncheck();
+  await grantButton.press('Enter');
+  await copyButton.waitFor();
+  await focused(panel.locator('.assistant-client .grow'));
+  await w.keyboard.press('Tab');
+  await focused(copyButton);
+  await cancelDialog(copyButton);
+  assert.equal((await manage(id,{op:'status'})).clients.length,1);
+  await w.keyboard.press('Enter');
   await panel.getByRole('status').filter({hasText:'配置已复制'}).waitFor();
+  await focused(copyButton);
+  console.log('PASS keyboard grant and copy, cancellation leaves no new client or clipboard data');
   const first = await takeConfig();
   await assert.rejects(connect({...first,env:{...first.env,STEAM_PICKER_GRANT:'0'.repeat(64)}}));
   const basic = await connect(first);
@@ -162,6 +193,7 @@ try {
   assert.deepEqual(await load(id),before);
   await button('刷新状态').click();
   await panel.getByText('已授权 2 个客户端').waitFor();
+  await focused(button('刷新状态'));
   const state = await manage(id,{op:'status'});
   assert(state.clients.every(c=>c.connected));
   assert(state.log.some(e=>e.status==='denied') && state.log.some(e=>e.status==='invalid'));
@@ -176,21 +208,22 @@ try {
   await panel.locator('summary').filter({hasText:'本次调用记录'}).click();
   await button('清空调用记录').click();
   await panel.getByText('本次调用记录 · 0 条').waitFor();
+  await focused(panel.locator('summary'));
   const endBasic = closed(basic);
   await button('撤销授权').first().click();
   await endBasic;
   await panel.getByRole('status').filter({hasText:'旧配置已失效'}).waitFor();
+  await focused(test('assistant-count'));
   await assert.rejects(connect(first));
   await extended.ping();
   console.log('PASS personal scope, groups, unknown install, non-mutating draw, log privacy, per-client revoke');
   const endExtended = closed(extended);
   await button('关闭全部连接').click();
   await panel.getByRole('status').filter({hasText:'配置均已失效'}).waitFor();
+  await focused(test('assistant-count'));
   await endExtended;
   await assert.rejects(connect(second));
   // Revocation also clears a draft grant, even while no client exists.
-  const label = panel.getByLabel('客户端称呼');
-  const personal = panel.getByRole('checkbox',{name:/另允许个人数据/});
   await label.fill('未确认');
   await personal.check();
   await importGames(snapshot('76561197960265729',1024));

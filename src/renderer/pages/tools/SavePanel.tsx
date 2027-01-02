@@ -5,6 +5,7 @@ import type { SaveCommand, SaveReply, SaveRow, SaveScope } from '../../../shared
 import { searchRank } from '../../../core/librarySearch';
 import { cloudInfo } from '../../../core/cloud';
 import { getApi, cleanError } from '../../api';
+import { useActionFocus } from '../../lib/useActionFocus';
 import { HelpTip } from '../../components/HelpTip';
 
 const blank: SaveReply = { rows: [] };
@@ -62,20 +63,13 @@ export function SavePanel({ profile, games, onOpen }: {
   const rollback = version?.kind === 'rollback';
   const step = useRef<HTMLHeadingElement>(null);
   const historyTrigger = useRef<HTMLButtonElement | null>(null);
-  const revealTrigger = useRef<HTMLButtonElement | null>(null);
+  const scan = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const stepId = preview?.version ?? versions?.appid;
   useLayoutEffect(() => {
     if (stepId !== undefined) step.current?.focus();
   },[stepId]);
-  useLayoutEffect(() => {
-    const button = revealTrigger.current;
-    if (!button || busy) return;
-    revealTrigger.current = null;
-    // Re-enabling the clicked control does not restore native focus.
-    if (document.activeElement === document.body)
-      (button.isConnected ? button : step.current)?.focus();
-  },[busy,versions]);
+  const rememberFocus = useActionFocus(busy);
   const showHistory = (button: HTMLButtonElement, id: number) => {
     historyTrigger.current = button;
     void run({op:'versions',appid:id});
@@ -100,6 +94,8 @@ export function SavePanel({ profile, games, onOpen }: {
     setError('');
   };
   async function run(command: SaveCommand) {
+    if (command.op !== 'list')
+      rememberFocus(command.op === 'backup' ? scan : command.op === 'reveal' ? step : search);
     const id = ++request.current;
     setBusy(true);
     setError('');
@@ -178,10 +174,7 @@ export function SavePanel({ profile, games, onOpen }: {
         <strong>{item.pending ? '上次恢复中断 · 待回滚' : item.kind === 'save' ? '手动备份' : '恢复前备份'}</strong>
         <span className="tool-grow">{new Date(item.savedAt).toLocaleString('zh-CN')}</span>
         <button className="lo-btn" disabled={busy}
-          onClick={e => {
-            revealTrigger.current = e.currentTarget;
-            void run({op:'reveal',appid:versions.appid,version:item.id});
-          }}>显示文件</button>
+          onClick={()=>void run({op:'reveal',appid:versions.appid,version:item.id})}>显示文件</button>
         <button className="lo-btn" disabled={paused || busy || !byId(versions.appid)}
           onClick={() => void run({op:'preview',appid:versions.appid,version:item.id})}>
           {item.kind === 'save' ? '预览恢复' : '预览回滚'}
@@ -209,7 +202,7 @@ export function SavePanel({ profile, games, onOpen }: {
           <option value="no-cloud">仅本人确认无 Steam 云存档</option>
           <option value="selected">仅勾选的游戏</option>
         </select>
-        <button className={ticket || versions ? 'lo-btn' : 'lo-btn lo-btn-primary'} disabled={busy || (scope === 'selected' && !selected.length)}
+        <button ref={scan} className={ticket || versions ? 'lo-btn' : 'lo-btn lo-btn-primary'} disabled={busy || (scope === 'selected' && !selected.length)}
           onClick={()=>void run({op:'scan',scope,selected})}>{ticket ? '重新预览' : '预览备份'}</button>
         {scope === 'selected' && !selected.length && <span className="tool-secondary">请勾选下方要备份的游戏</span>}
         {ticket && <button className="lo-btn lo-btn-primary" disabled={busy}

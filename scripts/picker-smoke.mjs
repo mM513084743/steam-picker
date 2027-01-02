@@ -1243,7 +1243,7 @@ async function checkOverview() {
   fs.writeFileSync(saveFile,'original');
   const settings = await app.evaluate(({dialog,shell}, fixture) => {
     globalThis.restoreSaveDialogs = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,reveal:shell.showItemInFolder};
-    shell.showItemInFolder = () => { globalThis.restoreSaveDialogs.revealed = true; };
+    shell.showItemInFolder = file => { globalThis.restoreSaveDialogs.revealed = file; };
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[fixture]});
     dialog.showMessageBox = async (_win,opts) => {
       const mock = globalThis.restoreSaveDialogs;
@@ -1283,21 +1283,44 @@ async function checkOverview() {
       await save.getByRole('button',{name:'备份记录',exact:true}).click();
       await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
     } else {
-      await save.getByRole('button',{name:'授权存档文件夹'}).click();
+      const authorize = save.getByRole('button',{name:'授权存档文件夹'});
+      await authorize.press('Enter');
       await save.getByText('待预览',{exact:false}).waitFor();
-      await save.getByRole('button',{name:'预览备份'}).click();
+      assert.ok(await authorize.evaluate(btn=>btn===document.activeElement));
+      await save.getByRole('button',{name:'预览备份'}).press('Enter');
     }
     if (settings === 'win32') {
-      await save.getByRole('button',{name:/备份 1 款/}).click();
+      const backup = save.getByRole('button',{name:/备份 1 款/});
+      const scan = save.getByRole('button',{name:'预览备份',exact:true});
+      await backup.waitFor();
+      assert.ok(await save.getByRole('button',{name:'重新预览'}).evaluate(btn=>btn===document.activeElement));
+      await w.keyboard.press('Tab');
+      assert.ok(await backup.evaluate(btn=>btn===document.activeElement));
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
+      await w.keyboard.press('Enter');
+      await save.getByRole('status').filter({hasText:'已取消备份'}).waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认已退出游戏并备份',defaultId:0,cancelId:0});
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      assert.equal(await backup.count(),0);
+      assert.equal(fs.readdirSync(path.join(dir,'save-backups'),{recursive:true}).filter(f=>f.endsWith('.zip')).length,0);
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
+      await w.keyboard.press('Enter');
+      await backup.press('Enter');
       await save.getByText('已备份 1 款到本机',{exact:false}).waitFor();
       await save.getByText('已备份到本机 8 B',{exact:true}).waitFor();
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-complete');
       fs.writeFileSync(saveFile,'updated');
       const rowRecords = save.getByRole('button',{name:/星露谷物语的备份记录/});
       await rowRecords.click();
       const reveal = save.getByRole('button',{name:'显示文件'});
       await reveal.click();
       await w.waitForFunction(()=>document.activeElement?.textContent==='显示文件' && !document.activeElement.disabled);
-      assert.equal(await app.evaluate(()=>globalThis.restoreSaveDialogs.revealed),true);
+      const {checkRevealedSave} = await import('./picker-tools.mjs');
+      await checkRevealedSave(dir,await app.evaluate(()=>globalThis.restoreSaveDialogs.revealed),packaged);
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-versions');
       await save.getByRole('button',{name:'收起记录'}).click();
       assert.ok(await rowRecords.evaluate(btn=>btn===document.activeElement));
       await records.click();
@@ -1330,6 +1353,8 @@ async function checkOverview() {
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:/解除授权/}).click();
       await test('save-folders').waitFor({state:'detached'});
+      assert.ok(await w.getByLabel('搜索存档游戏').evaluate(input=>input===document.activeElement));
+      console.log('PASS keyboard backup, default cancellation without ZIP, retry and grant removal');
       await save.getByRole('button',{name:'授权存档文件夹'}).click();
       await test('save-folders').waitFor();
       const id = await resetActiveProfile();

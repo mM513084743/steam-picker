@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {buffer} from 'node:stream/consumers';
 import {pickerResize, textContrast} from './picker-visuals.mjs';
 
 const sizes = [[1080,680], [1280,720], [1280,760], [1920,1080]];
@@ -80,4 +84,38 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
         BrowserWindow.getAllWindows()[0].setMinimumSize(...minimum),minimumSize);
     }
   }
+}
+
+// Only inspect the synthetic archive returned by the mocked Show in Folder.
+// The source checkout includes yauzl. Standalone package checks need only Playwright.
+export async function checkRevealedSave(profile, file, packaged) {
+  const root = path.join(profile,'save-backups');
+  const relative = path.relative(root,file).split(path.sep).join('/');
+  assert.match(relative,/^profiles\/[^/]+\/archives\/\d+\/413150\/save\/413150_[^/]+\.zip$/);
+  assert.equal(path.relative(root,fs.realpathSync.native(file)).split(path.sep).join('/'),relative);
+  const bytes = fs.readFileSync(file);
+  const receipt = JSON.parse(fs.readFileSync(file+'.json','utf8'));
+  const sha = data=>createHash('sha256').update(data).digest('hex');
+  assert.equal(receipt.kind,'save');
+  assert.equal(receipt.sha256,sha(bytes));
+  assert.equal(bytes.readUInt32LE(0),0x04034b50);
+  if (packaged) return;
+  const {fromBufferPromise} = await import('yauzl');
+  const zip = await fromBufferPromise(bytes);
+  try {
+    const entries = new Map();
+    assert.equal(zip.entryCount,2);
+    for await (const entry of zip.eachEntry()) {
+      assert.ok(entry.uncompressedSize < 2048);
+      entries.set(entry.fileName,await buffer(await zip.openReadStreamPromise(entry)));
+    }
+    const index = JSON.parse(entries.get('index.json').toString());
+    assert.equal(index.appid,413150);
+    assert.equal(index.kind,'save');
+    assert.equal(index.files.length,1);
+    assert.match(index.files[0].key,/\/slot\.sav$/);
+    assert.equal(index.files[0].sha256,sha(Buffer.from('original')));
+    assert.deepEqual(entries.get('data/0'),Buffer.from('original'));
+    console.log('PASS revealed ZIP, receipt, save index and original bytes after live file changed');
+  } finally { zip.close(); }
 }

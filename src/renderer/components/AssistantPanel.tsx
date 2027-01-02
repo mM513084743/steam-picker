@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { AssistantAction, AssistantStatus } from '../../shared/assistant';
 import { getApi, cleanError } from '../api';
+import { useActionFocus } from '../lib/useActionFocus';
 import { HelpTip } from './HelpTip';
 import './assistant.css';
 
@@ -21,7 +22,13 @@ export function AssistantPanel({profile}:{profile:number}) {
   const [busy,setBusy] = useState(true);
   const [error,setError] = useState('');
   const seq = useRef(0);
+  const countLabel = useRef<HTMLElement>(null);
+  const newestClient = useRef<HTMLDivElement>(null);
+  const logTitle = useRef<HTMLElement>(null);
+  const rememberFocus = useActionFocus(busy);
   async function run(cmd: AssistantAction) {
+    // The first status read runs on mount, without a button or a focus change.
+    if (!busy) rememberFocus(cmd.op==='grant' ? newestClient : cmd.op==='clear-log' ? logTitle : countLabel);
     const n = ++seq.current;
     setBusy(true);setError('');
     try {
@@ -37,6 +44,7 @@ export function AssistantPanel({profile}:{profile:number}) {
   useEffect(()=>{
     const unsubscribe = getApi().onProfileReset(()=>{
       ++seq.current;
+      rememberFocus(null);
       setData({clients:[],log:[]});
       setLabel('');setPersonal(false);setBusy(false);setError('');
     });
@@ -46,7 +54,7 @@ export function AssistantPanel({profile}:{profile:number}) {
   const count = data.clients.length;
   return <div className="assistant-controls" data-testid="assistant-panel">
     <div className="row gap-8 wrap align-center">
-      <strong data-testid="assistant-count">{count ? '已授权 '+count+' 个客户端' : '已关闭'}</strong>
+      <strong ref={countLabel} tabIndex={-1} data-testid="assistant-count">{count ? '已授权 '+count+' 个客户端' : '已关闭'}</strong>
       <span className="muted small">换档、重新建库或退出后自动关闭</span>
       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'status'})}>
         <RefreshCw size={14} aria-hidden />刷新状态
@@ -55,8 +63,8 @@ export function AssistantPanel({profile}:{profile:number}) {
         onClick={()=>void run({op:'disable'})}>关闭全部连接</button>}
     </div>
     <p className="assistant-notice">外部 AI 可能把查询结果发到云端。只给可信客户端授权，勿分享配置。</p>
-    {data.clients.map(client=><div key={client.id} className="row gap-8 wrap align-center assistant-client">
-      <div className="grow">
+    {data.clients.map((client,i)=><div key={client.id} className="row gap-8 wrap align-center assistant-client">
+      <div className="grow" tabIndex={-1} ref={i===count-1 ? newestClient : undefined}>
         <strong>{client.label}</strong> · {client.connected ? '已连接' : '等待连接'} · {client.personal ? '含个人数据' : '仅基础资料'}
         <div className="small muted">{stamp(client.created)} · {client.games} 款游戏的只读快照</div>
       </div>
@@ -89,7 +97,7 @@ export function AssistantPanel({profile}:{profile:number}) {
     </>}
     {error ? <p className="text-red" role="alert">{error}</p> : data.message && <p role="status">{data.message}</p>}
     <details className="assistant-history">
-      <summary>本次调用记录 · {data.log.length} 条</summary>
+      <summary ref={logTitle}>本次调用记录 · {data.log.length} 条</summary>
       <div className="row gap-8 wrap align-center">
         <span className="muted small">点“刷新状态”查看最近 100 条，不保留参数或返回内容。</span>
         <button className="btn btn-ghost btn-sm" disabled={busy || !data.log.length}
