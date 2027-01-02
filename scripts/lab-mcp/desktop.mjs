@@ -381,6 +381,8 @@ try {
   console.log('PASS AI tutorial, scope reset, single game, launch denied/cancel/approved/revoked, intercepted URI only');
   // A proposal is inert until the user reviews this client's current ticket locally.
   await assert.rejects(manage(id,{op:'grant',label:'单款',target:1000,rights:['proposePool']}));
+  await button('刷新状态').click();
+  await panel.getByText('已关闭',{exact:true}).waitFor();
   await label.fill('今晚玩什么');
   await all.check();
   await panel.locator('.assistant-advanced summary').click();
@@ -399,7 +401,8 @@ try {
   await layout('assistant-advanced');
   await grantButton.click();
   await copyButton.click();
-  const ai = await connect(await takeConfig());
+  const advancedConfig = await takeConfig();
+  const ai = await connect(advancedConfig);
   const proposed = (await ai.listTools()).tools.map(t=>t.name);
   assert(proposed.includes('propose_dynamic_group') && proposed.includes('propose_draw_pool'));
   assert(!proposed.includes('simulate_draw') && !proposed.includes('list_groups'));
@@ -427,10 +430,21 @@ try {
   const saved = (await load(id)).groups.find(g=>g.name===groupPlan.name);
   assert.equal(saved.mode,'auto');
   assert.deepEqual(saved.libraryRules,['installed']);
-  assert.equal((await manage(id,{op:'accept',...ticket})).drawIds,undefined);
+  assert.match((await manage(id,{op:'accept',...ticket})).message,/失效/);
+  assert.equal((await load(id)).groups.length,before.groups.length+1);
   await call(ai,'propose_dynamic_group',groupPlan);
   await openReview();
   assert.ok(await review.getByText('保存分组').isDisabled());
+  await review.getByText('放弃提案').click();
+  await review.waitFor({state:'detached'});
+  await call(ai,'propose_dynamic_group',{name:'尚未安装',rules:['uninstalled']});
+  await openReview();
+  await review.getByText(/1022 款/).waitFor();
+  assert.equal(await review.locator('li').count(),30);
+  await review.getByText('下一页').click();
+  await review.getByText(/合成游戏 1032/).waitFor();
+  await review.getByText('上一页').click();
+  await review.getByText(/合成游戏 1002/).waitFor();
   await review.getByText('放弃提案').click();
   await review.waitFor({state:'detached'});
   await call(ai,'propose_draw_pool',poolPlan);
@@ -442,6 +456,7 @@ try {
   await review.getByRole('alert').filter({hasText:'重新核对'}).waitFor();
   await review.getByText(/已排除/).click();
   await review.getByText(/暂停推荐/).waitFor();
+  await w.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   await shot('assistant-review-pool');
   assert.equal((await load(id)).state.history.length,before.state.history.length);
   await review.getByText('立即抽卡').click();
@@ -454,11 +469,23 @@ try {
   await panel.waitFor();
   await call(ai,'propose_draw_pool',poolPlan);
   await openReview();
+  const oldTicket = (await manage(id,{op:'status'})).clients[0].pending.ticket;
   await ai.close();
+  const again = await connect(advancedConfig);
+  assert.equal((await manage(id,{op:'status'})).clients[0].pending,undefined);
+  await call(again,'propose_draw_pool',{appids:[1010]});
   await review.getByText('立即抽卡').click();
   await panel.getByRole('status').filter({hasText:'提案已失效'}).waitFor();
   assert.deepEqual(await load(id),after);
+  const current = (await manage(id,{op:'status'})).clients[0];
+  assert.notEqual(current.pending.ticket,oldTicket);
+  const unopened = await manage(id,{op:'accept',id:current.id,ticket:current.pending.ticket});
+  assert.equal(unopened.drawIds,undefined);
+  assert.deepEqual(unopened.review.ids,[1010]);
+  const endAgain = closed(again);
   await button('关闭全部连接').click();
+  await endAgain;
+  assert.match((await manage(id,{op:'accept',id:current.id,ticket:current.pending.ticket})).message,/失效/);
   await panel.getByText('已关闭',{exact:true}).waitFor();
   console.log('PASS advanced opt-in, dynamic group, duplicate, revalidation, exclusions, real scoped draw, disconnect');
   // Revocation also clears a draft grant, even while no client exists.
