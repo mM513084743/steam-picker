@@ -8,6 +8,7 @@ import {
   FileCode2,
   Languages,
   LibraryBig,
+  Toolbox,
   Settings2,
   ShieldCheck,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
 import { GroupsPage, type GroupTarget } from './pages/GroupsPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { ToolboxHeader } from './pages/tools/ToolboxHeader';
 import { useToolNavigation } from './pages/tools/useToolNavigation';
 import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
@@ -31,7 +33,7 @@ import { SyncSettingsPage } from './pages/SyncSettingsPage';
 import { resolveActiveTheme } from './fx/themeBundles';
 import './fx/themes.css';
 
-type Page = 'picker' | 'groups' | 'library' | 'names' | 'sync';
+type Page = 'picker' | 'groups' | 'library' | 'tools' | 'names' | 'sync';
 
 export type WorkspaceProps = {
   boot: BootstrapData;
@@ -77,8 +79,9 @@ export default function FullWorkspace({
       setGroupTarget(undefined);
       setPage(next);
     };
-    // A scoped draw temporarily covers the same library, so returning is safe.
-    if (next === 'library') go();
+    // A party draw covers the live toolbox. Returning to it preserves the
+    // draft, whereas going to the library now leaves the toolbox.
+    if (next === 'tools') go();
     else tools.leave(go);
   };
   const scoped = page === 'picker' && draw && draw.profile === profileId ? draw : undefined;
@@ -123,10 +126,14 @@ export default function FullWorkspace({
   const active = boot.activeProfile;
   const hasData = !!active && !!library;
 
+  // Keep tools and library as peer destinations on the fixed rail. The active
+  // marker and label lead, 18px Lucide icons support them. Use the existing
+  // --blue / --text-2 theme styles and reserve primary emphasis for the task.
   const navItems: { id: Page; label: string; icon: React.ReactNode; hint: string; badge?: number }[] = [
     { id: 'picker', label: '抽卡', icon: <Dices size={18} />, hint: '按标签与权重抽卡' },
     { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
-    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '游戏列表、概览、探索报告和工具箱' },
+    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '游戏列表、概览和探索报告' },
+    { id: 'tools', label: '工具箱', icon: <Toolbox size={18} />, hint: '存档备份、库存估值和联机抽选' },
     { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '查找并确认社区译名候选' },
     { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '同步游戏库、标签和偏好设置' },
   ];
@@ -152,6 +159,7 @@ export default function FullWorkspace({
               type="button"
               className={`nav-item ${page === item.id ? 'active' : ''}`}
               data-testid={`nav-${item.id}`}
+              aria-current={page === item.id ? 'page' : undefined}
               onClick={() => navigate(item.id)}
               title={item.hint}
             >
@@ -217,7 +225,7 @@ export default function FullWorkspace({
               sceneQuotes={sceneQuotes}
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
-              back={scoped ? ()=>setPage('library') : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}
+              back={scoped ? ()=>navigate(scoped.returnTo) : origin?.profile===library!.profile.id?()=>{setGroupTarget(origin);setPage('groups');setOrigin(undefined)}:undefined}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={showView}
@@ -240,9 +248,10 @@ export default function FullWorkspace({
             onOpenGame={id => showView({id})} />
         )}
 
-        {(page === 'library' || !!scoped || (page === 'groups' && !hasData)) &&
+        {(page === 'library' || page === 'tools' || !!scoped || (page === 'groups' && !hasData)) &&
           (hasData ? (
-            <LibraryPage key={library!.profile.id} tools={tools}
+            <LibraryPage key={library!.profile.id}
+              tools={page === 'tools' || scoped?.returnTo === 'tools' ? tools : undefined}
               suspended={!!scoped}
               onDraw={session=>{setOrigin(undefined);setDraw(session);setPage('picker')}}
               onManageGroups={id => {setGroupTarget(id ? {profile:library!.profile.id,id} : undefined); setPage('groups')}}
@@ -253,12 +262,17 @@ export default function FullWorkspace({
             />
           ) : (
             <div className="page-scroll">
+              {page === 'tools' && <ToolboxHeader />}
               <div className="empty-state">
-                <LibraryBig size={40} className="text-blue" />
-                <h2>游戏库还是空的</h2>
-                <p className="muted">
-                  先同步或导入你的 Steam 游戏库，就能在这里浏览所有自己买的和家庭共享的游戏。
-                </p>
+                {page === 'tools' ? <>
+                  <Toolbox size={40} className="text-blue" aria-hidden="true" />
+                  <h2>还没有游戏库</h2>
+                  <p className="muted">导入游戏库后，就能备份存档、估算库存价值，或与好友一起抽选游戏。</p>
+                </> : <>
+                  <LibraryBig size={40} className="text-blue" />
+                  <h2>游戏库还是空的</h2>
+                  <p className="muted">先同步或导入你的 Steam 游戏库，就能在这里浏览所有自己买的和家庭共享的游戏。</p>
+                </>}
                 <div className="row gap-10">
                   <button type="button" className="btn btn-primary" onClick={() => setPage('picker')}>
                     去导入游戏库

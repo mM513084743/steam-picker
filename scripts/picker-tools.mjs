@@ -22,6 +22,7 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   },value);
   const checks = {
+    'recommendations': '.tool-project-caution',
     'party-start': '.party-start .lo-btn:disabled',
     'party-match': '.party-members + .tool-line .lo-btn:disabled, .tool-remove',
     'party-leave': 'dialog:modal .btn-danger-ghost',
@@ -45,7 +46,21 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
               issues.push([node.className, node.scrollWidth, node.clientWidth, rect.left, rect.right]);
           }
           if (!nodes.length || document.documentElement.scrollWidth>innerWidth) issues.push('window');
+          const projects = document.querySelector('.tool-projects');
+          if (projects) {
+            const body = projects.closest('.modal-body');
+            if (body.scrollWidth>body.clientWidth || body.scrollHeight>body.clientHeight ||
+                [...projects.querySelectorAll('a')].some(a=>a.getBoundingClientRect().bottom>innerHeight))
+              issues.push('project links clipped');
+          }
           const tools = document.querySelector('.library-tools');
+          const current = document.querySelectorAll('.sidebar [aria-current="page"]');
+          if (current.length !== 1 || current[0].dataset.testid !== (tools ? 'nav-tools' : 'nav-library'))
+            issues.push('current sidebar page');
+          const sidebar = document.querySelector('.sidebar');
+          if (sidebar.scrollHeight>sidebar.clientHeight+1 ||
+              [...sidebar.querySelectorAll('.nav-label')].some(el=>el.scrollWidth > el.clientWidth+1))
+            issues.push('sidebar overflow');
           if (tools) {
             const notice = tools.querySelector('.tool-notice').getBoundingClientRect();
             const body = tools.querySelector('.tool-body').getBoundingClientRect();
@@ -63,7 +78,7 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
           if (['endfield','forest','rhine'].includes(name)) await shot(stage+'-'+name+'-compact');
           if (checks[stage]) {
             const buttons = await w.locator(checks[stage]).all();
-            assert.equal(buttons.length,stage==='party-match' ? 2 : 1,stage);
+            assert.equal(buttons.length,stage==='recommendations' ? 3 : stage==='party-match' ? 2 : 1,stage);
             for (const button of buttons) {
               const ratio = await textContrast(app,w,button);
               assert.ok(ratio>=4.5,stage+' '+name+' '+await button.innerText()+' contrast '+ratio);

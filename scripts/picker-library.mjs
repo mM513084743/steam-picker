@@ -172,7 +172,7 @@ async function exercise(profile) {
       });
       assert.ok((await test('explore-total').innerText()).endsWith(' / ' + count));
       await measure('tools', async () => {
-        await test('library-tab-tools').click();
+        await test('nav-tools').click();
         await test('save-selection').locator('input:enabled').waitFor();
       });
       await measure('saveSearch', async () => {
@@ -192,6 +192,8 @@ async function exercise(profile) {
         await test('tools-saves').click();
         await test('save-selection').locator('input:enabled').waitFor();
       });
+      await test('nav-library').click();
+      assert.equal(await test('library-tab-explore').getAttribute('aria-pressed'),'true');
       await test('library-tab-list').click();
       await results(count);
       await measure('picker', async () => {

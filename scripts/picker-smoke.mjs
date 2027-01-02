@@ -206,6 +206,16 @@ try {
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
+  if (env.PICKER_OVERVIEW_ONLY) {
+    await w.getByTestId('nav-tools').press('Enter');
+    await w.getByRole('heading',{name:'工具箱'}).waitFor();
+    assert.equal(await w.getByTestId('library-tools').count(),0);
+    await w.getByRole('button',{name:'推荐插件'}).waitFor();
+    await w.waitForFunction(()=>!document.getAnimations().some(a=>a instanceof CSSTransition && a.effect.target.closest('.sidebar')));
+    await shot('tools-empty');
+    await w.getByRole('button',{name:'去导入游戏库'}).click();
+    await w.getByTestId('onboarding').waitFor();
+  }
   await checkFallbackScripts();
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
@@ -1007,8 +1017,16 @@ async function checkOverview() {
   await w.reload();
   const test = key => w.getByTestId(key);
   await test('picker-page').waitFor();
+  await w.evaluate(async()=>{
+    const profile = (await window.steamPicker.getBootstrap()).activeProfile.id;
+    localStorage.setItem('library.overview.'+profile,'tools');
+  });
   await test('nav-library').click();
   await test('library-search').fill('看火人');
+  assert.equal(await test('library-mode-tabs').getByRole('button').count(),3);
+  assert.equal(await test('library-tab-tools').count(),0);
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
+  assert.equal(await test('tools-page').count(),0);
   await test('library-tab-overview').click();
   const hero = w.locator('.lo-treasure-name');
   await hero.first().waitFor();
@@ -1037,6 +1055,7 @@ async function checkOverview() {
   assert.equal(firstBatch.history[0].count,18);
   await test('return-library').click();
   await focusOn('overview-treasure-draw');
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
   await w.locator('.lo-kpi-card[data-metric-key="zero"]').click();
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
@@ -1236,8 +1255,17 @@ async function checkOverview() {
   await test('cloud-panel').locator('[data-cloud="unknown"]').waitFor();
   await w.locator('.drawer-close').click();
   await test('game-card-413150').waitFor({state:'detached'});
-  await test('library-tab-tools').click();
+  await test('nav-tools').press('Enter');
   await test('save-tool').waitFor();
+  assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+  assert.equal(await test('library-mode-tabs').count(),0);
+  assert.equal(await test('tools-page').getByRole('heading',{level:1}).innerText(),'工具箱');
+  await test('nav-library').click();
+  assert.equal(await test('library-search').inputValue(),'413150');
+  assert.equal(await test('library-status').inputValue(),'cloud-no');
+  await test('nav-tools').click();
+  await test('save-tool').waitFor();
+  console.log('PASS sidebar toolbox, legacy tab, library filters and independent active page');
   const fixture = fs.mkdtempSync(path.join(tempRoot,'sp-game-save-'));
   const saveFile = path.join(fixture,'slot.sav');
   fs.writeFileSync(saveFile,'original');
@@ -1382,6 +1410,7 @@ async function checkOverview() {
   console.log('PASS local save grants and state gate');
   await checkPrices();
   await checkParty(focusOn);
+  await test('nav-library').click();
   await test('library-tab-overview').click();
   console.log('PASS library overview, exploration and cloud checks');
 }
@@ -1444,12 +1473,51 @@ async function checkParty(focusOn) {
       await panel.getByRole('checkbox',{name}).waitFor();
     };
     await w.getByLabel('好友的本地称呼').fill('临时称呼');
+    const recommendation = test('tools-page').getByRole('button',{name:'推荐插件'});
+    const projects = w.getByRole('dialog',{name:'推荐插件'});
+    const urls = ['https://github.com/Auk1sa/FamilyNext','https://github.com/dyang886/Game-Cheats-Manager',
+      'https://www.dogfight360.com/blog/18682/'];
+    const prior = await app.evaluate(()=>globalThis.testUrls.slice());
+    assert.ok(!urls.some(url=>prior.includes(url)));
+    await recommendation.press('Enter');
+    await projects.waitFor();
+    assert.equal(await projects.getByRole('link').count(),3);
+    assert.equal(await projects.getByRole('link',{name:/作者博客/}).count(),1);
+    for (const risk of ['Steam 用户协议','仅限单机','系统证书']) await projects.getByText(new RegExp(risk)).waitFor();
+    await libraryLayout('recommendations');
+    if (env.PICKER_OVERVIEW_ONLY) await shot('recommended-projects');
+    assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),prior);
+    for (const [index,url] of urls.entries()) {
+      const link = projects.getByRole('link').nth(index);
+      assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.equal(await link.getAttribute('href'),url);
+      await link.press('Enter');
+      assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),[...prior,...urls.slice(0,index+1)]);
+    }
+    await w.keyboard.press('Escape');
+    await projects.waitFor({state:'detached'});
+    assert.ok(await recommendation.evaluate(btn=>btn===document.activeElement));
+    assert.equal(await guard.count(),0);
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    assert.equal(await test('tools-party').getAttribute('aria-pressed'),'true');
+    console.log('PASS three external project links, no automatic navigation, keyboard return and preserved draft');
     await test('nav-sync').click();
     await guard.getByRole('button',{name:'继续编辑'}).click();
     assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
-    await test('library-tab-list').click();
+    await test('nav-tools').click();
+    assert.equal(await guard.count(),0);
+    await test('nav-library').press('Enter');
+    await guard.waitFor();
+    await w.keyboard.press('Escape');
+    await guard.waitFor({state:'detached'});
+    await focusOn('nav-library');
+    assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    await test('nav-library').click();
     await guard.getByRole('button',{name:'放弃并离开'}).click();
-    await test('library-tab-tools').click();
+    await test('library-page').waitFor();
+    await test('nav-tools').click();
     await panel.waitFor();
     assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'');
     assert.equal(await saved(),undefined);
@@ -1519,8 +1587,15 @@ async function checkParty(focusOn) {
         await test('nav-sync').click();
         await guard.getByRole('button',{name:'继续编辑'}).click();
       }
-      await test('return-library').click();
+      assert.equal(await test('return-library').innerText(),'返回工具箱');
+      if (immersive) await test('return-library').click();
+      else {
+        await test('nav-library').click();
+        await guard.getByRole('button',{name:'继续编辑'}).click();
+        await test('nav-tools').click();
+      }
       await focusOn(id);
+      assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
       assert.equal(await friend.isChecked(),false);
       assert.equal((await saved()).members[1].active,true);
       assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
@@ -1623,8 +1698,8 @@ async function checkPrices() {
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-file');
     await w.getByLabel('报价地区').selectOption('DE');
     await test('price-report').waitFor({state:'detached'});
-    await test('library-tab-list').click();
-    await test('library-tab-tools').click();
+    await test('nav-library').click();
+    await test('nav-tools').click();
     assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
     assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
     assert.equal(await panel.locator('.tool-identifiers').count(),0);

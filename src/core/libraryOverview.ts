@@ -2,7 +2,10 @@ import type { GameView } from '../shared/types';
 import { day, defaults, emptyFilters, rankPool, type PickState, type Preferences } from './batch';
 import { isGameLike, isInBasePool } from './picker';
 
-export type LibraryDraw = { profile: number; ids: number[]; immersive: boolean; label: string };
+export type LibraryDraw = {
+  profile: number; ids: number[]; immersive: boolean; label: string;
+  returnTo: 'library' | 'tools';
+};
 type Metric = { key: string; label: string; count: number; hint?: string; value?: string };
 
 export function timeBucket(game: GameView) {

@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   BookmarkPlus,
   Compass,
-  Wrench,
   Dices,
   LayoutDashboard,
   List,
@@ -52,7 +51,6 @@ const libraryViews = [
   ['list', '游戏列表', List],
   ['overview', '游戏库概览', LayoutDashboard],
   ['explore', '探索报告', Compass],
-  ['tools', '工具箱', Wrench],
 ] as const;
 export type LibraryTab = typeof libraryViews[number][0];
 
@@ -64,7 +62,7 @@ export function LibraryTabs({ active, onChange }: {
     <div className="lo-tabs" role="group" aria-label="游戏库视图切换" data-testid="library-mode-tabs">
       {libraryViews.map(([key, label, Icon]) => (
         <button type="button" className="lo-tab" key={key} aria-pressed={active === key}
-          title={key === 'tools' ? '存档备份、库存估值、联机抽选' : key === 'explore' ? '查看游玩进度，按范围抽卡' : undefined}
+          title={key === 'explore' ? '查看游玩进度，按范围抽卡' : undefined}
           data-testid={'library-tab-' + key} onClick={() => onChange(key)}>
           <Icon size={14} aria-hidden="true" />
           <span>{label}</span>
