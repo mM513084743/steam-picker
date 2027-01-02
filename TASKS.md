@@ -4,10 +4,11 @@
 
 ## 当前状态
 
-最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。[C054–C060](docs/ENGINEERING.md#c054-至-c060-集成验收) 已通过 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `develop` 的 `c3cca22`。C061、[C062](docs/SECURITY_REVIEW_C062.md)、[C034 卡池后续](docs/POOL_HANDOFF.md#开发版五连与换卡池) 和 [C063 大库复测](docs/PERFORMANCE_C063.md) 均在本地开发分支，未推送或发布。Steam Deck 暂缓。
+最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。[C054–C060](docs/ENGINEERING.md#c054-至-c060-集成验收) 已通过 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `develop` 的 `c3cca22`。C061、[C062](docs/SECURITY_REVIEW_C062.md)、[C034 卡池后续](docs/POOL_HANDOFF.md#开发版五连与换卡池) 和 [C063 大库复测](docs/PERFORMANCE_C063.md) 通过 [C064 同步请求](https://github.com/mM513084743/steam-picker/pulls?q=is%3Apr+base%3Adevelop+head%3Async%2Fc064-develop) 同步到 `develop`，尚未发布。Steam Deck 暂缓。
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
+| [C064 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex、大肥鱼 | GitHub `develop`、审查与交接 | 保留原 20 笔提交，Windows 必需检查通过后以合并提交同步，核对文件树与祖先关系 | [提交范围](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)覆盖 C061、C062、C034 后续和 C063。独立复核与 183 项定向回归见交接。合并和检查结果见 [C064 同步请求](https://github.com/mM513084743/steam-picker/pulls?q=is%3Apr+base%3Adevelop+head%3Async%2Fc064-develop) |
 | C063 大型游戏库与低配复测 | Codex | 数据库、抽卡页、游戏库、存档、验收脚本 | 同脚本对照万款和两万款库，核验权限、排序、显存与降级 | [双端与离线沙盒记录](docs/PERFORMANCE_C063.md)。开发代码至 `ed8ccfb`，脚本至 `cd6ff78`。保留 3D 间歇告警，独立低配实机待补 |
 | C034 卡池后续 | Gemini、Codex | 完整模式海报、结果页、桌面回归 | 五连位于最右侧，换池入口在卡牌下方居中，像素皮肤适配低性能模式 | [林确认的定稿与双端验收](docs/POOL_HANDOFF.md#开发版五连与换卡池)。合入 `fb9e1c5`，修复与验证至 `a405b10`。极简、抽选规则与数据不变 |
 | C062 安全与隐私专项复核 | Codex、大肥鱼、Minmax M4 | 主进程、预加载、完整模式、测试与说明 | 旧确认失效，授权撤销能停止请求，导出与诊断不多带资料 | [开发版复核报告](docs/SECURITY_REVIEW_C062.md)至 `70e603f`。验证存档恢复与回滚、联机清单、Steam 与报价密钥、助手连接和失败提示。使用合成资料 |
