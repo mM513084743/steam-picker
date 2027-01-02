@@ -1957,6 +1957,7 @@ async function checkImmersivePerformance() {
 
 // Isolated Electron run. Simulate slow animation ticks only while flipping.
 async function stressImmersive() {
+  const fixed = env.PICKER_FX_FIXED;
   await app.evaluate(({BrowserWindow}) => {
     const win = BrowserWindow.getAllWindows()[0];
     win.webContents.setBackgroundThrottling(false);
@@ -1966,7 +1967,7 @@ async function stressImmersive() {
   await w.evaluate(async value => {
     const api = window.steamPicker;
     await api.batchCommand((await api.getBootstrap()).activeProfile.id,{op:'prefs',value});
-  }, {...prefs,pack:'forest',size:5,sound:false,lowPerf:false});
+  }, {...prefs,pack:fixed ?? 'forest',size:5,sound:false,lowPerf:false});
   await w.reload();
   await w.getByTestId('picker-page').waitFor();
   const memory = async label => {
@@ -2011,7 +2012,7 @@ async function stressImmersive() {
   const mode = process.env.PICKER_FX_MEMORY;
   if (['2d', '2d-diagnose', '3d', '3d-diagnose'].includes(mode)) {
     const pouch = mode.startsWith('2d');
-    const label = pouch ? '2D' : '3D';
+    const label = fixed ? '3D-' + fixed : pouch ? '2D' : '3D';
     const diagnose = mode.endsWith('-diagnose');
     const overBudget = [];
     let baseline;
@@ -2023,8 +2024,10 @@ async function stressImmersive() {
         assert.equal(await f.evaluate(() => !!window.__vessel3d), false);
         if (i === 1) await checkPouchEdges(f);
       } else {
-        await switchTo(i % 2 ? 'apple' : 'rhine');
+        const theme = fixed ?? (i % 2 ? 'apple' : 'rhine');
+        if (!fixed) await switchTo(theme);
         await ready(f);
+        assert.equal(await f.evaluate(() => document.documentElement.dataset.packTheme), theme);
         await f.evaluate(() => {
           const controller = window.__vessel3d;
           const gl = document.querySelector('#vesselCanvas').getContext('webgl2');

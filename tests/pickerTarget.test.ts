@@ -48,6 +48,16 @@ it('启动和重启分别核对运行文件、打包状态、版本和隔离档�
     await expect(verifyDesktopTarget(instance({noSandbox:true}),target,profile)).rejects.toThrow(/Chromium sandbox/);
 });
 
+it('固定主题只允许明确的三维显存检查，与其他专项混用会在启动前失败', () => {
+  const { validateAudit } = require('../scripts/picker-regressions.mjs');
+  const fixed = { PICKER_FX_FIXED: 'balatro', PICKER_FX_MEMORY: '3d-diagnose' };
+  for (const theme of ['apple','rhine','balatro'])
+    expect(() => validateAudit({...fixed, PICKER_FX_FIXED:theme})).not.toThrow();
+  for (const args of [{PICKER_FX_FIXED:'forest'}, {PICKER_FX_FIXED:'oops'}, {PICKER_FX_MEMORY:'2d'},
+    {PICKER_FX_MEMORY:undefined}, {PICKER_AUDIT:'1'}])
+    expect(() => validateAudit({...fixed, ...args})).toThrow('PICKER_FX_FIXED');
+});
+
 it.each([
   { PICKER_AUDIT: 'pool,wall' },
   { PICKER_AUDIT: 'pool', PICKER_WALL_LAPS: '2' },
