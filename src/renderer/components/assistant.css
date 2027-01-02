@@ -80,3 +80,8 @@
 .assistant-review ol { max-height:180px; overflow-y:auto; padding-left:3.5em; margin:6px 0; }
 .assistant-review .assistant-line { justify-content:flex-end; }
 .assistant-advanced label { grid-template-columns:16px 9em minmax(0,1fr); }
+@media(max-height:760px) {
+  .assistant-page .assistant-card.assistant-factorio { gap:7px; }
+  .assistant-factorio .assistant-permissions label { padding-block:3px; }
+  .assistant-factorio .assistant-range { gap:5px; }
+}

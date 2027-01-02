@@ -12,6 +12,8 @@ import { groupCommand, readProfileGroups } from '../groups';
 import { pickerCommand } from '../pickerStore';
 import { LaunchGate } from './launch';
 import { assistantOptions, type AssistantRight } from '../../shared/assistant';
+import { selectMod, confirmMod } from './modDialogs';
+import { factorioId } from './factorio';
 import { AssistantGrant } from './grant';
 
 type Client = Omit<AssistantClient,'connected'> & {grant:AssistantGrant};
@@ -26,6 +28,8 @@ function grantRequest(cmd:Extract<AssistantAction,{op:'grant'}>) {
       (target!=='library' && (!Number.isInteger(target) || target<1 || target>0xffffffff || target===480)) ||
       !Array.isArray(rights) || rights.length>assistantOptions.length || new Set(rights).size!==rights.length)
     throw Error(bad);
+  if ((rights.includes('modAssistant') || rights.includes('autoMod')) &&
+      (target!==factorioId || (rights.includes('modAssistant') && rights.includes('autoMod')))) throw Error(bad);
   const opted = assistantOptions.filter(o=>rights.includes(o.id) && (!o.libraryOnly || target==='library'));
   if ((target==='library' && (rights.includes('full') || rights.includes('modInfo'))) ||
       (rights.includes('full') && (rights.includes('launch') || rights.includes('modInfo')))) throw Error(bad);
@@ -56,7 +60,9 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
       if (grant.closed) clients.delete(id);
       else {
         const pending = grant.pending?.ref;
-        list.push({...view,connected:grant.connected,...(pending ? {pending} : {})});
+        const mod=grant.mod;
+        list.push({...view,connected:grant.connected,
+          ...(mod ? {mod:{mode:mod.mode,restore:mod.canRestore,ticket:grant.connected?mod.pending?.ticket:undefined}} : {}),...(pending ? {pending} : {})});
       }
     }
     return {clients:list,log:[...calls].reverse()};
@@ -84,6 +90,31 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
     if (busy) throw Error('正在处理助手授权，请稍候');
     busy = true;
     try {
+      if (cmd.op==='mod-local-restore') {
+        if (!db.getGamesById(profile,[factorioId]).some(g=>g.appid===factorioId && isGameLike(g))) throw Error(bad);
+        const workspace=await selectMod(win,valid,false,tools,true);
+        if (!workspace || !valid()) return status();
+        const applied=await tools.withGameLock(()=>confirmMod(win,'本机',workspace,'restore',valid));
+        if (valid()) record({label:'本机',tool:'mod_restore',status:applied?'ok':'cancelled',at:Date.now()});
+        return {...status(),message:applied?'已还原上次修改，请重新授权以刷新设置。':'已取消。'};
+      }
+      if (cmd.op==='mod-apply' || cmd.op==='mod-dismiss' || cmd.op==='mod-restore') {
+        const client=clients.get(cmd.id);
+        const workspace=client?.grant.mod;
+        const restore=cmd.op==='mod-restore';
+        const ticket=cmd.op==='mod-restore'?'restore':cmd.ticket;
+        const active=()=>valid() && !!client && clients.get(cmd.id)===client && !client.grant.closed &&
+          (restore || (client.grant.connected && !!ticket && ticket!=='restore' && workspace?.pending?.ticket===ticket));
+        if (!client || !workspace || !active()) throw Error('授权或提案已失效，请刷新状态');
+        const applied=cmd.op==='mod-dismiss'?false:await tools.withGameLock(()=>
+          confirmMod(win,client.label,workspace,ticket,active));
+        if (cmd.op==='mod-dismiss') workspace.clear();
+        if (valid()) record({label:client.label,tool:restore?'mod_restore':'mod_decision',
+          status:applied?'ok':'cancelled',at:Date.now()});
+        return {...status(),message:applied ? (restore?'已还原上次修改。':
+          workspace.mode==='mod'?'已生成模组。请在游戏模组菜单中检查 PickDeck Helper。':'自动保存设置已更新。') :
+          cmd.op==='mod-dismiss'?'已放弃模组提案。':'已取消。'};
+      }
       if (cmd.op==='review' || cmd.op==='dismiss' || cmd.op==='accept') {
         const client = clients.get(cmd.id);
         const pending = client?.grant.pending;
@@ -120,7 +151,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         if (!client) throw Error('这份授权已失效');
         const answer = await dialog.showMessageBox(win,{
           type:'warning',title:'复制客户端配置',message:'仅粘贴到你信任的本机 MCP 客户端',
-          detail:(client.rights.includes('full') ? '完全权限不限时。拿到配置的程序可以免确认启动所选游戏，断开即失效。请勿通过云剪贴板传输。\n\n' : '')+'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
+          detail:(client.rights.includes('autoMod')?'持有配置的程序可以直接写入所选目录中的助手模组。请勿分享配置。\n\n':'')+(client.rights.includes('full') ? '完全权限不限时。拿到配置的程序可以免确认启动所选游戏，断开即失效。请勿通过云剪贴板传输。\n\n' : '')+'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
           buttons:['取消','复制配置'],defaultId:0,cancelId:0,noLink:true,
         });
         if (!valid() || clients.get(client.id)!==client) throw Error(stale);
@@ -148,6 +179,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
       if (!games.length) throw Error('请从当前档案选择游戏');
       const allowed = new Set<number>();
       const direct = rights.includes('full');
+      const automatic = rights.includes('autoMod');
       if (direct || rights.includes('launch')) {
         for (const g of games) if (scanned && g.playable && g.fullyInstalled) allowed.add(g.appid);
         if (!allowed.size) throw Error('所选范围内没有可启动的游戏，请先扫描安装情况');
@@ -156,13 +188,17 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         '仅限 '+(safeName(games[0].nameOriginal) || '名称未知')+'（AppID '+target+'）';
       const choice = await dialog.showMessageBox(win,{
         type:'warning',title:'AI 助手 · 确认授权',message:direct ? '允许“'+label+'”免确认启动这款游戏？' : '允许“'+label+'”使用以下权限？',
-        detail:(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
+        detail:(automatic?'自动制作并安装：持有配置的程序能反复免确认写入移速和背包设置，不能删除、卸载或还原。可能影响成就和已有存档，缩小背包可能丢失物品。仅限单机，先备份存档。断开后旧配置失效。\n\n':'')+(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
           opted.map(o=>o.label+'：'+o.detail+'。\n').join('')+
           '\n外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器后授权失效。',
         buttons:['取消','确认授权'],defaultId:0,cancelId:0,noLink:true,
       });
       if (!valid()) throw Error(stale);
       if (choice.response!==1) return status();
+      const wantsMod=rights.includes('modAssistant') || automatic;
+      const mod=wantsMod?await selectMod(win,valid,automatic,tools):undefined;
+      if (!valid()) throw Error(stale);
+      if (wantsMod && !mod) return status();
       const created = Date.now();
       const id = randomUUID();
       const grant = new AssistantGrant({
@@ -171,7 +207,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         pick:rights.includes('draw') ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
       },rights,valid,entry=>{
         record({...entry,label});
-      },allowed.size ? launches.forClient({win,label,profile,allowed,direct}) : undefined);
+      },allowed.size ? launches.forClient({win,label,profile,allowed,direct}) : undefined,mod);
       await grant.start();
       if (!valid()) {grant.close();throw Error(stale);}
       clients.set(id,{id,label,target,rights,created,games:games.length,grant});

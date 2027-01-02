@@ -1,3 +1,4 @@
+import type { FactorioWorkspace } from './factorio';
 import { modTool, type modSnapshot } from './modInfo';
 import type { ProposalBox } from './proposals';
 import type { Launch, LaunchResult } from './launch';
@@ -26,7 +27,7 @@ export class ToolProtocol {
   private pending?:{id:unknown; controller:AbortController};
   constructor(private session:ReadOnlySession,private scope:Scope,private record:(entry:ProtocolEntry)=>void,
     private launch?:Launch,private live:()=>boolean=()=>true,private proposals?:ProposalBox,
-    private info?:ReturnType<typeof modSnapshot>,private direct=false) {}
+    private info?:ReturnType<typeof modSnapshot>,private direct=false,private mod?:FactorioWorkspace) {}
 
   close() {
     this.pending?.controller.abort();
@@ -96,10 +97,23 @@ export class ToolProtocol {
       if (!tools.length || !this.live()) return ok({tools:[]});
       const action = this.direct ? {...launchTool,description:'直接启动已授权游戏，无需再次确认。仅在用户要求时使用，禁止自动重试。'} : launchTool;
       return ok({tools:[...tools,...(this.launch ? [action] : []),...(this.info ? [modTool] : []),
-        ...(this.proposals?.list() ?? [])]});
+        ...(this.mod?.list() ?? []),...(this.proposals?.list() ?? [])]});
     }
     if (method!=='tools/call') return bad(id,-32601,'不支持此方法');
     if (!only(params,['name','arguments','_meta']) || typeof params.name !== 'string') return invalid();
+    if (params.name==='get_mod_settings' || params.name==='propose_mod_settings' || params.name==='install_single_player_mod') {
+      const read=params.name==='get_mod_settings';
+      const install=params.name==='install_single_player_mod';
+      const args=params.arguments===undefined ? {} : params.arguments;
+      const status=!this.mod || !this.live() || !this.session.list(this.scope).length ? 'denied' :
+        !object(args) ? 'invalid' : read ? (only(args,[])?'ok':'invalid') :
+          install!==this.mod.auto ? 'denied' : install?this.mod.install(args,this.live):this.mod.propose(args);
+      if (this.live()) this.record({tool:params.name,status,at:Date.now()});
+      const result=status!=='ok' ? {status,message:'请检查授权、游戏是否退出、数值或文件变化，不要自动重试。'} :
+        install ? {status,message:'PickDeck Helper 已写入所选目录，请用户在游戏模组菜单核对加载状态。'} :
+        read ? this.mod!.settings() : {status,message:'仅提交提案。请在十分钟内回助手刷新状态，核对后决定是否应用。'};
+      return ok({content:[{type:'text',text:JSON.stringify(result)}],...(status==='ok'?{}:{isError:true})});
+    }
     if (params.name===modTool.name) {
       const args = params.arguments;
       const allowed = this.info && this.live() && this.session.list(this.scope).length &&

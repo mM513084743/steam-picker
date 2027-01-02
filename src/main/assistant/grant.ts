@@ -1,3 +1,4 @@
+import { factorioId, type FactorioWorkspace } from './factorio';
 import { modSnapshot } from './modInfo';
 import { ProposalBox } from './proposals';
 import type { AssistantRight } from '../../shared/assistant';
@@ -29,11 +30,13 @@ export class AssistantGrant {
   private readonly info?:ReturnType<typeof modSnapshot>;
   private readonly launch?: Launch;
   constructor(data: LibraryData, rights:readonly AssistantRight[], private valid:()=>boolean,
-    private record:(entry:ProtocolEntry)=>void,launch?:Launch) {
+    private record:(entry:ProtocolEntry)=>void,launch?:Launch,readonly mod?:FactorioWorkspace) {
+    if (mod && (!rights.includes(mod.auto?'autoMod':'modAssistant') || data.games.length!==1 || data.games[0].appid!==factorioId))
+      throw Error('模组权限无效');
     this.session = new ReadOnlySession(data,this.scope,rights);
     if (rights.includes('proposeGroup') || rights.includes('proposePool')) this.proposals=new ProposalBox(data,rights);
     this.direct = rights.includes('full') && data.games.length===1;
-    if (this.direct || rights.includes('modInfo')) this.info = modSnapshot(data);
+    if (this.direct || mod || rights.includes('modInfo')) this.info = modSnapshot(data);
     if (this.direct || rights.includes('launch')) this.launch = launch;
     this.server.maxConnections = 4;
     this.server.on('error',()=>this.close());
@@ -64,11 +67,11 @@ export class AssistantGrant {
     }
   }
 
-  get connected() { return !!this.authorized && !this.authorized.destroyed; }
+  get connected() { return !!this.authorized && !this.authorized.destroyed && !this.authorized.readableEnded; }
   get pending() {
     return this.connected && !this.authorized?.readableEnded && this.live() ? this.proposals?.current : undefined;
   }
-  discard() { this.proposals?.clear(); }
+  discard() { this.proposals?.clear(); this.mod?.clear(); }
   get closed() { return this.revoked; }
   config(command:string,bridge:string) {
     if (!this.live() || !this.server.listening) throw Error('授权已失效');
@@ -81,14 +84,14 @@ export class AssistantGrant {
     return false;
   }
   private accept(socket:Socket) {
-    if (!this.live() || this.connected || (this.direct && this.authorized)) { socket.destroy();return; }
+    if (!this.live() || this.connected || ((this.direct || this.mod?.auto) && this.authorized)) { socket.destroy();return; }
     this.clients.add(socket);
     socket.once('close',()=>{
       this.clients.delete(socket);
       if (this.authorized===socket) {
         this.discard();
         this.authorized = undefined;
-        if (this.direct) this.close();
+        if (this.direct || this.mod?.auto) this.close();
       }
     });
     socket.on('error',()=>socket.destroy());
@@ -97,7 +100,7 @@ export class AssistantGrant {
     const expected = createHmac('sha256',this.secret).update(challenge).digest();
     socket.write(challenge+'\n');
     const current = ()=>this.authorized===socket && !socket.destroyed && !socket.readableEnded && this.live();
-    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current,this.proposals,this.info,this.direct);
+    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current,this.proposals,this.info,this.direct,this.mod);
     socket.once('close',()=>protocol.close());
     socket.once('end',()=>protocol.close());
     const send = (result:unknown)=>{

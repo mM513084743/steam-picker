@@ -6,6 +6,8 @@ export const assistantOptions = [
   {id:'draw',label:'模拟抽选',detail:'按偏好和冷却试抽，不写入历史',libraryOnly:true},
   {id:'launch',label:'请求启动游戏',detail:'仅限已完整安装的游戏，每次由你确认',libraryOnly:false},
   {id:'modInfo',label:'模组开发资料',detail:'只读版本号、开发商及商店功能，不含文件路径',libraryOnly:false},
+  {id:'autoMod',label:'自动制作并安装',detail:'实验性 · 含模组资料，可写入，不可删除。断开即失效',libraryOnly:false},
+  {id:'modAssistant',label:'AI 单机模组助手',detail:'含模组资料和选定设置，写入前由你确认',libraryOnly:false},
   {id:'full',label:'完全权限（实验性）',detail:'含模组资料。连接期间不限时，可反复免确认启动，断开即失效',libraryOnly:false},
   {id:'proposeGroup',label:'提议动态分组',detail:'你核对规则和名单后才能新建分组',libraryOnly:true},
   {id:'proposePool',label:'提议临时卡池',detail:'你点抽卡才会抽取并记入历史',libraryOnly:true},
@@ -21,9 +23,14 @@ export type AssistantAction =
   | { op:'status'|'clear-log'|'disable' }
   | ({ op:'grant'; label:string } & AssistantAccess)
   | { op:'review'|'dismiss'|'accept'; id:string; ticket:string }
+  | { op:'mod-apply'|'mod-dismiss';id:string;ticket:string }
+  | { op:'mod-local-restore' }
+  | { op:'mod-restore';id:string }
   | { op:'revoke'|'copy'; id:string };
 export type AssistantClient = AssistantAccess & {
-  id:string; label:string; games:number; created:number; connected:boolean; pending?:ProposalRef;
+  id:string; label:string; games:number; created:number; connected:boolean;
+  mod?:{mode:'ini'|'mod';ticket?:string;restore:boolean};
+  pending?:ProposalRef;
 };
 export type AssistantLog = {
   label:string; tool:string; status:'ok'|'denied'|'invalid'|'missing'|'cancelled'|'failed'; at:number;

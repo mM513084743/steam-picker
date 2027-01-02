@@ -568,13 +568,81 @@ try {
   await manage(id,{op:'copy',id:last.clients[0].id});
   const old = await takeConfig();
   const endOld = closed(await connect(old));
-  await importGames(snapshot('76561197960265730',5));
+  const withFactorio=JSON.parse(snapshot('76561197960265730',5));
+  Object.assign(withFactorio.apps[4],{appid:427520,name:'Factorio'});
+  await importGames(JSON.stringify(withFactorio));
   await endOld;
   const other = await active();
   assert(other && other!==id);
   await assert.rejects(manage(id,{op:'status'}));
   assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
   await assert.rejects(connect(old));
+  const mods=path.join(home,'mods');
+  fs.mkdirSync(mods);
+  const output=path.join(mods,'pickdeck-helper_1.0.0','data.lua');
+  await app.evaluate(({dialog},mods)=>{
+    dialog.showOpenDialog=async()=>({filePaths:[mods],canceled:false});
+    if (process.platform==='win32') {
+      const cp=process.getBuiltinModule('child_process');
+      const original=cp.execFileSync;
+      cp.execFileSync=(command,args,options)=>args?.[1]?.endsWith('Apps'+String.fromCharCode(92)+'427520')
+        ? 'Running REG_DWORD 0x0' : original(command,args,options);
+    }
+  },mods);
+  await w.reload();
+  await test('nav-assistant').click();
+  await label.fill('单机模组测试');
+  await panel.getByLabel('搜索要授权的游戏').fill('427520');
+  await panel.getByLabel('选择要授权的游戏').selectOption('427520');
+  await panel.locator('.assistant-advanced summary').click();
+  const autoBox=panel.getByRole('checkbox',{name:'自动制作并安装'});
+  const manualBox=panel.getByRole('checkbox',{name:'AI 单机模组助手'});
+  assert.equal(await autoBox.isChecked(),false);
+  await manualBox.check();
+  await autoBox.check();
+  assert.equal(await manualBox.isChecked(),false);
+  await shot('assistant-mod');
+  await layout('assistant-mod');
+  await manualBox.check();
+  assert.equal(await autoBox.isChecked(),false);
+  await grantButton.click();
+  await copyButton.click();
+  const manual=await connect(await takeConfig());
+  await call(manual,'install_single_player_mod',{extraSlots:30},true);
+  await call(manual,'propose_mod_settings',{extraSlots:20});
+  assert.equal(fs.existsSync(output),false);
+  await button('刷新状态').click();
+  await button('核对修改').click();
+  await button('还原上次修改').waitFor();
+  assert.match(fs.readFileSync(output,'utf8'),/inventory_size \+ 20/);
+  await button('还原上次修改').click();
+  await button('还原上次修改').waitFor({state:'detached'});
+  assert.equal(fs.existsSync(output),false);
+  await button('撤销授权').click();
+  await panel.getByText('已关闭',{exact:true}).waitFor();
+  await assert.rejects(manage(other,{op:'grant',label:'无效',target:1000,rights:['autoMod']}));
+  await assert.rejects(manage(other,{op:'grant',label:'无效',target:427520,rights:['autoMod','modAssistant']}));
+  const autoGrant=await manage(other,{op:'grant',label:'自动',target:427520,rights:['autoMod']});
+  await manage(other,{op:'copy',id:autoGrant.clients[0].id});
+  const modConfig=await takeConfig();
+  const auto=await connect(modConfig);
+  const modTools=(await auto.listTools()).tools.map(t=>t.name);
+  assert(modTools.includes('install_single_player_mod') && !modTools.includes('request_game_launch'));
+  assert.deepEqual((await call(auto,'get_mod_settings')).settings,{speedPercent:100,extraSlots:0});
+  await call(auto,'install_single_player_mod',{delete:true},true);
+  await call(auto,'propose_mod_settings',{extraSlots:4},true);
+  await call(auto,'install_single_player_mod',{extraSlots:24,speedPercent:140},linux);
+  if (linux) assert.equal(fs.existsSync(output),false);
+  else {
+    assert.match(fs.readFileSync(output,'utf8'),/inventory_size \+ 24/);
+    await call(auto,'install_single_player_mod',{extraSlots:16});
+    await call(auto,'install_single_player_mod',{remove:true},true);
+    assert.match(fs.readFileSync(output,'utf8'),/inventory_size \+ 16/);
+  }
+  await auto.close();
+  await assert.rejects(connect(modConfig));
+  assert.equal((await manage(other,{op:'status'})).clients.length,0);
+  console.log('PASS Factorio proposal, local undo, write-only scope and disconnect',linux?'unknown state denied':'mock stopped auto-install and update');
   async function grantOther() {
     const state = await manage(other,{op:'grant',target:'library',rights:[],label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});

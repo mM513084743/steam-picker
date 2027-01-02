@@ -16,9 +16,11 @@ const names:Record<string,string> = {
   propose_dynamic_group:'提议动态分组',propose_draw_pool:'提议临时卡池',
   group_decision:'保存分组',pool_decision:'进入临时抽卡',
   game_mod_info:'读取模组开发资料',direct_launch:'免确认启动游戏',
+  get_mod_settings:'读取模组设置',propose_mod_settings:'提交模组提案',install_single_player_mod:'自动制作并安装',
+  mod_restore:'还原模组设置',mod_decision:'应用模组提案',
   request_game_launch:'请求启动游戏',
 };
-const results = {ok:'成功',denied:'已拒绝',invalid:'参数无效',missing:'未找到',cancelled:'已取消',failed:'未发送'};
+const results = {ok:'成功',denied:'已拒绝',invalid:'参数无效',missing:'未找到',cancelled:'已取消',failed:'未完成'};
 const stamp = (at:number)=>new Date(at).toLocaleString('zh-CN');
 
 type Draw = (draw:LibraryDraw)=>void;
@@ -123,6 +125,17 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
             <button className="btn btn-danger-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'revoke',id:client.id})}>
               撤销授权
             </button>
+            {client.mod && <div className="assistant-line assistant-pending">
+              <strong>异星工厂 2.0 · {client.mod.mode==='ini'?'自动保存':client.rights.includes('autoMod')?'免确认写入 · 不可删除':'单机模组'}</strong>
+              {client.mod.ticket && <>
+                <button className="btn btn-secondary btn-sm" disabled={busy}
+                  onClick={()=>void run({op:'mod-apply',id:client.id,ticket:client.mod!.ticket!})}>核对修改</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy}
+                  onClick={()=>void run({op:'mod-dismiss',id:client.id,ticket:client.mod!.ticket!})}>放弃提案</button>
+              </>}
+              {client.mod.restore && <button className="btn btn-secondary btn-sm" disabled={busy}
+                onClick={()=>void run({op:'mod-restore',id:client.id})}>还原上次修改</button>}
+            </div>}
             {client.pending && <div className="assistant-line assistant-pending">
               <strong>待确认 · {client.pending.kind==='group'?'动态分组':'临时卡池'}</strong>
               <button className="btn btn-secondary btn-sm" disabled={busy}

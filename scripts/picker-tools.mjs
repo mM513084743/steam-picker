@@ -25,6 +25,7 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
     'assistant-start': '.assistant-notice',
     'assistant-guide': '.assistant-examples blockquote',
     'assistant-launch': '.assistant-apply .btn-primary',
+    'assistant-mod': '.assistant-advanced summary',
     'assistant-full': '.assistant-advanced summary',
     'assistant-advanced': '.assistant-advanced summary',
     'assistant-review': '.assistant-review .btn-primary',

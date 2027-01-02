@@ -20,6 +20,8 @@ export function modSnapshot(data:LibraryData) {
     appid:game.appid,name:safeName(game.nameOriginal),buildId:manifest ? manifest.buildId ?? null : null,
     developers:clean(game.metadata?.developers),publishers:clean(game.metadata?.publishers),
     features:clean(game.metadata?.features),tags:clean(game.tags.map(t=>t.name)),
+    support:game.appid===427520 ? 'Factorio 2.0 · PickDeck Helper，使用官方原型 API。请另行核对本机版本。' :
+      '尚无内置模组模板，是否支持请查开发商文档。',
     storeUrl:'https://store.steampowered.com/app/'+game.appid+'/',
     asOf:new Date(data.now*1000).toISOString(),
   };

@@ -37,10 +37,12 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     setQuery('');
   };
   const full = rights.includes('full');
+  const supportsMod = chosen?.appid===427520;
+  const autoMod = rights.includes('autoMod');
   const advanced = assistantOptions.filter(o=>whole ? o.libraryOnly && o.id.startsWith('propose') :
-    o.id==='modInfo' || o.id==='full');
+    o.id==='modInfo' || o.id==='full' || (supportsMod && (o.id==='modAssistant' || o.id==='autoMod')));
   const selected = advanced.filter(o=>rights.includes(o.id)).length;
-  return <section className="assistant-card assistant-form">
+  return <section className={'assistant-card assistant-form'+(supportsMod?' assistant-factorio':'')}>
     <div className="assistant-line">
       <h2>连接 AI 客户端</h2>
       <HelpTip label="了解授权和隐私" title="哪些内容会交给 AI">
@@ -77,7 +79,7 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     </div>
     <fieldset className="assistant-permissions">
       <legend>额外权限 <span className="assistant-muted">按需勾选</span></legend>
-      {assistantOptions.filter(o=>!o.id.startsWith('propose') && o.id!=='modInfo' && o.id!=='full' && !(chosen && o.libraryOnly)).map(o=>{
+      {assistantOptions.filter(o=>!o.id.startsWith('propose') && o.id!=='modInfo' && o.id!=='full' && o.id!=='modAssistant' && o.id!=='autoMod' && !(chosen && o.libraryOnly)).map(o=>{
         const restricted = !whole && o.libraryOnly;
         const unavailable = o.id==='launch' && !canLaunch;
         return <label key={o.id} className={o.id==='launch' ? 'assistant-launch' : undefined}>
@@ -95,18 +97,21 @@ export function AssistantGrantForm({library,busy,onGrant}:{
         </label>;
       })}
       {(whole || chosen) && <details key={whole?"library":"single"} className="assistant-advanced">
-        <summary>{whole ? '高级操作 · 需本机确认' : full ? '完全权限 · 启动不再询问' : '模组资料与完全权限（实验性）'}{selected>0 && ' · 已选 '+selected+' 项'}</summary>
+        <summary>{whole ? '高级操作 · 需本机确认' : autoMod ? '免确认安装'+(full?'及启动':'') : full ? '完全权限 · 启动不再询问' : supportsMod ? 'AI 单机模组助手与完全权限（实验性）' : '模组资料与完全权限（实验性）'}{selected>0 && ' · 已选 '+selected+' 项'}</summary>
         {advanced.map(o=><label key={o.id}>
           <input type="checkbox" aria-label={o.label} disabled={busy || (o.id==='full' && !canLaunch) || (o.id==='modInfo' && full)}
             checked={rights.includes(o.id) || (o.id==='modInfo' && full)}
             aria-describedby={'assistant-option-'+o.id}
             onChange={e=>{
-              const keep = o.id==='full' ? rights.filter(r=>r!=='launch' && r!=='modInfo') : rights;
+              const keep = rights.filter(r=>o.id==='full' ? r!=='launch' && r!=='modInfo' :
+                o.id==='autoMod' ? r!=='modAssistant' : o.id==='modAssistant' ? r!=='autoMod' : true);
               setRights(e.target.checked ? [...keep,o.id] : keep.filter(r=>r!==o.id));
             }} />
           <span>{o.label}</span>
           <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.id==='full' && !canLaunch ? '先扫描安装情况，选择已完整安装的可玩游戏' : o.detail}</span>
         </label>)}
+        {supportsMod && <button className="btn btn-ghost btn-sm" disabled={busy}
+          onClick={()=>onGrant({op:'mod-local-restore'})}>还原上次模组或配置修改</button>}
       </details>}
     </fieldset>
     <div className="assistant-line assistant-apply">
