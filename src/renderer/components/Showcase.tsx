@@ -1,3 +1,4 @@
+import { cloudInfo } from '../../core/cloud';
 import { mergeMetadata } from '../../shared/ratings';
 import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { GameView, Insight, InsightKind, BadgeMode } from '../../shared/types';
@@ -195,7 +196,8 @@ export function Showcase({
       </div>
     );
   const reasons = context.items?.find((i) => i.id === id)?.reasons ?? [];
-  const features = [...(m.features ?? [])];
+  const features = (m.features ?? []).filter(name => name !== '云存档');
+  const cloud = cloudInfo({ ...game, metadata: m });
   if (info?.chinese) features.unshift('简体中文');
   const store = 'https://store.steampowered.com/app/' + id + '/';
   return (
@@ -323,6 +325,9 @@ export function Showcase({
               ))}
             </div>
             {!!features.length && <p>{features.join('　·　')}</p>}
+            {(!game.storeType || game.storeType === 'game') && <p title={cloud.title}>
+              {cloud.label} · {cloud.source} · 本机同步状态请在 Steam 中查看
+            </p>}
             <h3>我的记录</h3>
             <p>
               {game.installed ? '已安装' : '未安装'}{' · '}
@@ -347,6 +352,7 @@ export function Showcase({
                   创意工坊 ↗
                 </a>
               )}
+              <a href={'https://steamdb.info/app/' + id + '/'} target="_blank" rel="noreferrer">SteamDB 价格记录 ↗</a>
               <a
                 href={'https://www.protondb.com/app/' + id}
                 target="_blank"

@@ -51,7 +51,7 @@ export function parseMetadata(rec: Record<string, unknown>): Metadata {
   const cats = rec.categories as Record<string,unknown>;
   if (cats && typeof cats === 'object' && !Array.isArray(cats)) {
     const ids = new Set([cats.feature_categoryids,cats.controller_categoryids,cats.supported_player_categoryids].flatMap(v=>Array.isArray(v)?v:[]));
-    m.features = [[30,'创意工坊'],[28,'完全支持手柄'],[18,'部分支持手柄'],[23,'云存档'],[22,'成就'],[1,'多人'],[9,'合作'],[38,'在线合作'],[39,'本地合作'],[44,'远程同乐']].filter(([id])=>ids.has(id)).map(([,name])=>String(name));
+    m.features = [[30,'创意工坊'],[28,'完全支持手柄'],[18,'部分支持手柄'],[23,'云存档'],[22,'成就'],[1,'多人'],[9,'合作'],[36,'在线对战'],[37,'本地对战'],[38,'在线合作'],[39,'本地合作'],[24,'本地多人'],[44,'远程同乐']].filter(([id])=>ids.has(id)).map(([,name])=>String(name));
   }
   return m;
 }

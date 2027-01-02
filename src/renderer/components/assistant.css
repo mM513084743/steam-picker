@@ -1,0 +1,7 @@
+.assistant-controls { display: flex; flex-direction: column; gap: 12px; line-height: 1.6; }
+.assistant-controls p { margin: 0; }
+.assistant-controls .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.assistant-notice { font-size: 14px; color: var(--text); }
+.assistant-client { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.assistant-history summary { font-weight: 600; font-size: 14px; cursor: pointer; }
+.assistant-history ol { max-height: 180px; overflow-y: auto; padding-left: 20px; font-size: 13px; overflow-wrap: anywhere; }

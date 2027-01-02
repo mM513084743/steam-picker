@@ -1,24 +1,11 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 
-export type Cloud = 'yes' | 'no' | 'unknown';
-export type Platform = 'windows' | 'linux' | 'proton';
-export type SaveRule = { pattern: string; windows: boolean; linux: boolean };
-export type SaveGame = {
-  appid: number;
-  title: string;
-  cloud: Cloud;
-  rules: SaveRule[];
-  ambiguous: boolean;
-  registry: boolean;
-};
+import { validId, type SaveRule, type SaveGame } from '../../main/saves/manifest';
+export * from '../../main/saves/manifest';
 
 function record(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
-export function validId(id: unknown): id is number {
-  return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 0xffffffff;
-}
-
 function applicable(when: unknown, os: 'windows' | 'linux') {
   if (when === undefined) return true;
   return (

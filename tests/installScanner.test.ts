@@ -20,6 +20,7 @@ it('includes native and Flatpak Steam locations', () => {
     '.var/app/com.valvesoftware.Steam/.local/share/Steam',
     '.var/app/com.valvesoftware.Steam/data/Steam',
     '.var/app/com.valvesoftware.Steam/.steam/steam',
+    'snap/steam/common/.local/share/Steam',
   ].map((p) => path.join('home', p));
   expect(linuxSteamRoots('home')).toEqual(expected);
   expect(linuxSteamRoots('home', 'relative')).toEqual(expected);
@@ -329,3 +330,22 @@ it.skipIf(process.platform !== 'linux')(
     }
   },
 );
+
+it.skipIf(process.platform!=='linux')('accepts a home-relative Steam folder and scans an isolated Snap data root',()=>{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'sp-linux-home-'));
+  try {
+    vi.stubEnv('HOME',home);
+    vi.stubEnv('XDG_DATA_HOME',path.join(home,'xdg'));
+    const relative = 'snap/steam/common/.local/share/Steam';
+    const root = path.join(home,relative);
+    fs.mkdirSync(path.join(root,'steamapps'),{recursive:true});
+    expect(findSteamRoot().root).toBe(root);
+    expect(findSteamRoot('~/'+relative).root).toBe(root);
+    expect(findSteamRoot(relative).root).toBeNull();
+    expect(findSteamRoot('~someone/'+relative).root).toBeNull();
+    expect(findSteamRoot('$HOME/'+relative).root).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+    fs.rmSync(home,{recursive:true,force:true});
+  }
+});

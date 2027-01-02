@@ -75,6 +75,7 @@ export function linuxSteamRoots(home: string, dataHome?: string): string[] {
     path.join(flatpak, '.local/share/Steam'),
     path.join(flatpak, 'data/Steam'),
     path.join(flatpak, '.steam/steam'),
+    path.join(home,'snap/steam/common/.local/share/Steam'),
   ];
   return [...new Set(roots)];
 }
@@ -107,7 +108,12 @@ export function findSteamClient(root: string, platform: NodeJS.Platform = proces
 export function findSteamRoot(override?: string | null): SteamRootResult {
   const trimmed = (override ?? '').trim();
   if (trimmed) {
-    const dir = normalizeDir(trimmed);
+    let dir = normalizeDir(trimmed);
+    if (process.platform === 'linux') {
+      if (dir.startsWith('~/') && process.env.HOME && path.isAbsolute(process.env.HOME))
+        dir = path.resolve(process.env.HOME,dir.slice(2));
+      if (!path.isAbsolute(dir)) return {root:null,source:'override',error:'请输入以 / 或 ~/ 开头的 Steam 目录'};
+    }
     if (isDirectory(dir)) {
       return { root: dir, source: 'override' };
     }

@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, FileUp, RefreshCw } from 'lucide-react';
+import { timeBucket } from '../../../core/libraryOverview';
+import { owned, regions, type Region } from '../../../core/value';
+import type { PriceAction, PriceProgress, PriceReport, PriceScope } from '../../../shared/value';
+import type { GameView } from '../../../shared/types';
+import { cleanError, getApi } from '../../api';
+import { HelpTip } from '../../components/HelpTip';
+
+const labels = {CN:'中国大陆',HK:'中国香港',US:'美国',DE:'德国'};
+const pageSize = 25;
+type Mode = 'steam' | 'itad' | 'file';
+type Filter = 'all' | 'untouched' | 'missing' | 'free';
+
+// Always put scope, coverage and source beside the totals. A missing amount
+// displays as a dash. File import and network access are separate actions.
+export function ValuePanel({profile,games,onOpen}:{
+  profile:number;games:GameView[];onOpen:(id:number)=>void;
+}) {
+  const [region,setRegion] = useState<Region>('CN');
+  const [mode,setMode] = useState<Mode>('steam');
+  const [scope,setScope] = useState<PriceScope>('owned');
+  const [filter,setFilter] = useState<Filter>('all');
+  const [page,setPage] = useState(0);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [progress,setProgress] = useState<PriceProgress>();
+  const [report,setReport] = useState<PriceReport|null>(null);
+  const [showIds,setShowIds] = useState(false);
+  const key = useRef<HTMLInputElement>(null);
+  const request = useRef(0);
+  const querying = useRef(false);
+  const source = useMemo(()=>owned(games),[games]);
+  const picks = useMemo(()=>source.filter(g => scope === 'owned' || timeBucket(g) === 'zero'),[source,scope]);
+  const priceFormat = useMemo(()=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:regions[region],
+    minimumFractionDigits:2,maximumFractionDigits:2}),[region]);
+  const fmt = (n:number|null) => n == null ? '—' : priceFormat.format(n/100);
+  const rows = useMemo(() => (report?.rows ?? []).filter(g =>
+    filter === 'all' || (filter === 'untouched' && g.unplayed) || (filter === 'missing' && g.current == null) ||
+    (filter === 'free' && g.current === 0)).sort((a,b) => (b.current ?? -1) - (a.current ?? -1) || a.appid-b.appid),
+  [report,filter]);
+  const pages = Math.max(1,Math.ceil(rows.length / pageSize));
+  const current = Math.min(page,pages - 1);
+
+  async function act(cmd: PriceAction) {
+    const id = ++request.current;
+    setBusy(true);
+    setProgress(undefined);
+    setError('');
+    querying.current = cmd.op === 'query';
+    try {
+      const fresh = await getApi().prices(profile,cmd);
+      if (request.current === id) {
+        setReport(fresh);
+        setFilter('all');
+        setPage(0);
+      }
+    } catch (e) {
+      if (request.current === id) setError(cleanError(e));
+    } finally {
+      if (request.current === id) {
+        setBusy(false);
+        setProgress(undefined);
+        querying.current = false;
+      }
+    }
+  }
+  useEffect(() => {
+    setReport(null);
+    void act({op:'read',region});
+    const off = getApi().onPriceProgress(p => { if (p.profile === profile && querying.current) setProgress(p); });
+    return () => {
+      off(); ++request.current;
+      if (querying.current) void getApi().prices(profile,{op:'cancel'}).catch(()=>{});
+    };
+  },[region,profile]);
+
+  // Recalculate expiry from the local cache even if the panel stays open.
+  // No network request is made by a timer or on mount.
+  useEffect(() => {
+    if (busy || !report?.nextReview || report.region !== region) return;
+    const refresh = setTimeout(() => {
+      const id = request.current;
+      void getApi().prices(profile,{op:'read',region}).then(fresh => {
+        if (id === request.current) setReport(fresh);
+      }).catch(() => { if (id === request.current) setReport(null); });
+    },Math.min(2_000_000_000,Math.max(100,report.nextReview-Date.now())));
+    return () => clearTimeout(refresh);
+  },[busy,profile,region,report]);
+
+  const lookup = () => {
+    if (mode === 'file') return void act({op:'file',region});
+    const secret = key.current?.value.trim();
+    if (key.current) key.current.value = '';
+    if (mode === 'itad' && !secret) return setError('请填写 IsThereAnyDeal 密钥。没有密钥可选择 Steam 商店或本地报价。');
+    void act({op:'query',region,scope,ids:picks.map(g => g.appid),source:mode,...(mode === 'itad' ? {key:secret} : {})});
+  };
+  return <div className="tool-stack" data-testid="price-tool">
+    <div className="tool-notice">仅估算自有游戏的参考价，不代表实际花费或账号售价。
+      <HelpTip label="估值依据" title="价格与覆盖范围">
+        只计自己拥有的游戏，家庭共享不计入。仅明确为零分钟的游戏算没玩过。
+        Steam 只计单款现价和明确的免费游戏。IsThereAnyDeal 使用其收录商店中无需优惠码的最低现价和地区历史低价。
+        现价最多保留 24 小时，历史低价最多 30 天。缺价或过期的项目不计入合计。
+        每个地区只在本次会话保留一份，切换档案或重开应用会清除。
+      </HelpTip>
+    </div>
+    <section className="tool-card">
+      <div className="tool-line">
+        <select aria-label="报价地区" className="select" value={region} disabled={busy}
+          onChange={e=>{setRegion(e.target.value as Region);setReport(null);}}>
+          {(Object.keys(regions) as Region[]).map(r=><option key={r} value={r}>{labels[r]} · {regions[r]}</option>)}
+        </select>
+        <select aria-label="报价来源" className="select" value={mode} disabled={busy}
+          onChange={e=>{setMode(e.target.value as Mode);setError('');}}>
+          <option value="steam">Steam 商店 · 现价</option>
+          <option value="itad">IsThereAnyDeal · 含历史低价</option>
+          <option value="file">本地报价文件</option>
+        </select>
+        {mode !== 'file' && <select className="select" aria-label="查询哪些游戏" value={scope} disabled={busy}
+          onChange={e=>{setScope(e.target.value as PriceScope);setShowIds(false);}}>
+          <option value="owned">全部自有游戏</option><option value="untouched">仅没玩过的自有游戏</option>
+        </select>}
+        <button className="lo-btn lo-btn-primary" disabled={busy || (mode !== 'file' && !picks.length)} onClick={lookup}>
+          {mode === 'file' ? <><FileUp size={15} aria-hidden />导入报价</> :
+            <><RefreshCw size={15} aria-hidden />联网查询 {picks.length} 款</>}
+        </button>
+        {progress && <button className="lo-btn" onClick={()=>void getApi().prices(profile,{op:'cancel'}).catch(()=>{})}>停止查询</button>}
+      </div>
+      {mode === 'itad' && <div className="tool-line">
+        <input className="input" ref={key} type="password" autoComplete="off" maxLength={512} disabled={busy}
+          aria-label="IsThereAnyDeal 密钥" placeholder="IsThereAnyDeal API Key" />
+        <span className="tool-secondary">只用于本次查询，不保存。请勿填写 Steam 密码或 Steam 密钥。</span>
+        <a className="tool-link" href="https://docs.isthereanydeal.com/" target="_blank" rel="noreferrer">接口说明 ↗</a>
+      </div>}
+      {mode !== 'file' ? <>
+        <div className="tool-line tool-secondary">
+          仅向 {mode === 'steam' ? 'Steam 商店' : 'IsThereAnyDeal'} 发送地区和游戏编号{mode === 'itad' ? '，另附本次密钥' : ''}。
+          <button className="tool-link" aria-expanded={showIds} onClick={()=>setShowIds(!showIds)}>
+            {showIds ? '收起清单' : '查看发送清单'}
+          </button>
+        </div>
+        {showIds && <div className="tool-identifiers" tabIndex={0}>{picks.map(g=>g.appid).join('、') || '没有符合条件的游戏'}</div>}
+      </> : <details className="tool-files">
+        <summary>查看 JSON 格式 · 只在本机读取，不发送文件</summary>
+        <p>时间使用 UTC。金额用所选币种的元，缺价填 null，明确免费填 0。每个 AppID 只填一次。</p>
+        <pre>{JSON.stringify({format:'steam-picker-prices-v1',source:'个人记录',country:region,currency:regions[region],
+          collectedAt:new Date().toISOString(),prices:[{appid:220,current:12.50,low:null}]},null,2)}</pre>
+      </details>}
+      {busy && <p role="status">{progress ?
+        (progress.stage === 'lookup' ? '正在匹配游戏' : '正在读取报价') + ' · ' + progress.current + ' / ' + progress.total :
+        '正在准备…'}</p>}
+      {error && <p className="tool-error" role="alert">{error}</p>}
+    </section>
+    {report ? <>
+      <div className="tool-line"><strong className="tool-grow" data-testid="price-report">
+        {report.source === 'file' && '本地文件 · '}{report.label} · {report.currency} · {new Date(report.asOf).toLocaleString('zh-CN')}
+      </strong>
+        <button className="lo-btn" disabled={busy} onClick={()=>void act({op:'clear',region})}>清除本区报价</button>
+      </div>
+      {report.stale && <p className="tool-error">这份报价超过 24 小时，现价已失效。超过 30 天的历史低价也不计入。</p>}
+      <div className="tool-value-grid">
+        {(report.scope === 'owned' ? [report.owned,report.untouched] : [report.untouched]).map(group =>
+          <section className="tool-card" key={group === report.owned ? 'owned' : 'untouched'}>
+            <h2>{group === report.owned ? '自有游戏' : '自有且没玩过'} · {group.games} 款</h2>
+            <div className="tool-line">{(['current','low'] as const).map(k =>
+              <div key={k} className="tool-grow">
+                <span className="tool-secondary">{k === 'current' ? '现价合计' : '历史低价合计'}</span>
+                <strong className="tool-number">{fmt(group[k].minor)}</strong>
+                <span className="tool-secondary">{k === 'low' && report.source === 'steam' ? 'Steam 未提供历史低价' :
+                  '有报价 ' + group[k].count + ' 款 · 缺价 ' + group[k].missing + ' 款'}</span>
+              </div>)}</div>
+          </section>)}
+      </div>
+      <section className="tool-card">
+        <div className="tool-line">
+          <h2 className="tool-grow">报价明细 · {rows.length} 款</h2>
+          <span className="tool-secondary">已排除仅家庭共享 {report.family} 款
+            {report.unknownTime > 0 && ' · 自有时长未知 ' + report.unknownTime + ' 款'}</span>
+          <select className="select" aria-label="筛选报价明细" value={filter}
+            onChange={e=>{setFilter(e.target.value as Filter);setPage(0);}}>
+            <option value="all">全部明细</option><option value="untouched">没玩过</option>
+            <option value="missing">缺现价</option><option value="free">现价为零</option>
+          </select>
+        </div>
+        <table className="tool-table"><thead><tr><th>游戏</th><th>现价</th><th>历史低价</th></tr></thead>
+          <tbody>{rows.slice(current*pageSize,(current+1)*pageSize).map(row=>
+            <tr key={row.appid}><td><button className="tool-link" onClick={()=>onOpen(row.appid)}>
+              {row.name} <ArrowUpRight size={13} aria-hidden /></button>
+              {row.ambiguous && ' · 编号冲突'}</td><td>{fmt(row.current)}</td><td>{fmt(row.low)}</td></tr>)}</tbody>
+        </table>
+        {!rows.length && <p>此筛选下没有游戏。</p>}
+        {pages > 1 && <div className="tool-line">
+          <button className="lo-btn" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button>
+          第 {current+1} / {pages} 页
+          <button className="lo-btn" disabled={current+1 >= pages} onClick={()=>setPage(current+1)}>下一页</button>
+        </div>}
+      </section>
+    </> : <section className="tool-card">
+      <h2>当前有 {source.length} 款自有游戏</h2>
+      <p className="tool-secondary">选择来源后查询或导入报价，结果会按地区分别显示。Steam 商店无需密钥。</p>
+    </section>}
+  </div>;
+}

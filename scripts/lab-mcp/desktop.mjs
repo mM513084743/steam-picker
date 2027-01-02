@@ -1,0 +1,235 @@
+/** Opt-in, isolated desktop MCP smoke test. No real Steam, AI account or system clipboard. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron } from 'playwright-core';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { desktopTarget, verifyDesktopTarget } from '../picker-target.mjs';
+import { captureHiddenWindow } from '../picker-graphics.mjs';
+
+const root = path.resolve(fileURLToPath(new URL('../../',import.meta.url)));
+const target = desktopTarget(...process.argv.slice(2));
+const home = fs.mkdtempSync(path.join(os.tmpdir(),'sp-assistant-'));
+const profile = path.join(home,'助手测试');
+const linux = process.platform==='linux';
+const env = {...process.env,STEAM_PICKER_USER_DATA:profile,STEAM_PICKER_TEST_ART:'1',PICKER_HEADLESS:'1'};
+if (linux) Object.assign(env,{HOME:home,XDG_CONFIG_HOME:path.join(home,'config'),
+  XDG_DATA_HOME:path.join(home,'data'),XDG_CACHE_HOME:path.join(home,'cache')});
+delete env.ELECTRON_RUN_AS_NODE;
+delete env.STEAM_PICKER_DEVTOOLS;
+const snapshot = (steamid,count)=>JSON.stringify({
+  steamid,generated_at:new Date().toISOString(),export_kind:'steam-picker-family-v1',
+  family_groupid:'900001',members:[{steamid,role:1}],
+  apps:Array.from({length:count},(_,i)=>({appid:1000+i,name:'合成游戏 '+(1000+i),
+    owner_steamids:[steamid],owned_by_me:true,app_type:0,exclude_reason:0,rt_playtime_raw:0})),
+});
+const clients = [];
+function closed(client) {
+  return new Promise((resolve,reject)=>{
+    const timer = setTimeout(()=>reject(Error('Client did not disconnect')),8000);
+    client.onclose = ()=>{ clearTimeout(timer);resolve(); };
+  });
+}
+async function connect(config) {
+  const client = new Client({name:'steam-picker-fixture',version:'1.0.0'});
+  const transport = new StdioClientTransport({...config,
+    env:{...config.env,...(linux && env.LD_LIBRARY_PATH ? {LD_LIBRARY_PATH:env.LD_LIBRARY_PATH} : {})},
+    stderr:'pipe'});
+  clients.push(client);
+  await client.connect(transport,{timeout:8000});
+  await client.ping();
+  return client;
+}
+async function call(client,name,args={},deny=false) {
+  const result = await client.callTool({name,arguments:args});
+  assert.equal(!!result.isError,deny,name);
+  const text = result.content[0].text;
+  assert(!/7656119|[a-z]:\\|\/home\/|private fixture|STEAM_PICKER_/i.test(text),'Unexpected private data');
+  return JSON.parse(text);
+}
+
+let app;
+try {
+  app = await _electron.launch({executablePath:target.executablePath,cwd:root,env,timeout:30000,
+    chromiumSandbox:linux,args:[...(target.packaged ? [] : [root]),...(linux ? ['--password-store=basic'] : [])]});
+  const w = await app.firstWindow();
+  w.setDefaultTimeout(15000);
+  await verifyDesktopTarget(app,target,profile);
+  await app.evaluate(({dialog,clipboard,shell,BrowserWindow})=>{
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setFocusable(false);
+    win.webContents.setBackgroundThrottling(false);
+    globalThis.fetch = async()=>new Response(null,{status:404});
+    shell.openExternal = async()=>{throw Error('Unexpected external link');};
+    const copy = text=>{ globalThis.testConfig = JSON.parse(text).mcpServers['steam-picker']; };
+    clipboard.writeText = copy;
+    if (clipboard.writeText!==copy) throw Error('No test clipboard');
+    dialog.showMessageBox = async(_win,options)=>{
+      if (options.defaultId!==0 || options.cancelId!==0 || options.buttons[0]!=='取消')
+        throw Error('Dialogs must default to cancel');
+      return {response:1};
+    };
+  });
+  const takeConfig = async()=>{
+    const config = await app.evaluate(()=>{
+      const pending = globalThis.testConfig;
+      delete globalThis.testConfig;
+      return pending;
+    });
+    assert(config && config.env?.ELECTRON_RUN_AS_NODE==='1');
+    const real = fs.realpathSync.native;
+    assert.equal(path.relative(real(config.command),real(target.executablePath)),'');
+    const expected = target.packaged ? path.join(path.dirname(target.executablePath),'resources','mcp-stdio.cjs')
+      : path.join(root,'scripts','mcp-stdio.cjs');
+    assert(config.args.length===1 && path.relative(real(config.args[0]),real(expected))==='');
+    return config;
+  };
+  const test = id=>w.getByTestId(id);
+  const active = ()=>w.evaluate(async()=>(await window.steamPicker.getBootstrap()).activeProfileId);
+  const load = id=>w.evaluate(async id=>{
+    const api = window.steamPicker;
+    const state = await api.batchCommand(id,{op:'load'});
+    const groups = await api.groups(id,{op:'list'});
+    const {games} = await api.getLibrary();
+    return {state,groups,games:games.map(g=>[g.appid,g.blacklisted,g.completed,g.playtimeMinutes,g.lastPlayed])};
+  },id);
+  const manage = (id,action)=>w.evaluate(([id,cmd])=>window.steamPicker.assistant(id,cmd),[id,action]);
+  const importGames = text=>w.evaluate(s=>window.steamPicker.importSnapshot(s),text);
+  await test('mode-full').click({timeout:25000});
+  await importGames(snapshot('76561197960265729',1024));
+  await w.reload();
+  await test('images-later').click();
+  await test('picker-page').waitFor();
+  const id = await active();
+  const groups = await w.evaluate(id=>window.steamPicker.groups(id,{op:'save',group:{
+    id:0,name:'private fixture',mode:'manual',members:[1000,1001],tags:[],exclude:[],
+    match:'all',developers:[],publishers:[],
+  }}),id);
+  const group = groups.find(g=>g.name==='private fixture').id;
+  await test('nav-sync').click();
+  await test('sync-tab-advanced').click();
+  const panel = test('assistant-panel');
+  const button = name=>panel.getByRole('button',{name,exact:true});
+  await panel.waitFor();
+  assert.equal(await test('assistant-count').innerText(),'已关闭');
+  await panel.getByLabel('客户端称呼').fill('基础测试');
+  await test('assistant-grant').click();
+  await button('复制配置').click();
+  await panel.getByRole('status').filter({hasText:'配置已复制'}).waitFor();
+  const first = await takeConfig();
+  await assert.rejects(connect({...first,env:{...first.env,STEAM_PICKER_GRANT:'0'.repeat(64)}}));
+  const basic = await connect(first);
+  assert.equal((await basic.listTools()).tools.length,4);
+  await assert.rejects(connect(first));
+  assert.equal((await call(basic,'inventory_summary')).games,1024);
+  assert.equal((await call(basic,'search_games',{query:'合成游戏 1000'})).rows[0].appid,1000);
+  const seen = new Set();
+  let offset = 0, pages = 0;
+  do {
+    const page = await call(basic,'filter_games',{offset,limit:50,fields:['appid']});
+    assert(page.rows.length<=50 && ++pages<=21);
+    for (const row of page.rows) {
+      assert.deepEqual(Object.keys(row),['appid']);
+      seen.add(row.appid);
+    }
+    offset = page.next;
+  } while (offset!==null);
+  assert.equal(seen.size,1024);
+  await call(basic,'disk_usage',{},true);
+  await call(basic,'game_detail',{appid:1000,fields:['minutes']},true);
+  await call(basic,'filter_games',{profile:id},true);
+  await call(basic,'file_read',{path:'private fixture'},true);
+  console.log('PASS SDK client, 1024 games, 21 pages, wrong credentials, concurrent login and scope denials');
+  const before = await load(id);
+  const grant = await manage(id,{op:'grant',label:'个人测试',personal:true});
+  assert.equal(grant.clients.length,2);
+  const secondId = grant.clients[1].id;
+  await manage(id,{op:'copy',id:secondId});
+  const second = await takeConfig();
+  const extended = await connect(second);
+  assert.equal((await extended.listTools()).tools.length,8);
+  const list = await call(extended,'list_groups');
+  assert.deepEqual(list.rows.find(g=>g.id===group),{id:group,count:2});
+  assert.equal((await call(extended,'filter_games',{group})).total,2);
+  assert.equal((await call(extended,'disk_usage')).installed,null);
+  await call(extended,'library_insights');
+  const pick = await call(extended,'simulate_draw',{count:3,seed:42});
+  assert.equal(pick.historyWritten,false);
+  assert.equal(pick.rows.length,3);
+  assert.deepEqual(await load(id),before);
+  await button('刷新状态').click();
+  await panel.getByText('已授权 2 个客户端').waitFor();
+  const state = await manage(id,{op:'status'});
+  assert(state.clients.every(c=>c.connected));
+  assert(state.log.some(e=>e.status==='denied') && state.log.some(e=>e.status==='invalid'));
+  assert(!/private fixture|STEAM_PICKER_|合成游戏|file_read|7656119|[a-f0-9]{64}/i.test(JSON.stringify(state)));
+  if (env.PICKER_OUTPUT) {
+    await panel.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await w.evaluate(async()=>{await document.fonts.ready;});
+    const {png} = await app.evaluate(captureHiddenWindow);
+    fs.mkdirSync(env.PICKER_OUTPUT,{recursive:true});
+    fs.writeFileSync(path.join(env.PICKER_OUTPUT,'assistant.png'),Buffer.from(png,'base64'));
+  }
+  await panel.locator('summary').filter({hasText:'本次调用记录'}).click();
+  await button('清空调用记录').click();
+  await panel.getByText('本次调用记录 · 0 条').waitFor();
+  const endBasic = closed(basic);
+  await button('撤销授权').first().click();
+  await endBasic;
+  await panel.getByRole('status').filter({hasText:'旧配置已失效'}).waitFor();
+  await assert.rejects(connect(first));
+  await extended.ping();
+  console.log('PASS personal scope, groups, unknown install, non-mutating draw, log privacy, per-client revoke');
+  const endExtended = closed(extended);
+  await button('关闭全部连接').click();
+  await panel.getByRole('status').filter({hasText:'配置均已失效'}).waitFor();
+  await endExtended;
+  await assert.rejects(connect(second));
+  const fresh = await manage(id,{op:'grant',label:'重新授权',personal:false});
+  await manage(id,{op:'copy',id:fresh.clients[0].id});
+  const renewed = await takeConfig();
+  const endRenewed = closed(await connect(renewed));
+  await button('刷新状态').click();
+  await panel.getByText('已授权 1 个客户端').waitFor();
+  await importGames(snapshot('76561197960265729',1025));
+  await endRenewed;
+  assert.equal(await active(),id);
+  await panel.getByText('已关闭',{exact:true}).waitFor();
+  assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
+  await assert.rejects(connect(renewed));
+  const last = await manage(id,{op:'grant',label:'原档案',personal:false});
+  await manage(id,{op:'copy',id:last.clients[0].id});
+  const old = await takeConfig();
+  const endOld = closed(await connect(old));
+  await importGames(snapshot('76561197960265730',5));
+  await endOld;
+  const other = await active();
+  assert(other && other!==id);
+  await assert.rejects(manage(id,{op:'status'}));
+  assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
+  await assert.rejects(connect(old));
+  async function grantOther() {
+    const state = await manage(other,{op:'grant',personal:false,label:'新档案'});
+    await manage(other,{op:'copy',id:state.clients[0].id});
+    const client = await connect(await takeConfig());
+    assert.equal((await call(client,'inventory_summary')).games,5);
+    return client;
+  }
+  const switched = closed(await grantOther());
+  await w.evaluate(id=>window.steamPicker.switchProfile(id),id);
+  await switched;
+  assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
+  await w.evaluate(id=>window.steamPicker.switchProfile(id),other);
+  const endLast = closed(await grantOther());
+  await app.close();
+  app = null;
+  await endLast;
+  console.log('PASS same-profile reset and UI, library import, profile switch and app exit terminate stdio connections');
+} finally {
+  await Promise.allSettled(clients.map(client=>client.close()));
+  if (app) await app.close();
+  fs.rmSync(home,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

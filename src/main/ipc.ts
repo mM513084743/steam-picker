@@ -1,4 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { registerAssistantIpc } from './assistant/ipc';
+import { registerPartyIpc } from './partyIpc';
+import { registerPriceIpc } from './priceIpc';
+import { registerSaveIpc } from './saves/ipc';
 import { registerDiagnosticIpc } from './diagnosticIpc';
 import { unlinkDiagnosticKey } from './diagnosticProfiles';
 import { exceptionCode, failedResult, stageFor } from './diagnosticCodes';
@@ -8,7 +12,8 @@ import { createInsights, requestInsight } from './insights';
 import { readCollections, applyCollections } from './steamCollections';
 import { groupCommand } from './groups';
 import { pickerCommand } from './pickerStore';
-import { readActivityReport } from './activityReport';
+import { storeCloud } from '../core/cloud';
+import { readActivityReport, readExploration } from './activityReport';
 /** 主进程 IPC 处理器：所有入参都在这里校验/归一化。 */
 import { app, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
@@ -242,6 +247,10 @@ function emptyOwnedSummary(error: string): OwnedSyncSummary {
 
 export function registerIpc(ctx: AppContext): void {
   registerDiagnosticIpc(ctx);
+  registerSaveIpc(ctx);
+  registerPriceIpc(ctx);
+  registerPartyIpc(ctx);
+  registerAssistantIpc(ctx);
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     const stage = stageFor(channel);
     ipcMain.handle(channel, async (_event, ...args) => {
@@ -390,6 +399,7 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // --------------------------------------------------------------- picker
+  handle(IPC.exploration, id => readExploration(ctx.db, id));
   handle(IPC.activityReport, (id, day, unit) => {
     if (typeof id !== 'number' || typeof day !== 'string' ||
         (unit !== 'week' && unit !== 'month' && unit !== 'year')) throw Error('统计参数无效');
@@ -442,13 +452,18 @@ export function registerIpc(ctx: AppContext): void {
   });
 
   // -------------------------------------------------------- games / alias
+  handle(IPC.setCloudCheck, (id, appid, value) => ctx.db.setCloudCheck(id, appid, value));
   handle(IPC.setUserState, (rawAppid, rawPatch): GameDetail | null => {
     const active = requireActiveProfile(ctx);
     const appid = asInt(rawAppid, 0);
     ctx.db.setUserState(active.id, appid, sanitizeUserState(rawPatch));
     return ctx.db.getGameDetail(active.id, appid);
   });
-  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind));
+  const insights = createInsights(ctx.db.raw(), (id, kind) => requestInsight(ctx.fetchImpl, id, kind),
+    (id, data, now) => {
+      if (storeCloud(data.metadata)) ctx.db.raw().prepare(`DELETE FROM cloud_checks WHERE appid=?
+        AND NOT EXISTS (SELECT 1 FROM store_metadata WHERE appid=? AND updated>=?)`).run(id,id,Math.floor(now/1000));
+    });
   handle(IPC.insight,(id,kind,refresh)=>insights(requireActiveProfile(ctx).id,asInt(id),kind,refresh===true));
   handle(IPC.gameDetail, (rawAppid): GameDetail | null => {
     const active = requireActiveProfile(ctx);

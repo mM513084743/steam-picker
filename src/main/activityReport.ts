@@ -1,4 +1,5 @@
 import type { AppDatabase } from './db';
+import type { ExplorationActivity } from '../core/exploration';
 import type { Rarity } from '../core/cardRarity';
 import { lastStoredDay, reportPeriod, type ReportUnit } from '../core/reportPeriod';
 
@@ -82,7 +83,18 @@ async function observedStarts(app: AppDatabase, range: DayRange) {
   return { days, first, last, skipped, baseline, starts } as const;
 }
 
-type Activity = { appid: number; views: number; choices: number; launchRequests: number };
+function activityByGame(app: AppDatabase, args: DayRange | [number]) {
+  const dates = args.length === 3 ? 'AND local_day BETWEEN ? AND ?' : '';
+  return app.raw().prepare(`SELECT appid, sum(kind='view') views, sum(kind='choose') choices,
+    sum(kind='launch') launchRequests FROM picker_activity WHERE profile=? ${dates}
+    GROUP BY appid ORDER BY views DESC, appid`).all(...args) as ExplorationActivity[];
+}
+
+export function readExploration(app: AppDatabase, profile: unknown) {
+  if (typeof profile !== 'number' || !Number.isSafeInteger(profile) || !profile || app.getActiveProfile()?.id !== profile)
+    throw Error('账号已切换，请刷新后再试');
+  return activityByGame(app, [profile]);
+}
 type CardDay = Record<Rarity, number> & { day: string };
 
 function luck(a: CardDay, b: CardDay) {
@@ -97,13 +109,7 @@ export async function readActivityReport(app: AppDatabase, profile: number, day:
   const args: DayRange = [profile, period.start, lastStoredDay(period)];
   const db = app.raw();
   const range = 'WHERE profile=? AND local_day BETWEEN ? AND ?';
-  const byGame = db
-    .prepare(
-      `SELECT appid, sum(kind='view') views, sum(kind='choose') choices,
-    sum(kind='launch') launchRequests FROM picker_activity ${range}
-    GROUP BY appid ORDER BY views DESC, appid`,
-    )
-    .all(...args) as Activity[];
+  const byGame = activityByGame(app, args);
   const totals = {
     newCards: 0,
     drawnGames: 0,

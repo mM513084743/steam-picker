@@ -4,11 +4,18 @@
 
 ## 当前状态
 
-最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。以下任务只涉及开发与维护，未发布新客户端。下一项由林确认后再排期。
+最新正式版为 [v0.6.1 · C049](docs/versions/v0.6.1.md#c049-发布核验)。以下任务只涉及开发与维护，未发布新客户端。[C054–C060 已完成本地集成和双端验收](docs/ENGINEERING.md#c054-至-c060-集成验收)。验收代码为 `4551bd2`，[开发分支同步](docs/TEAM_HANDOFF.md#分支与基线)保留到 `95ad73c` 的 13 笔提交，另附交接说明和 Windows 临时目录回归测试。Steam Deck 暂缓，等林另行讨论。
 
 | 编号 | 负责人 | 范围 | 验收条件 | 状态 |
 |---|---|---|---|---|
-| [C053 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex | GitHub `develop`、验证脚本、工作流与交接文档 | 通过 PR 保留 C049–C052 的 11 笔提交，核对 Windows 检查、两端提交和本地改动 | 同步范围 `5392630..780c742`，另附本次交接。合入与检查结果见 [C053 PR](https://github.com/mM513084743/steam-picker/pulls?q=is%3Apr+head%3Achore%2Fc053-engineering-sync+base%3Adevelop) |
+| C060 本地只读助手 | Codex | 本机服务、授权界面、文档 | 默认关闭，按档案和客户端授权，实测查询、撤销和越权拒绝 | [本机只读助手](docs/contracts/assistant.md)已在 Windows 和 Linux 的开发模式与解压包中通过 SDK 实连。已测 1,024 款分页、权限、撤销、同档案重建、换档、退出和试抽不写入 |
+| C059 Linux 桌面 | Codex | 启动、路径、打包、冒烟 | 普通桌面构建与隔离运行，明确未测项，不含 Steam Deck | [Linux x64 开发包](docs/LINUX_DESKTOP.md)在 WSLg 通过完整回归、解压、许可文件、沙盒、重启和旧档案演练。存档写入暂停，独立 Linux 实机待补 |
+| C058 联机抽选 | Codex | 清单、交集、抽选界面 | 仅分享自选数据，多人交集、条件筛选、回到小队 | [已接入离线清单和小队抽选](docs/contracts/party.md)。双端通过交集、跨档案隔离、普通与沉浸抽选返回及小队备份往返。未用真实好友数据 |
+| C057 库存估值 | Codex | 价格来源、统计、界面 | 区分现价和历史低价、地区和自有样本覆盖，缺价不作零 | [已接入估值](docs/contracts/prices.md)。双端各 46 项专项和桌面通过。Steam 公开样本四区 12 项，IsThereAnyDeal 使用模拟响应 |
+| C056 本地存档 | Codex | 文件操作、预览与恢复、界面 | 限定目录、按游戏归档、预览、校验、回滚和故障测试 | [已接入本机备份](docs/contracts/storage.md#本机备份与恢复)。复核后补测中断、空间和授权。WSL 102 项，Windows 101 项通过、1 项按平台跳过，双端 6 个中断点及桌面通过。仅用合成数据 |
+| C055 Steam 云存档 | Codex | 商店资料、游戏库和抽选 | 区分支持、确认无和未知，独立说明同步状态 | 89 项专项与 WSL 桌面筛选、标记和撤销通过，见[云存档](docs/contracts/storage.md#云存档标记) |
+| C054 探索报告 | Codex | src/、tests/、scripts/ | 按分组查看游玩、抽选和标签，进入列表或按范围抽卡 | WSL 62 项专项与六主题桌面验证通过，见[统计口径](docs/contracts/activity.md#探索报告) |
+| [C053 同步开发分支](docs/TEAM_HANDOFF.md#分支与基线) | Codex | GitHub `develop`、验证脚本、工作流与交接文档 | 通过 PR 保留 C049–C052 的 11 笔提交，核对 Windows 检查、两端提交和本地改动 | [PR #8](https://github.com/mM513084743/steam-picker/pull/8) Windows 检查通过，已合入 `c8419dc` 并核对两端一致 |
 | [C052 升级验收脚本](docs/ENGINEERING.md#c052-升级与恢复验收) | Codex | scripts/、tests/ 与发布手册 | 支持 v0.6.1 正式旧包，保留旧版保护，在沙盒验证升级和恢复 | `d9f3447` 双端专项与 WSL 全量检查通过。7 个离线沙盒通过，测试包仅供演练 |
 | [C051 工程文档与分支整理](docs/TEAM_HANDOFF.md#分支与基线) | Codex | 项目导航、任务档案、协作文档、WSL 本地分支 | 区分正式版和开发版，旧任务与未决项可追溯，核实各工作树和分支边界 | WSL 本地 `main` 快进至 `194c980`。原有 54 条任务记录与 29 项路线图待办已核对。WSL 全量验证通过，含 686 项测试及桌面回归。本轮未重测 Windows 安装包 |
 | [C050 日常测试提速](docs/ENGINEERING.md#c050-按改动选检查) | Codex | package.json、scripts/、tests/、验证说明 | 按实际差异选测试，同一轮只构建一次，保留完整验证与发版流程 | `ce497c2` 已在双端验证。文档、单测和欢迎页分流通过，未知改动回到完整验证，见[实测](docs/ENGINEERING.md#c050-双端实测) |

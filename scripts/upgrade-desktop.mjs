@@ -61,6 +61,7 @@ export async function checkDesktopUpgrade(root, dir, target) {
     const start = performance.now();
     app = await _electron.launch({
       executablePath, cwd: root, env,
+      ...(target.packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
         ...graphicsArgs(env), ...(packaged ? [] : [root])],
     });

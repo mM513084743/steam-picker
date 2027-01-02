@@ -1,3 +1,4 @@
+import { AssistantPanel } from '../components/AssistantPanel';
 import { DiagnosticButton } from '../components/DiagnosticReport';
 import { diagnosticLimit } from '../../shared/diagnostics';
 import { BrowserLibrary } from '../components/BrowserLibrary';
@@ -1123,6 +1124,7 @@ function ApiKeyPanel({
   };
 
   const keyState = boot.settings.apiKeyState;
+  const canRemember = boot.settings.canRememberKey !== false;
   const keyLabel = {
     none: '未设置',
     session: '本次运行可用',
@@ -1157,7 +1159,7 @@ function ApiKeyPanel({
       const res = await api.syncOwned({
         expectedProfileId: boot.activeProfileId,
         apiKey: apiKey.trim(),
-        remember,
+        remember:canRemember && remember,
         steamid: targetId,
         createProfile: createProfile || !boot.activeProfile,
       });
@@ -1297,15 +1299,17 @@ function ApiKeyPanel({
       </label>
       <div className="row align-center">
         <label className="check-row">
-          <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-          <span id="api-key-storage">记住 API Key（本机加密）</span>
+          <input type="checkbox" disabled={!canRemember} checked={canRemember && remember} onChange={(event) => setRemember(event.target.checked)} />
+          <span id="api-key-storage">{canRemember ? '记住 API Key（本机加密）' :
+            '系统安全存储不可用，API Key 仅本次使用'}</span>
         </label>
         <HelpTip label="API Key 保存与清除说明" title="记住 API Key">
-          <p>勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。</p>
-          <p>取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
+          <p>{canRemember ? '勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。' :
+            '系统安全存储不可用。新填的 Key 只在本次运行中使用，退出抽选器后不保留。'}</p>
+          <p>{canRemember ? '取消勾选不会删除以前保存的 Key。' : '以前保存的 Key 不会自动删除。'}要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
         </HelpTip>
       </div>
-      {!remember && boot.settings.hasStoredApiKey && (
+      {(!canRemember || !remember) && boot.settings.hasStoredApiKey && (
         <div className="muted small" role="status">本机仍保留以前的 Key。如需移除，请点「清除所有 API Key」。</div>
       )}
 
@@ -1471,12 +1475,19 @@ function InstallPanel({
         </div>
       )}
 
-      <div className="field-label">手动指定 Steam 目录（留空则自动检测常见安装位置）</div>
+      <div className="field-label">手动指定 Steam 目录（留空则自动检测常见安装位置）
+        {api.isLinux && <HelpTip title="Linux 桌面" label="Linux 路径说明">
+          选择含 steamapps 的根目录。Flatpak 常见于 ~/.var/app/com.valvesoftware.Steam/.local/share/Steam，
+          Snap 常见于 ~/snap/steam/common/.local/share/Steam。目录区分大小写。启动游戏需要系统能打开 Steam 链接。
+        </HelpTip>}
+      </div>
       <div className="row gap-8 wrap">
         <input
           type="text"
           className="input grow mono"
-          placeholder="例如 D:\\Steam 或 C:\\Program Files (x86)\\Steam"
+          aria-label="Steam 目录"
+          placeholder={api.isLinux ? '例如 ~/.local/share/Steam 或 ~/.steam/steam' :
+            '例如 D:\\Steam 或 C:\\Program Files (x86)\\Steam'}
           value={rootInput}
           onChange={(event) => setRootInput(event.target.value)}
         />
@@ -1593,9 +1604,9 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
         <div className="setting-block">
           <h3>本地数据库
             <HelpTip label="数据库备份与位置说明" title="数据库备份与隐私">
-              <p>备份含所有档案的 SteamID、游戏库、备注、抽卡历史和同步摘要，也可能包含加密保存的 API Key。不含 Steam 登录密码或登录 Cookie。</p>
+              <p>备份含所有档案的 SteamID、游戏库、备注、抽卡历史、已保存的联机小队和同步摘要，也可能包含加密保存的 API Key。不含 Steam 登录密码或登录 Cookie。</p>
               <p>请保存到私人文件夹，网盘可能自动同步。反馈故障请用诊断报告。</p>
-              <div>本机路径可能含 Windows 用户名，请勿截图分享。</div>
+              <div>本机路径可能含系统用户名，请勿截图分享。</div>
               <div className="mono small db-path" style={{ color:'var(--text-2)', background:'var(--bg-2)', userSelect:'text' }}>{boot.dbPath}</div>
             </HelpTip>
           </h3>
@@ -1675,7 +1686,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       id="network"
       icon={<Globe size={18} />}
       title="国内网络与代理设置"
-      subtitle="默认使用 Windows 系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
+      subtitle="默认使用系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
       right={
         <button
           type="button"
@@ -1919,6 +1930,14 @@ export function SyncSettingsPage({
           <>
             <NetworkProxyPanel boot={boot} onChanged={onChanged} />
             <SettingsPanel boot={boot} onChanged={onChanged} />
+            <Section id="assistant" icon={<ShieldCheck size={18} />} title="本机只读助手（MCP）"
+              subtitle={<>
+                <p>给每个可信客户端单独授权，再复制配置，粘贴到该客户端本机的 MCP 服务器设置中。请勿发给聊天机器人。请保持抽选器开启。</p>
+                <p>同一配置只能同时连接一个程序。称呼方便本人识别，不验证软件身份。任何持有配置的程序都可以使用该权限。要更新快照，请撤销后重新授权。</p>
+              </>}>
+              {boot.activeProfileId ? <AssistantPanel key={boot.activeProfileId} profile={boot.activeProfileId}/> :
+                <p className="muted small">已关闭。添加游戏库后可按档案授权。</p>}
+            </Section>
             <Section
               id="scripts"
               icon={<FileCode2 size={18} />}

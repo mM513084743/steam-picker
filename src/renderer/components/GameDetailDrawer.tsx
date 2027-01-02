@@ -26,6 +26,7 @@ import {
 } from '../lib/format';
 import {DetailPreference} from '../pages/PickerPanels';
 import { GameCover } from './GameCover';
+import { CloudPanel } from './CloudSupport';
 import { HelpTip } from './HelpTip';
 import { InstalledBadge, OwnerBadges, UserBadges } from './GameBadges';
 import { useToast } from './Toast';
@@ -208,7 +209,7 @@ export function GameDetailDrawer({
                   {!!game.metadata.developers?.length && <div>开发商 · {game.metadata.developers.join("、")}</div>}
                   {!!game.metadata.publishers?.length && <div>发行商 · {game.metadata.publishers.join("、")}</div>}
                   {game.metadata.positive != null && <div>Steam 好评率 {game.metadata.positive}% · {game.metadata.label}（{game.metadata.reviews?.toLocaleString()} 条评测）</div>}
-                  {!!game.metadata.features?.length && <div>{game.metadata.features.join(' · ')}</div>}
+                  {game.metadata.features?.some(x => x !== '云存档') && <div>{game.metadata.features.filter(x => x !== '云存档').join(' · ')}</div>}
                   {!!game.metadata.updated && <div className="muted">商店数据更新于 {formatDate(game.metadata.updated)}</div>}
                 </div>}
                 {game.nameOriginal && game.nameOriginal !== game.name && (
@@ -223,6 +224,8 @@ export function GameDetailDrawer({
                 </div>
               </div>
 
+              <CloudPanel key={library.profile.id + '-' + game.appid} game={game}
+                profile={library.profile.id} onChanged={refreshDetail} />
               <div className="drawer-actions">
                 <button type="button" className="btn btn-primary" onClick={() => void launch()}>
                   {game.installed ? <Play size={15} /> : <Download size={15} />}
@@ -249,6 +252,10 @@ export function GameDetailDrawer({
                   rel="noreferrer"
                 >
                   <ExternalLink size={14} /> 商店页面
+                </a>
+                <a className="btn btn-ghost" href={'https://steamdb.info/app/' + game.appid + '/'}
+                  target="_blank" rel="noreferrer">
+                  <ExternalLink size={14} /> SteamDB 价格记录
                 </a>
                 <a
                   className="btn btn-ghost"
