@@ -1,6 +1,6 @@
 # 团队换会话交接
 
-2027-01-02（香港时间） · C061 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
+2027-01-02（香港时间） · C062 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
 
 先读主开发树的文档，再核对实际工作树。以下是整理时的快照。后续提交查 Git，功能是否发布查[版本档案](versions/README.md)，旧任务查[历史记录](TASK_HISTORY.md)。只交接时保留原分支和未提交工作。
 
@@ -8,10 +8,10 @@
 
 | 角色 | WSL 工作树与分支 | 已交付范围与下一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。[C061 完整模式体验](ENGINEERING.md#c061-完整模式体验验收)验收至 `3b691b8`。先看最新 HEAD，保留原有本机文档差异。 |
+| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。[C061 完整模式体验](ENGINEERING.md#c061-完整模式体验验收)验收至 `3b691b8`。[C062 安全与隐私](SECURITY_REVIEW_C062.md)验收至 `70e603f`。先看最新 HEAD，保留原有本机文档差异。 |
 | Gemini | `steam-picker-ui` · `ui/integration` | 海报墙 `8063ca1` 已合入 `a71ee90`，主线修复至 `635407a`。C061 提供交互方案并复看 Windows 截图。保留两份未跟踪旧原型，先对照主线后来改动，再确定新任务基线。 |
-| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `3b691b8` | C061 初审 `28af757`，四项反馈已在 `3b691b8` 回查通过，见[工程记录](ENGINEERING.md#c061-完整模式体验验收)。进入工作前检查当前提交。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
-| Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。C061 对照工具界面与小队确认框审校。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
+| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `70e603f` | [C061](ENGINEERING.md#c061-完整模式体验验收)四项已回查。[C062](SECURITY_REVIEW_C062.md)初审 `4b04e5a`，在 `70e603f` 回查确认两项均已解决。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
+| Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。C061 对照工具界面与小队确认框审校。C062 按四组失败场景审校提示，修订纳入主线。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
 
 ## 分支与基线
 
@@ -19,6 +19,7 @@
 - **开发版**　C053 通过 [PR #8](https://github.com/mM513084743/steam-picker/pull/8) 合入 `c8419dc`。Windows 检查通过，两端 `develop` 当时已对齐。完整保留 `5392630..780c742` 的 11 笔提交，另附本次交接。范围覆盖 C049 验证修正、C050 日常测试、C051 整理和 C052 升级验收。已核对提交祖先与合入前后的文件树。
 - **C054–C060 同步**　[PR #9](https://github.com/mM513084743/steam-picker/pull/9) 仅面向 `develop`，保留 [`c8419dc..95ad73c` 的 13 笔提交](https://github.com/mM513084743/steam-picker/compare/c8419dc...95ad73c)，另附交接说明及 Windows 临时目录回归测试。验收代码为 `4551bd2`，两端的[实测与限制](ENGINEERING.md#c054-至-c060-集成验收)见 `95ad73c`。已合入 `c3cca22`，Windows 检查记录见该请求。`main`、正式标签和官网不变。Steam Deck 按林的要求暂缓。各工作树仍需分别核对本地差异。
 - **C061**　从 `c3cca22` 开始，在 `develop` 本地完成[体验验收](ENGINEERING.md#c061-完整模式体验验收)，代码到 `3b691b8`。未推送、打标签或发包。恢复、估值和联机草稿行为见 [D28](DECISIONS.md#d28--2027-01-02--完整模式的探索和工具箱)。
+- **C062**　从 `2f26486` 开始，开发代码验收到 `70e603f`。见[安全与隐私复核](SECURITY_REVIEW_C062.md)。跨端验收逐一比对 640 个受版本控制的文件。窗口与档案授权、助手、密钥和清单有新增回归，主进程、预加载和页面要一起更新。正式版、官网与 Steam Deck 安排不变。
 - **历史基线**　C051 整理时，`origin/develop` 的 `5392630` 和 `main` 的 `194c980` 文件树相同。三笔仅在 `main` 上的历史合并不代表开发分支漏了功能。
 - **协作工作树**　`ui/integration` 的提交已被主线包含，未跟踪文件仍只在原树。`steam-picker-gemini` 的 `feature/fx-holo-pack` 是历史原型，含未提交素材。两者分开保存。`copy/zh-review` 与主线有分叉，逐项核对，避免整分支覆盖。
 - **保留的历史分支**　`archive/name-probe-20261227`、`ci/windows-build-provenance`、`release/v0.5.5` 的最新提交均已在开发和正式历史内。`local/c027-integration` 的 `9c1033e`、`9bdecf6` 是本地试合并和说明，保留供追溯。正式构建来源见 [C027](RELEASE.md#verify-provenance) 与 [C049](versions/v0.6.1.md#c049-发布核验)。

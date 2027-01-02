@@ -4,14 +4,14 @@
 
 ## 接下来做什么
 
-[C061 完整模式体验打磨](ENGINEERING.md#c061-完整模式体验验收)已在本地完成。入口在「游戏库」的[探索报告](contracts/activity.md#探索报告)和工具箱，含[存档备份](contracts/storage.md#本机备份与恢复)、[库存估值](contracts/prices.md)及[联机抽选](contracts/party.md)。保留极简模式原有范围。下一项建议为安全与隐私专项复核，待林安排。Steam Deck 暂缓，正式版与官网不变。
+[C062 安全与隐私专项复核](SECURITY_REVIEW_C062.md)已在本地完成。换档和重新建库会中止旧请求，过期确认不能继续读写或复制助手配置。保留 [C061 的工具箱与草稿保护](ENGINEERING.md#c061-完整模式体验验收)，极简模式不增加入口。下一项建议为 C063 大型游戏库与低配性能复测，待林安排。Steam Deck 暂缓，正式版与官网不变。
 
 ## 版本与交付边界
 
 | 范围 | 当前依据 |
 |---|---|
 | Windows x64 正式版 | [v0.6.1](https://github.com/mM513084743/steam-picker/releases/tag/v0.6.1) · `194c980`。日课、回顾、海报墙、本机诊断和欢迎页精简均已发布。[C049 核验](versions/v0.6.1.md#c049-发布核验)覆盖公开附件、构建来源、升级恢复、20 个沙盒场景及新旧版更新。EXE 无 Windows 发布者签名。 |
-| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 合入 `c8419dc`。[C054–C060](ENGINEERING.md#c054-至-c060-集成验收) 含[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)，经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `c3cca22`。C061 从此开始，验收代码为 `3b691b8`，本地提交，未推送。客户端版本号仍为 0.6.1。接手先核对实际 HEAD 和本地差异。 |
+| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 合入 `c8419dc`。[C054–C060](ENGINEERING.md#c054-至-c060-集成验收) 含[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)，经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `c3cca22`。C061 验收至 `3b691b8`。C062 从 `2f26486` 开始，代码验收至 `70e603f`。两轮均为本地提交，未推送。客户端版本号仍为 0.6.1。接手先核对实际 HEAD 和本地差异。 |
 | 官网与下载 | [PickDeck](https://pickdeck.online/download/) 独立部署。首页与下载页沿用 GitHub 公告，[W7](WEBSITE.md#w7-github-更新公告) 记录同版夸克链接与复验范围。 |
 | 实验与候选 | [离线实验室](LAB_PREVIEW.md)使用合成样本。自动备份、好友在线授权、更多报价服务、助手写操作和保底等按[后续清单](../ROADMAP.md)另行评估。 |
 

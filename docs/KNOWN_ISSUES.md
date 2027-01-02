@@ -30,6 +30,7 @@
 | 改动 | 已有验证入口 | 还要直接核对 |
 |---|---|---|
 | 登录、密钥、诊断与导出 | [C047 合成回归](contracts/diagnostics.md#回归) | 默认短提示、问号与键盘焦点、保存与预览一致、切换档案和恢复旧备份后的隔离、清除失败重试。不要用个人记录做样例。 |
+| 存档、联机清单、报价与助手 | [C062 复测入口](SECURITY_REVIEW_C062.md#验收与复测) | 确认期间换档或重载窗口，清除授权时中止重试，核对存档中断回滚、清单写入失败、报价正文停滞和旧助手连接失效。只用隔离样本。 |
 | 实际程序与跨版读写 | `npm test -- tests/pickerTarget.test.ts tests/pickerProfile.test.ts`，`npm run test:upgrade -- --journal --desktop` | 核对启动与重启的目标、隔离路径、跨时区的日期和跨月旧批次。Windows 指定 `PICKER_UPGRADE_EXE`，打包后另测极简，见[联验](ENGINEERING.md#c044-开发版联验)。 |
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=print,backs,flip npm run test:desktop` | 核对单抽、十连和不足十款的末包。六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
