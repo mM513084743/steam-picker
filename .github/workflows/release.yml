@@ -1,5 +1,8 @@
 name: Prepare Windows release
 on:
+  # Stable publication, including promotion from a prerelease. Never on a tag push.
+  release:
+    types: [released]
   workflow_dispatch:
     inputs:
       tag:
@@ -19,15 +22,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-release
+  group: ${{ github.event_name == 'release' && format('release-notice-{0}', github.event.release.id) || 'windows-release' }}
   cancel-in-progress: false
 
 jobs:
   package:
     # CI branches can rehearse only by explicit dispatch. Drafts always require main.
     if: >-
-      github.ref == 'refs/heads/main' ||
-      (inputs.attest_preview && !inputs.create_draft && startsWith(github.ref, 'refs/heads/ci/'))
+      github.event_name == 'workflow_dispatch' && (
+        github.ref == 'refs/heads/main' ||
+        (inputs.attest_preview && !inputs.create_draft && startsWith(github.ref, 'refs/heads/ci/'))
+      )
     runs-on: windows-2025
     timeout-minutes: 40
     outputs:
@@ -161,3 +166,44 @@ jobs:
             "$PROOF_URL" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ../notes.md \
             "Steam-Picker-${TAG#v}-win-x64-Setup.exe" "Steam-Picker-${TAG#v}-win-x64-Portable.exe" SHA256SUMS.txt
+
+  notify-website:
+    name: Notify the website of a published Windows release
+    if: >-
+      github.event_name == 'release' && github.event.action == 'released' &&
+      github.repository == 'mM513084743/steam-picker' && github.repository_id == '1503505293' &&
+      github.event.repository.private == false && github.event.release.draft == false &&
+      github.event.release.prerelease == false && github.event.release.published_at &&
+      github.ref_type == 'tag' && github.ref_name == github.event.release.tag_name
+    permissions: {}
+    environment: release-notify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      RELEASE_ID: ${{ github.event.release.id }}
+    steps:
+      # No checkout or code execution from the release tag. Send identifiers only.
+      - name: Require a canonical stable version from v0.7.0 onwards
+        id: eligible
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/tags/$TAG" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$TAG" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] &&
+             (( BASH_REMATCH[1] > 0 || BASH_REMATCH[2] >= 7 )); then
+            echo 'notify=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Request independent verification of the public release
+        if: steps.eligible.outputs.notify == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PICKDECK_WEB_DISPATCH }}
+          WEBSITE: ${{ vars.PICKDECK_WEB_REPO }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_TOKEN" && "$WEBSITE" =~ ^mM513084743/[A-Za-z0-9_-]+$ ]]
+          gh api --silent --method POST "repos/$WEBSITE/actions/workflows/windows-release.yml/dispatches" \
+            -f ref=main -f "inputs[release_id]=$RELEASE_ID" -f "inputs[tag]=$TAG" -f "inputs[commit]=$GITHUB_SHA"
+          echo '已通知官网核验正式版。请在官网仓库核对两份检测报告和部署结果。' >> "$GITHUB_STEP_SUMMARY"
