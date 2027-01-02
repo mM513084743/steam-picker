@@ -862,6 +862,12 @@ function Picker({
       ) : null;
     });
   };
+  const switchPoolBack = () => {
+    skipReveal();
+    light(0);
+    browse(true);
+  };
+  const currentPoolTitle = sceneCopy?.name ?? (batch ? batchSceneName(batch) : scene.name);
   const sceneBanner = sceneCopy && quote && (
     <SceneQuoteBanner variant="compact" copy={sceneCopy} quote={quote} />
   );
@@ -904,18 +910,9 @@ function Picker({
       <Skyline id={poster ? undefined : bg} mode={p.backdrop} />
       <main className="pk-main" ref={main}>
         <header className="pk-top">
-          {!poster && !final && (
-            <button className="pk-back-pool" disabled={busy} onClick={() => {
-              skipReveal();
-              light(0);
-              browse(true);
-            }}><ArrowLeft />换卡池</button>
-          )}
-          {(poster || final || rangeIds) && (
-            <h1 className="pk-title" title={rangeIds ? fromLibrary!.label : undefined}>
-              {final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}
-            </h1>
-          )}
+          <h1 className="pk-title" title={rangeIds ? fromLibrary!.label : undefined}>
+            {final && selectedVisible ? '就玩这款' : rangeIds ? fromLibrary!.label : '今天玩什么？'}
+          </h1>
           {!final && (
             <button type="button" className="pk-immersive-draw" data-testid="draw-immersive"
               title={`3D 沉浸撕包 · 当前 ${p.size} 连`} disabled={!canDrawImmersive}
@@ -1326,6 +1323,20 @@ function Picker({
                     );
                   })}
                 </div>
+            </div>
+            <div className="pk-pool-switch">
+              <button
+                type="button"
+                className="pk-back-pool"
+                disabled={busy}
+                aria-label="换卡池"
+                title={`切换卡池（当前：${currentPoolTitle}）`}
+                onClick={switchPoolBack}
+              >
+                <ArrowLeft aria-hidden="true" />
+                <span>换卡池</span>
+                <span className="pk-back-pool-current">{currentPoolTitle}</span>
+              </button>
             </div>
             <div className="pk-decision">
               <div className="pk-actions">

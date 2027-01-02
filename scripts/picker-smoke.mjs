@@ -568,12 +568,12 @@ try {
       }
       if (theme === 'endfield') assert.equal(await w.locator('.pk-num').first().isVisible(), true);
       // pickerStyles.test.ts pins the approved color and contrast. Check the rendered cascade here.
-      const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el => {
+      const ink = await w.locator('.pool-tiers button[data-count="5"]').evaluate(el => {
         const swatch = document.createElement('span').style;
-        swatch.color = getComputedStyle(el.closest('.pk-page')).getPropertyValue('--pool-ten-ink');
+        swatch.color = getComputedStyle(el.closest('.pk-page')).getPropertyValue('--pool-five-ink');
         return { actual: getComputedStyle(el).color, expected: swatch.color };
       });
-      assert.equal(ink.actual, ink.expected, theme + ' ten-draw label color');
+      assert.equal(ink.actual, ink.expected, theme + ' five-draw hero label color');
       assert.deepEqual(await cards(),original);
     }
     await w.locator('.pk-pick').first().click();
