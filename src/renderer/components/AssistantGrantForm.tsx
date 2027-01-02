@@ -29,14 +29,16 @@ export function AssistantGrantForm({library,busy,onGrant}:{
   const canLaunch = !!library.install?.ok && (whole
     ? games.some(g=>g.playable && g.fullyInstalled) : !!chosen?.playable && chosen.fullyInstalled);
   const target = whole ? 'library' : chosen?.appid;
-  const allowed = !!target && !!games.length && !!label.trim() && (!rights.includes('launch') || canLaunch);
+  const allowed = !!target && !!games.length && !!label.trim() && (!(rights.includes('launch') || rights.includes('full')) || canLaunch);
   const scope = (all:boolean)=>{
     setWhole(all);
     setRights([]);
     setPicked(undefined);
     setQuery('');
   };
-  const advanced = assistantOptions.filter(o=>o.id.startsWith('propose'));
+  const full = rights.includes('full');
+  const advanced = assistantOptions.filter(o=>whole ? o.libraryOnly && o.id.startsWith('propose') :
+    o.id==='modInfo' || o.id==='full');
   const selected = advanced.filter(o=>rights.includes(o.id)).length;
   return <section className="assistant-card assistant-form">
     <div className="assistant-line">
@@ -75,28 +77,35 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     </div>
     <fieldset className="assistant-permissions">
       <legend>额外权限 <span className="assistant-muted">按需勾选</span></legend>
-      {assistantOptions.filter(o=>!o.id.startsWith('propose')).map(o=>{
+      {assistantOptions.filter(o=>!o.id.startsWith('propose') && o.id!=='modInfo' && o.id!=='full' && !(chosen && o.libraryOnly)).map(o=>{
         const restricted = !whole && o.libraryOnly;
         const unavailable = o.id==='launch' && !canLaunch;
         return <label key={o.id} className={o.id==='launch' ? 'assistant-launch' : undefined}>
-          <input type="checkbox" disabled={busy || restricted || unavailable}
+          <input type="checkbox" disabled={busy || restricted || unavailable || (full && o.id==='launch')}
             checked={rights.includes(o.id)} aria-label={o.label}
             aria-describedby={'assistant-option-'+o.id}
-            onChange={e=>setRights(e.target.checked ? [...rights,o.id] : rights.filter(r=>r!==o.id))} />
+            onChange={e=>{
+              const keep = o.id==='full' ? rights.filter(r=>r!=='launch' && r!=='modInfo') : rights;
+              setRights(e.target.checked ? [...keep,o.id] : keep.filter(r=>r!==o.id));
+            }} />
           <span>{o.label}</span>
           <span className="assistant-muted" id={'assistant-option-'+o.id}>{restricted ?
             (o.id==='groups' ? '编号和成员 · 仅全库可用' : '试抽不写历史 · 仅全库可用') :
-            unavailable && (!!target || !library.install?.ok) ? '请先扫描安装情况，选择已完整安装的游戏' : o.detail}</span>
+            full && o.id==='launch' ? '已选择免确认启动' : unavailable && (!!target || !library.install?.ok) ? '请先扫描安装情况，选择已完整安装的游戏' : o.detail}</span>
         </label>;
       })}
-      {whole && <details className="assistant-advanced">
-        <summary>高级操作 · 需本机确认{selected>0 && ' · 已选 '+selected+' 项'}</summary>
+      {(whole || chosen) && <details key={whole?"library":"single"} className="assistant-advanced">
+        <summary>{whole ? '高级操作 · 需本机确认' : full ? '完全权限 · 启动不再询问' : '模组资料与完全权限（实验性）'}{selected>0 && ' · 已选 '+selected+' 项'}</summary>
         {advanced.map(o=><label key={o.id}>
-          <input type="checkbox" aria-label={o.label} disabled={busy} checked={rights.includes(o.id)}
+          <input type="checkbox" aria-label={o.label} disabled={busy || (o.id==='full' && !canLaunch) || (o.id==='modInfo' && full)}
+            checked={rights.includes(o.id) || (o.id==='modInfo' && full)}
             aria-describedby={'assistant-option-'+o.id}
-            onChange={e=>setRights(e.target.checked ? [...rights,o.id] : rights.filter(r=>r!==o.id))} />
+            onChange={e=>{
+              const keep = o.id==='full' ? rights.filter(r=>r!=='launch' && r!=='modInfo') : rights;
+              setRights(e.target.checked ? [...keep,o.id] : keep.filter(r=>r!==o.id));
+            }} />
           <span>{o.label}</span>
-          <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.detail}</span>
+          <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.id==='full' && !canLaunch ? '先扫描安装情况，选择已完整安装的可玩游戏' : o.detail}</span>
         </label>)}
       </details>}
     </fieldset>

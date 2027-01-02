@@ -27,6 +27,8 @@ function grantRequest(cmd:Extract<AssistantAction,{op:'grant'}>) {
       !Array.isArray(rights) || rights.length>assistantOptions.length || new Set(rights).size!==rights.length)
     throw Error(bad);
   const opted = assistantOptions.filter(o=>rights.includes(o.id) && (!o.libraryOnly || target==='library'));
+  if ((target==='library' && (rights.includes('full') || rights.includes('modInfo'))) ||
+      (rights.includes('full') && (rights.includes('launch') || rights.includes('modInfo')))) throw Error(bad);
   if (opted.length!==rights.length) throw Error(bad);
   return {label:label.trim(),target,rights:opted.map(o=>o.id) as AssistantRight[],opted};
 }
@@ -118,7 +120,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         if (!client) throw Error('这份授权已失效');
         const answer = await dialog.showMessageBox(win,{
           type:'warning',title:'复制客户端配置',message:'仅粘贴到你信任的本机 MCP 客户端',
-          detail:'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
+          detail:(client.rights.includes('full') ? '完全权限不限时。拿到配置的程序可以免确认启动所选游戏，断开即失效。请勿通过云剪贴板传输。\n\n' : '')+'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
           buttons:['取消','复制配置'],defaultId:0,cancelId:0,noLink:true,
         });
         if (!valid() || clients.get(client.id)!==client) throw Error(stale);
@@ -145,15 +147,16 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         (target==='library' || g.appid===target));
       if (!games.length) throw Error('请从当前档案选择游戏');
       const allowed = new Set<number>();
-      if (rights.includes('launch')) {
+      const direct = rights.includes('full');
+      if (direct || rights.includes('launch')) {
         for (const g of games) if (scanned && g.playable && g.fullyInstalled) allowed.add(g.appid);
         if (!allowed.size) throw Error('所选范围内没有可启动的游戏，请先扫描安装情况');
       }
       const summary = target==='library' ? '本档案全部 '+games.length+' 款游戏' :
         '仅限 '+(safeName(games[0].nameOriginal) || '名称未知')+'（AppID '+target+'）';
       const choice = await dialog.showMessageBox(win,{
-        type:'warning',title:'AI 助手 · 确认授权',message:'允许“'+label+'”使用以下权限？',
-        detail:summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
+        type:'warning',title:'AI 助手 · 确认授权',message:direct ? '允许“'+label+'”免确认启动这款游戏？' : '允许“'+label+'”使用以下权限？',
+        detail:(direct ? '连接期间不限时。持有配置的程序可反复启动这款游戏，无需再确认。误操作或恶意指令可能打断当前任务，Steam 可能记录游玩时间。断开即失效，也可在「我的连接」撤销。\n\n' : '')+summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
           opted.map(o=>o.label+'：'+o.detail+'。\n').join('')+
           '\n外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器后授权失效。',
         buttons:['取消','确认授权'],defaultId:0,cancelId:0,noLink:true,
@@ -168,7 +171,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         pick:rights.includes('draw') ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
       },rights,valid,entry=>{
         record({...entry,label});
-      },allowed.size ? launches.forClient({win,label,profile,allowed}) : undefined);
+      },allowed.size ? launches.forClient({win,label,profile,allowed,direct}) : undefined);
       await grant.start();
       if (!valid()) {grant.close();throw Error(stale);}
       clients.set(id,{id,label,target,rights,created,games:games.length,grant});

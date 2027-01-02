@@ -224,6 +224,10 @@ function readManifest(steamapps: string, fileName: string) {
 // Recheck just the scanned game's manifest before handing a remote request
 // to Steam. A cached database row can outlive an uninstall or a detached disk.
 export function stillInstalled(library:string|null,appid:number) {
+  return !!installedManifest(library,appid);
+}
+
+export function installedManifest(library:string|null,appid:number) {
   if (!library || !path.isAbsolute(library) || !Number.isInteger(appid) || appid<=0 || appid>0xffffffff) return false;
   const steamapps = path.join(library,'steamapps');
   const file = 'appmanifest_'+appid+'.acf';
@@ -231,7 +235,7 @@ export function stillInstalled(library:string|null,appid:number) {
     const stat = fs.lstatSync(path.join(steamapps,file));
     if (!stat.isFile() || stat.size>2*1024*1024) return false;
     const manifest = readManifest(steamapps,file);
-    return !!manifest && (manifest.stateFlags & 4)===4;
+    return manifest && (manifest.stateFlags & 4)===4 ? manifest : false;
   } catch { return false; }
 }
 

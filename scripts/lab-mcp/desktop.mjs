@@ -74,6 +74,9 @@ try {
     dialog.showMessageBox = async(_win,options)=>{
       if (options.defaultId!==0 || options.cancelId!==0 || options.buttons[0]!=='取消')
         throw Error('Dialogs must default to cancel');
+      if (options.message.includes('免确认启动这款游戏') &&
+          !['不限时','反复启动','游玩时间','撤销','断开即失效','AppID 1000'].every(t=>options.detail.includes(t)))
+        throw Error('Missing direct launch warning');
       if (options.buttons[1]==='启动游戏') {
         if (!options.detail.includes('AppID：1000') || !options.message.includes('启动测试') ||
             !options.detail.includes('合成游戏 1000') || !options.signal) throw Error('Missing launch context');
@@ -320,7 +323,7 @@ try {
   const apps = path.join(steamRootOverride,'steamapps');
   fs.mkdirSync(apps,{recursive:true});
   for (const appid of [1000,1001]) fs.writeFileSync(path.join(apps,'appmanifest_'+appid+'.acf'),
-    '"AppState" { "appid" "'+appid+'" "StateFlags" "4" "SizeOnDisk" "10000" }');
+    '"AppState" { "appid" "'+appid+'" "StateFlags" "4" "SizeOnDisk" "10000" "buildid" "12345678" "LastOwner" "76561197960265729" }');
   assert.ok(await w.evaluate(async steamRootOverride=>{
     const api = window.steamPicker;
     await api.updateSettings({steamRootOverride});
@@ -488,6 +491,61 @@ try {
   assert.match((await manage(id,{op:'accept',id:current.id,ticket:current.pending.ticket})).message,/失效/);
   await panel.getByText('已关闭',{exact:true}).waitFor();
   console.log('PASS advanced opt-in, dynamic group, duplicate, revalidation, exclusions, real scoped draw, disconnect');
+  // Expire the previous three launch prompts' rolling budget in the test host.
+  await app.evaluate(()=>{
+    const now = performance.now.bind(performance);
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>now()+61_000});
+    globalThis.holdLaunch=false;
+  });
+  for (const rights of [['full'],['modInfo']])
+    await assert.rejects(manage(id,{op:'grant',label:'无效',target:'library',rights}));
+  await assert.rejects(manage(id,{op:'grant',label:'冲突',target:1000,rights:['full','launch']}));
+  const infoGrant = await manage(id,{op:'grant',label:'资料',target:1000,rights:['modInfo']});
+  await manage(id,{op:'copy',id:infoGrant.clients[0].id});
+  const infoClient = await connect(await takeConfig());
+  assert.equal((await call(infoClient,'game_mod_info',{appid:1000})).buildId,'12345678');
+  await call(infoClient,'game_mod_info',{appid:1001},true);
+  await call(infoClient,'game_mod_info',{appid:1000,path:'private fixture'},true);
+  await call(infoClient,'request_game_launch',{appid:1000},true);
+  await manage(id,{op:'disable'});
+  await infoClient.close();
+  await label.fill('单机模组助手');
+  await panel.getByLabel('搜索要授权的游戏').fill('1000');
+  await panel.getByLabel('选择要授权的游戏').selectOption('1000');
+  await panel.locator('.assistant-advanced summary').click();
+  const full = panel.getByRole('checkbox',{name:'完全权限（实验性）'});
+  assert.equal(await full.isChecked(),false);
+  await launch.check();
+  await full.check();
+  assert.equal(await launch.isChecked(),false);
+  assert.ok(await launch.isDisabled());
+  await shot('assistant-full');
+  await layout('assistant-full');
+  await cancelDialog(grantButton);
+  assert.equal((await manage(id,{op:'status'})).clients.length,0);
+  await grantButton.click();
+  await copyButton.click();
+  const directConfig = await takeConfig();
+  const direct = await connect(directConfig);
+  const directGrant = (await manage(id,{op:'status'})).clients[0];
+  assert.deepEqual(directGrant.rights,['full']);
+  assert.equal(directGrant.expires,undefined);
+  await app.evaluate(()=>{
+    globalThis.savedNow=Date.now;
+    Date.now=()=>globalThis.savedNow()+86_400_000;
+  });
+  assert.equal((await call(direct,'game_mod_info',{appid:1000})).buildId,'12345678');
+  await call(direct,'request_game_launch',{appid:1001},true);
+  await call(direct,'request_game_launch',{appid:1000,args:'x'},true);
+  assert.equal((await call(direct,'request_game_launch',{appid:1000})).status,'ok');
+  assert.deepEqual(await app.evaluate(()=>[globalThis.launchDialogs,globalThis.assistantUrls]),
+    [3,['steam://rungameid/1000','steam://rungameid/1000']]);
+  await direct.close();
+  await assert.rejects(connect(directConfig));
+  await button('刷新状态').click();
+  await panel.getByText('已关闭',{exact:true}).waitFor();
+  await app.evaluate(()=>{delete performance.now;Date.now=globalThis.savedNow;delete globalThis.savedNow;});
+  console.log('PASS mod info scope, single-game direct launch without extra dialog, intercepted Steam and no reconnect');
   // Revocation also clears a draft grant, even while no client exists.
   await label.fill('未确认');
   await personal.check();

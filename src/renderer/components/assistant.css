@@ -79,3 +79,4 @@
 .assistant-review { display:grid; gap:12px; overflow-wrap:anywhere; color:var(--text); line-height:1.55; }
 .assistant-review ol { max-height:180px; overflow-y:auto; padding-left:3.5em; margin:6px 0; }
 .assistant-review .assistant-line { justify-content:flex-end; }
+.assistant-advanced label { grid-template-columns:16px 9em minmax(0,1fr); }

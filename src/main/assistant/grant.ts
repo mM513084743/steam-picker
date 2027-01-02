@@ -1,3 +1,4 @@
+import { modSnapshot } from './modInfo';
 import { ProposalBox } from './proposals';
 import type { AssistantRight } from '../../shared/assistant';
 import type { Launch } from './launch';
@@ -24,12 +25,16 @@ export class AssistantGrant {
   private nextWindow = 0;
   private requests = 0;
   private readonly proposals?:ProposalBox;
+  private readonly direct:boolean;
+  private readonly info?:ReturnType<typeof modSnapshot>;
   private readonly launch?: Launch;
   constructor(data: LibraryData, rights:readonly AssistantRight[], private valid:()=>boolean,
     private record:(entry:ProtocolEntry)=>void,launch?:Launch) {
     this.session = new ReadOnlySession(data,this.scope,rights);
     if (rights.includes('proposeGroup') || rights.includes('proposePool')) this.proposals=new ProposalBox(data,rights);
-    if (rights.includes('launch')) this.launch = launch;
+    this.direct = rights.includes('full') && data.games.length===1;
+    if (this.direct || rights.includes('modInfo')) this.info = modSnapshot(data);
+    if (this.direct || rights.includes('launch')) this.launch = launch;
     this.server.maxConnections = 4;
     this.server.on('error',()=>this.close());
   }
@@ -76,11 +81,15 @@ export class AssistantGrant {
     return false;
   }
   private accept(socket:Socket) {
-    if (!this.live() || this.connected) { socket.destroy();return; }
+    if (!this.live() || this.connected || (this.direct && this.authorized)) { socket.destroy();return; }
     this.clients.add(socket);
     socket.once('close',()=>{
       this.clients.delete(socket);
-      if (this.authorized===socket) {this.discard();this.authorized = undefined;}
+      if (this.authorized===socket) {
+        this.discard();
+        this.authorized = undefined;
+        if (this.direct) this.close();
+      }
     });
     socket.on('error',()=>socket.destroy());
     socket.setTimeout(5000,()=>socket.destroy());
@@ -88,7 +97,7 @@ export class AssistantGrant {
     const expected = createHmac('sha256',this.secret).update(challenge).digest();
     socket.write(challenge+'\n');
     const current = ()=>this.authorized===socket && !socket.destroyed && !socket.readableEnded && this.live();
-    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current,this.proposals);
+    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current,this.proposals,this.info,this.direct);
     socket.once('close',()=>protocol.close());
     socket.once('end',()=>protocol.close());
     const send = (result:unknown)=>{

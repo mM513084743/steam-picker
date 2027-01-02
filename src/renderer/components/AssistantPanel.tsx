@@ -15,6 +15,7 @@ const names:Record<string,string> = {
   list_groups:'分组统计', library_insights:'库存洞察', disk_usage:'磁盘占用', simulate_draw:'模拟抽选',
   propose_dynamic_group:'提议动态分组',propose_draw_pool:'提议临时卡池',
   group_decision:'保存分组',pool_decision:'进入临时抽卡',
+  game_mod_info:'读取模组开发资料',direct_launch:'免确认启动游戏',
   request_game_launch:'请求启动游戏',
 };
 const results = {ok:'成功',denied:'已拒绝',invalid:'参数无效',missing:'未找到',cancelled:'已取消',failed:'未发送'};
@@ -112,6 +113,7 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
               <div className="assistant-muted">{client.target==='library' ? '本档案全部 '+client.games+' 款' :
                 (library.games.find(g=>g.appid===client.target)?.name ?? '一款游戏')+' · AppID '+client.target}
                 {' · '}{stamp(client.created)}</div>
+              {client.rights.includes('full') && <strong>免确认启动 · 不限时 · 断开即失效</strong>}
               <div className="assistant-muted">{['基础资料',...assistantOptions.filter(o=>client.rights.includes(o.id))
                 .map(o=>o.label)].join('、')}</div>
             </div>
@@ -145,7 +147,7 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
               onClick={()=>void run({op:'clear-log'})}>清空调用记录</button>
           </div>
           <ol>{data.log.map((entry,i)=><li key={i}>
-            {stamp(entry.at)} · {entry.label} · {names[entry.tool] ?? '未授权工具'} · {entry.tool==='request_game_launch' && entry.status==='ok' ? '已交给 Steam' : results[entry.status]}
+            {stamp(entry.at)} · {entry.label} · {names[entry.tool] ?? '未授权工具'} · {(entry.tool==='request_game_launch' || entry.tool==='direct_launch') && entry.status==='ok' ? '已交给 Steam' : results[entry.status]}
           </li>)}</ol>
         </details>
       </div>
