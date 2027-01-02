@@ -190,7 +190,7 @@ try {
     }});
     document.execCommand=()=>{throw Error('Do not write to the OS clipboard');};
   });
-  for (const title of ['打开游戏','搜索评价','找无剧透攻略','帮我选游戏']) {
+  for (const title of ['打开游戏','搜索评价','找无剧透攻略','动态分组','临时卡池','帮我选游戏']) {
     await guide.getByRole('button',{name:title,exact:true}).click();
     if (title==='搜索评价') {
       await guide.getByRole('region',{name:title}).waitFor();
@@ -264,6 +264,8 @@ try {
     offset = page.next;
   } while (offset!==null);
   assert.equal(seen.size,1024);
+  await call(basic,'propose_dynamic_group',{name:'越权',rules:['owned']},true);
+  await call(basic,'propose_draw_pool',{appids:[1000]},true);
   await call(basic,'request_game_launch',{appid:1000},true);
   await call(basic,'disk_usage',{},true);
   await call(basic,'game_detail',{appid:1000,fields:['minutes']},true);
@@ -377,6 +379,88 @@ try {
   assert.deepEqual(await app.evaluate(()=>[globalThis.sawAbort,globalThis.assistantUrls]),[true,['steam://rungameid/1000']]);
   assert.deepEqual(await load(id),before);
   console.log('PASS AI tutorial, scope reset, single game, launch denied/cancel/approved/revoked, intercepted URI only');
+  // A proposal is inert until the user reviews this client's current ticket locally.
+  await assert.rejects(manage(id,{op:'grant',label:'单款',target:1000,rights:['proposePool']}));
+  await label.fill('今晚玩什么');
+  await all.check();
+  await panel.locator('.assistant-advanced summary').click();
+  for (const name of ['提议动态分组','提议临时卡池']) {
+    const box = panel.getByRole('checkbox',{name});
+    assert.equal(await box.isChecked(),false);
+    await box.check();
+  }
+  await one.check();
+  await all.check();
+  await panel.locator('.assistant-advanced summary').click();
+  assert.equal(await panel.locator('input:checked[type=checkbox]').count(),0);
+  for (const name of ['提议动态分组','提议临时卡池','安装与磁盘'])
+    await panel.getByRole('checkbox',{name}).check();
+  await shot('assistant-advanced');
+  await layout('assistant-advanced');
+  await grantButton.click();
+  await copyButton.click();
+  const ai = await connect(await takeConfig());
+  const proposed = (await ai.listTools()).tools.map(t=>t.name);
+  assert(proposed.includes('propose_dynamic_group') && proposed.includes('propose_draw_pool'));
+  assert(!proposed.includes('simulate_draw') && !proposed.includes('list_groups'));
+  const openReview = async()=>{
+    await button('刷新状态').click();
+    await button('查看提案').click();
+    await w.locator('.assistant-review').waitFor();
+  };
+  const review = w.locator('.assistant-review');
+  const groupPlan = {name:'本机已安装',rules:['installed']};
+  const poolPlan = {appids:[1000,1001,1002]};
+  await call(ai,'propose_dynamic_group',{name:'其他',rules:['owned']},true);
+  await call(ai,'propose_draw_pool',{appids:[999]},true);
+  await call(ai,'propose_dynamic_group',groupPlan);
+  await call(ai,'propose_draw_pool',poolPlan,true);
+  const pending = (await manage(id,{op:'status'})).clients[0];
+  const ticket = {id:pending.id,ticket:pending.pending.ticket};
+  await openReview();
+  assert.equal(await review.locator('li').count(),2);
+  await shot('assistant-review-group');
+  await layout('assistant-review');
+  assert.deepEqual(await load(id),before);
+  await review.getByText('保存分组').click();
+  await panel.getByRole('status').filter({hasText:'已新建'}).waitFor();
+  const saved = (await load(id)).groups.find(g=>g.name===groupPlan.name);
+  assert.equal(saved.mode,'auto');
+  assert.deepEqual(saved.libraryRules,['installed']);
+  assert.equal((await manage(id,{op:'accept',...ticket})).drawIds,undefined);
+  await call(ai,'propose_dynamic_group',groupPlan);
+  await openReview();
+  assert.ok(await review.getByText('保存分组').isDisabled());
+  await review.getByText('放弃提案').click();
+  await review.waitFor({state:'detached'});
+  await call(ai,'propose_draw_pool',poolPlan);
+  await openReview();
+  assert.equal(await review.locator('li').count(),3);
+  await w.evaluate(id=>window.steamPicker.batchCommand(id,{op:'personal',ids:[1002],
+    value:{until:Math.floor(Date.now()/1000)+600}}),id);
+  await review.getByText('立即抽卡').click();
+  await review.getByRole('alert').filter({hasText:'重新核对'}).waitFor();
+  await review.getByText(/已排除/).click();
+  await review.getByText(/暂停推荐/).waitFor();
+  await shot('assistant-review-pool');
+  assert.equal((await load(id)).state.history.length,before.state.history.length);
+  await review.getByText('立即抽卡').click();
+  await test('return-library').waitFor();
+  await w.waitForFunction(async id=>(await window.steamPicker.batchCommand(id,{op:'load'})).history.length>0,id);
+  const after = await load(id);
+  assert.equal(after.state.history.length,before.state.history.length+1);
+  assert(after.state.history[0].items.every(item=>[1000,1001].includes(item.id)));
+  await test('return-library').click();
+  await panel.waitFor();
+  await call(ai,'propose_draw_pool',poolPlan);
+  await openReview();
+  await ai.close();
+  await review.getByText('立即抽卡').click();
+  await panel.getByRole('status').filter({hasText:'提案已失效'}).waitFor();
+  assert.deepEqual(await load(id),after);
+  await button('关闭全部连接').click();
+  await panel.getByText('已关闭',{exact:true}).waitFor();
+  console.log('PASS advanced opt-in, dynamic group, duplicate, revalidation, exclusions, real scoped draw, disconnect');
   // Revocation also clears a draft grant, even while no client exists.
   await label.fill('未确认');
   await personal.check();

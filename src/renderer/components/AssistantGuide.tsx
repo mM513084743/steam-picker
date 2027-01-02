@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Gamepad2, MessageSquareText, BookOpen, Dices } from 'lucide-react';
+import { Copy, Gamepad2, MessageSquareText, BookOpen, Dices, Folders, Layers } from 'lucide-react';
 import { copyText } from '../lib/format';
 import { Modal } from './Modal';
 
@@ -25,6 +25,16 @@ const examples = [
     title:'帮我选游戏',icon:Dices,
     detail:'先选择本档案全部游戏，勾选「模拟抽选」。试抽不会修改抽卡记录。',
     prompt:'请从我的游戏库模拟抽 3 款游戏，按商店标签说明各自怎么玩。只推荐，不要启动。',
+  },
+  {
+    title:'动态分组',icon:Folders,
+    detail:'全库授权时在「高级操作」勾选「提议动态分组」。例句还需「安装与磁盘」并已扫描安装情况。保持连接，回助手刷新状态，在十分钟内查看提案，确认后保存。',
+    prompt:'请按我的商店标签，提议一个已安装的合作游戏动态分组，叫「随时能开黑」。等我自己确认。',
+  },
+  {
+    title:'临时卡池',icon:Layers,
+    detail:'全库授权时在「高级操作」勾选「提议临时卡池」。保持连接，回助手刷新状态，在十分钟内查看名单与排除原因。点「立即抽卡」才会记入历史。',
+    prompt:'请从游戏库挑出最多 10 款适合今晚放松的游戏，提交临时卡池。不要启动游戏。',
   },
 ];
 

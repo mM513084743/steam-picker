@@ -1,3 +1,4 @@
+import { ProposalBox } from './proposals';
 import type { AssistantRight } from '../../shared/assistant';
 import type { Launch } from './launch';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -22,10 +23,12 @@ export class AssistantGrant {
   private revoked = false;
   private nextWindow = 0;
   private requests = 0;
+  private readonly proposals?:ProposalBox;
   private readonly launch?: Launch;
   constructor(data: LibraryData, rights:readonly AssistantRight[], private valid:()=>boolean,
     private record:(entry:ProtocolEntry)=>void,launch?:Launch) {
     this.session = new ReadOnlySession(data,this.scope,rights);
+    if (rights.includes('proposeGroup') || rights.includes('proposePool')) this.proposals=new ProposalBox(data,rights);
     if (rights.includes('launch')) this.launch = launch;
     this.server.maxConnections = 4;
     this.server.on('error',()=>this.close());
@@ -57,6 +60,10 @@ export class AssistantGrant {
   }
 
   get connected() { return !!this.authorized && !this.authorized.destroyed; }
+  get pending() {
+    return this.connected && !this.authorized?.readableEnded && this.live() ? this.proposals?.current : undefined;
+  }
+  discard() { this.proposals?.clear(); }
   get closed() { return this.revoked; }
   config(command:string,bridge:string) {
     if (!this.live() || !this.server.listening) throw Error('授权已失效');
@@ -73,7 +80,7 @@ export class AssistantGrant {
     this.clients.add(socket);
     socket.once('close',()=>{
       this.clients.delete(socket);
-      if (this.authorized===socket) this.authorized = undefined;
+      if (this.authorized===socket) {this.discard();this.authorized = undefined;}
     });
     socket.on('error',()=>socket.destroy());
     socket.setTimeout(5000,()=>socket.destroy());
@@ -81,7 +88,7 @@ export class AssistantGrant {
     const expected = createHmac('sha256',this.secret).update(challenge).digest();
     socket.write(challenge+'\n');
     const current = ()=>this.authorized===socket && !socket.destroyed && !socket.readableEnded && this.live();
-    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current);
+    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current,this.proposals);
     socket.once('close',()=>protocol.close());
     socket.once('end',()=>protocol.close());
     const send = (result:unknown)=>{
@@ -126,6 +133,7 @@ export class AssistantGrant {
   close() {
     if (this.revoked) return;
     this.revoked = true;
+    this.discard();
     this.session.revoke();
     this.secret.fill(0);
     this.authorized = undefined;

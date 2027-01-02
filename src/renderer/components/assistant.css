@@ -73,3 +73,9 @@
 @media(max-width:640px) {
   .assistant-examples, .assistant-picker { grid-template-columns:minmax(0,1fr); }
 }
+.assistant-advanced { margin-top:6px; }
+.assistant-advanced summary, .assistant-review summary { cursor:pointer; font-weight:600; }
+.assistant-pending { flex-basis:100%; justify-content:space-between; padding-top:8px; border-top:1px solid var(--line); }
+.assistant-review { display:grid; gap:12px; overflow-wrap:anywhere; color:var(--text); line-height:1.55; }
+.assistant-review ol { max-height:180px; overflow-y:auto; padding-left:3.5em; margin:6px 0; }
+.assistant-review .assistant-line { justify-content:flex-end; }

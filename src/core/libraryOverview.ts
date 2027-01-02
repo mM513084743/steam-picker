@@ -4,7 +4,7 @@ import { isGameLike, isInBasePool } from './picker';
 
 export type LibraryDraw = {
   profile: number; ids: number[]; immersive: boolean; label: string;
-  returnTo: 'library' | 'tools';
+  returnTo: 'library' | 'tools' | 'assistant';
 };
 type Metric = { key: string; label: string; count: number; hint?: string; value?: string };
 

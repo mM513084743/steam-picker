@@ -1,3 +1,5 @@
+import type { LibraryDraw } from '../../core/libraryOverview';
+import { AssistantReview } from './AssistantReview';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Bot, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import { assistantOptions, type AssistantAction, type AssistantStatus } from '../../shared/assistant';
@@ -11,12 +13,15 @@ import './assistant.css';
 const names:Record<string,string> = {
   inventory_summary:'库存摘要', search_games:'搜索游戏', filter_games:'筛选游戏', game_detail:'游戏详情',
   list_groups:'分组统计', library_insights:'库存洞察', disk_usage:'磁盘占用', simulate_draw:'模拟抽选',
+  propose_dynamic_group:'提议动态分组',propose_draw_pool:'提议临时卡池',
+  group_decision:'保存分组',pool_decision:'进入临时抽卡',
   request_game_launch:'请求启动游戏',
 };
 const results = {ok:'成功',denied:'已拒绝',invalid:'参数无效',missing:'未找到',cancelled:'已取消',failed:'未发送'};
 const stamp = (at:number)=>new Date(at).toLocaleString('zh-CN');
 
-export function AssistantPage({library,onImport}:{library:LibraryResponse|null;onImport:()=>void}) {
+type Draw = (draw:LibraryDraw)=>void;
+export function AssistantPage({library,onImport,onDraw}:{library:LibraryResponse|null;onImport:()=>void;onDraw:Draw}) {
   const [help,setHelp] = useState(false);
   return <div className="page-scroll assistant-page" data-testid="assistant-page">
     <header className="page-head">
@@ -25,7 +30,7 @@ export function AssistantPage({library,onImport}:{library:LibraryResponse|null;o
         <BookOpen size={15} aria-hidden/>使用教程
       </button>
     </header>
-    {library ? <AssistantPanel library={library}/> : <div className="empty-state">
+    {library ? <AssistantPanel library={library} onDraw={onDraw}/> : <div className="empty-state">
       <Bot size={40} className="text-blue" aria-hidden/>
       <h2>先添加游戏库</h2>
       <p className="muted">导入后，可以让支持 MCP 的 AI 客户端查游戏、帮你选游戏，或请求启动游戏。</p>
@@ -35,9 +40,8 @@ export function AssistantPage({library,onImport}:{library:LibraryResponse|null;o
   </div>;
 }
 
-// Credentials stay in the main process. Neither React state nor the call log
-// receives local paths, secrets, configuration, tool arguments or results.
-function AssistantPanel({library}:{library:LibraryResponse}) {
+// Only an explicit review requests the local preview. Logs never carry proposal contents.
+function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) {
   const profile = library.profile.id;
   const [data,setData] = useState<AssistantStatus>({clients:[],log:[]});
   const [draft,setDraft] = useState(0);
@@ -55,6 +59,10 @@ function AssistantPanel({library}:{library:LibraryResponse}) {
     try {
       const result = await getApi().assistant(profile,cmd);
       if (n!==seq.current) return;
+      if (result.drawIds?.length) {
+        onDraw({profile,ids:result.drawIds,immersive:false,returnTo:'assistant',label:'AI 临时卡池'});
+        return;
+      }
       setData(result);
       if (cmd.op==='disable' || (cmd.op==='grant' && result.clients.some(c=>c.label===cmd.label.trim())))
         setDraft(v=>v+1);
@@ -113,7 +121,15 @@ function AssistantPanel({library}:{library:LibraryResponse}) {
             <button className="btn btn-danger-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'revoke',id:client.id})}>
               撤销授权
             </button>
+            {client.pending && <div className="assistant-line assistant-pending">
+              <strong>待确认 · {client.pending.kind==='group'?'动态分组':'临时卡池'}</strong>
+              <button className="btn btn-secondary btn-sm" disabled={busy}
+                onClick={()=>void run({op:'review',id:client.id,ticket:client.pending!.ticket})}>查看提案</button>
+            </div>}
           </div>)}
+          {data.review && <AssistantReview key={data.review.ticket} review={data.review} library={library}
+            busy={busy} message={error || data.message} onClose={()=>{if (!busy) setData({...data,review:undefined});}}
+            decide={op=>void run({op,id:data.review!.id,ticket:data.review!.ticket})} />}
           {error ? <p className="text-red" role="alert">{error}</p> : data.message && <p role="status">{data.message}</p>}
           <div className="assistant-line">
             <span className="assistant-muted">换档、重新建库或退出后，授权自动失效。</span>

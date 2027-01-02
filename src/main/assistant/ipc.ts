@@ -7,7 +7,8 @@ import type { ToolSession } from '../toolSession';
 import { IPC } from '../../shared/channels';
 import type { AssistantAction, AssistantClient, AssistantLog, AssistantStatus } from '../../shared/assistant';
 import type { AppContext } from '../context';
-import { readProfileGroups } from '../groups';
+import { reviewProposal } from './review';
+import { groupCommand, readProfileGroups } from '../groups';
 import { pickerCommand } from '../pickerStore';
 import { LaunchGate } from './launch';
 import { assistantOptions, type AssistantRight } from '../../shared/assistant';
@@ -35,6 +36,10 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
   const launches = new LaunchGate(db,tools);
   const clients = new Map<string,Client>();
   const calls:AssistantLog[] = [];
+  function record(entry:AssistantLog) {
+    calls.push(entry);
+    if (calls.length>100) calls.shift();
+  }
   let busy = false;
   let generation = 0;
   const disable = () => {
@@ -47,7 +52,10 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
     const list:AssistantClient[] = [];
     for (const [id,{grant,...view}] of clients) {
       if (grant.closed) clients.delete(id);
-      else list.push({...view,connected:grant.connected});
+      else {
+        const pending = grant.pending?.ref;
+        list.push({...view,connected:grant.connected,...(pending ? {pending} : {})});
+      }
     }
     return {clients:list,log:[...calls].reverse()};
   };
@@ -74,6 +82,37 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
     if (busy) throw Error('正在处理助手授权，请稍候');
     busy = true;
     try {
+      if (cmd.op==='review' || cmd.op==='dismiss' || cmd.op==='accept') {
+        const client = clients.get(cmd.id);
+        const pending = client?.grant.pending;
+        if (!client || !pending || pending.ref.ticket!==cmd.ticket)
+          return {...status(),message:'提案已失效，请保持连接并重新提交。'};
+        const {ref,draft} = pending;
+        const finish = (cancel:boolean)=>{
+          client.grant.discard();
+          record({label:client.label,tool:ref.kind==='group'?'group_decision':'pool_decision',
+            status:cancel?'cancelled':'ok',at:Date.now()});
+        };
+        if (cmd.op==='dismiss') {
+          finish(true);
+          return {...status(),message:'已放弃提案。'};
+        }
+        const result = reviewProposal(db,profile,draft);
+        if (!valid() || client.grant.pending!==pending) throw Error(stale);
+        const signature = JSON.stringify(result);
+        if (cmd.op==='review' || !pending.reviewed || pending.reviewed!==signature || result.blocked) {
+          pending.reviewed = signature;
+          return {...status(),review:{...ref,...result,id:client.id,label:client.label},
+            message:cmd.op==='accept'?'请重新核对当前名单和条件。':undefined};
+        }
+        if ('group' in draft) {
+          groupCommand(db,profile,{op:'save',group:draft.group});
+          finish(false);
+          return {...status(),message:'已新建「'+draft.group.name+'」。可在「分组」中修改或删除。'};
+        }
+        finish(false);
+        return {...status(),drawIds:result.ids};
+      }
       if (cmd.op==='copy') {
         const client = clients.get(cmd.id);
         if (!client) throw Error('这份授权已失效');
@@ -128,8 +167,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         groups:rights.includes('groups') ? readProfileGroups(db,profile).groups : [],
         pick:rights.includes('draw') ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
       },rights,valid,entry=>{
-        calls.push({...entry,label});
-        if (calls.length>100) calls.shift();
+        record({...entry,label});
       },allowed.size ? launches.forClient({win,label,profile,allowed}) : undefined);
       await grant.start();
       if (!valid()) {grant.close();throw Error(stale);}

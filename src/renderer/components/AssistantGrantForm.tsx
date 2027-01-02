@@ -36,6 +36,8 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     setPicked(undefined);
     setQuery('');
   };
+  const advanced = assistantOptions.filter(o=>o.id.startsWith('propose'));
+  const selected = advanced.filter(o=>rights.includes(o.id)).length;
   return <section className="assistant-card assistant-form">
     <div className="assistant-line">
       <h2>连接 AI 客户端</h2>
@@ -73,7 +75,7 @@ export function AssistantGrantForm({library,busy,onGrant}:{
     </div>
     <fieldset className="assistant-permissions">
       <legend>额外权限 <span className="assistant-muted">按需勾选</span></legend>
-      {assistantOptions.map(o=>{
+      {assistantOptions.filter(o=>!o.id.startsWith('propose')).map(o=>{
         const restricted = !whole && o.libraryOnly;
         const unavailable = o.id==='launch' && !canLaunch;
         return <label key={o.id} className={o.id==='launch' ? 'assistant-launch' : undefined}>
@@ -87,6 +89,16 @@ export function AssistantGrantForm({library,busy,onGrant}:{
             unavailable && (!!target || !library.install?.ok) ? '请先扫描安装情况，选择已完整安装的游戏' : o.detail}</span>
         </label>;
       })}
+      {whole && <details className="assistant-advanced">
+        <summary>高级操作 · 需本机确认{selected>0 && ' · 已选 '+selected+' 项'}</summary>
+        {advanced.map(o=><label key={o.id}>
+          <input type="checkbox" aria-label={o.label} disabled={busy} checked={rights.includes(o.id)}
+            aria-describedby={'assistant-option-'+o.id}
+            onChange={e=>setRights(e.target.checked ? [...rights,o.id] : rights.filter(r=>r!==o.id))} />
+          <span>{o.label}</span>
+          <span className="assistant-muted" id={'assistant-option-'+o.id}>{o.detail}</span>
+        </label>)}
+      </details>}
     </fieldset>
     <div className="assistant-line assistant-apply">
       <button className="btn btn-primary" data-testid="assistant-grant" disabled={busy || !allowed}

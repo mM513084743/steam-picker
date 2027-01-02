@@ -1,3 +1,4 @@
+import type { ProposalBox } from './proposals';
 import type { Launch, LaunchResult } from './launch';
 import type { AssistantLog } from '../../shared/assistant';
 import type { ReadOnlySession, Scope } from '../../core/readOnly';
@@ -23,7 +24,7 @@ export class ToolProtocol {
   private state:'connect'|'pending'|'ready' = 'connect';
   private pending?:{id:unknown; controller:AbortController};
   constructor(private session:ReadOnlySession,private scope:Scope,private record:(entry:ProtocolEntry)=>void,
-    private launch?:Launch,private live:()=>boolean=()=>true) {}
+    private launch?:Launch,private live:()=>boolean=()=>true,private proposals?:ProposalBox) {}
 
   close() {
     this.pending?.controller.abort();
@@ -90,11 +91,20 @@ export class ToolProtocol {
     if (method==='tools/list') {
       if (!only(params,['_meta'])) return invalid();
       const tools = this.session.list(this.scope);
-      return ok({tools:this.launch && tools.length && this.live() ? [...tools,launchTool] : tools});
+      if (!tools.length || !this.live()) return ok({tools:[]});
+      return ok({tools:[...tools,...(this.launch ? [launchTool] : []),...this.proposals?.list() ?? []]});
     }
     if (method!=='tools/call') return bad(id,-32601,'不支持此方法');
     if (!only(params,['name','arguments','_meta']) || typeof params.name !== 'string') return invalid();
     if (params.name===launchTool.name) return this.requestLaunch(id,params.arguments);
+    if (params.name==='propose_dynamic_group' || params.name==='propose_draw_pool') {
+      const status = this.live() && this.session.list(this.scope).length && this.proposals
+        ? this.proposals.submit(params.name,params.arguments) : 'denied';
+      this.record({tool:params.name,status,at:Date.now()});
+      const message = status==='ok' ? '仅已提交，请用户在十分钟内回 AI 助手刷新状态并查看提案。保持连接，不要重试。' :
+        status==='invalid' ? '请核对参数与授权快照。' : '未获许可或已有待处理的提案，请勿重试。';
+      return ok({content:[{type:'text',text:JSON.stringify({status,message})}],...(status==='ok'?{}:{isError:true})});
+    }
     try {
       const result = this.session.call(this.scope,params.name,params.arguments === undefined ? {} : params.arguments);
       const entry = this.session.lastCall();

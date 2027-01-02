@@ -252,7 +252,7 @@ export default function FullWorkspace({
             onOpenGame={id => showView({id})} />
         )}
 
-        {(page === 'library' || page === 'tools' || !!scoped || (page === 'groups' && !hasData)) &&
+        {(page === 'library' || page === 'tools' || (!!scoped && scoped.returnTo!=='assistant') || (page === 'groups' && !hasData)) &&
           (hasData ? (
             <LibraryPage key={library!.profile.id}
               tools={page === 'tools' || scoped?.returnTo === 'tools' ? tools : undefined}
@@ -290,6 +290,7 @@ export default function FullWorkspace({
           ))}
 
         {page === 'assistant' && <AssistantPage key={profileId} library={hasData ? library : null}
+          onDraw={session=>{setOrigin(undefined);setDraw(session);setPage('picker')}}
           onImport={()=>navigate('picker')} />}
 
         {page === 'names' &&
