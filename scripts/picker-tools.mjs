@@ -169,7 +169,7 @@ export async function checkRevealedSave(profile, file, packaged) {
 
 // A separate synthetic profile leaves the all-zero library used by the other
 // workflows intact. Intercept the entire request including the native prompt.
-export async function checkValueHours({app,w,snapshot,libraryLayout}) {
+export async function checkValueHours({app,w,snapshot,libraryLayout,packaged}) {
   const original = await w.evaluate(async()=> (await window.steamPicker.getBootstrap()).activeProfileId);
   const fixture = JSON.parse(snapshot('76561197960265733'));
   fixture.apps = fixture.apps.slice(0,5);
@@ -218,6 +218,18 @@ export async function checkValueHours({app,w,snapshot,libraryLayout}) {
     await go();
     const before = await times();
     assert.match(await edit.innerText(),/仅 0 分钟/);
+    if (packaged) {
+      await edit.click();
+      await field.fill('2.5');
+      await dialog.getByRole('status').filter({hasText:'0 至 149 分钟 · 计入 2 款自有游戏'}).waitFor();
+      await confirm.click();
+      await go();
+      assert.match(await edit.innerText(),/低于 2\.5 小时/);
+      assert.deepEqual(await times(),before);
+      assert.deepEqual(await reads(),[]);
+      console.log('PASS packaged offline threshold, persistence and no requests');
+      return;
+    }
     await w.getByLabel('查询哪些游戏').selectOption('untouched');
     await panel.getByRole('button',{name:'查看发送清单'}).click();
     const ids = panel.locator('.tool-identifiers');

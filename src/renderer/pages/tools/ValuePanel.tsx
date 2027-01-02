@@ -17,8 +17,8 @@ export function ValueNotice() {
   return <div className="tool-notice">仅估算自有游戏，不代表实际花费或账号售价。
     <HelpTip label="估值依据" title="价格与覆盖范围">
       只计自己拥有的游戏，家庭共享不计入。默认仅 0 分钟算没玩过，可在本页调整时长上限。时长未知不算没玩过。
-      Steam 商店只提供单款现价。IsThereAnyDeal 的「仅 Steam」只看所选区的 Steam 报价和历史记录。
-      「跨店」取收录商店中无需优惠码的最低现价和地区历史低价，两者可能来自不同商店。
+      {getApi().onlinePrices && <>Steam 商店只提供单款现价。IsThereAnyDeal 的「仅 Steam」只看所选区的 Steam 报价和历史记录。
+      「跨店」取收录商店中无需优惠码的最低现价和地区历史低价，两者可能来自不同商店。</>}
       现价最多保留 24 小时，历史低价最多 30 天。缺价或过期的项目不计入合计。
       每个地区只在本次会话保留一份，切换档案或重开应用会清除。
     </HelpTip>
@@ -31,7 +31,9 @@ export function ValuePanel({profile,games,onOpen,options,setOptions}:{
   profile:number;games:GameView[];onOpen:(id:number)=>void;
   options: PriceOptions; setOptions: (options: PriceOptions) => void;
 }) {
-  const {region,mode,scope,belowHours} = options;
+  const {region,scope,belowHours} = options;
+  const online = getApi().onlinePrices;
+  const mode = online ? options.mode : 'file';
   const needsKey = mode==='itad' || mode==='itad-steam';
   const [confirmClear,setConfirmClear] = useState(false);
   const regionSelect = useRef<HTMLSelectElement>(null);
@@ -137,9 +139,9 @@ export function ValuePanel({profile,games,onOpen,options,setOptions}:{
         </select>
         <select aria-label="报价来源" className="select" value={mode} disabled={busy}
           onChange={e=>{setOptions({...options,mode:e.target.value as PriceSource});setError('');setShowIds(false);}}>
-          <option value="steam">Steam 商店 · 现价</option>
+          {online && <><option value="steam">Steam 商店 · 现价</option>
           <option value="itad-steam">IsThereAnyDeal · 仅 Steam 现价与史低</option>
-          <option value="itad">IsThereAnyDeal · 跨店现价与史低</option>
+          <option value="itad">IsThereAnyDeal · 跨店现价与史低</option></>}
           <option value="file">本地报价文件</option>
         </select>
         {mode !== 'file' && <select className="select" aria-label="查询哪些游戏" value={scope} disabled={busy}

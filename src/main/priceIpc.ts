@@ -1,4 +1,4 @@
-import { dialog, ipcMain } from 'electron';
+import { app, dialog, ipcMain } from 'electron';
 import { IPC, EVENTS } from '../shared/channels';
 import type { PriceAction, PriceReport, PriceSource, PriceScope } from '../shared/value';
 import { estimate, owned, regions, unplayedForValue, validValueHours, valueHoursLabel, type Feed, type Region } from '../core/value';
@@ -55,6 +55,7 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
       const saved = cache.get(region);
       return saved ? summary(saved) : null;
     }
+    if (cmd.op === 'query' && app.isPackaged) throw Error('此版本仅支持本地报价文件');
     if (pending) throw Error('已有查询在进行，请稍候');
     if (cmd.op === 'clear') { cache.delete(region); return null; }
     const ac = new AbortController();

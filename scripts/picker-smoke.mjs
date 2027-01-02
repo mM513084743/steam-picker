@@ -1421,7 +1421,7 @@ async function checkOverview() {
   await test('nav-library').click();
   await test('library-tab-overview').click();
   const {checkValueHours} = await import('./picker-tools.mjs');
-  await checkValueHours({app,w,snapshot,libraryLayout});
+  await checkValueHours({app,w,snapshot,libraryLayout,packaged});
   console.log('PASS library overview, exploration and cloud checks');
 }
 
@@ -1707,11 +1707,24 @@ async function checkPrices() {
   try {
     await test('tools-value').click();
     const panel = test('price-tool');
+    if (packaged) {
+      await panel.getByRole('button',{name:'导入报价'}).waitFor();
+      assert.equal(await w.getByLabel('报价来源').locator('option').count(),1);
+      assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
+      for (const source of ['steam','itad','itad-steam']) {
+        await assert.rejects(w.evaluate(async source=>{
+          const api=window.steamPicker;
+          return api.prices((await api.getBootstrap()).activeProfileId,
+            {op:'query',region:'CN',scope:'owned',ids:[413150],source});
+        },source),/仅支持本地报价文件/);
+      }
+    } else {
     await panel.getByRole('button',{name:'查看发送清单'}).waitFor();
     if (env.PICKER_OVERVIEW_ONLY) await shot('value-start');
     await panel.getByRole('button',{name:'查看发送清单'}).click();
     await panel.locator('.tool-identifiers').filter({hasText:/383870/}).waitFor();
     await w.getByLabel('报价来源').selectOption('file');
+    }
     await panel.getByRole('button',{name:'导入报价'}).click();
     await test('price-report').filter({hasText:/本地文件.*隔离测试.*CNY/}).waitFor();
     assert.match(await panel.locator('.tool-number').first().innerText(),/10\.99/);
@@ -1735,6 +1748,14 @@ async function checkPrices() {
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     await w.getByLabel('报价地区').selectOption('CN');
     await test('price-report').waitFor();
+    if (packaged) {
+      const profile=await resetActiveProfile();
+      await test('price-report').waitFor({state:'detached'});
+      assert.equal(await w.evaluate(id=>window.steamPicker.prices(id,{op:'read',region:'DE'}),profile),null);
+      assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+      console.log('PASS packaged offline prices, IPC denial, import and reset');
+      return;
+    }
     await w.getByLabel('报价来源').selectOption('itad');
     await w.getByLabel('查询哪些游戏').selectOption('untouched');
     const credential = w.getByLabel('IsThereAnyDeal 密钥');
