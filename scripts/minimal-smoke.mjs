@@ -1,7 +1,7 @@
 /** Offline Electron checks. No real profiles, Steam launches or external HTTP. */
 import { _electron } from 'playwright-core';
 import { desktopTarget, verifyDesktopTarget } from './picker-target.mjs';
-import { graphicsArgs, checkGraphics } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, captureHiddenWindow } from './picker-graphics.mjs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -49,9 +49,9 @@ const shoot = async name => {
   if (!output) return;
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(220);
-  const data = await app.evaluate(async ({ BrowserWindow }) =>
-    (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString('base64'));
-  writeFileSync(path.join(output, name + '.png'), Buffer.from(data, 'base64'));
+  const { png, repainted } = await app.evaluate(captureHiddenWindow);
+  if (repainted) console.log('Captured fresh offscreen paint after UnknownVizError:', name);
+  writeFileSync(path.join(output, name + '.png'), Buffer.from(png, 'base64'));
 };
 async function start() {
   app = await _electron.launch({
