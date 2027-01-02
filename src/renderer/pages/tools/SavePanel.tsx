@@ -61,9 +61,31 @@ export function SavePanel({ profile, games, onOpen }: {
   const version = versions?.items.find(v => v.id === preview?.version);
   const rollback = version?.kind === 'rollback';
   const step = useRef<HTMLHeadingElement>(null);
+  const historyTrigger = useRef<HTMLButtonElement | null>(null);
+  const revealTrigger = useRef<HTMLButtonElement | null>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const stepId = preview?.version ?? versions?.appid;
   useLayoutEffect(() => {
-    if (preview || versions) step.current?.focus();
-  },[versions,preview]);
+    if (stepId !== undefined) step.current?.focus();
+  },[stepId]);
+  useLayoutEffect(() => {
+    const button = revealTrigger.current;
+    if (!button || busy) return;
+    revealTrigger.current = null;
+    // Re-enabling the clicked control does not restore native focus.
+    if (document.activeElement === document.body)
+      (button.isConnected ? button : step.current)?.focus();
+  },[busy,versions]);
+  const showHistory = (button: HTMLButtonElement, id: number) => {
+    historyTrigger.current = button;
+    void run({op:'versions',appid:id});
+  };
+  const closeHistory = () => {
+    clearPreview();
+    const button = historyTrigger.current;
+    (button?.isConnected ? button : search.current)?.focus();
+    historyTrigger.current = null;
+  };
   const label = (id: number) => all.get(id)?.name || 'AppID ' + id;
   const byId = (id: number) => rows.find(row => row.appid === id);
   const display = (row: SaveRow) => row.folders.map((name,i) => (i+1) + ' · ' + name).join(' / ');
@@ -117,7 +139,7 @@ export function SavePanel({ profile, games, onOpen }: {
       <h2>{paused ? '选择游戏，查看备份' : '选择游戏'}</h2>
       <div className="tool-line">
         <label className="tool-search"><Search size={15} aria-hidden="true" />
-          <input className="input" aria-label="搜索存档游戏" placeholder="游戏名或 AppID" value={query}
+          <input ref={search} className="input" aria-label="搜索存档游戏" placeholder="游戏名或 AppID" value={query}
             disabled={busy} onChange={e => { setQuery(e.target.value);setChosen(0);clearPreview(); }} /></label>
         <select className="select tool-grow" value={appid} disabled={busy || !found.length} aria-label="选择存档游戏"
           onChange={e => {setChosen(Number(e.target.value));clearPreview();}}>
@@ -125,7 +147,7 @@ export function SavePanel({ profile, games, onOpen }: {
           {found.map(g => <option key={g.appid} value={g.appid}>{g.name} · {g.appid}</option>)}
         </select>
         <button className={paused && !versions ? 'lo-btn lo-btn-primary' : 'lo-btn'} disabled={!appid || busy}
-          onClick={() => void run({op:'versions',appid})}>
+          onClick={e => showHistory(e.currentTarget,appid)}>
           <History size={15} aria-hidden="true" />备份记录
         </button>
       </div>
@@ -148,7 +170,7 @@ export function SavePanel({ profile, games, onOpen }: {
     {versions && !preview && <section className="tool-card" data-testid="save-versions">
       <div className="tool-line">
         <h2 className="tool-grow" tabIndex={-1} ref={step}>备份记录 · {label(versions.appid)}</h2>
-        <button className="lo-btn lo-btn-outline" disabled={busy} onClick={()=>clearPreview()}>收起记录</button>
+        <button className="lo-btn lo-btn-outline" disabled={busy} onClick={closeHistory}>收起记录</button>
       </div>
       {!versions.items.length && <p>还没有这款游戏的本机备份。</p>}
       {!paused && versions.items.length > 0 && !byId(versions.appid) && <p>要恢复，请先选择备份时使用的全部存档目录。</p>}
@@ -156,7 +178,10 @@ export function SavePanel({ profile, games, onOpen }: {
         <strong>{item.pending ? '上次恢复中断 · 待回滚' : item.kind === 'save' ? '手动备份' : '恢复前备份'}</strong>
         <span className="tool-grow">{new Date(item.savedAt).toLocaleString('zh-CN')}</span>
         <button className="lo-btn" disabled={busy}
-          onClick={() => void run({op:'reveal',appid:versions.appid,version:item.id})}>显示文件</button>
+          onClick={e => {
+            revealTrigger.current = e.currentTarget;
+            void run({op:'reveal',appid:versions.appid,version:item.id});
+          }}>显示文件</button>
         <button className="lo-btn" disabled={paused || busy || !byId(versions.appid)}
           onClick={() => void run({op:'preview',appid:versions.appid,version:item.id})}>
           {item.kind === 'save' ? '预览恢复' : '预览回滚'}
@@ -200,7 +225,7 @@ export function SavePanel({ profile, games, onOpen }: {
           <span className="tool-grow tool-secondary">{display(row)}</span>
           <strong>{statusText[row.status]} {row.bytes != null && row.count ? size(row.bytes) : ''}</strong>
           <button className="lo-btn" disabled={busy} aria-label={label(row.appid)+'的备份记录'}
-            onClick={()=>void run({op:'versions',appid:row.appid})}>备份记录</button>
+            onClick={e=>showHistory(e.currentTarget,row.appid)}>备份记录</button>
           <button className="lo-btn lo-btn-outline" disabled={busy} aria-label={'解除授权 · '+label(row.appid)}
             title="仅解除本次目录授权，不删除文件" onClick={()=>void run({op:'forget',appid:row.appid})}>解除授权</button>
         </div>

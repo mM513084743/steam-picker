@@ -33,9 +33,10 @@ export default function LibraryTools({ library, onOpen, onDraw, pick, now, drawE
       {active === 'saves' ? <SaveNotice /> : active === 'value' ? <ValueNotice /> : <PartyNotice />}
     </div>
     <div className="tool-body" key={active}>
-      {active === 'party' && <PartyPanel tools={tools} key={library.profile.id} profile={library.profile.id} games={games}
+      {active === 'party' && <PartyPanel tools={tools} key={tools.squadRevision} profile={library.profile.id} games={games}
         scanned={!!library.install?.ok} pick={pick} now={now} drawError={drawError} onOpen={onOpen} onDraw={onDraw} />}
-      {active === 'value' && <ValuePanel region={tools.region} setRegion={tools.setRegion} profile={library.profile.id} games={games} onOpen={onOpen} />}
+      {active === 'value' && <ValuePanel options={tools.priceOptions} setOptions={tools.setPriceOptions}
+        profile={library.profile.id} games={games} onOpen={onOpen} />}
       {active === 'saves' && <SavePanel profile={library.profile.id} games={games} onOpen={onOpen} />}
     </div>
   </div>;

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, FileUp, RefreshCw } from 'lucide-react';
 import { timeBucket } from '../../../core/libraryOverview';
 import { owned, regions, type Region } from '../../../core/value';
-import type { PriceAction, PriceProgress, PriceReport, PriceScope } from '../../../shared/value';
+import type { PriceOptions } from './useToolNavigation';
+import type { PriceAction, PriceProgress, PriceReport, PriceScope, PriceSource } from '../../../shared/value';
 import type { GameView } from '../../../shared/types';
 import { cleanError, getApi } from '../../api';
 import { ToolConfirmation } from './ToolConfirmation';
@@ -10,7 +11,6 @@ import { HelpTip } from '../../components/HelpTip';
 
 const labels = {CN:'中国大陆',HK:'中国香港',US:'美国',DE:'德国'};
 const pageSize = 25;
-type Mode = 'steam' | 'itad' | 'file';
 type Filter = 'all' | 'untouched' | 'missing' | 'free';
 
 export function ValueNotice() {
@@ -26,13 +26,14 @@ export function ValueNotice() {
 
 // Always put scope, coverage and source beside the totals. A missing amount
 // displays as a dash. File import and network access are separate actions.
-export function ValuePanel({profile,games,onOpen,region,setRegion}:{
+export function ValuePanel({profile,games,onOpen,options,setOptions}:{
   profile:number;games:GameView[];onOpen:(id:number)=>void;
-  region: Region; setRegion: (region: Region) => void;
+  options: PriceOptions; setOptions: (options: PriceOptions) => void;
 }) {
+  const {region,mode,scope} = options;
   const [confirmClear,setConfirmClear] = useState(false);
-  const [mode,setMode] = useState<Mode>('steam');
-  const [scope,setScope] = useState<PriceScope>('owned');
+  const regionSelect = useRef<HTMLSelectElement>(null);
+  const refocus = useRef(false);
   const [filter,setFilter] = useState<Filter>('all');
   const [page,setPage] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -40,6 +41,17 @@ export function ValuePanel({profile,games,onOpen,region,setRegion}:{
   const [progress,setProgress] = useState<PriceProgress>();
   const [report,setReport] = useState<PriceReport|null>(null);
   const [showIds,setShowIds] = useState(false);
+  useLayoutEffect(() => {
+    // A timed refresh can also remove the report while its dialog is open.
+    if (confirmClear && !report) {
+      setConfirmClear(false);
+      refocus.current = true;
+    }
+    if (refocus.current && !busy && !confirmClear) {
+      regionSelect.current?.focus();
+      refocus.current = false;
+    }
+  },[busy,confirmClear,report]);
   const key = useRef<HTMLInputElement>(null);
   const request = useRef(0);
   const querying = useRef(false);
@@ -111,18 +123,18 @@ export function ValuePanel({profile,games,onOpen,region,setRegion}:{
   return <div className="tool-stack" data-testid="price-tool">
     <section className="tool-card">
       <div className="tool-line price-controls">
-        <select aria-label="报价地区" className="select" value={region} disabled={busy}
-          onChange={e=>{setRegion(e.target.value as Region);setReport(null);setShowIds(false);setConfirmClear(false);}}>
+        <select ref={regionSelect} aria-label="报价地区" className="select" value={region} disabled={busy}
+          onChange={e=>{setOptions({...options,region:e.target.value as Region});setReport(null);setShowIds(false);setConfirmClear(false);}}>
           {(Object.keys(regions) as Region[]).map(r=><option key={r} value={r}>{labels[r]} · {regions[r]}</option>)}
         </select>
         <select aria-label="报价来源" className="select" value={mode} disabled={busy}
-          onChange={e=>{setMode(e.target.value as Mode);setError('');setShowIds(false);}}>
+          onChange={e=>{setOptions({...options,mode:e.target.value as PriceSource});setError('');setShowIds(false);}}>
           <option value="steam">Steam 商店 · 现价</option>
           <option value="itad">IsThereAnyDeal · 含历史低价</option>
           <option value="file">本地报价文件</option>
         </select>
         {mode !== 'file' && <select className="select" aria-label="查询哪些游戏" value={scope} disabled={busy}
-          onChange={e=>{setScope(e.target.value as PriceScope);setShowIds(false);}}>
+          onChange={e=>{setOptions({...options,scope:e.target.value as PriceScope});setShowIds(false);}}>
           <option value="owned">全部自有游戏</option><option value="untouched">仅没玩过的自有游戏</option>
         </select>}
         <button className="lo-btn lo-btn-primary" disabled={busy || (mode !== 'file' && !picks.length)} onClick={lookup}>
@@ -168,6 +180,7 @@ export function ValuePanel({profile,games,onOpen,region,setRegion}:{
         <button className="lo-btn lo-btn-outline tool-remove" disabled={busy} onClick={()=>setConfirmClear(true)}>清除本区报价</button>
         {confirmClear && <ToolConfirmation title={'清除' + labels[region] + '的报价？'} confirm="确认清除"
           busy={busy} onClose={()=>setConfirmClear(false)} onConfirm={()=>{
+            refocus.current = true;
             setConfirmClear(false);
             void act({op:'clear',region});
           }}>
