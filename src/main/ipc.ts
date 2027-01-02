@@ -664,7 +664,7 @@ export function registerIpc(ctx: AppContext): void {
       steamid: targetSteamId,
       allowDirectBuild,
       authorization,
-      sleep,
+      networkIssue: () => ctx.settings.networkIssue,
     });
     if (summary.ok && providedKey && summary.profileId && summary.profileId === ctx.db.getActiveProfile()?.id
         && !authorization.aborted) {
@@ -858,7 +858,7 @@ export function registerIpc(ctx: AppContext): void {
           steamid: fallbackSteamId,
           allowDirectBuild: true,
           authorization,
-          sleep,
+          networkIssue: () => ctx.settings.networkIssue,
         });
         if (owned.cancelled) return stop(owned.error ?? '已取消同步。');
         if (owned.ok) {

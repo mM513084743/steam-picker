@@ -813,16 +813,49 @@ it.each([true,false])('新密钥未能加密保存时，按是否已有密钥 %s
   expect(settings.getSettings().apiKeyState).toBe('none');
 });
 
-it('S2 · 网络重试等待期间撤销临时授权，不再发送携带旧密钥的请求', async () => {
+it('本机代理暂停时手动同步和一键回退保留固定指引，既不发密钥也不回显原始错误',async()=>{
+  settings.useApiKeyThisSession(apiKey,profileId);
+  await expect(settings.configureProxy(async()=>{throw Error('private '+apiKey);},'direct','',true))
+    .rejects.toThrow(/暂停/);
+  const direct = await call(IPC.syncOwned,{steamid:ME,expectedProfileId:profileId});
+  expect(direct).toMatchObject({ok:false,error:settings.networkIssue});
+  expect(direct.error).toContain('请重新设置代理');
+  mock.script.mockResolvedValue({ok:false,code:'network'});
+  ctx.tagSyncRunning = true;
+  const fallback = await call(IPC.oneClickSync);
+  expect(fallback.librarySource).toBe('existing');
+  expect(fallback.warnings).toContain(settings.networkIssue);
+  expect(fetchImpl).not.toHaveBeenCalled();
+  for (const value of ['private',apiKey]) expect(JSON.stringify([direct,fallback])).not.toContain(value);
+});
+
+it('Steam 网络错误即使带有完整请求，也不会把密钥、账号或地址传给页面和本机同步记录',async()=>{
+  fetchImpl.mockImplementation(async url=>{throw Error('private fixture '+url);});
+  const result = await call(IPC.syncOwned,{steamid:ME,apiKey,expectedProfileId:profileId});
+  expect(result).toMatchObject({ok:false,error:'无法连接 Steam Web API，请检查网络或代理后重试。'});
+  const records = db.raw().prepare("SELECT summary_json FROM sync_log WHERE profile_id=? AND kind='owned_api'")
+    .pluck().all(profileId);
+  expect(records).toHaveLength(1);
+  expect(JSON.parse(String(records[0]))).toEqual({error:result.error});
+  for (const value of [apiKey,ME,'https://','private fixture']) {
+    expect(JSON.stringify([result,records])).not.toContain(value);
+  }
+});
+
+it.each(['clear','resync'])('S2 · 重试退避中 %s 立即返回取消，不等待一秒或发送旧密钥', async action => {
   vi.useFakeTimers();
   settings.useApiKeyThisSession(apiKey, profileId);
   fetchImpl.mockResolvedValueOnce(new Response(null, {status:503}));
-  const task = call(IPC.syncOwned, {steamid:ME, createProfile:true, expectedProfileId:profileId});
+  const result = vi.fn();
+  const task = call(IPC.syncOwned, {steamid:ME, createProfile:true, expectedProfileId:profileId}).then(result);
   await vi.advanceTimersByTimeAsync(0);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
-  await call(IPC.clearApiKey);
-  await vi.advanceTimersByTimeAsync(1100);
-  expect(await task).toMatchObject({ok:false, cancelled:true});
+  expect(result).not.toHaveBeenCalled();
+  if (action==='clear') await call(IPC.clearApiKey);
+  else db.importSnapshot(snapshot(ME,100,101),{source:'test'});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(result).toHaveBeenCalledWith(expect.objectContaining({ok:false,cancelled:true}));
+  await task;
   expect(fetchImpl).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
 });
