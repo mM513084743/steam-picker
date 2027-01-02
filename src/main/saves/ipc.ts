@@ -9,7 +9,6 @@ import { steamState } from './running';
 
 export function registerSaveIpc(ctx: AppContext, tools: ToolSession) {
   let controller: SaveController | undefined;
-  let busy = false;
   tools.onReset(() => { controller = undefined; });
   ipcMain.handle(IPC.saves, async (event, profile: unknown, cmd: unknown) => {
     const {win,current} = tools.enter(event,'只允许从主窗口管理存档');
@@ -18,7 +17,6 @@ export function registerSaveIpc(ctx: AppContext, tools: ToolSession) {
     if (process.platform==='linux' && (!cmd || typeof cmd!=='object' || !('op' in cmd) ||
         !['list','versions','reveal','cancel'].some(op=>cmd.op===op)))
       throw Error('Linux 桌面暂不支持存档备份和恢复');
-    if (busy) throw Error('正在处理存档，请稍候');
     if (!controller) {
       const home = app.getPath('home');
       controller = new SaveController({
@@ -49,8 +47,7 @@ export function registerSaveIpc(ctx: AppContext, tools: ToolSession) {
         reveal:file => shell.showItemInFolder(file),
       });
     }
-    busy = true;
-    try { return await controller.run(profile,cmd); }
-    finally { busy = false; }
+    const active = controller;
+    return tools.withGameLock(()=>active.run(profile,cmd));
   });
 }

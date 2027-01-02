@@ -1,9 +1,11 @@
+import type { AssistantRight } from '../../shared/assistant';
+import type { Launch } from './launch';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import net, { type Socket } from 'node:net';
 import path from 'node:path';
-import { ReadOnlySession, type Entry, type LibraryData } from '../../core/readOnly';
-import { ToolProtocol } from './protocol';
+import { ReadOnlySession, type LibraryData } from '../../core/readOnly';
+import { ToolProtocol, type ProtocolEntry } from './protocol';
 
 // One private pipe and capability per client. The helper is a stdio adapter.
 // No TCP port, HTTP route, request-supplied file path or ambient database API.
@@ -20,9 +22,11 @@ export class AssistantGrant {
   private revoked = false;
   private nextWindow = 0;
   private requests = 0;
-  constructor(data: LibraryData, readonly personal:boolean, private valid:()=>boolean,
-    private record:(entry:Entry)=>void) {
-    this.session = new ReadOnlySession(data,this.scope,personal);
+  private readonly launch?: Launch;
+  constructor(data: LibraryData, rights:readonly AssistantRight[], private valid:()=>boolean,
+    private record:(entry:ProtocolEntry)=>void,launch?:Launch) {
+    this.session = new ReadOnlySession(data,this.scope,rights);
+    if (rights.includes('launch')) this.launch = launch;
     this.server.maxConnections = 4;
     this.server.on('error',()=>this.close());
   }
@@ -76,7 +80,13 @@ export class AssistantGrant {
     const challenge = this.challenge();
     const expected = createHmac('sha256',this.secret).update(challenge).digest();
     socket.write(challenge+'\n');
-    const protocol = new ToolProtocol(this.session,this.scope,this.record);
+    const current = ()=>this.authorized===socket && !socket.destroyed && !socket.readableEnded && this.live();
+    const protocol = new ToolProtocol(this.session,this.scope,this.record,this.launch,current);
+    socket.once('close',()=>protocol.close());
+    socket.once('end',()=>protocol.close());
+    const send = (result:unknown)=>{
+      if (result && current()) socket.write(JSON.stringify(result)+'\n');
+    };
     let pending = Buffer.alloc(0);
     socket.on('data',chunk=>{
       try {
@@ -105,7 +115,8 @@ export class AssistantGrant {
           }
           if (++this.requests>180 || socket.writableLength>1024*1024) return socket.destroy();
           const result = protocol.reply(line);
-          if (result) socket.write(JSON.stringify(result)+'\n');
+          if (result instanceof Promise) void result.then(send).catch(()=>socket.destroy());
+          else send(result);
         }
         if (pending.length>16*1024) socket.destroy();
       } catch { socket.destroy(); }

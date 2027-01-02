@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { Copy, Gamepad2, MessageSquareText, BookOpen, Dices } from 'lucide-react';
+import { copyText } from '../lib/format';
+import { Modal } from './Modal';
+
+// Keep connection steps short. Examples only copy fixed public text. No game
+// metadata, profile, user path or MCP configuration is interpolated into chat.
+const examples = [
+  {
+    title:'打开游戏',icon:Gamepad2,
+    detail:'选一款已完整安装的游戏，勾选「请求启动游戏」。回到抽选器核对游戏名和 AppID，再点「启动游戏」。',
+    prompt:'请用 Steam 打开我在抽选器授权的游戏。如果有多款，先问我选哪款。等我确认，不要重复请求。',
+  },
+  {
+    title:'搜索评价',icon:MessageSquareText,
+    detail:'仅授权一款游戏即可。让支持联网搜索的 AI 按游戏原名和 AppID 查找公开评价。',
+    prompt:'请查我授权的这款游戏近 30 天的 Steam 评价，分别总结好评和差评。区分发评时长和总游玩时长，附来源链接和日期。查不到就说明。',
+  },
+  {
+    title:'找无剧透攻略',icon:BookOpen,
+    detail:'只需要基础资料。可以在问题中补充平时使用的平台、游戏版本或卡住的关卡。',
+    prompt:'请用这款游戏的原名和 AppID 搜索新手攻略，给我 3 条不剧透的建议。标明适用版本和来源，不要下载任何东西。',
+  },
+  {
+    title:'帮我选游戏',icon:Dices,
+    detail:'先选择本档案全部游戏，勾选「模拟抽选」。试抽不会修改抽卡记录。',
+    prompt:'请从我的游戏库模拟抽 3 款游戏，按商店标签说明各自怎么玩。只推荐，不要启动。',
+  },
+];
+
+export function AssistantGuide({onClose}:{onClose:()=>void}) {
+  const [example,setExample] = useState(examples[0]);
+  const [note,setNote] = useState('');
+  const {title,prompt,detail} = example;
+  return <Modal title="AI 助手使用教程" size="lg" onClose={onClose}>
+    <div className="assistant-guide">
+      <h4>第一次连接</h4>
+      <ol>
+        <li>给支持本机 MCP（stdio）的 AI 客户端取名，选好游戏和权限，点「授权客户端」。</li>
+        <li>点「复制配置」，粘贴到客户端的本机 MCP 服务器设置。<strong>不要把配置发到聊天框。</strong></li>
+        <li>保持抽选器开启。在客户端重新加载连接，回到抽选器点「刷新状态」。</li>
+      </ol>
+      <div className="assistant-examples">
+        <div className="assistant-line" role="group" aria-label="选择教程">
+          {examples.map(item=><button key={item.title} className="btn btn-sm btn-ghost"
+            aria-pressed={item===example} onClick={()=>{setExample(item);setNote('');}}>
+            <item.icon size={16} aria-hidden/>{item.title}
+          </button>)}
+        </div>
+        <section aria-label={title}>
+          <p>{detail}</p>
+          <blockquote>{prompt}</blockquote>
+          <div className="assistant-line">
+            <button type="button" className="btn btn-secondary btn-sm" aria-label={'复制例句 · '+title}
+              onClick={async()=>setNote(await copyText(prompt) ? '已复制「'+title+'」的例句，发给 AI 试试。' :
+                '复制失败，请选中例句手动复制。')}>
+              <Copy size={14} aria-hidden/>复制例句
+            </button>
+            <span role="status">{note}</span>
+          </div>
+        </section>
+      </div>
+      <details>
+        <summary>连不上、搜不到或想停止使用？</summary>
+        <p>设置里已有 mcpServers 时，只合并其中的 steam-picker 项，保留其他服务。</p>
+        <p>每份配置只能同时连一个程序。客户端没联网搜索时，可以从游戏详情打开 Steam 商店，自己查看评价或社区指南。</p>
+        <p>查价、评价和攻略都不需要把 MCP 配置、Steam 密码或 API Key 发给 AI。发给外部 AI 的内容可能会被上传。</p>
+        <p>可以直接取消启动。要停止使用或更换游戏，先在抽选器撤销授权，再从客户端移除旧配置。切换档案、重新建库或退出后需重新授权。</p>
+      </details>
+    </div>
+  </Modal>;
+}

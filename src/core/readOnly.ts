@@ -1,3 +1,4 @@
+import type { AssistantRight } from '../shared/assistant';
 import { diskBytes, overviewOf, timeBucket, libraryPreferences } from './libraryOverview';
 import { searchRank } from './librarySearch';
 import { rankPool, sample, type PickState, type Preferences } from './batch';
@@ -6,7 +7,10 @@ import type { GameView } from '../shared/types';
 import { eligible, seeded } from './sampling';
 
 const baseFields = ['appid', 'name', 'tags'];
-const personalFields = ['minutes', 'installed', 'fullyInstalled', 'sizeBytes', 'owned'];
+// Boolean input is retained for the offline demo. True grants all four reads only.
+type Access = boolean | readonly AssistantRight[];
+const permissions = (access:Access) => new Set<AssistantRight>(typeof access === 'boolean'
+  ? (access ? ['activity','installation','groups','draw'] : []) : access);
 const integer = (minimum: number, maximum: number) => ({ type: 'integer', minimum, maximum });
 const paging = { offset: integer(0, 1000000), limit: integer(1, 50) };
 const basic = { tag: { type: 'string', minLength: 1, maxLength: 48 } };
@@ -22,10 +26,10 @@ const tools = [
   ['search_games', '按游戏名、标签或编号搜索', false],
   ['filter_games', '按条件筛选并分页返回', false],
   ['game_detail', '按编号查看游戏资料', false],
-  ['list_groups', '查看分组及游戏数量', true],
-  ['library_insights', '列出尚未玩过或很久没玩的推荐游戏', true],
-  ['disk_usage', '统计已安装游戏的已知占用，标明缺失量', true],
-  ['simulate_draw', '按传入条件和授权时的个人权重、冷却试抽，不沿用页面筛选或写入历史', true],
+  ['list_groups', '查看分组及游戏数量', 'groups'],
+  ['library_insights', '列出尚未玩过或很久没玩的推荐游戏', 'activity'],
+  ['disk_usage', '统计已安装游戏的已知占用，标明缺失量', 'installation'],
+  ['simulate_draw', '按传入条件和授权时的个人权重、冷却试抽，不沿用页面筛选或写入历史', 'draw'],
 ] as const;
 
 type Fields = Record<string, unknown>;
@@ -46,15 +50,26 @@ type Args = {
   seed?: number;
 };
 
-export function toolList(personal: boolean) {
+export function toolList(access: Access) {
+  const rights = permissions(access);
+  const allowed = [...baseFields];
+  const filter:Fields = { ...basic };
+  if (rights.has('activity')) {
+    allowed.push('minutes','owned');
+    Object.assign(filter,{unplayed:privateFilter.unplayed,owned:privateFilter.owned});
+  }
+  if (rights.has('installation')) {
+    allowed.push('installed','fullyInstalled','sizeBytes');
+    Object.assign(filter,{installed:privateFilter.installed,fullyInstalled:privateFilter.fullyInstalled});
+  }
+  if (rights.has('groups')) filter.group = privateFilter.group;
   const fields = {
     type: 'array',
     minItems: 1,
     uniqueItems: true,
     description:'选择游戏字段。默认返回编号、原名、标签，洞察另带理由，磁盘列表默认返回编号、原名和字节数。',
-    items: { type: 'string', enum: personal ? [...baseFields, ...personalFields] : baseFields },
+    items: { type: 'string', enum: allowed },
   };
-  const filter = personal ? { ...basic, ...privateFilter } : basic;
   const options: Record<string, Fields> = {
     inventory_summary: {},
     search_games: { ...paging, fields, query: { type: 'string', minLength: 1, maxLength: 64 } },
@@ -66,7 +81,7 @@ export function toolList(personal: boolean) {
     simulate_draw: { ...filter, fields, count: integer(1, 10), seed: integer(0, 0xffffffff) },
   };
   return tools
-    .filter(([, , needs]) => !needs || personal)
+    .filter(([, , needs]) => !needs || rights.has(needs))
     .map(([name, description]) => {
       const required = name === 'search_games' ? ['query'] : name === 'game_detail' ? ['appid'] : [];
       const inputSchema: Schema = {
@@ -132,9 +147,9 @@ export type Entry = { tool: string; status: 'ok' | 'denied' | 'invalid' | 'missi
 type Answer = { content: [{ type: 'text'; text: string }]; isError?: true };
 // Project only catalog text. Never forward aliases, custom tags, notes,
 // group names, URL query strings or an account identifier as game data.
-function safeName(raw: string) {
+export function safeName(raw: string) {
   if (typeof raw !== 'string') return '';
-  const s = raw.slice(0,512).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').normalize('NFKC');
+  const s = raw.slice(0,512).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,' ').normalize('NFKC');
   if (/(?:[a-z]:[/\\]|\\\\|(?:^|[\s"'=(~:「【])\/[^/\s]|[a-z]+:\/\/|file:\/|steamlogin|sessionid|(?:cookie|pass(?:word|wd)?|(?:api[_ -]?)?key|token|secret|authorization)\s*[:=]|bearer\s|[^\s@]+@[^\s@]+\.)/i.test(s))
     return '…';
   return s.replace(/\d{17,}|[a-z0-9_-]{32,}/gi,'…').slice(0,128).replace(/[\ud800-\udbff]$/,'');
@@ -165,32 +180,37 @@ export class ReadOnlySession {
   private readonly grant: Scope;
   private readonly demo:boolean;
   private readonly scanned:boolean;
+  private readonly rights: Set<AssistantRight>;
   private pick?: ReturnType<typeof simulation>;
   constructor(
     data: LibraryData,
     grant: Scope,
-    private personal = false,
+    access: Access = false,
   ) {
     this.grant = { ...grant };
-    this.available = toolList(personal);
+    this.available = toolList(access);
+    this.rights = permissions(access);
+    const activity = this.rights.has('activity');
+    const draw = this.rights.has('draw');
+    const recommendations = activity || draw;
     this.now = data.now;
     this.demo = !!data.demo;
-    this.scanned = data.scanned !== false;
-    this.pick = personal && data.pick ? simulation(data.pick) : undefined;
+    this.scanned = this.rights.has('installation') && data.scanned !== false;
+    this.pick = draw && data.pick ? simulation(data.pick) : undefined;
     this.games = data.games.map((g) => ({
       appid:g.appid,
       name:safeName(g.nameOriginal) || 'AppID ' + g.appid,
-      ownedByMe:personal && g.ownedByMe, ownerCount:0, familyOnly:personal && g.familyOnly, both:false,
-      excludeReason:0, playable:personal && g.playable, sharingExcluded:false,
+      ownedByMe:activity && g.ownedByMe, ownerCount:0, familyOnly:activity && g.familyOnly, both:false,
+      excludeReason:0, playable:recommendations && g.playable, sharingExcluded:false,
       appType:0, storeType:g.storeType, storeVisible:null,
-      installed:personal && this.scanned && g.installed,
-      fullyInstalled:personal && this.scanned && g.fullyInstalled,
-      stateFlags:null, sizeOnDisk:personal && this.scanned ? g.sizeOnDisk : null,
-      playtimeMinutes:personal ? g.playtimeMinutes : null, playtimeSource:personal ? g.playtimeSource : 'unknown',
-      rtPlaytimeRaw:0, lastPlayed:personal ? g.lastPlayed : null, rtTimeAcquired:personal ? g.rtTimeAcquired : null,
-      tagsSyncedAt:null, storeSyncedAt:null, blacklisted:personal && g.blacklisted, completed:personal && g.completed,
+      installed:this.scanned && g.installed,
+      fullyInstalled:this.scanned && g.fullyInstalled,
+      stateFlags:null, sizeOnDisk:this.scanned ? g.sizeOnDisk : null,
+      playtimeMinutes:activity ? g.playtimeMinutes : null, playtimeSource:activity ? g.playtimeSource : 'unknown',
+      rtPlaytimeRaw:0, lastPlayed:activity ? g.lastPlayed : null, rtTimeAcquired:activity ? g.rtTimeAcquired : null,
+      tagsSyncedAt:null, storeSyncedAt:null, blacklisted:recommendations && g.blacklisted, completed:recommendations && g.completed,
       hasChineseName:false, steamNameHasCjk:false, familyNameHasCjk:false,
-      metadata:personal ? {positive:g.metadata?.positive,reviews:g.metadata?.reviews} : undefined,
+      metadata:recommendations ? {positive:g.metadata?.positive,reviews:g.metadata?.reviews} : undefined,
       nameSchinese: null,
       nameFamily: null,
       nameOriginal: safeName(g.nameOriginal),
@@ -203,7 +223,7 @@ export class ReadOnlySession {
     }));
     // Resolve rules before stripping developer/publisher metadata. Discard
     // names, Steam collection identifiers and original rule values.
-    this.groups = personal ? data.groups.map(group=>({
+    this.groups = this.rights.has('groups') ? data.groups.map(group=>({
       id:group.id, name:'', mode:'manual', match:'all', tags:[], exclude:[], developers:[], publishers:[],
       members:data.games.filter(groupFilter(group)).map(g=>g.appid),
     })) : [];
@@ -244,13 +264,16 @@ export class ReadOnlySession {
     const a = raw;
     const project = (g: GameView, defaults: string[] = baseFields) => {
       const row: Fields = { appid: g.appid, name: g.name, tags: g.tags.slice(0, 12).map((t) => t.name) };
-      if (this.personal)
+      if (this.rights.has('activity'))
         Object.assign(row, {
           minutes: timeBucket(g) === 'unknown' ? null : g.playtimeMinutes,
+          owned: g.ownedByMe ? true : g.familyOnly ? false : null,
+        });
+      if (this.rights.has('installation'))
+        Object.assign(row, {
           installed: this.scanned ? g.installed : null,
           fullyInstalled: this.scanned ? g.fullyInstalled : null,
           sizeBytes: diskBytes(g),
-          owned: g.ownedByMe ? true : g.familyOnly ? false : null,
         });
       return Object.fromEntries((a.fields ?? defaults).map((k) => [k, row[k]]));
     };
@@ -265,19 +288,19 @@ export class ReadOnlySession {
     };
     const ok = (data: Fields) => done('ok', {
       ...(this.demo ? {demo:true} : {asOf:new Date(this.now*1000).toISOString(),
-        ...(this.personal ? {installationScanned:this.scanned} : {})}), ...data,
+        ...(this.rights.has('installation') ? {installationScanned:this.scanned} : {})}), ...data,
     });
-    const missing = () => done('missing', { error: '当前档案中没有此条目' });
+    const missing = () => done('missing', { error: '授权范围中没有此条目' });
     const all = this.games;
     switch (tool.name) {
       case 'inventory_summary':
         return ok({
           games: all.length,
-          ...(this.personal
+          ...(this.rights.has('draw') ? {eligible:this.pool(all).length} : {}),
+          ...(this.rights.has('activity')
             ? {
                 unplayed: all.filter((g) => timeBucket(g) === 'zero').length,
                 unknownMinutes: all.filter((g) => timeBucket(g) === 'unknown').length,
-                eligible: this.pool(all).length,
               }
             : {}),
         });

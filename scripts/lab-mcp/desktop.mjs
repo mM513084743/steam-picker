@@ -54,7 +54,8 @@ async function call(client,name,args={},deny=false) {
 let app;
 try {
   app = await _electron.launch({executablePath:target.executablePath,cwd:root,env,timeout:30000,
-    chromiumSandbox:linux,args:[...(target.packaged ? [] : [root]),...(linux ? ['--password-store=basic'] : [])]});
+    chromiumSandbox:linux,args:[...(process.platform==='win32' && env.PICKER_ASSISTANT_LAYOUT ?
+      ['--force-device-scale-factor=1'] : []),...(target.packaged ? [] : [root]),...(linux ? ['--password-store=basic'] : [])]});
   const w = await app.firstWindow();
   w.setDefaultTimeout(15000);
   await verifyDesktopTarget(app,target,profile);
@@ -63,13 +64,27 @@ try {
     win.setFocusable(false);
     win.webContents.setBackgroundThrottling(false);
     globalThis.fetch = async()=>new Response(null,{status:404});
-    shell.openExternal = async()=>{throw Error('Unexpected external link');};
+    globalThis.assistantUrls = [];
+    const intercept = async url=>{globalThis.assistantUrls.push(url);};
+    shell.openExternal = intercept;
+    if (shell.openExternal!==intercept) throw Error('Steam must be intercepted');
     const copy = text=>{ globalThis.testConfig = JSON.parse(text).mcpServers['steam-picker']; };
     clipboard.writeText = copy;
     if (clipboard.writeText!==copy) throw Error('No test clipboard');
     dialog.showMessageBox = async(_win,options)=>{
       if (options.defaultId!==0 || options.cancelId!==0 || options.buttons[0]!=='取消')
         throw Error('Dialogs must default to cancel');
+      if (options.buttons[1]==='启动游戏') {
+        if (!options.detail.includes('AppID：1000') || !options.message.includes('启动测试') ||
+            !options.detail.includes('合成游戏 1000') || !options.signal) throw Error('Missing launch context');
+        globalThis.launchDialogs=(globalThis.launchDialogs??0)+1;
+        if (globalThis.holdLaunch) {
+          return new Promise(resolve=>options.signal.addEventListener('abort',()=>{
+            globalThis.sawAbort=true;
+            resolve({response:1});
+          },{once:true}));
+        }
+      }
       if (globalThis.cancelAssistantDialog) {
         globalThis.cancelAssistantDialog = false;
         return {response:options.cancelId};
@@ -102,10 +117,29 @@ try {
   },id);
   const manage = (id,action)=>w.evaluate(([id,cmd])=>window.steamPicker.assistant(id,cmd),[id,action]);
   const importGames = text=>w.evaluate(s=>window.steamPicker.importSnapshot(s),text);
+  const shot = async name=>{
+    if (!env.PICKER_OUTPUT) return;
+    await w.evaluate(async()=>{await document.fonts.ready;});
+    const {png} = await app.evaluate(captureHiddenWindow);
+    fs.mkdirSync(env.PICKER_OUTPUT,{recursive:true});
+    fs.writeFileSync(path.join(env.PICKER_OUTPUT,name+'.png'),Buffer.from(png,'base64'));
+  };
+  const layout = async stage=>{
+    if (!env.PICKER_ASSISTANT_LAYOUT) return;
+    const {checkLibraryLayout} = await import('../picker-tools.mjs');
+    await checkLibraryLayout({app,w,shot},stage);
+  };
   await test('mode-full').click({timeout:25000});
+  await test('nav-assistant').click();
+  await test('assistant-page').getByRole('heading',{name:'先添加游戏库'}).waitFor();
+  assert.equal(await test('assistant-panel').count(),0);
+  await test('assistant-page').getByRole('button',{name:'去导入游戏库'}).click();
   await importGames(snapshot('76561197960265729',1024));
   await w.reload();
   await test('images-later').click();
+  // 'later' waits on IPC. A still-modal image prompt must not receive
+  // the subsequent navigation keystroke.
+  await test('images-later').waitFor({state:'detached'});
   await test('picker-page').waitFor();
   const id = await active();
   const groups = await w.evaluate(id=>window.steamPicker.groups(id,{op:'save',group:{
@@ -113,26 +147,64 @@ try {
     match:'all',developers:[],publishers:[],
   }}),id);
   const group = groups.find(g=>g.name==='private fixture').id;
-  await test('nav-sync').click();
-  await test('sync-tab-advanced').click();
+  await test('nav-assistant').press('Enter');
+  await test('assistant-panel').waitFor();
+  assert.equal(await test('nav-assistant').getAttribute('aria-current'),'page');
+  assert.match(await test('nav-assistant').innerText(),/AI 助手\s*（实验性）/);
   const panel = test('assistant-panel');
   const button = name=>panel.getByRole('button',{name,exact:true});
-  await panel.waitFor();
   assert.equal(await test('assistant-count').innerText(),'已关闭');
   const focused = async locator=>assert.ok(await locator.evaluate(el=>document.activeElement===el),
     'Expected keyboard focus on '+locator);
   const label = panel.getByLabel('客户端称呼');
-  const personal = panel.getByRole('checkbox',{name:/另允许个人数据/});
+  const personal = panel.getByRole('checkbox',{name:'游玩与归属'});
+  const one = panel.getByRole('radio',{name:'仅一款游戏'});
+  const all = panel.getByRole('radio',{name:/本档案全部游戏/});
+  const launch = panel.getByRole('checkbox',{name:'请求启动游戏'});
   const grantButton = test('assistant-grant');
   const copyButton = button('复制配置');
   const cancelDialog = async trigger=>{
     await app.evaluate(()=>{globalThis.cancelAssistantDialog=true;});
     await trigger.press('Enter');
-    await w.waitForFunction(()=>!document.querySelector('[data-testid=assistant-panel] input:disabled'));
+    await w.waitForFunction(()=>!document.querySelector('[aria-label=客户端称呼]')?.disabled);
     assert.ok(await app.evaluate(()=>!globalThis.cancelAssistantDialog && !globalThis.testConfig));
     await focused(trigger);
   };
+  await label.waitFor();
+  assert.ok(await one.isChecked());
+  assert.equal(await panel.locator('input[type=checkbox]:checked').count(),0);
+  assert.ok(await launch.isDisabled());
+  assert.ok(await panel.getByRole('checkbox',{name:'游戏分组'}).isDisabled());
+  await shot('assistant-start');
+  await layout('assistant-start');
+  const help = test('assistant-page').getByRole('button',{name:'使用教程'});
+  await help.press('Enter');
+  const guide = w.getByRole('dialog',{name:'AI 助手使用教程'});
+  await guide.waitFor();
+  await shot('assistant-guide');
+  await layout('assistant-guide');
+  // Replace the OS clipboard in both renderer paths before the first copy.
+  await w.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async value=>{window.fixtureCopy=value;},
+    }});
+    document.execCommand=()=>{throw Error('Do not write to the OS clipboard');};
+  });
+  for (const title of ['打开游戏','搜索评价','找无剧透攻略','帮我选游戏']) {
+    await guide.getByRole('button',{name:title,exact:true}).click();
+    if (title==='搜索评价') await shot('assistant-reviews');
+    const btn = guide.getByRole('button',{name:'复制例句 · '+title});
+    await btn.click();
+    await guide.getByRole('status').filter({hasText:'已复制「'+title+'」'}).waitFor();
+    const prompt = await w.evaluate(()=>window.fixtureCopy);
+    assert.ok(prompt?.length>12 && !/STEAM_PICKER|mcpServers|7656119|合成游戏|private fixture/.test(prompt));
+  }
+  await w.keyboard.press('Escape');
+  await guide.waitFor({state:'detached'});
+  await focused(help);
   await label.fill('基础测试');
+  assert.ok(await grantButton.isDisabled());
+  await all.check();
   await personal.check();
   await cancelDialog(grantButton);
   assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
@@ -169,13 +241,14 @@ try {
     offset = page.next;
   } while (offset!==null);
   assert.equal(seen.size,1024);
+  await call(basic,'request_game_launch',{appid:1000},true);
   await call(basic,'disk_usage',{},true);
   await call(basic,'game_detail',{appid:1000,fields:['minutes']},true);
   await call(basic,'filter_games',{profile:id},true);
   await call(basic,'file_read',{path:'private fixture'},true);
   console.log('PASS SDK client, 1024 games, 21 pages, wrong credentials, concurrent login and scope denials');
   const before = await load(id);
-  const grant = await manage(id,{op:'grant',label:'个人测试',personal:true});
+  const grant = await manage(id,{op:'grant',label:'个人测试',target:'library',rights:['activity','installation','groups','draw']});
   assert.equal(grant.clients.length,2);
   const secondId = grant.clients[1].id;
   await manage(id,{op:'copy',id:secondId});
@@ -198,14 +271,9 @@ try {
   assert(state.clients.every(c=>c.connected));
   assert(state.log.some(e=>e.status==='denied') && state.log.some(e=>e.status==='invalid'));
   assert(!/private fixture|STEAM_PICKER_|合成游戏|file_read|7656119|[a-f0-9]{64}/i.test(JSON.stringify(state)));
-  if (env.PICKER_OUTPUT) {
-    await panel.evaluate(el=>el.scrollIntoView({block:'center'}));
-    await w.evaluate(async()=>{await document.fonts.ready;});
-    const {png} = await app.evaluate(captureHiddenWindow);
-    fs.mkdirSync(env.PICKER_OUTPUT,{recursive:true});
-    fs.writeFileSync(path.join(env.PICKER_OUTPUT,'assistant.png'),Buffer.from(png,'base64'));
-  }
+  await shot('assistant');
   await panel.locator('summary').filter({hasText:'本次调用记录'}).click();
+  await layout('assistant-granted');
   await button('清空调用记录').click();
   await panel.getByText('本次调用记录 · 0 条').waitFor();
   await focused(panel.locator('summary'));
@@ -223,13 +291,76 @@ try {
   await focused(test('assistant-count'));
   await endExtended;
   await assert.rejects(connect(second));
+  const steamRootOverride = path.join(home,'synthetic-steam');
+  const apps = path.join(steamRootOverride,'steamapps');
+  fs.mkdirSync(apps,{recursive:true});
+  for (const appid of [1000,1001]) fs.writeFileSync(path.join(apps,'appmanifest_'+appid+'.acf'),
+    '"AppState" { "appid" "'+appid+'" "StateFlags" "4" "SizeOnDisk" "10000" }');
+  assert.ok(await w.evaluate(async steamRootOverride=>{
+    const api = window.steamPicker;
+    await api.updateSettings({steamRootOverride});
+    return (await api.scanInstall()).install.ok;
+  },steamRootOverride));
+  await w.reload();
+  await test('nav-assistant').click();
+  await label.fill('启动测试');
+  await panel.getByLabel('搜索要授权的游戏').fill('1000');
+  await panel.getByLabel('选择要授权的游戏').selectOption('1000');
+  await launch.check();
+  await all.check();
+  assert.equal(await launch.isChecked(),false);
+  await one.check();
+  assert.ok(await grantButton.isDisabled());
+  await panel.getByLabel('搜索要授权的游戏').fill('合成游戏 1000');
+  await panel.getByLabel('选择要授权的游戏').selectOption('1000');
+  await launch.check();
+  await shot('assistant-launch');
+  await layout('assistant-launch');
+  await grantButton.press('Enter');
+  await copyButton.click();
+  const single = await connect(await takeConfig());
+  const permission = (await manage(id,{op:'status'})).clients[0];
+  assert.deepEqual([permission.target,permission.rights,permission.games],[1000,['launch'],1]);
+  const tools = (await single.listTools()).tools;
+  assert.equal(tools.length,5);
+  assert.equal(tools.find(t=>t.name==='request_game_launch').annotations.readOnlyHint,false);
+  assert.equal((await call(single,'inventory_summary')).games,1);
+  assert.equal((await call(single,'search_games',{query:'1001'})).total,0);
+  await call(single,'game_detail',{appid:1001},true);
+  await call(single,'game_detail',{appid:1000,fields:['installed']},true);
+  await call(single,'request_game_launch',{appid:1001},true);
+  await call(single,'request_game_launch',{appid:1000,mode:'install'},true);
+  await call(single,'request_game_launch',{appid:1000,path:'private fixture'},true);
+  assert.deepEqual(await app.evaluate(()=>[globalThis.launchDialogs??0,globalThis.assistantUrls]),[0,[]]);
+  const requestLaunch = (deny=false)=>call(single,'request_game_launch',{appid:1000},deny);
+  await app.evaluate(()=>{globalThis.cancelAssistantDialog=true;});
+  assert.equal((await requestLaunch(true)).status,'cancelled');
+  assert.deepEqual(await app.evaluate(()=>globalThis.assistantUrls),[]);
+  assert.equal((await requestLaunch()).status,'ok');
+  const result = await manage(id,{op:'status'});
+  assert.deepEqual(result.log.slice(0,2).map(e=>e.status),['ok','cancelled']);
+  for (const item of result.log) assert.deepEqual(Object.keys(item).sort(),['at','label','status','tool']);
+  const ended = closed(single);
+  await app.evaluate(()=>{globalThis.holdLaunch=true;});
+  const stale = requestLaunch(true).catch(()=>null);
+  await app.evaluate(async()=>{
+    const end = Date.now()+5000;
+    while (globalThis.launchDialogs!==3 && Date.now()<end) await new Promise(resolve=>setTimeout(resolve,20));
+    if (globalThis.launchDialogs!==3) throw Error('No pending launch');
+  });
+  await manage(id,{op:'revoke',id:permission.id});
+  await ended;
+  await stale;
+  assert.deepEqual(await app.evaluate(()=>[globalThis.sawAbort,globalThis.assistantUrls]),[true,['steam://rungameid/1000']]);
+  assert.deepEqual(await load(id),before);
+  console.log('PASS AI tutorial, scope reset, single game, launch denied/cancel/approved/revoked, intercepted URI only');
   // Revocation also clears a draft grant, even while no client exists.
   await label.fill('未确认');
   await personal.check();
   await importGames(snapshot('76561197960265729',1024));
   await w.waitForFunction(()=>document.querySelector('[aria-label="客户端称呼"]')?.value==='');
   assert.equal(await personal.isChecked(),false);
-  const fresh = await manage(id,{op:'grant',label:'重新授权',personal:false});
+  const fresh = await manage(id,{op:'grant',label:'重新授权',target:'library',rights:[]});
   await manage(id,{op:'copy',id:fresh.clients[0].id});
   const renewed = await takeConfig();
   const endRenewed = closed(await connect(renewed));
@@ -241,7 +372,7 @@ try {
   await panel.getByText('已关闭',{exact:true}).waitFor();
   assert.deepEqual(await manage(id,{op:'status'}),{clients:[],log:[]});
   await assert.rejects(connect(renewed));
-  const last = await manage(id,{op:'grant',label:'原档案',personal:false});
+  const last = await manage(id,{op:'grant',label:'原档案',target:'library',rights:[]});
   await manage(id,{op:'copy',id:last.clients[0].id});
   const old = await takeConfig();
   const endOld = closed(await connect(old));
@@ -253,7 +384,7 @@ try {
   assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
   await assert.rejects(connect(old));
   async function grantOther() {
-    const state = await manage(other,{op:'grant',personal:false,label:'新档案'});
+    const state = await manage(other,{op:'grant',target:'library',rights:[],label:'新档案'});
     await manage(other,{op:'copy',id:state.clients[0].id});
     const client = await connect(await takeConfig());
     assert.equal((await call(client,'inventory_summary')).games,5);

@@ -8,7 +8,7 @@ import {pickerResize, textContrast} from './picker-visuals.mjs';
 const sizes = [[1080,680], [1280,720], [1280,760], [1920,1080]];
 const themes = ['forest','prism','balatro','endfield','rhine','apple'];
 
-// Opt in with PICKER_OVERVIEW_ONLY=1 PICKER_TOOLS_LAYOUT=1. Resize the
+// Opt in with PICKER_OVERVIEW_ONLY=1 PICKER_TOOLS_LAYOUT=1 or PICKER_ASSISTANT_LAYOUT=1. Resize the
 // synthetic Electron window only. No preferences or real profiles are used.
 export async function checkLibraryLayout({app,w,shot}, stage) {
   const original = await w.evaluate(() => ({
@@ -22,6 +22,10 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   },value);
   const checks = {
+    'assistant-start': '.assistant-notice',
+    'assistant-guide': '.assistant-examples blockquote',
+    'assistant-launch': '.assistant-apply .btn-primary',
+    'assistant-granted': '.assistant-count',
     'recommendations': '.tool-project-caution',
     'party-start': '.party-start .lo-btn:disabled',
     'party-match': '.party-members + .tool-line .lo-btn:disabled, .tool-remove',
@@ -38,12 +42,17 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
         const failures = await w.evaluate(() => {
           const issues = [];
           const nodes = document.querySelectorAll(
+            '.assistant-card, .assistant-columns, .assistant-controls, .assistant-line, .assistant-guide, ' +
+            '.assistant-permissions, .assistant-picker, .assistant-examples, .assistant-notice, ' +
             '.library-head, .tool-head, .tool-notice, .tool-line, .tool-body, .tool-card, .tool-value-grid, ' +
             '.tool-table, .party-start, .library-tools .lo-btn, .xp-report, .xp-key, .xp-numbers, .xp-options section, .xp-table');
           for (const node of nodes) {
+            // A collapsed <details> can retain stale geometry across sizes.
+            // Its contents are measured in the explicit expanded-log state.
+            if (node.closest('details:not([open])') && !node.matches('details')) continue;
             const rect = node.getBoundingClientRect();
             if (node.scrollWidth>node.clientWidth+1 || rect.right>innerWidth+1 || rect.left<0)
-              issues.push([node.className, node.scrollWidth, node.clientWidth, rect.left, rect.right]);
+              issues.push([node.parentElement.className, node.className, node.scrollWidth, node.clientWidth, rect.left, rect.right]);
           }
           if (!nodes.length || document.documentElement.scrollWidth>innerWidth) issues.push('window');
           const projects = document.querySelector('.tool-projects');
@@ -54,8 +63,18 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
               issues.push('project links clipped');
           }
           const tools = document.querySelector('.library-tools');
+          const assistant = document.querySelector('.assistant-page');
+          if (assistant) {
+            const guide = document.querySelector('.assistant-guide');
+            if (!guide && document.querySelector('.assistant-apply')?.getBoundingClientRect().bottom>innerHeight)
+              issues.push('primary grant action below fold');
+            if (guide && guide.closest('.modal-body').scrollHeight>guide.closest('.modal-body').clientHeight+1)
+              issues.push('guide requires scrolling');
+            const nav = document.querySelector('.assistant-experimental').getBoundingClientRect();
+            if (!nav.height || nav.bottom>innerHeight || nav.left<0) issues.push('experiment label clipped');
+          }
           const current = document.querySelectorAll('.sidebar [aria-current="page"]');
-          if (current.length !== 1 || current[0].dataset.testid !== (tools ? 'nav-tools' : 'nav-library'))
+          if (current.length !== 1 || current[0].dataset.testid !== (assistant ? 'nav-assistant' : tools ? 'nav-tools' : 'nav-library'))
             issues.push('current sidebar page');
           const sidebar = document.querySelector('.sidebar');
           if (sidebar.scrollHeight>sidebar.clientHeight+1 ||
@@ -74,7 +93,7 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
         assert.deepEqual(failures,[],stage+' '+size.join('x')+' '+name+' '+JSON.stringify(failures));
         if (size[0]===1080) {
           await w.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition &&
-            a.effect.target.closest('.xp-report, .library-tools, .library-head, dialog:modal')));
+            a.effect.target.closest('.assistant-page, .xp-report, .library-tools, .library-head, dialog:modal')));
           if (['endfield','forest','rhine'].includes(name)) await shot(stage+'-'+name+'-compact');
           if (checks[stage]) {
             const buttons = await w.locator(checks[stage]).all();

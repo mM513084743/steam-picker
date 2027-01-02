@@ -145,7 +145,7 @@ async function open(client:Awaited<ReturnType<typeof connect>>) {
 describe('local per-client transport',()=>{
   it('only accepts a fresh proof and drops stale connections synchronously when the profile is invalidated',async()=>{
     let active = true;
-    const grant = new AssistantGrant(fixture().data,false,()=>active,vi.fn());
+    const grant = new AssistantGrant(fixture().data,[],()=>active,vi.fn());
     try {
       await grant.start();
       const {env} = grant.config('test','test');
@@ -170,8 +170,8 @@ describe('local per-client transport',()=>{
     } finally {grant.close();}
   });
   it('disconnects oversized, malformed or excessive messages without affecting a separate grant',async()=>{
-    const grant = new AssistantGrant(fixture().data,true,()=>true,vi.fn());
-    const second = new AssistantGrant(fixture().data,false,()=>true,vi.fn());
+    const grant = new AssistantGrant(fixture().data,['groups'],()=>true,vi.fn());
+    const second = new AssistantGrant(fixture().data,[],()=>true,vi.fn());
     try {
       await grant.start();
       await second.start();
@@ -189,5 +189,91 @@ describe('local per-client transport',()=>{
       second.close();
       await independent.done;
     } finally {grant.close();second.close();}
+  });
+});
+
+describe('granular desktop permissions',()=>{
+  it('separates fields, filters, summaries and tools in all 32 combinations without activating actions in the reader',()=>{
+    const {data,scope} = fixture();
+    const options = ['activity','installation','groups','draw','launch'] as const;
+    for (let mask=0;mask<32;mask++) {
+      const rights = options.filter((_,i)=>mask&(1<<i));
+      const reader = new ReadOnlySession({...data,scanned:true},scope,rights);
+      rights.length=0;
+      const names = reader.list(scope).map(t=>t.name);
+      expect(names).toHaveLength(4+[1,2,4,8].filter(bit=>mask&bit).length);
+      expect(names).not.toContain('request_game_launch');
+      const call = (name:string,args:unknown={})=>reader.call(scope,name,args);
+      const summary = JSON.parse(call('inventory_summary').content[0].text);
+      expect(Object.hasOwn(summary,'unplayed')).toBe(!!(mask&1));
+      expect(Object.hasOwn(summary,'unknownMinutes')).toBe(!!(mask&1));
+      expect(Object.hasOwn(summary,'installationScanned')).toBe(!!(mask&2));
+      expect(Object.hasOwn(summary,'eligible')).toBe(!!(mask&8));
+      for (const [tool,bit] of [['library_insights',1],['disk_usage',2],['list_groups',4],['simulate_draw',8]] as const) {
+        expect(names.includes(tool)).toBe(!!(mask&bit));
+        expect(!call(tool).isError).toBe(!!(mask&bit));
+      }
+      for (const [field,bit] of [['minutes',1],['owned',1],['installed',2],['fullyInstalled',2],['sizeBytes',2]] as const) {
+        const detail = call('game_detail',{appid:9,fields:[field]});
+        expect(!detail.isError).toBe(!!(mask&bit));
+        if (mask&bit) expect(Object.keys(JSON.parse(detail.content[0].text).game)).toEqual([field]);
+      }
+      for (const [filter,bit] of [[{group:4},4],[{unplayed:false},1],[{owned:false},1],
+        [{installed:false},2],[{fullyInstalled:false},2]] as const) {
+        expect(!call('filter_games',filter).isError).toBe(!!(mask&bit));
+        expect(!call('simulate_draw',filter).isError).toBe(!!(mask&bit) && !!(mask&8));
+      }
+      expect(call('request_game_launch',{appid:9}).isError).toBe(true);
+    }
+  });
+
+  it('does not use withheld installation data to explain or rank playtime recommendations',()=>{
+    const {scope} = fixture();
+    const visible = (installed:boolean)=>{
+      const games = [makeGame({appid:9,installed,playtimeMinutes:0,metadata:{positive:96,reviews:390}})];
+      const reader = new ReadOnlySession({games,groups:[],now,scanned:true},scope,['activity']);
+      return reader.call(scope,'library_insights',{}).content[0].text;
+    };
+    expect(visible(true)).toEqual(visible(false));
+    expect(visible(true)).not.toContain('安装');
+  });
+
+  it('advertises one explicit action, rejects forged payloads, handles cancel and scrubs host errors',async()=>{
+    const {scope,data} = fixture();
+    const record = vi.fn();
+    const launch = vi.fn(async(_id:number,signal:AbortSignal)=>{
+      await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));
+      return {status:'cancelled' as const,message:'已取消'};
+    });
+    const rpc = new ToolProtocol(new ReadOnlySession(data,scope),scope,record,launch);
+    const send = (method:string,params:unknown={},id?:number)=>rpc.reply(JSON.stringify({jsonrpc:'2.0',id,method,params}));
+    const action = (args:unknown,id=2)=>send('tools/call',{name:'request_game_launch',arguments:args},id);
+    send('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{}},1);
+    send('notifications/initialized');
+    expect(send('tools/list',{},3)).toMatchObject({result:{tools:expect.arrayContaining([expect.objectContaining({
+      name:'request_game_launch',annotations:{readOnlyHint:false,idempotentHint:false,destructiveHint:false,openWorldHint:true},
+      inputSchema:{type:'object',properties:{appid:{type:'integer',minimum:1,maximum:0xffffffff}},
+        required:['appid'],additionalProperties:false},
+    })])}});
+    for (const invalid of [null,[],undefined,{},'9',{appid:9.1},{appid:-1},{appid:0},{appid:2**32},
+      {appid:'9'},{appid:9,mode:'install'},{appid:9,url:'private fixture'},{appid:9,command:'private fixture'}])
+      expect(await action(invalid)).toMatchObject({result:{isError:true}});
+    expect(launch).not.toHaveBeenCalled();
+    const pending = action({appid:9});
+    expect(send('ping',{},3)).toMatchObject({result:{}});
+    expect(action({appid:9})).toMatchObject({error:{code:-32600}});
+    expect(await action({appid:9},4)).toMatchObject({result:{isError:true}});
+    expect(launch).toHaveBeenCalledOnce();
+    send('notifications/cancelled',{requestId:3});
+    expect(launch.mock.calls[0][1].aborted).toBe(false);
+    send('notifications/cancelled',{requestId:2});
+    expect(await pending).toBeUndefined();
+    expect(record.mock.calls.at(-1)?.[0].status).toBe('cancelled');
+    expect(launch.mock.calls[0][1].aborted).toBe(true);
+    launch.mockRejectedValueOnce(Error('private fixture'));
+    const failed = await action({appid:9},5);
+    expect(failed).toMatchObject({result:{isError:true}});
+    expect(JSON.stringify([failed,record.mock.calls])).not.toContain('private fixture');
+    expect(record.mock.calls.at(-1)?.[0]).toEqual({at:expect.any(Number),status:'failed',tool:'request_game_launch'});
   });
 });

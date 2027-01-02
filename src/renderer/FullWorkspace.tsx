@@ -3,6 +3,7 @@ import type { Insight } from '../shared/types';
 import type { LibraryDraw } from '../core/libraryOverview';
 import { useCallback, useEffect, useState, useLayoutEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
 import {
+  Bot,
   Dices,
   Folders,
   FileCode2,
@@ -19,6 +20,7 @@ import { FallbackScriptsCard } from './components/FallbackScriptsCard';
 import {RatingContext,Showcase,type DetailContext} from './components/Showcase';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { UpdateCheck } from './components/UpdateCheck';
+import { AssistantPage } from './components/AssistantPanel';
 import { Modal } from './components/Modal';
 import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
@@ -33,7 +35,7 @@ import { SyncSettingsPage } from './pages/SyncSettingsPage';
 import { resolveActiveTheme } from './fx/themeBundles';
 import './fx/themes.css';
 
-type Page = 'picker' | 'groups' | 'library' | 'tools' | 'names' | 'sync';
+type Page = 'picker' | 'groups' | 'library' | 'tools' | 'assistant' | 'names' | 'sync';
 
 export type WorkspaceProps = {
   boot: BootstrapData;
@@ -134,6 +136,7 @@ export default function FullWorkspace({
     { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
     { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '游戏列表、概览和探索报告' },
     { id: 'tools', label: '工具箱', icon: <Toolbox size={18} />, hint: '存档备份、库存估值和联机抽选' },
+    { id: 'assistant', label: 'AI 助手', icon: <Bot size={18} />, hint: 'AI 助手（实验性） · 授权本机 MCP 客户端' },
     { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '查找并确认社区译名候选' },
     { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '同步游戏库、标签和偏好设置' },
   ];
@@ -164,7 +167,8 @@ export default function FullWorkspace({
               title={item.hint}
             >
               {item.icon}
-              <span className="nav-label">{item.label}</span>
+              <span className={item.id==='assistant' ? 'nav-label assistant-nav-label' : 'nav-label'}>{item.label}{item.id==='assistant' &&
+                <span className="assistant-experimental">（实验性）</span>}</span>
               {item.id === 'library' && library && <span className="nav-badge">{library.stats.total}</span>}
               {item.id === 'names' && nameSummary && nameSummary.gapTotal > 0 && (
                 <span className="nav-badge" title={`${nameSummary.gapTotal} 款缺少中文名`}>
@@ -284,6 +288,9 @@ export default function FullWorkspace({
               </div>
             </div>
           ))}
+
+        {page === 'assistant' && <AssistantPage key={profileId} library={hasData ? library : null}
+          onImport={()=>navigate('picker')} />}
 
         {page === 'names' &&
           (hasData ? (

@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ToolSession } from '../src/main/toolSession';
+import { LaunchGate } from '../src/main/assistant/launch';
+import { scanInstalledGames } from '../src/main/installScanner';
 import type { AppContext } from '../src/main/context';
 import type { FetchLike } from '../src/core/familyGateway';
 import { AppDatabase } from '../src/main/db';
@@ -21,6 +24,7 @@ import { makeApp, makeSnapshot, ME, OTHER } from './helpers';
 
 const mock = vi.hoisted(() => ({
   copy:vi.fn(),
+  open:vi.fn(),
   backend:vi.fn(),
   partitions:vi.fn(),
   quit: vi.fn(),
@@ -35,6 +39,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   clipboard: {writeText: mock.copy},
+  shell:{openExternal:mock.open},
   dialog: mock.dialog,
   app: { userAgentFallback: '', quit:mock.quit, getAppPath:() => process.cwd(), getPath:() => os.tmpdir() },
   ipcMain: { handle: (key: string, fn: any) => mock.handlers.set(key, fn) },
@@ -1053,7 +1058,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   const event = mainEvent();
   const invoke = mock.handlers.get(IPC.assistant)!;
   const run = (cmd:unknown)=>invoke(event,profileId,cmd);
-  const grant = {op:'grant',label:'本机测试',personal:false};
+  const grant = {op:'grant',label:'本机测试',target:'library',rights:[]};
   const blank = {clients:[],log:[]};
   expect(await run({op:'status'})).toEqual(blank);
   await expect(invoke({...event,senderFrame:{}},profileId,grant)).rejects.toThrow(/主窗口/);
@@ -1068,7 +1073,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   const changes = ()=>db.raw().prepare('SELECT total_changes()').pluck().get();
   const original = changes();
   const data = await run(grant);
-  expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',personal:false,
+  expect(data.clients).toEqual([{id:expect.any(String),label:'本机测试',target:'library',rights:[],
     connected:false,created:expect.any(Number),games:2}]);
   expect(mock.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({
     defaultId:0,cancelId:0,detail:expect.stringMatching(/外部 AI.*云端/),
@@ -1092,7 +1097,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
   for (let i=0;i<4;i++) await run({...grant,label:'测试'+i});
   await expect(run(grant)).rejects.toThrow(/最多/);
   expect(await run({op:'disable'})).toEqual({...blank,message:expect.stringContaining('均已失效')});
-  await run({...grant,personal:true});
+  await run({...grant,target:'library',rights:['activity','groups','draw','installation']});
   await run({op:'disable'});
   expect(changes()).toBe(original);
 });
@@ -1100,7 +1105,7 @@ it('本机助手只接受活动档案的主框架，授权和复制需各自确�
 it('新主窗口不能继承旧助手授权，旧窗口迟到的关闭事件也不影响新授权',async()=>{
   const first = mainEvent();
   const run = (event:ReturnType<typeof mainEvent>,op:string)=>
-    mock.handlers.get(IPC.assistant)!(event,profileId,{op,personal:false,label:'测试'});
+    mock.handlers.get(IPC.assistant)!(event,profileId,{op,target:'library',rights:[],label:'测试'});
   mock.dialog.showMessageBox.mockResolvedValue({response:1});
   await run(first,'grant');
   const second = mainEvent();
@@ -1116,7 +1121,7 @@ it('新主窗口不能继承旧助手授权，旧窗口迟到的关闭事件也�
 it('助手授权期间换档再切回、撤销或重载，不能迟到授权或复制旧配置',async()=>{
   const event = mainEvent();
   const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
-  const grant = {op:'grant',personal:true,label:'测试'};
+  const grant = {op:'grant',target:'library',rights:['activity','groups','draw','installation'],label:'测试'};
   const empty = {clients:[],log:[]};
   const approve = deferred<{response:number}>();
   mock.dialog.showMessageBox.mockReturnValueOnce(approve.promise).mockResolvedValue({response:1});
@@ -1144,3 +1149,85 @@ it('助手授权期间换档再切回、撤销或重载，不能迟到授权或�
     expect(mock.copy).not.toHaveBeenCalled();
   }
 });
+
+it('AI 授权明确校验单款范围和权限，拒绝旧授权、越界、缺扫描和全库限定功能',async()=>{
+  const event = mainEvent();
+  const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
+  const single = {op:'grant',label:'单款',target:100,rights:['activity']};
+  for (const cmd of [{op:'grant',label:'旧版',personal:true},{...single,target:undefined},
+    ...[-1,0,480,'100',1.2,2**32,999].map(target=>({...single,target})),
+    ...[null,['groups'],['draw'],['install'],['activity','activity'],['launch'],['shell'],['launch',null]]
+      .map(rights=>({...single,rights}))]) await expect(run(cmd)).rejects.toThrow();
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  try {
+    const state = await run(single);
+    expect(state.clients).toMatchObject([{label:'单款',games:1,target:100,rights:['activity']}]);
+    const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
+    expect(dialog.detail).toContain('AppID 100');
+    expect(dialog.detail).toContain('游玩与归属');
+    expect(dialog.detail).not.toMatch(/安装与磁盘|请求启动|试抽|7656119/);
+  } finally { await run({op:'disable'}); }
+});
+
+it.each(['accepted','cancel','client','revoke','uninstall','rescan','profile','timeout','error'] as const)(
+  'AI 启动仅允许当前授权、当前档案、完整安装的一款游戏，一次确认一次交给 Steam · %s',async scenario=>{
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(),'picker-launch-'));
+    const ac = new AbortController();
+    try {
+      fs.mkdirSync(path.join(dir,'steamapps'));
+      const manifest = path.join(dir,'steamapps','appmanifest_100.acf');
+      fs.writeFileSync(manifest,'"AppState" { "appid" "100" "StateFlags" "4" "SizeOnDisk" "12345" }');
+      db.storeInstallScan(scanInstalledGames({steamRootOverride:dir}));
+      const event = mainEvent();
+      const tools = new ToolSession(ctx);
+      const gate = new LaunchGate(db,tools);
+      const win = ctx.getMainWindow()!;
+      const action = gate.forClient({win,label:'桌面助手',profile:profileId,allowed:new Set([100])});
+      const other = gate.forClient({win,label:'其他',profile:profileId,allowed:new Set([100])});
+      let current = true;
+      const send = (id=100)=>action(id,ac.signal,()=>current);
+      for (const id of [0,101,480,100.5,2**32]) expect((await send(id)).status).toBe('denied');
+      await tools.withGameLock(async()=>expect((await send()).status).toBe('denied'));
+      expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+      const pending = deferred<{response:number}>();
+      mock.dialog.showMessageBox.mockReturnValueOnce(pending.promise);
+      const request = send();
+      expect(mock.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+      const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
+      expect(dialog).toMatchObject({buttons:['取消','启动游戏'],defaultId:0,cancelId:0});
+      expect(dialog.message).toContain('桌面助手');
+      expect(dialog.detail).toMatch(/游戏原名.*\nAppID：100.*\n.*\n.*游玩时间/);
+      expect(dialog.detail).not.toContain(dir);
+      expect((await other(100,ac.signal,()=>true)).status).toBe('denied');
+      await expect(tools.withGameLock(async()=>true)).rejects.toThrow(/启动/);
+      if (scenario==='client') ac.abort();
+      if (scenario==='revoke') current = false;
+      if (scenario==='uninstall') fs.unlinkSync(manifest);
+      if (scenario==='rescan') db.clearInstallState();
+      if (scenario==='profile') db.importSnapshot(snapshot(OTHER,100),{source:'test'});
+      if (scenario==='timeout') vi.spyOn(dialog.signal,'aborted','get').mockReturnValue(true);
+      if (scenario==='error') mock.open.mockRejectedValueOnce(Error('fixture'));
+      pending.resolve({response:scenario==='cancel' ? 0 : 1});
+      if (scenario==='error') await expect(request).rejects.toThrow('fixture');
+      else {
+        const result = await request;
+        expect(result.status==='ok').toBe(scenario==='accepted');
+        if (scenario==='accepted') expect(result.message).toContain('无法确认');
+      }
+      expect(mock.open).toHaveBeenCalledTimes(scenario==='accepted' || scenario==='error' ? 1 : 0);
+      if (mock.open.mock.calls.length) expect(mock.open.mock.calls[0]).toEqual(['steam://rungameid/100']);
+      expect(tools.gameBusy).toBe(false);
+      if (scenario==='accepted') {
+        mock.dialog.showMessageBox.mockResolvedValue({response:0});
+        for (let i=0;i<2;i++) expect((await send()).status).toBe('cancelled');
+        expect((await other(100,ac.signal,()=>true)).status).toBe('denied');
+        expect(mock.dialog.showMessageBox).toHaveBeenCalledTimes(3);
+        expect(mock.open).toHaveBeenCalledOnce();
+      }
+      event.sender.emit('destroyed');
+    } finally {
+      ac.abort();
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
+  });

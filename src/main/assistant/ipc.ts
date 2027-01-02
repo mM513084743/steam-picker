@@ -1,6 +1,7 @@
 import { app, clipboard, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { safeName } from '../../core/readOnly';
 import { isGameLike } from '../../core/picker';
 import type { ToolSession } from '../toolSession';
 import { IPC } from '../../shared/channels';
@@ -8,14 +9,30 @@ import type { AssistantAction, AssistantClient, AssistantLog, AssistantStatus } 
 import type { AppContext } from '../context';
 import { readProfileGroups } from '../groups';
 import { pickerCommand } from '../pickerStore';
+import { LaunchGate } from './launch';
+import { assistantOptions, type AssistantRight } from '../../shared/assistant';
 import { AssistantGrant } from './grant';
 
 type Client = Omit<AssistantClient,'connected'> & {grant:AssistantGrant};
 const stale = '档案或窗口已变更，请重新授权';
-const bad = '本机助手请求无效';
+const bad = 'AI 助手请求无效';
+
+function grantRequest(cmd:Extract<AssistantAction,{op:'grant'}>) {
+  const {target,rights,label} = cmd;
+  if (Object.keys(cmd).some(k=>!['op','label','target','rights'].includes(k)) ||
+      typeof label!=='string' || !label.trim() || label.length>28 ||
+      /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(label) ||
+      (target!=='library' && (!Number.isInteger(target) || target<1 || target>0xffffffff || target===480)) ||
+      !Array.isArray(rights) || rights.length>assistantOptions.length || new Set(rights).size!==rights.length)
+    throw Error(bad);
+  const opted = assistantOptions.filter(o=>rights.includes(o.id) && (!o.libraryOnly || target==='library'));
+  if (opted.length!==rights.length) throw Error(bad);
+  return {label:label.trim(),target,rights:opted.map(o=>o.id) as AssistantRight[],opted};
+}
 
 export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
   const { db } = ctx;
+  const launches = new LaunchGate(db,tools);
   const clients = new Map<string,Client>();
   const calls:AssistantLog[] = [];
   let busy = false;
@@ -35,7 +52,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
     return {clients:list,log:[...calls].reverse()};
   };
   ipcMain.handle(IPC.assistant,async(event,profile:unknown,input:unknown):Promise<AssistantStatus>=>{
-    const {win,current:isCurrent} = tools.enter(event,'请在主窗口管理本机助手');
+    const {win,current:isCurrent} = tools.enter(event,'请在主窗口管理 AI 助手');
     const start = generation;
     const valid = () => start===generation && isCurrent();
     if (!valid() || typeof profile!=='number' || profile!==db.getActiveProfile()?.id) throw Error(stale);
@@ -62,7 +79,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         if (!client) throw Error('这份授权已失效');
         const answer = await dialog.showMessageBox(win,{
           type:'warning',title:'复制客户端配置',message:'仅粘贴到你信任的本机 MCP 客户端',
-          detail:'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可读取已授权数据。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
+          detail:'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
           buttons:['取消','复制配置'],defaultId:0,cancelId:0,noLink:true,
         });
         if (!valid() || clients.get(client.id)!==client) throw Error(stale);
@@ -76,39 +93,46 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         catch { throw Error('复制失败，请检查系统剪贴板'); }
         return {...status(),message:'配置已复制。只粘贴到可信客户端的本地配置中。'};
       }
-      if (cmd.op!=='grant' || typeof cmd.personal!=='boolean' || typeof cmd.label!=='string' ||
-          !cmd.label.trim() || cmd.label.length>28 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(cmd.label))
-        throw Error(bad);
-      const personal = cmd.personal;
-      const label = cmd.label.trim();
+      if (cmd.op!=='grant') throw Error(bad);
+      const {target,rights,label,opted} = grantRequest(cmd);
       const current = status().clients;
       if (current.length>=4) throw Error('最多同时授权 4 个客户端，请先撤销不用的授权');
       if (current.some(c=>c.label===label)) throw Error('请给不同客户端取不同的本机称呼');
+      const lib = db.getLibrary(profile);
+      const games = lib.games.filter(g=>isGameLike(g) && g.appid!==480 &&
+        Number.isInteger(g.appid) && g.appid>0 && g.appid<=0xffffffff &&
+        (target==='library' || g.appid===target));
+      if (!games.length) throw Error('请从当前档案选择游戏');
+      const allowed = new Set<number>();
+      if (rights.includes('launch')) {
+        for (const g of games) if (lib.install?.ok && g.playable && g.fullyInstalled) allowed.add(g.appid);
+        if (!allowed.size) throw Error('所选范围内没有可启动的游戏，请先扫描安装情况');
+      }
+      const summary = target==='library' ? '本档案全部 '+games.length+' 款游戏' :
+        '仅限 '+(safeName(games[0].nameOriginal) || '名称未知')+'（AppID '+target+'）';
       const choice = await dialog.showMessageBox(win,{
-        type:'warning',title:'本机只读助手',message:'允许“'+label+'”查询当前档案的库存快照？',
-        detail:'包含游戏编号、原名和商店标签。'+
-          (personal ? '还包括拥有情况、时长、安装情况、磁盘占用、分组编号和成员，以及基于个人偏好的试抽和库存洞察。' : '不授权个人时长、安装、分组和抽选。')+
-          '外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器会撤销本次授权。',
+        type:'warning',title:'AI 助手 · 确认授权',message:'允许“'+label+'”使用以下权限？',
+        detail:summary+'\n基础资料：游戏编号、原名和商店标签。\n'+
+          opted.map(o=>o.label+'：'+o.detail+'。\n').join('')+
+          '\n外部 AI 可能把查询结果发送到云端。持有配置的程序拥有相同权限。换档、重新同步建库或退出抽选器后授权失效。',
         buttons:['取消','确认授权'],defaultId:0,cancelId:0,noLink:true,
       });
       if (!valid()) throw Error(stale);
       if (choice.response!==1) return status();
-      const lib = db.getLibrary(profile);
-      const games = lib.games.filter(g=>isGameLike(g) && g.appid!==480);
       const created = Date.now();
       const id = randomUUID();
       const grant = new AssistantGrant({
         games,now:Math.floor(created/1000),scanned:!!lib.install?.ok,
-        groups:personal ? readProfileGroups(db,profile).groups : [],
-        pick:personal ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
-      },personal,valid,entry=>{
+        groups:rights.includes('groups') ? readProfileGroups(db,profile).groups : [],
+        pick:rights.includes('draw') ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
+      },rights,valid,entry=>{
         calls.push({...entry,label});
         if (calls.length>100) calls.shift();
-      });
+      },allowed.size ? launches.forClient({win,label,profile,allowed}) : undefined);
       await grant.start();
       if (!valid()) {grant.close();throw Error(stale);}
-      clients.set(id,{id,label,personal,created,games:games.length,grant});
-      return {...status(),message:'已授权。复制配置后在本机客户端中连接。'};
+      clients.set(id,{id,label,target,rights,created,games:games.length,grant});
+      return {...status(),message:'已授权。请复制配置，粘贴到本机 MCP 客户端的设置里。'};
     } finally { busy=false; }
   });
 }

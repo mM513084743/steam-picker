@@ -1197,7 +1197,8 @@ body[data-theme='balatro'] .pk-outline {
   box-shadow: 0 3px 0 #14191c;
 }
 
-body[data-theme='balatro'] .onboarding {
+body[data-theme='balatro'] .onboarding,
+body[data-theme='balatro'] .assistant-page {
   --t-btn-primary: #cf342f;
 }
 
