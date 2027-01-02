@@ -146,11 +146,12 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         finish(false);
         return {...status(),drawIds:result.ids};
       }
-      if (cmd.op==='copy') {
+      if (cmd.op==='copy' || cmd.op==='copy-dsh') {
+        const dsh = cmd.op==='copy-dsh';
         const client = clients.get(cmd.id);
         if (!client) throw Error('这份授权已失效');
         const answer = await dialog.showMessageBox(win,{
-          type:'warning',title:'复制客户端配置',message:'仅粘贴到你信任的本机 MCP 客户端',
+          type:'warning',title:dsh?'复制 DSH 插件配置':'复制客户端配置',message:'仅粘贴到你信任的本机 MCP 客户端',
           detail:(client.rights.includes('autoMod')?'持有配置的程序可以直接写入所选目录中的助手模组。请勿分享配置。\n\n':'')+(client.rights.includes('full') ? '完全权限不限时。拿到配置的程序可以免确认启动所选游戏，断开即失效。请勿通过云剪贴板传输。\n\n' : '')+'配置包含本机程序路径和“'+client.label+'”的临时凭据。持有配置的程序可使用这份授权。剪贴板历史或同步功能可能保留副本，请勿粘贴到聊天、网页或日志。',
           buttons:['取消','复制配置'],defaultId:0,cancelId:0,noLink:true,
         });
@@ -161,9 +162,15 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
         const config = client.grant.config(process.execPath,script);
         // Never expose the bearer credential, path or connection config via
         // IPC, log, file, diagnostic report or application storage.
-        try { clipboard.writeText(JSON.stringify({mcpServers:{'steam-picker':config}},null,2)); }
+        // JSON flow values keep Windows paths and arguments quoted in YAML.
+        const content = dsh ? [
+          '- id: mcp-steam-picker',
+          '  name: "@deepseek-ai/dsh-mcp-client"',
+          '  config: '+JSON.stringify({serverName:'steam-picker',transport:'stdio',...config}),
+        ].join('\n') : JSON.stringify({mcpServers:{'steam-picker':config}},null,2);
+        try { clipboard.writeText(content); }
         catch { throw Error('复制失败，请检查系统剪贴板'); }
-        return {...status(),message:'配置已复制。只粘贴到可信客户端的本地配置中。'};
+        return {...status(),message:dsh?'DSH 配置已复制。请加入本机插件列表，替换旧的同名项。':'配置已复制。只粘贴到可信客户端的本地配置中。'};
       }
       if (cmd.op!=='grant') throw Error(bad);
       const {target,rights,label,opted} = grantRequest(cmd);

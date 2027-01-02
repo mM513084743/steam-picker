@@ -84,6 +84,7 @@ export function AssistantGuide({onClose}:{onClose:()=>void}) {
       </details>
       <details>
         <summary>连不上、搜不到或想停止使用？</summary>
+        <p>DSH 若使用 YAML 插件列表，点「复制 DSH 配置」，替换同名插件并重新加载。先用普通授权测试连接。免确认授权在测试断开后会失效。</p>
         <p>设置里已有 mcpServers 时，只合并其中的 steam-picker 项，保留其他服务。</p>
         <p>每份配置只能同时连一个程序。客户端没联网搜索时，可以从游戏详情打开 Steam 商店，自己查看评价或社区指南。</p>
         <p>查价、评价和攻略都不需要把 MCP 配置、Steam 密码或 API Key 发给 AI。发给外部 AI 的内容可能会被上传。</p>

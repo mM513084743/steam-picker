@@ -26,7 +26,7 @@ export type AssistantAction =
   | { op:'mod-apply'|'mod-dismiss';id:string;ticket:string }
   | { op:'mod-local-restore' }
   | { op:'mod-restore';id:string }
-  | { op:'revoke'|'copy'; id:string };
+  | { op:'revoke'|'copy'|'copy-dsh'; id:string };
 export type AssistantClient = AssistantAccess & {
   id:string; label:string; games:number; created:number; connected:boolean;
   mod?:{mode:'ini'|'mod';ticket?:string;restore:boolean};

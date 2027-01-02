@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -276,4 +277,17 @@ describe('granular desktop permissions',()=>{
     expect(JSON.stringify([failed,record.mock.calls])).not.toContain('private fixture');
     expect(record.mock.calls.at(-1)?.[0]).toEqual({at:expect.any(Number),status:'failed',tool:'request_game_launch'});
   });
+});
+
+it('answers a disposable DSH discovery probe without opening the grant socket',()=>{
+  // A valid endpoint shape with no listener: any attempted connection would fail.
+  const endpoint = process.platform==='win32'
+    ? '\\\\.\\pipe\\steam-picker-'+'0'.repeat(32) : '/tmp/steam-picker-000000/query.sock';
+  const probe = spawnSync(process.execPath,['scripts/mcp-stdio.cjs'],{
+    input:'{"jsonrpc":"2.0","id":0,"method":"server/discover"}\n',
+    env:{...process.env,STEAM_PICKER_PIPE:endpoint,STEAM_PICKER_GRANT:'0'.repeat(64)},
+    encoding:'utf8',timeout:4000,
+  });
+  expect(probe.status).toBe(0);
+  expect(JSON.parse(probe.stdout)).toEqual({jsonrpc:'2.0',id:0,error:{code:-32601,message:'Method not found'}});
 });

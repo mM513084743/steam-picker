@@ -122,6 +122,9 @@ function AssistantPanel({library,onDraw}:{library:LibraryResponse;onDraw:Draw}) 
             <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void run({op:'copy',id:client.id})}>
               <Copy size={14} aria-hidden/>复制配置
             </button>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'copy-dsh',id:client.id})}>
+              复制 DSH 配置
+            </button>
             <button className="btn btn-danger-ghost btn-sm" disabled={busy} onClick={()=>void run({op:'revoke',id:client.id})}>
               撤销授权
             </button>

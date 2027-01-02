@@ -68,7 +68,11 @@ try {
     const intercept = async url=>{globalThis.assistantUrls.push(url);};
     shell.openExternal = intercept;
     if (shell.openExternal!==intercept) throw Error('Steam must be intercepted');
-    const copy = text=>{ globalThis.testConfig = JSON.parse(text).mcpServers['steam-picker']; };
+    const copy = text=>{
+      const prefix = '- id: mcp-steam-picker\n  name: "@deepseek-ai/dsh-mcp-client"\n  config: ';
+      globalThis.testConfig = text.startsWith(prefix) ? JSON.parse(text.slice(prefix.length))
+        : JSON.parse(text).mcpServers['steam-picker'];
+    };
     clipboard.writeText = copy;
     if (clipboard.writeText!==copy) throw Error('No test clipboard');
     dialog.showMessageBox = async(_win,options)=>{
@@ -243,6 +247,8 @@ try {
   await w.keyboard.press('Tab');
   await focused(copyButton);
   await cancelDialog(copyButton);
+  await cancelDialog(button('复制 DSH 配置'));
+  await copyButton.focus();
   assert.equal((await manage(id,{op:'status'})).clients.length,1);
   await w.keyboard.press('Enter');
   await panel.getByRole('status').filter({hasText:'配置已复制'}).waitFor();
@@ -623,8 +629,10 @@ try {
   await assert.rejects(manage(other,{op:'grant',label:'无效',target:1000,rights:['autoMod']}));
   await assert.rejects(manage(other,{op:'grant',label:'无效',target:427520,rights:['autoMod','modAssistant']}));
   const autoGrant=await manage(other,{op:'grant',label:'自动',target:427520,rights:['autoMod']});
-  await manage(other,{op:'copy',id:autoGrant.clients[0].id});
+  await manage(other,{op:'copy-dsh',id:autoGrant.clients[0].id});
   const modConfig=await takeConfig();
+  assert.equal(modConfig.transport,'stdio');
+  assert.equal(modConfig.serverName,'steam-picker');
   const auto=await connect(modConfig);
   const modTools=(await auto.listTools()).tools.map(t=>t.name);
   assert(modTools.includes('install_single_player_mod') && !modTools.includes('request_game_launch'));

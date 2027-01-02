@@ -111,3 +111,9 @@ PICKER_HEADLESS=1 PICKER_ASSISTANT_LAYOUT=1 npm run test:assistant
 按 [ITAD 接口定义](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml)独立实现请求和校验。对照 [Steam Buff 的数据来源](https://github.com/SuCaiJun/Steam_Buff/blob/f572f9e5f7aa5116be4771c222f64d6e6d52daae/store/api/third-party-data.js#L659-L707)和[单店价格实现](https://github.com/SuCaiJun/Steam_Buff/blob/f572f9e5f7aa5116be4771c222f64d6e6d52daae/store/api/providers/isthereanydeal.js#L844-L955)，保留来源和日期，缺少单店记录时不填跨店史低。未引入对方的代码、密钥、代理或依赖。
 
 [搜索建议](https://github.com/SuCaiJun/Steam_Buff/blob/f572f9e5f7aa5116be4771c222f64d6e6d52daae/store/features/search/search-suggestions.js#L718-L789)和[评价筛选](https://github.com/SuCaiJun/Steam_Buff/blob/f572f9e5f7aa5116be4771c222f64d6e6d52daae/store/features/review/review-filter-core.js#L88-L106)另记在[想法池](IDEAS.md)。教程提示区分写评价时和累计的游玩时长，不抓取评价。
+
+### 2027-01-02 · Codex · DSH stdio 兼容
+
+基线 9074127。构建、类型检查、5 个测试文件 135 项通过。Windows 与 WSL 隔离 Electron 均通过 8 个界面状态 × 4 种尺寸 × 6 套主题。复制取消不写剪贴板。隔离环境临时安装 @deepseek-ai/dsh-mcp-client 0.4.0-rc.2，取包内 src/transport.ts 的 createTransport 和配套 @modelcontextprotocol/client，以 versionNegotiation.mode=auto 替换桌面测试中 autoMod 的客户端，使用截获的 DSH 插件配置中 config 字段。未引入产品依赖。
+
+两端都能发现工具、读取参数、拒绝删除和越权调用，关闭后原凭据不能重连。Windows 模拟游戏已退出，验证临时目录新建和更新，WSL 未知状态拒写。未验证 DSH Desktop 实际加载 YAML、模型调用或游戏加载。回退可移除新增配置入口及探测分支，无数据迁移。

@@ -97,3 +97,11 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 - [主进程授权](../../src/main/assistant/ipc.ts)验证窗口、主框架、档案和变更版本。[stdio 适配脚本](../../scripts/mcp-stdio.cjs)通过 Windows 命名管道或仅当前用户可访问目录下的 Unix 套接字连接。每次连接验证随机挑战，不开放 HTTP 或 TCP 端口。仅提供工具能力，支持取消尚未确认的请求。单行不超过 16 KiB，每份授权每分钟最多 180 条协议消息，超限断开。
 - [只读查询](../../src/core/readOnly.ts)和[本机启动](../../src/main/assistant/launch.ts)分开。调用记录只在内存保留最近 100 条的称呼、时间、工具名及结果类别，不保留参数、游戏名和返回值。清空记录不撤销授权。重建档案、换档、重载、渲染进程退出或主窗口关闭时撤销连接并清空记录。无需数据库迁移。
 - 安装项目依赖后执行 `npm ci --prefix scripts/lab-mcp --ignore-scripts`。构建后运行 `npm run test:assistant`，可用 `-- "可信开发包的可执行文件路径"` 指定成品。SDK 1.32.3 仅用于测试。`PICKER_ASSISTANT_LAYOUT=1` 另测六主题、四档窗口。测试使用合成游戏，拦截系统剪贴板、Steam、外链及对话框。`npm run lab -- mcp` 只验证离线只读实验。
+
+### DSH 本机插件
+
+使用 [DSH 的 YAML 插件列表](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md) 时，在「AI 助手」给一款游戏普通授权，选「复制 DSH 配置」。把整项加到受信任的本机插件列表，按列表层级缩进，已有 mcp-steam-picker 时替换该项。保留其他插件。若客户端使用 mcpServers JSON，仍选「复制配置」。不要发到对话、提交到版本库或同步到云端。配置含临时凭据，用完撤销并移除旧项。
+
+重新加载后，可让助手「只用 steam-picker 的工具列出我授权的游戏」。工具名前缀为 mcp__steam-picker__。免确认授权不要先点测试连接，完整的连接测试结束也会触发撤权。需要重连时重新授权。
+
+stdio 桥对首条 server/discover 就地返回 -32601，引导 SDK 回退到支持的协议。探测进程不连接本机授权。正式进程仍须通过原有凭据验证，正式断开撤权规则不变。
