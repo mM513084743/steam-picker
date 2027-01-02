@@ -220,7 +220,7 @@ it('联机导出中途失败，清空本次新建文件的残余内容，不回�
     stub.mockImplementationOnce(fd=>{ write(fd,'fixture'); throw Error('private '+second); });
     const truncate = vi.spyOn(fs,'ftruncateSync').mockImplementationOnce(()=>{ throw Error('private '+second); });
     try {
-      await expect(run()).rejects.toThrow(/^写入失败，文件中可能留有清单内容。请检查后再分享。$/);
+      await expect(run()).rejects.toThrow(/^写入失败，文件中可能留有清单内容。请勿分享这个文件。$/);
       expect(fs.readFileSync(second,'utf8')).toBe('fixture');
     } finally { truncate.mockRestore(); }
     mock.dialog.showSaveDialog.mockRejectedValueOnce(Error('private '+file));

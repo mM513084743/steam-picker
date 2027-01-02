@@ -352,11 +352,46 @@ describe('local save grants and archive lifecycle', () => {
     space.mockRestore();
     const stats = vi.spyOn(fs,'statfsSync');
     const state = vi.spyOn(host,'state');
-    await restore(version.id);
+    // Test a fast series of writes deterministically. Time spent syncing the
+    // real files to a slow volume must not count as extra probes here.
+    const clock = vi.spyOn(performance,'now').mockReturnValue(0);
+    try { await restore(version.id); }
+    finally { clock.mockRestore(); }
     expect(read('0.sav')).toBe('original');
     expect(state.mock.calls.length).toBeLessThan(16);
     expect(stats.mock.calls.filter(([file])=>file === game)).toHaveLength(1);
     expect(fs.readdirSync(game)).toHaveLength(48);
+  },30_000);
+
+  it('stops a slow restore if Steam reports the game running between two writes',async()=>{
+    write('a.sav','old-a'); write('b.sav','old-b');
+    await choose(); await backup();
+    const [version] = await list();
+    write('a.sav','new-a'); write('b.sav','new-b');
+    const clock = vi.spyOn(performance,'now').mockReturnValue(0);
+    const put = GuardedDirectory.prototype.write;
+    const writes = vi.spyOn(GuardedDirectory.prototype,'write').mockImplementation(function(this:GuardedDirectory,...args) {
+      put.call(this,...args);
+      if (args[0] === 'a.sav') {
+        clock.mockReturnValue(351);
+        host.state = () => 'running';
+      }
+    });
+    try {
+      await expect(restore(version.id)).rejects.toThrow('恢复中断');
+      expect(read('a.sav')).toBe('old-a');
+      expect(read('b.sav')).toBe('new-b');
+    } finally {
+      clock.mockRestore();
+      writes.mockRestore();
+      host.state = () => 'stopped';
+    }
+    const pending = (await list()).find(v=>v.pending)!;
+    expect(pending.kind).toBe('rollback');
+    await restore(pending.id);
+    expect(read('a.sav')).toBe('new-a');
+    expect(read('b.sav')).toBe('new-b');
+    expect((await list()).some(v=>v.pending)).toBe(false);
   });
 
   it('allows a restore when an unrelated, previously empty grant is offline',async()=>{

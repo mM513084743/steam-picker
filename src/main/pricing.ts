@@ -204,7 +204,7 @@ export class PriceSourceClient {
         });
       } catch (error) {
         guard();
-        if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('报价查询超时，原有数据未变');
+        if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('查询超时，原有报价未变');
         throw error;
       }
     };

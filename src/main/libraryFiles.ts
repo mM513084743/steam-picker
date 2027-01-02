@@ -20,7 +20,7 @@ export function writeNewJson(file: string, body: string) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw Error('文件已存在，请换一个新文件名');
     throw Error('写入失败，请检查目标位置和剩余空间');
   }
-  const uncertain = '写入失败，文件中可能留有清单内容。请检查后再分享。';
+  const uncertain = '写入失败，文件中可能留有清单内容。请勿分享这个文件。';
   try {
     fs.writeFileSync(fd,body,'utf8');
     fs.fsyncSync(fd);

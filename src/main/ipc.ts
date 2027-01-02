@@ -673,7 +673,7 @@ export function registerIpc(ctx: AppContext): void {
           ctx.settings.storeApiKey(providedKey, summary.profileId);
         } catch {
           ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
-          summary.message = `${summary.message ?? ''}（未能加密保存 API Key，仅本次运行可用）`;
+          summary.message = `${summary.message ?? ''}（新填的 API Key 未能加密保存，仅本次运行可用）`;
         }
       } else {
         ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
