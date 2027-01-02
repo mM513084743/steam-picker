@@ -4,7 +4,7 @@
 
 ## 接下来做什么
 
-[C066 完整模式验收](ACCEPTANCE_C066.md)的工具箱、估值时长上限和 AI 助手已在 Windows 与 WSL 用隔离档案验证。[DeepSeek 专项复测](ACCEPTANCE_C066.md#deepseek-并行复测)后修复至 `c0e2614`。下一步补[视觉与中文复核](TEAM_HANDOFF.md#c066-复核范围)，确认[联网报价的分发范围](versions/v0.7.0.md#第三方服务和未决项)，再进行 C067 Windows 候选包验收。[独立低配机](PERFORMANCE_C063.md#专用显存)有设备时补测，仍按 192 MiB 告警。Steam Deck 暂缓。
+[C066 完整模式验收](ACCEPTANCE_C066.md)的工具箱、估值时长上限和 AI 助手已在 Windows 与 WSL 用隔离档案验证。[DeepSeek 专项复测](ACCEPTANCE_C066.md#deepseek-并行复测)后修复至 `c0e2614`。[助手高级操作](ACCEPTANCE_C066.md#助手高级操作)新增动态分组与临时卡池提案，见 D33。下一步补[视觉与中文复核](TEAM_HANDOFF.md#c066-复核范围)，确认[联网报价的分发范围](versions/v0.7.0.md#第三方服务和未决项)，再进行 C067 Windows 候选包验收。[独立低配机](PERFORMANCE_C063.md#专用显存)有设备时补测，仍按 192 MiB 告警。Steam Deck 暂缓。
 
 ## 版本与交付边界
 
