@@ -1,5 +1,6 @@
 import { normalizeProxy, removeUnsafeProxy } from './proxy';
 /** 应用设置与可选 API Key 的加密保存（Electron safeStorage）。 */
+import { canPersistSecrets } from './secureStore';
 import { safeStorage } from 'electron';
 import type { AppDatabase } from './db';
 import type { AppSettings, ProxyMode } from '../shared/types';
@@ -9,9 +10,17 @@ const API_KEY_META = 'apiKeyEncrypted';
 const API_PROFILE_META = 'apiKeyProfileId';
 
 export class SettingsService {
+  // Select a stable login partition once while creating the session. A
+  // keyring becoming available later must not silently persist this login.
+  readonly temporaryLogin = process.platform === 'linux' && !canPersistSecrets(safeStorage);
   private sessionApiKey: { value: string; profileId: number } | null = null;
-  private keyVersion = 0;
-  get keyRevision(): number { return this.keyVersion; }
+  private authorization = new AbortController();
+  get keyAuthorization(): AbortSignal { return this.authorization.signal; }
+  private invalidateKey() {
+    const previous = this.authorization;
+    this.authorization = new AbortController();
+    previous.abort();
+  }
 
   private proxyChanging = false;
   private proxyIssue = '';
@@ -100,6 +109,8 @@ export class SettingsService {
     return enabled;
   }
 
+  get hasStoredApiKey(): boolean { return !!this.db.getMeta(API_KEY_META); }
+
   private savedProfileId(): number | null {
     const value = Number(this.db.getMeta(API_PROFILE_META));
     return Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -107,7 +118,7 @@ export class SettingsService {
 
   private keyState(profileId: number | undefined): AppSettings['apiKeyState'] {
     if (profileId && this.sessionApiKey?.profileId === profileId) return 'session';
-    if (this.db.getMeta(API_KEY_META)) {
+    if (this.hasStoredApiKey) {
       const id = this.savedProfileId();
       if (id === null) return 'legacy';
       if (id === profileId) return this.decryptStored() ? 'stored' : 'unavailable';
@@ -117,7 +128,7 @@ export class SettingsService {
   }
 
   private encrypt(apiKey: string): string {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!canPersistSecrets(safeStorage)) {
       throw new Error('当前系统无法使用安全加密存储，请取消勾选「记住 API Key」，仅本次使用。');
     }
     return safeStorage.encryptString(apiKey).toString('base64');
@@ -127,9 +138,9 @@ export class SettingsService {
     const enc = this.db.getMeta(API_KEY_META);
     if (!enc) return null;
     try {
-      if (!safeStorage.isEncryptionAvailable()) return null;
+      if (!canPersistSecrets(safeStorage)) return null;
       const value = safeStorage.decryptString(Buffer.from(enc, 'base64'));
-      return value || null;
+      return /^[0-9a-f]{32}$/i.test(value) ? value : null;
     } catch {
       return null;
     }
@@ -143,16 +154,16 @@ export class SettingsService {
       this.db.setMeta(API_PROFILE_META, String(profileId));
     })();
     this.sessionApiKey = null;
-    this.keyVersion++;
+    this.invalidateKey();
   }
 
   useApiKeyThisSession(apiKey: string, profileId: number): void {
     this.sessionApiKey = { value: apiKey, profileId };
-    this.keyVersion++;
+    this.invalidateKey();
   }
 
   clearApiKey(onlyProfile?: number): void {
-    this.keyVersion++;
+    this.invalidateKey();
     if (onlyProfile === undefined || this.sessionApiKey?.profileId === onlyProfile) this.sessionApiKey = null;
     if (onlyProfile !== undefined && this.savedProfileId() !== onlyProfile) return;
     this.db.raw().transaction(() => {
@@ -175,8 +186,10 @@ export class SettingsService {
       storeCountry: this.getStoreCountry(),
       steamRootOverride: this.getSteamRootOverride(),
       apiKeyState,
+      canRememberKey:canPersistSecrets(safeStorage),
+      temporaryLogin:this.temporaryLogin,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
-      hasStoredApiKey: !!this.db.getMeta(API_KEY_META),
+      hasStoredApiKey: this.hasStoredApiKey,
       proxyMode: this.getProxyMode(),
       proxyError: this.proxyIssue || undefined,
       proxyUrl: this.getProxyUrl(),

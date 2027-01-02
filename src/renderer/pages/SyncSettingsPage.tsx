@@ -2,7 +2,7 @@ import { DiagnosticButton } from '../components/DiagnosticReport';
 import { diagnosticLimit } from '../../shared/diagnostics';
 import { BrowserLibrary } from '../components/BrowserLibrary';
 import { ImageSettings } from './ImageSync';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1106,7 +1106,7 @@ function ApiKeyPanel({
 }) {
   const api = getApi();
   const notify = useToast();
-  const [apiKey, setApiKey] = useState('');
+  const keyInput = useRef<HTMLInputElement>(null);
   const [steamidInput, setSteamidInput] = useState(
     boot.activeProfile?.steamid ?? '',
   );
@@ -1114,6 +1114,16 @@ function ApiKeyPanel({
   const [remember, setRemember] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [summary, setSummary] = useState<OwnedSyncSummary | null>(null);
+  useLayoutEffect(() => {
+    const input = keyInput.current;
+    const clear = () => { if (input) input.value = ''; };
+    const off = api.onProfileReset(() => {
+      clear();
+      setRemember(false);
+      setSummary(null);
+    });
+    return () => { off(); clear(); };
+  }, [api]);
 
   const chooseLocal = async (token: string) => {
     setSyncing(true);
@@ -1123,6 +1133,7 @@ function ApiKeyPanel({
   };
 
   const keyState = boot.settings.apiKeyState;
+  const canRemember = boot.settings.canRememberKey !== false;
   const keyLabel = {
     none: '未设置',
     session: '本次运行可用',
@@ -1134,7 +1145,7 @@ function ApiKeyPanel({
   const canReuse = boot.settings.hasApiKey && steamidInput.trim() === boot.activeProfile?.steamid;
   const changeTarget = (id: string) => {
     if (id !== steamidInput) {
-      setApiKey('');
+      if (keyInput.current) keyInput.current.value = '';
       setRemember(false);
       setSummary(null);
     }
@@ -1142,29 +1153,30 @@ function ApiKeyPanel({
   };
 
   const runSync = async () => {
-    if (syncing) return;
+    if (syncing || clearing) return;
     const targetId = steamidInput.trim() || boot.activeProfile?.steamid || '';
     if (!targetId) {
       notify('请填写 17 位 SteamID64（或点选上方本机账号）。', 'error');
       return;
     }
-    if (!apiKey.trim() && !canReuse) {
+    const apiKey = keyInput.current?.value.trim() ?? '';
+    if (!apiKey && !canReuse) {
       notify('请填写这个 Steam 账号的 API Key。', 'error');
       return;
     }
+    if (keyInput.current) keyInput.current.value = '';
     setSyncing(true);
     try {
       const res = await api.syncOwned({
         expectedProfileId: boot.activeProfileId,
-        apiKey: apiKey.trim(),
-        remember,
+        apiKey,
+        remember:canRemember && remember,
         steamid: targetId,
         createProfile: createProfile || !boot.activeProfile,
       });
       setSummary(res);
       if (res.ok) {
         notify(res.message ?? 'Steam Web API 同步完成', 'success');
-        if (apiKey.trim()) setApiKey('');
         await onChanged();
       } else {
         notify(res.error ?? '同步失败', 'error');
@@ -1181,8 +1193,9 @@ function ApiKeyPanel({
     if (clearing) return;
     setClearing(true);
     try {
+      if (keyInput.current) keyInput.current.value = '';
+      setRemember(false);
       await api.clearApiKey();
-      setApiKey('');
       setSummary(null);
       notify('已清除临时和本机保存的 API Key', 'success');
       await onChanged();
@@ -1261,10 +1274,10 @@ function ApiKeyPanel({
               ? '留空使用当前档案的授权，或输入新的 API Key'
               : '粘贴 32 位十六进制 Steam Web API Key'
           }
-          value={apiKey}
+          ref={keyInput}
+          disabled={syncing || clearing}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => setApiKey(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') void runSync();
           }}
@@ -1297,15 +1310,17 @@ function ApiKeyPanel({
       </label>
       <div className="row align-center">
         <label className="check-row">
-          <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-          <span id="api-key-storage">记住 API Key（本机加密）</span>
+          <input type="checkbox" disabled={!canRemember} checked={canRemember && remember} onChange={(event) => setRemember(event.target.checked)} />
+          <span id="api-key-storage">{canRemember ? '记住 API Key（本机加密）' :
+            '系统安全存储不可用，API Key 仅本次使用'}</span>
         </label>
         <HelpTip label="API Key 保存与清除说明" title="记住 API Key">
-          <p>勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。</p>
-          <p>取消勾选不会删除以前保存的 Key。要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
+          <p>{canRemember ? '勾选后用系统加密功能保存在本机。共用电脑建议不要勾选。不勾选时，新填的 Key 只在本次运行中使用。' :
+            '系统安全存储不可用。新填的 Key 只在本次运行中使用，退出抽选器后不保留。'}</p>
+          <p>{canRemember ? '取消勾选不会删除以前保存的 Key。' : '以前保存的 Key 不会自动删除。'}要移除本机授权，请点「清除所有 API Key」。如需让密钥失效，请到 Steam 官网撤销。</p>
         </HelpTip>
       </div>
-      {!remember && boot.settings.hasStoredApiKey && (
+      {(!canRemember || !remember) && boot.settings.hasStoredApiKey && (
         <div className="muted small" role="status">本机仍保留以前的 Key。如需移除，请点「清除所有 API Key」。</div>
       )}
 
@@ -1471,12 +1486,19 @@ function InstallPanel({
         </div>
       )}
 
-      <div className="field-label">手动指定 Steam 目录（留空则自动检测常见安装位置）</div>
+      <div className="field-label">手动指定 Steam 目录（留空则自动检测常见安装位置）
+        {api.isLinux && <HelpTip title="Linux 桌面" label="Linux 路径说明">
+          选择含 steamapps 的根目录。Flatpak 常见于 ~/.var/app/com.valvesoftware.Steam/.local/share/Steam，
+          Snap 常见于 ~/snap/steam/common/.local/share/Steam。目录区分大小写。启动游戏需要系统能打开 Steam 链接。
+        </HelpTip>}
+      </div>
       <div className="row gap-8 wrap">
         <input
           type="text"
           className="input grow mono"
-          placeholder="例如 D:\\Steam 或 C:\\Program Files (x86)\\Steam"
+          aria-label="Steam 目录"
+          placeholder={api.isLinux ? '例如 ~/.local/share/Steam 或 ~/.steam/steam' :
+            '例如 D:\\Steam 或 C:\\Program Files (x86)\\Steam'}
           value={rootInput}
           onChange={(event) => setRootInput(event.target.value)}
         />
@@ -1593,9 +1615,9 @@ function SettingsPanel({ boot, onChanged }: { boot: BootstrapData; onChanged: ()
         <div className="setting-block">
           <h3>本地数据库
             <HelpTip label="数据库备份与位置说明" title="数据库备份与隐私">
-              <p>备份含所有档案的 SteamID、游戏库、备注、抽卡历史和同步摘要，也可能包含加密保存的 API Key。不含 Steam 登录密码或登录 Cookie。</p>
+              <p>备份含所有档案的 SteamID、游戏库、备注、抽卡历史、已保存的联机小队和同步摘要，也可能包含加密保存的 API Key。不含 Steam 登录密码或登录 Cookie。</p>
               <p>请保存到私人文件夹，网盘可能自动同步。反馈故障请用诊断报告。</p>
-              <div>本机路径可能含 Windows 用户名，请勿截图分享。</div>
+              <div>本机路径可能含系统用户名，请勿截图分享。</div>
               <div className="mono small db-path" style={{ color:'var(--text-2)', background:'var(--bg-2)', userSelect:'text' }}>{boot.dbPath}</div>
             </HelpTip>
           </h3>
@@ -1675,7 +1697,7 @@ function NetworkProxyPanel({ boot, onChanged }: { boot: BootstrapData; onChanged
       id="network"
       icon={<Globe size={18} />}
       title="国内网络与代理设置"
-      subtitle="默认使用 Windows 系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
+      subtitle="默认使用系统代理。只使用可信代理，地址中请勿填写账号或密码。连通性测试会访问 Steam 商店和官方接口，无需 API Key。"
       right={
         <button
           type="button"

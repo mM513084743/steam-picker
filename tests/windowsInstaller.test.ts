@@ -113,6 +113,59 @@ describe('Windows 安装与恢复清单', () => {
   });
 });
 
+const recoveryScript = '../scripts/check-installer-recovery.mjs';
+const { recoveryPlan, inventoryDigest, metadata060 } = await import(recoveryScript) as {
+  recoveryPlan(digest: string, upgrade?: string): {
+    version: string; files: number; inventory?: string; legacy: boolean; extraDir: string; repair: string[];
+  };
+  inventoryDigest(files: Record<string, string>, uninstall: string): string;
+  metadata060: string;
+};
+
+describe('C052 正式安装包与升级场景', () => {
+  const v059 = 'cc82d1b45f43c22158786fdf398ec868ab5c0d5a946b5811840a8202d76fcb85';
+  const v060 = 'db8a620508299feb17f5aed416ca7551eabf14b44dc0a4e8a4e14965e135014b';
+  const v061 = '70f278ccbfb98e2c789e3ff8aff889c072950f70bfcf8ae26f85d54510c82ae5';
+  const dlls = ['d3dcompiler_47.dll', 'vulkan-1.dll'];
+
+  it('恢复测试固定三版正式附件，拒绝同版候选包和未知摘要', () => {
+    expect(recoveryPlan(v059)).toMatchObject({ version:'0.5.9', files:140 });
+    expect(recoveryPlan(v060)).toMatchObject({ version:'0.6.0', files:149 });
+    expect(recoveryPlan(v061)).toMatchObject({ version:'0.6.1', files:138 });
+    const local = '67b1d567b1ecd1ad6c36db6dbd498f49f2f33f63e7c05be75c9255bffb26d487';
+    for (const hash of [local, '0'.repeat(64), '']) expect(() => recoveryPlan(hash)).toThrow('Expected official');
+    expect(() => recoveryPlan(v061, 'unknown')).toThrow('Unknown upgrade mode');
+  });
+
+  it.each(['same', 'move', 'repair'])('%s 按前一版本区分合法旧文件和缺件', mode => {
+    expect(() => recoveryPlan(v059, mode)).toThrow('recovery only');
+    expect(recoveryPlan(v060, mode)).toMatchObject({
+      legacy:true, extraDir:join('resources', 'app.asar.unpacked', 'node_modules', 'better-sqlite3', 'build'),
+      repair:[join('resources', 'app-update.yml'), ...dlls],
+      inventory:'add2fc11727d23777d5572f55596df8e77b0e983ffe87db9e35df68954cfceeb',
+    });
+    expect(recoveryPlan(v061, mode)).toMatchObject({
+      legacy:false, extraDir:'resources', repair:dlls,
+      inventory:'6cc0eefa6b650c572c055138c7618831363d09ad25ef27390f180e654ced71fa',
+    });
+  });
+
+  it('放入 v0.6.1 的旧更新配置逐字节匹配 v0.6.0，能检出跨版放宽识别的问题', () => {
+    const published = JSON.parse(readFileSync('build/nsis/legacy-0.6.0.json', 'utf8'));
+    expect(sha(metadata060)).toBe(published['resources/app-update.yml']);
+  });
+
+  it('清单忽略顺序、路径分隔符和单独核对的卸载器，识别同数量的替换与改名', () => {
+    const uninstall = 'Uninstall Steam 游戏抽选器.exe';
+    const files = { '目录\\a':sha('a'), b:sha('b'), [uninstall]:sha('uninstall') };
+    const digest = inventoryDigest(files, uninstall);
+    expect(digest).toBe(sha(JSON.stringify([['b', sha('b')], ['目录/a', sha('a')]])));
+    expect(inventoryDigest({ b:sha('b'), '目录/a':sha('a') }, uninstall)).toBe(digest);
+    expect(inventoryDigest({ ...files, b:sha('changed') }, uninstall)).not.toBe(digest);
+    expect(inventoryDigest({ '目录/a':sha('a'), B:sha('b') }, uninstall)).not.toBe(digest);
+  });
+});
+
 describe('Windows 安装器与 electron-builder 的约定', () => {
   const vendor = 'node_modules/app-builder-lib/templates/nsis/';
   it('模板仍在旧版卸载前设置快捷方式，登记后才调用最终校验', () => {

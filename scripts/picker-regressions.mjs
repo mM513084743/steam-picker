@@ -8,7 +8,9 @@ const other = '76561197960265730';
 const gameId = 383870;
 
 // Validate before launching. Unknown names used to run just the shared setup and report success.
-export function validateAudit({ PICKER_AUDIT: audit, PICKER_WALL_LAPS: laps }) {
+export function validateAudit({ PICKER_AUDIT: audit, PICKER_WALL_LAPS: laps, PICKER_FX_MEMORY: memory, PICKER_FX_FIXED: fixed }) {
+  if (fixed !== undefined && (audit || !['3d', '3d-diagnose'].includes(memory) || !['apple', 'rhine', 'balatro'].includes(fixed)))
+    throw Error('PICKER_FX_FIXED 仅支持 apple、rhine 或 balatro，请与 3d 或 3d-diagnose 一起单独运行。');
   if (audit === 'wall') {
     if (laps !== undefined && !(Number.isSafeInteger(Number(laps)) && Number(laps) > 0))
       throw Error('PICKER_WALL_LAPS 应为正整数，省略时只做快速检查。');

@@ -12,4 +12,10 @@
 
 本机报错、预览与导出采用[诊断报告契约](diagnostics.md)。
 
-已接入的示例见[库存概览](library-overview.md)。[活动报告与游戏黄历](activity.md)已在 C042 开发版接入完整模式，文档同时说明批次兼容与回顾归因。
+已接入的示例见[库存概览](library-overview.md)。[活动报告与游戏黄历](activity.md)由 C042 接入完整模式并随 v0.6.1 发布，文档同时说明批次兼容与回顾归因。
+
+开发版已接入[库存与存档](storage.md)、[库存估值](prices.md)、[联机抽选](party.md)和[AI 助手（实验性）](assistant.md)。
+
+### 工具授权的生命周期
+
+[C062 安全与隐私复核](../SECURITY_REVIEW_C062.md)统一了完整模式工具的窗口校验。主进程以 [ToolSession](../../src/main/toolSession.ts) 判断主窗口、主框架和授权是否仍然有效。换档或重新建库时，先使旧操作失效，再通过 `onProfileReset` 通知页面清空敏感状态。事件不带账号、路径或密钥，取代原本只服务助手的 `onAssistantReset`。页面提示与按钮状态不能代替主进程校验。主进程、预加载和界面须一起更新。

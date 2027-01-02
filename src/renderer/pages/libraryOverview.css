@@ -44,6 +44,15 @@
   font-weight: 700;
 }
 
+@media (max-width: 1240px) {
+  .library-head .overview-scope .select { max-width: 176px; text-overflow: ellipsis; }
+  .library-head .lo-tab { padding-inline: 9px; }
+}
+@media (max-width: 1040px) {
+  .library-page .library-head { flex-wrap: wrap; gap: 8px; }
+  .library-head .lo-tab { padding-inline: 7px; gap: 3px; }
+}
+
 /* ---------- 2. Shared Compact Buttons ---------- */
 .lo-btn {
   display: inline-flex;

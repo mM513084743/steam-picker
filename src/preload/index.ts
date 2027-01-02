@@ -13,10 +13,13 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: SteamPickerApi = {
+  onlinePrices: process.argv.includes('--picker-development-prices'),
+  isLinux: process.platform === 'linux',
   previewDiagnostics: () => ipcRenderer.invoke(IPC.previewDiagnostics),
   saveDiagnostics: token => ipcRenderer.invoke(IPC.saveDiagnostics, token),
   clearDiagnostics: token => ipcRenderer.invoke(IPC.clearDiagnostics, token),
   reportInterfaceError: kind => ipcRenderer.invoke(IPC.reportInterfaceError, kind),
+  exploration:id=>ipcRenderer.invoke(IPC.exploration,id),
   activityReport:(id,day,unit)=>ipcRenderer.invoke(IPC.activityReport,id,day,unit),
   gameAlmanac:(day)=>ipcRenderer.invoke(IPC.gameAlmanac,day),
   batchCommand:(id,cmd)=>ipcRenderer.invoke(IPC.batchCommand,id,cmd),
@@ -45,6 +48,13 @@ const api: SteamPickerApi = {
   draw: (filters, options) => ipcRenderer.invoke(IPC.pickerDraw, filters, options),
   getHistory: () => ipcRenderer.invoke(IPC.pickerHistory),
 
+  onProfileReset: listener => subscribe(EVENTS.profileReset, () => listener()),
+  assistant: (id, cmd) => ipcRenderer.invoke(IPC.assistant, id, cmd),
+  party: (id, cmd) => ipcRenderer.invoke(IPC.party,id,cmd),
+  prices: (id, cmd) => ipcRenderer.invoke(IPC.prices, id, cmd),
+  onPriceProgress: listener => subscribe(EVENTS.priceProgress, listener),
+  saves: (id, cmd) => ipcRenderer.invoke(IPC.saves, id, cmd),
+  setCloudCheck: (id, appid, value) => ipcRenderer.invoke(IPC.setCloudCheck, id, appid, value),
   setUserState: (appid, patch) => ipcRenderer.invoke(IPC.setUserState, appid, patch),
   insight:(id,kind,refresh)=>ipcRenderer.invoke(IPC.insight,id,kind,refresh),
   getGameDetail: (appid) => ipcRenderer.invoke(IPC.gameDetail, appid),

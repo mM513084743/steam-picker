@@ -19,12 +19,14 @@ if (critical) {
 validateAudit(process.env);
 const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
 const { executablePath, packaged } = target;
+// A Windows TEMP alias must not become the simulated picker selection or backup root.
+const tempRoot = fs.realpathSync.native(os.tmpdir());
 // Output belongs to the caller. Only the fresh profile created below is disposable.
 const output = process.env.PICKER_OUTPUT
   ? path.resolve(process.env.PICKER_OUTPUT)
-  : fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-shots-'));
+  : fs.mkdtempSync(path.join(tempRoot, 'steam-picker-shots-'));
 fs.mkdirSync(output, { recursive: true });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
+const dir = fs.mkdtempSync(path.join(tempRoot, 'steam-picker-040-'));
 const covers = path.join(dir, 'covers');
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
 const wallAudit = env.PICKER_AUDIT === 'wall';
@@ -151,12 +153,14 @@ async function checkFallbackScripts() {
 async function boot() {
   app = await _electron.launch({
     executablePath,
+    ...(packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
     // Apply the same graphics settings to the candidate and the development app.
     args: [
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
-        (env.PICKER_DECK || wallAudit || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
+        (env.PICKER_DECK || wallAudit || (env.PICKER_OVERVIEW_ONLY && env.PICKER_TOOLS_LAYOUT) ||
+          (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
           env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.
@@ -190,7 +194,7 @@ async function boot() {
     globalThis.fetch = async (url) => {
       if(String(url).includes('GetItems')){
         const {ids}=JSON.parse(new URL(url).searchParams.get('input_json'));
-        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:[22,23,30]}}))}});
+        return Response.json({response:{store_items:ids.map(({appid})=>({appid,type:0,success:1,visible:true,reviews:{summary_filtered:{review_count:500,percent_positive:92,review_score_label:'特别好评'}},categories:{feature_categoryids:appid===383870?[22,23,30,36]:appid===413150?[22,30,38,44]:[22,30]}}))}});
       }
       return new Response(null,{status:404});
     };
@@ -202,6 +206,16 @@ try {
   if (env.PICKER_AUDIT) accountFixture(dir);
   await boot();
   await w.getByTestId('mode-full').click({ timeout: 25000 });
+  if (env.PICKER_OVERVIEW_ONLY) {
+    await w.getByTestId('nav-tools').press('Enter');
+    await w.getByRole('heading',{name:'工具箱'}).waitFor();
+    assert.equal(await w.getByTestId('library-tools').count(),0);
+    await w.getByRole('button',{name:'推荐插件'}).waitFor();
+    await w.waitForFunction(()=>!document.getAnimations().some(a=>a instanceof CSSTransition && a.effect.target.closest('.sidebar')));
+    await shot('tools-empty');
+    await w.getByRole('button',{name:'去导入游戏库'}).click();
+    await w.getByTestId('onboarding').waitFor();
+  }
   await checkFallbackScripts();
   await checkUpdates();
   if (env.PICKER_AUDIT) await checkAccounts(w);
@@ -564,12 +578,12 @@ try {
       }
       if (theme === 'endfield') assert.equal(await w.locator('.pk-num').first().isVisible(), true);
       // pickerStyles.test.ts pins the approved color and contrast. Check the rendered cascade here.
-      const ink = await w.locator('.pool-tiers button[data-count="10"]').evaluate(el => {
+      const ink = await w.locator('.pool-tiers button[data-count="5"]').evaluate(el => {
         const swatch = document.createElement('span').style;
-        swatch.color = getComputedStyle(el.closest('.pk-page')).getPropertyValue('--pool-ten-ink');
+        swatch.color = getComputedStyle(el.closest('.pk-page')).getPropertyValue('--pool-five-ink');
         return { actual: getComputedStyle(el).color, expected: swatch.color };
       });
-      assert.equal(ink.actual, ink.expected, theme + ' ten-draw label color');
+      assert.equal(ink.actual, ink.expected, theme + ' five-draw hero label color');
       assert.deepEqual(await cards(),original);
     }
     await w.locator('.pk-pick').first().click();
@@ -675,8 +689,11 @@ try {
     assert.equal(pack.items.length, 10);
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1080,680));
     await w.getByRole('group', {name:'切换沉浸开包风格'}).getByRole('button', {name:'莱茵',exact:true}).click();
-    await immersiveFrame().locator('html[data-pack-theme="rhine"][data-vessel3d="1"]').waitFor();
+    const rhine = immersiveFrame().locator('html[data-pack-theme="rhine"]');
+    await rhine.waitFor();
     await openImmersiveCards(pack);
+    // The initial flag requests 3D. Check the actual mode after the model loads or falls back.
+    assert.equal(await rhine.getAttribute('data-vessel3d'), env.PICKER_NO_GPU === '1' ? '0' : '1');
     await immersiveFrame().locator('#againBtn').waitFor({ timeout:12000 });
     await w.waitForTimeout(900);
     assert.ok(await immersiveFrame().locator('.card[data-card-id]').evaluateAll(cards =>
@@ -973,6 +990,13 @@ try {
   else fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }
 
+async function libraryLayout(stage) {
+  if (env.PICKER_OVERVIEW_ONLY && env.PICKER_TOOLS_LAYOUT) {
+    const {checkLibraryLayout} = await import('./picker-tools.mjs');
+    await checkLibraryLayout({app,w,shot},stage);
+  }
+}
+
 async function checkOverview() {
   const steamRoot = path.join(dir,'overview-steam');
   fs.mkdirSync(path.join(steamRoot,'steamapps'), {recursive:true});
@@ -993,8 +1017,16 @@ async function checkOverview() {
   await w.reload();
   const test = key => w.getByTestId(key);
   await test('picker-page').waitFor();
+  await w.evaluate(async()=>{
+    const profile = (await window.steamPicker.getBootstrap()).activeProfile.id;
+    localStorage.setItem('library.overview.'+profile,'tools');
+  });
   await test('nav-library').click();
   await test('library-search').fill('看火人');
+  assert.equal(await test('library-mode-tabs').getByRole('button').count(),3);
+  assert.equal(await test('library-tab-tools').count(),0);
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
+  assert.equal(await test('tools-page').count(),0);
   await test('library-tab-overview').click();
   const hero = w.locator('.lo-treasure-name');
   await hero.first().waitFor();
@@ -1023,6 +1055,7 @@ async function checkOverview() {
   assert.equal(firstBatch.history[0].count,18);
   await test('return-library').click();
   await focusOn('overview-treasure-draw');
+  assert.equal(await test('nav-library').getAttribute('aria-current'),'page');
   await w.locator('.lo-kpi-card[data-metric-key="zero"]').click();
   assert.equal(await test('library-search').inputValue(),'');
   await test('library-save-dynamic-group').waitFor();
@@ -1117,8 +1150,696 @@ async function checkOverview() {
   assert.equal(await w.locator('[data-metric-key="disk"] .lo-kpi-val').innerText(),'—');
   assert.equal(await w.locator('.lo-volumes').count(),0);
   assert.equal(await w.locator('[data-metric-key="idle"]').count(),0);
+  await test('library-tab-explore').click();
+  await test('explore-pool-zero').waitFor();
+  assert.equal(await test('explore-pool-installed').count(),0);
+  await app.evaluate(() => {
+    globalThis.overviewFetch = globalThis.fetch;
+    globalThis.fetch = async input => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('GetTagList')) return Response.json({ response: {
+        tags: ['休闲','动作','角色扮演','策略','独立','模拟经营'].map((name,i) => ({ name, tagid: i+1 })),
+      }});
+      if (!url.pathname.includes('GetItems')) return new Response(null,{status:404});
+      const { ids } = JSON.parse(url.searchParams.get('input_json'));
+      return Response.json({ response: { store_items: ids.map(({appid}) => ({
+        appid, type:0, success:1, visible:true, tagids:[1,2,3,4,5,6].filter(tag => appid % tag === 0),
+        basic_info:{developers:[], publishers:[]},
+        categories:{feature_categoryids: appid === 383870 ? [23,36] : appid === 413150 ? [22,38,44] : [22]},
+      })) }});
+    };
+  });
+  try {
+    const sync = await w.evaluate(() => window.steamPicker.syncTags(true));
+    assert.equal(sync.succeeded,18,JSON.stringify(sync));
+  } finally {
+    await app.evaluate(() => { globalThis.fetch = globalThis.overviewFetch; delete globalThis.overviewFetch; });
+  }
   assert.ok(await scan(steamRoot));
-  console.log('PASS library overview');
+  await w.reload();
+  await test('nav-library').click();
+  await test('explore-pool-installed').waitFor();
+  assert.match(await test('explore-total').innerText(),/\/ 18$/);
+  const group = w.getByLabel('游戏库分组');
+  await group.selectOption(String(groupId));
+  await w.waitForFunction(() => document.querySelector('[data-testid="explore-total"]')?.innerText.endsWith('/ 1'));
+  assert.ok(await test('explore-pool-installed').getByRole('button').first().isDisabled());
+  await group.selectOption('0');
+  await w.waitForFunction(() => document.querySelector('[data-testid="explore-total"]')?.innerText.endsWith('/ 18'));
+  if (env.PICKER_OVERVIEW_ONLY) {
+    for (const theme of ['forest','prism','balatro','endfield','rhine','apple']) {
+      await w.evaluate(t => { document.body.dataset.theme = document.documentElement.dataset.theme = t; },theme);
+      await w.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await w.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition &&
+        a.effect.target.closest('.xp-report, .library-head')));
+      assert.ok(await w.locator('.xp-report, .xp-options section, .library-head').evaluateAll(nodes =>
+        nodes.every(n => n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().right <= innerWidth)),theme);
+      await shot('exploration-' + theme);
+    }
+  }
+  await libraryLayout('explore');
+  const rows = w.locator('.xp-table button');
+  assert.equal(await rows.count(),6);
+  await rows.first().click();
+  await focusOn('library-tab-list');
+  assert.equal(await test('library-subset').innerText(),'休闲');
+  await test('library-tab-explore').click();
+  await test('explore-zero').click();
+  await test('library-subset').waitFor();
+  assert.equal(await test('library-save-dynamic-group').count(),0);
+  await group.selectOption(String(groupId));
+  await test('library-subset').waitFor({state:'detached'});
+  await group.selectOption('0');
+  await test('library-tab-explore').click();
+  const startDraw = test('explore-pool-installed').getByRole('button').first();
+  const prev = (await load()).history.length;
+  await startDraw.click();
+  await waitForBatch(2);
+  const current = (await load()).history;
+  assert.equal(current.length, prev+1);
+  assert.ok(current[0].items.every(g => ids.slice(1).includes(g.id)));
+  await test('return-library').click();
+  await test('library-exploration').waitFor();
+  await w.waitForFunction(() => document.activeElement?.id === 'explore-draw-installed');
+  const expectedDrawn = await w.evaluate(async () => {
+    const api = window.steamPicker;
+    return (await api.exploration((await api.getBootstrap()).activeProfile.id)).filter(row => row.views).length;
+  });
+  assert.equal(Number(await test('explore-drawn').locator('strong').innerText()),expectedDrawn);
+  await test('library-tab-list').click();
+  await test('library-status').selectOption('cloud-yes');
+  await test('game-card-383870').locator('[data-cloud="yes"]').waitFor();
+  assert.equal(await w.locator('.game-card').count(),1);
+  await test('library-status').selectOption('cloud-unknown');
+  await test('library-search').fill('413150');
+  await test('game-card-413150').locator('[data-cloud="unknown"]').waitFor();
+  const openCloud = async () => {
+    await test('game-card-413150').click();
+    await w.locator('.showcase aside button').last().click();
+    await test('cloud-panel').waitFor();
+  };
+  await openCloud();
+  await test('cloud-panel').getByRole('combobox').selectOption('no');
+  await test('cloud-panel').locator('[data-cloud="no"]').waitFor();
+  if (env.PICKER_OVERVIEW_ONLY) {
+    await w.locator('.drawer-overlay').evaluate(el => Promise.allSettled(
+      el.getAnimations({subtree:true}).filter(a => a.effect.getTiming().iterations !== Infinity).map(a=>a.finished)));
+    await shot('cloud-detail');
+  }
+  await w.locator('.drawer-close').click();
+  await test('game-card-413150').waitFor({ state:'detached' });
+  await test('library-status').selectOption('cloud-no');
+  await test('game-card-413150').locator('[data-cloud="no"]').waitFor();
+  await openCloud();
+  await test('cloud-panel').getByRole('combobox').selectOption('unknown');
+  await test('cloud-panel').locator('[data-cloud="unknown"]').waitFor();
+  await w.locator('.drawer-close').click();
+  await test('game-card-413150').waitFor({state:'detached'});
+  await test('nav-tools').press('Enter');
+  await test('save-tool').waitFor();
+  assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+  assert.equal(await test('library-mode-tabs').count(),0);
+  assert.equal(await test('tools-page').getByRole('heading',{level:1}).innerText(),'工具箱');
+  await test('nav-library').click();
+  assert.equal(await test('library-search').inputValue(),'413150');
+  assert.equal(await test('library-status').inputValue(),'cloud-no');
+  await test('nav-tools').click();
+  await test('save-tool').waitFor();
+  console.log('PASS sidebar toolbox, legacy tab, library filters and independent active page');
+  const fixture = fs.mkdtempSync(path.join(tempRoot,'sp-game-save-'));
+  const saveFile = path.join(fixture,'slot.sav');
+  fs.writeFileSync(saveFile,'original');
+  const settings = await app.evaluate(({dialog,shell}, fixture) => {
+    globalThis.restoreSaveDialogs = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,reveal:shell.showItemInFolder};
+    shell.showItemInFolder = file => { globalThis.restoreSaveDialogs.revealed = file; };
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[fixture]});
+    dialog.showMessageBox = async (_win,opts) => {
+      const mock = globalThis.restoreSaveDialogs;
+      mock.last = {action:opts.message,defaultId:opts.defaultId,cancelId:opts.cancelId};
+      return {response:mock.cancel ? opts.cancelId : 1};
+    };
+    // Isolate the Windows flag as well. Do not read the tester's Steam settings.
+    if (process.platform === 'win32') {
+      const child = process.getBuiltinModule('node:child_process');
+      const original = child.execFileSync;
+      globalThis.restoreSaveDialogs.child = original;
+      child.execFileSync = (exe,args,options) => {
+        if (String(exe).toLowerCase().endsWith('reg.exe') && args?.at(-1) === 'Running') {
+          if (!args[1].endsWith('\\Apps\\413150')) throw Error('Unexpected AppID');
+          return '    Running    REG_DWORD    0x0\r\n';
+        }
+        return original(exe,args,options);
+      };
+    }
+    return process.platform;
+  },fixture);
+  try {
+    const save = test('save-tool');
+    if (env.PICKER_OVERVIEW_ONLY) await shot('save-start');
+    await libraryLayout('save-start');
+    await w.getByLabel('搜索存档游戏').fill('413150');
+    const records = save.getByRole('button',{name:'备份记录',exact:true});
+    await records.click();
+    await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
+    await save.getByRole('button',{name:'收起记录'}).click();
+    assert.ok(await records.evaluate(btn=>btn===document.activeElement));
+    if (settings==='linux') {
+      await test('library-tools').getByText(/备份和恢复已暂停/).waitFor();
+      for (const name of ['授权存档文件夹','查找 Steam 存档'])
+        assert.ok(await save.getByRole('button',{name}).isDisabled());
+      assert.equal(await test('save-folders').count(),0);
+      await save.getByRole('button',{name:'备份记录',exact:true}).click();
+      await test('save-versions').getByText(/还没有这款游戏的本机备份/).waitFor();
+    } else {
+      const authorize = save.getByRole('button',{name:'授权存档文件夹'});
+      await authorize.press('Enter');
+      await save.getByText('待预览',{exact:false}).waitFor();
+      assert.ok(await authorize.evaluate(btn=>btn===document.activeElement));
+      await save.getByRole('button',{name:'预览备份'}).press('Enter');
+    }
+    if (settings === 'win32') {
+      const backup = save.getByRole('button',{name:/备份 1 款/});
+      const scan = save.getByRole('button',{name:'预览备份',exact:true});
+      await backup.waitFor();
+      assert.ok(await save.getByRole('button',{name:'重新预览'}).evaluate(btn=>btn===document.activeElement));
+      await w.keyboard.press('Tab');
+      assert.ok(await backup.evaluate(btn=>btn===document.activeElement));
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
+      await w.keyboard.press('Enter');
+      await save.getByRole('status').filter({hasText:'已取消备份'}).waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认已退出游戏并备份',defaultId:0,cancelId:0});
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      assert.equal(await backup.count(),0);
+      assert.equal(fs.readdirSync(path.join(dir,'save-backups'),{recursive:true}).filter(f=>f.endsWith('.zip')).length,0);
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
+      await w.keyboard.press('Enter');
+      await backup.press('Enter');
+      await save.getByText('已备份 1 款到本机',{exact:false}).waitFor();
+      await save.getByText('已备份到本机 8 B',{exact:true}).waitFor();
+      assert.ok(await scan.evaluate(btn=>btn===document.activeElement));
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-complete');
+      fs.writeFileSync(saveFile,'updated');
+      const rowRecords = save.getByRole('button',{name:/星露谷物语的备份记录/});
+      await rowRecords.click();
+      const reveal = save.getByRole('button',{name:'显示文件'});
+      await reveal.click();
+      await w.waitForFunction(()=>document.activeElement?.textContent==='显示文件' && !document.activeElement.disabled);
+      const {checkRevealedSave} = await import('./picker-tools.mjs');
+      await checkRevealedSave(dir,await app.evaluate(()=>globalThis.restoreSaveDialogs.revealed),packaged);
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-versions');
+      await save.getByRole('button',{name:'收起记录'}).click();
+      assert.ok(await rowRecords.evaluate(btn=>btn===document.activeElement));
+      await records.click();
+      await save.getByRole('button',{name:'预览恢复'}).click();
+      await save.getByText(/将覆盖/).waitFor();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      if (env.PICKER_OVERVIEW_ONLY) await shot('save-restore');
+      await libraryLayout('save-restore');
+      const recordsFocused = async () => {
+        const heading = test('save-versions').getByRole('heading',{name:/备份记录/});
+        await heading.waitFor();
+        assert.ok(await heading.evaluate(el=>el===document.activeElement),'Focus should return to backup history');
+      };
+      await test('save-review').getByRole('button',{name:'取消'}).click();
+      await recordsFocused();
+      assert.equal(await test('save-review').count(),0);
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      await save.getByRole('button',{name:'预览恢复'}).click();
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
+      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await save.getByRole('status').filter({hasText:'已取消恢复'}).waitFor();
+      await recordsFocused();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认恢复存档',defaultId:0,cancelId:0});
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      assert.equal(await save.getByRole('button',{name:'预览回滚'}).count(),0);
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
+      await save.getByRole('button',{name:'预览恢复'}).click();
+      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await recordsFocused();
+      await save.getByRole('button',{name:'预览回滚'}).click();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+      await save.getByRole('button',{name:'核对目录并确认回滚'}).click();
+      await save.getByText(/已处理 1 个文件/).waitFor();
+      await recordsFocused();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认回滚存档',defaultId:0,cancelId:0});
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      await save.getByRole('button',{name:/解除授权/}).click();
+      await test('save-folders').waitFor({state:'detached'});
+      assert.ok(await w.getByLabel('搜索存档游戏').evaluate(input=>input===document.activeElement));
+      console.log('PASS keyboard backup, default cancellation without ZIP, retry and grant removal');
+      await save.getByRole('button',{name:'授权存档文件夹'}).click();
+      await test('save-folders').waitFor();
+      const id = await resetActiveProfile();
+      await test('save-folders').waitFor({state:'detached'});
+      assert.deepEqual(await w.evaluate(id=>window.steamPicker.saves(id,{op:'list'}),id),{rows:[]});
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      console.log('PASS same-profile reset releases save folder without touching save files');
+    } else {
+      if (settings!=='linux') await save.getByText('游戏正在运行或状态未知').waitFor();
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
+    }
+    if (env.PICKER_OVERVIEW_ONLY) await shot('save-tools');
+    assert.ok(await test('library-tools').evaluate(e => e.scrollWidth <= e.clientWidth + 1));
+  } finally {
+    await app.evaluate(({dialog,shell})=>{
+      const old = globalThis.restoreSaveDialogs;
+      shell.showItemInFolder = old.reveal;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      if (old.child) process.getBuiltinModule('node:child_process').execFileSync = old.child;
+      delete globalThis.restoreSaveDialogs;
+    });
+    fs.rmSync(fixture,{recursive:true,force:true});
+  }
+  console.log('PASS local save grants and state gate');
+  await checkPrices();
+  await checkParty(focusOn);
+  await test('nav-library').click();
+  await test('library-tab-overview').click();
+  const {checkValueHours} = await import('./picker-tools.mjs');
+  await checkValueHours({app,w,snapshot,libraryLayout,packaged});
+  console.log('PASS library overview, exploration and cloud checks');
+}
+
+async function checkParty(focusOn) {
+  const test = key=>w.getByTestId(key);
+  const file = path.join(dir,'联机清单.json');
+  const alternate = path.join(dir,'另一份清单.json');
+  const saved = async()=>w.evaluate(async()=>{
+    const api = window.steamPicker;
+    return (await api.party((await api.getBootstrap()).activeProfile.id,{op:'load'})).squad;
+  });
+  await app.evaluate(({dialog},file)=>{
+    globalThis.partyMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,save:dialog.showSaveDialog};
+    dialog.showOpenDialog = async()=>({canceled:false,filePaths:[globalThis.partyFixture ?? file]});
+    dialog.showSaveDialog = async()=>({canceled:false,filePath:file});
+    dialog.showMessageBox = async(_win,opts)=>({
+      response:!globalThis.partyMocks.cancel && opts.defaultId===0 && opts.cancelId===0 ? 1 : 0,
+    });
+  },file);
+  try {
+    await test('tools-party').click();
+    const panel = test('party-tool');
+    const button = name=>panel.getByRole('button',{name,exact:true});
+    await button('制作我的清单').waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-start');
+    await libraryLayout('party-start');
+    const privacy = w.getByRole('button',{name:'小队说明'});
+    await privacy.press('Enter');
+    const note = w.getByRole('note').filter({hasText:'数据库备份'});
+    await note.waitFor();
+    await w.keyboard.press('Escape');
+    await note.waitFor({state:'hidden'});
+    await button('制作我的清单').click();
+    const out = test('party-export');
+    assert.ok(await out.getByRole('button',{name:'预览清单'}).isDisabled());
+    await w.getByLabel('搜索要分享的游戏').fill('413150');
+    await out.getByRole('checkbox',{name:/星露谷物语/}).check();
+    await w.getByLabel('搜索要分享的游戏').fill('383870');
+    await out.getByRole('checkbox',{name:/看火人/}).check();
+    await out.getByRole('button',{name:'预览清单'}).click();
+    assert.equal(await out.locator('tbody tr').count(),2);
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-preview');
+    await libraryLayout('party-preview');
+    const guard = w.getByRole('dialog',{name:'放弃本次更改？'});
+    await out.getByRole('button',{name:'返回小队'}).click();
+    await guard.getByText(/这次勾选/).waitFor();
+    assert.equal(await w.evaluate(()=>document.activeElement?.textContent),'继续编辑');
+    await w.keyboard.press('Escape');
+    await guard.waitFor({state:'detached'});
+    assert.equal(await out.locator('tbody tr').count(),2);
+    await out.getByRole('button',{name:'导出 JSON'}).click();
+    await panel.getByRole('status').filter({hasText:'清单已保存'}).waitFor();
+    assert.ok(await button('制作我的清单').evaluate(node => node===document.activeElement));
+    const share = JSON.parse(fs.readFileSync(file,'utf8'));
+    assert.deepEqual(share,{format:'pickdeck-party-1',date:share.date,games:[{appid:413150},{appid:383870}]});
+    const add = async name=>{
+      await w.getByLabel('好友的本地称呼').fill(name);
+      await button('导入好友清单').click();
+      await panel.getByRole('checkbox',{name}).waitFor();
+    };
+    await w.getByLabel('好友的本地称呼').fill('临时称呼');
+    const recommendation = test('tools-page').getByRole('button',{name:'推荐插件'});
+    const projects = w.getByRole('dialog',{name:'推荐插件'});
+    const urls = ['https://github.com/Auk1sa/FamilyNext','https://github.com/dyang886/Game-Cheats-Manager',
+      'https://www.dogfight360.com/blog/18682/'];
+    const prior = await app.evaluate(()=>globalThis.testUrls.slice());
+    assert.ok(!urls.some(url=>prior.includes(url)));
+    await recommendation.press('Enter');
+    await projects.waitFor();
+    assert.equal(await projects.getByRole('link').count(),3);
+    assert.equal(await projects.getByRole('link',{name:/作者博客/}).count(),1);
+    for (const risk of ['Steam 用户协议','仅限单机','系统证书']) await projects.getByText(new RegExp(risk)).waitFor();
+    await libraryLayout('recommendations');
+    if (env.PICKER_OVERVIEW_ONLY) await shot('recommended-projects');
+    assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),prior);
+    for (const [index,url] of urls.entries()) {
+      const link = projects.getByRole('link').nth(index);
+      assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.equal(await link.getAttribute('href'),url);
+      await link.press('Enter');
+      assert.deepEqual(await app.evaluate(()=>globalThis.testUrls.slice()),[...prior,...urls.slice(0,index+1)]);
+    }
+    await w.keyboard.press('Escape');
+    await projects.waitFor({state:'detached'});
+    assert.ok(await recommendation.evaluate(btn=>btn===document.activeElement));
+    assert.equal(await guard.count(),0);
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    assert.equal(await test('tools-party').getAttribute('aria-pressed'),'true');
+    console.log('PASS three external project links, no automatic navigation, keyboard return and preserved draft');
+    await test('nav-sync').click();
+    await guard.getByRole('button',{name:'继续编辑'}).click();
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    await test('nav-tools').click();
+    assert.equal(await guard.count(),0);
+    await test('nav-library').press('Enter');
+    await guard.waitFor();
+    await w.keyboard.press('Escape');
+    await guard.waitFor({state:'detached'});
+    await focusOn('nav-library');
+    assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'临时称呼');
+    await test('nav-library').click();
+    await guard.getByRole('button',{name:'放弃并离开'}).click();
+    await test('library-page').waitFor();
+    await test('nav-tools').click();
+    await panel.waitFor();
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'');
+    assert.equal(await saved(),undefined);
+    await add('队友甲');
+    await test('tools-value').click();
+    await guard.getByText(/小队里未保存/).waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-leave');
+    await libraryLayout('party-leave');
+    await guard.getByRole('button',{name:'继续编辑'}).click();
+    await button('制作我的清单').click();
+    await out.getByRole('checkbox',{name:/星露谷物语/}).check();
+    await test('tools-value').click();
+    await guard.getByText(/小队里未保存的更改和未导出的选择/).waitFor();
+    await w.keyboard.press('Enter');
+    await guard.waitFor({state:'detached'});
+    assert.ok(await out.getByRole('checkbox',{name:/星露谷物语/}).isChecked());
+    await out.getByRole('button',{name:'返回小队'}).click();
+    await guard.getByText(/这次勾选/).waitFor();
+    await guard.getByRole('button',{name:'放弃并离开'}).click();
+    assert.ok(await panel.getByRole('checkbox',{name:'队友甲'}).isChecked());
+    assert.equal(await saved(),undefined);
+    await test('party-count').filter({hasText:/匹配 2 款/}).waitFor();
+    fs.writeFileSync(alternate,JSON.stringify({...share,games:[{appid:413150,minutes:0}]}));
+    await app.evaluate((_,file)=>{ globalThis.partyFixture = file; },alternate);
+    await add('队友乙');
+    assert.equal(await saved(),undefined);
+    await test('party-count').filter({hasText:/匹配 1 款/}).waitFor();
+    const condition = w.getByLabel('联机条件');
+    await condition.selectOption('fresh');
+    await test('party-count').filter({hasText:/匹配 0 款/}).waitFor();
+    await condition.selectOption('oneShort');
+    await panel.locator('tbody').getByText('队友乙').waitFor();
+    assert.equal(await test('party-draw').count(),0);
+    await condition.selectOption('all');
+    await w.getByLabel('联机玩法').selectOption('coop');
+    await test('party-count').filter({hasText:/可抽 1 款/}).waitFor();
+    await button('保存小队').click();
+    await panel.getByRole('status').filter({hasText:'已保存到当前档案'}).waitFor();
+    assert.equal((await saved()).members.length,2);
+    await condition.selectOption('fresh');
+    assert.ok(await button('保存小队').isEnabled());
+    await condition.selectOption('all');
+    await panel.getByRole('checkbox',{name:'队友甲'}).uncheck();
+    await panel.getByRole('checkbox',{name:'队友甲'}).check();
+    assert.ok(await button('保存小队').isDisabled());
+    await test('tools-value').click();
+    await test('tools-party').click();
+    await test('party-count').filter({hasText:/可抽 1 款/}).waitFor();
+    assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
+    await w.getByLabel('搜索联机游戏').fill('413150');
+    assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if (env.PICKER_OVERVIEW_ONLY) await shot('party-match');
+    await libraryLayout('party-match');
+    const friend = panel.getByRole('checkbox',{name:'队友乙'});
+    await friend.uncheck();
+    for (const immersive of [false,true]) {
+      const id = immersive ? 'party-immersive' : 'party-draw';
+      const before = (await load()).history.length;
+      await test(id).click();
+      if (immersive) await immersiveExit().waitFor({timeout:12000});
+      else await waitForBatch(1);
+      const history = (await load()).history;
+      assert.equal(history.length,before+1);
+      assert.deepEqual(history[0].items.map(g=>g.id),[413150]);
+      if (immersive) await immersiveExit().click();
+      else {
+        await test('nav-sync').click();
+        await guard.getByRole('button',{name:'继续编辑'}).click();
+      }
+      assert.equal(await test('return-library').innerText(),'返回工具箱');
+      if (immersive) await test('return-library').click();
+      else {
+        await test('nav-library').click();
+        await guard.getByRole('button',{name:'继续编辑'}).click();
+        await test('nav-tools').click();
+      }
+      await focusOn(id);
+      assert.equal(await test('nav-tools').getAttribute('aria-current'),'page');
+      assert.equal(await friend.isChecked(),false);
+      assert.equal((await saved()).members[1].active,true);
+      assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
+      assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
+    }
+    const batches = (await load()).history.length;
+    await w.getByLabel('好友的本地称呼').fill('临时草稿');
+    await test('party-draw').click();
+    await waitForBatch(1);
+    await test('enter-minimal').click();
+    await guard.getByRole('button',{name:'继续编辑'}).click();
+    await test('enter-minimal').click();
+    await guard.getByRole('button',{name:'放弃并离开'}).click();
+    await test('minimal-search').waitFor();
+    await test('enter-full').click();
+    await test('return-library').click();
+    await test('library-tools').waitFor();
+    assert.equal(await test('tools-party').getAttribute('aria-pressed'),'true','return to party after mode switch');
+    await friend.waitFor();
+    assert.ok(await friend.isChecked());
+    assert.equal(await w.getByLabel('好友的本地称呼').inputValue(),'');
+    assert.equal((await saved()).members.length,2);
+    assert.equal((await load()).history.length,batches+1);
+    assert.ok(await button('保存小队').isDisabled());
+    await app.evaluate(()=>{globalThis.partyMocks.cancel=true;});
+    await button('清空小队').click();
+    await w.waitForFunction(()=>!document.querySelector('[aria-label="好友的本地称呼"]').disabled);
+    assert.equal((await saved()).members.length,2);
+    assert.ok(await panel.getByRole('checkbox',{name:'队友甲'}).isChecked());
+    await app.evaluate(()=>{globalThis.partyMocks.cancel=false;});
+    await button('清空小队').click();
+    await panel.getByRole('status').filter({hasText:'已清空小队'}).waitFor();
+    assert.equal(await saved(),undefined);
+    console.log('PASS local party selection, shared scope, saved squad and both draws');
+  } finally {
+    await app.evaluate(({dialog})=>{
+      const old = globalThis.partyMocks;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      dialog.showSaveDialog = old.save;
+      delete globalThis.partyMocks;
+      delete globalThis.partyFixture;
+    });
+  }
+}
+
+async function resetActiveProfile() {
+  return w.evaluate(async()=>{
+    const api = window.steamPicker;
+    const id = (await api.getBootstrap()).activeProfileId;
+    await api.switchProfile(id);
+    return id;
+  });
+}
+
+async function checkPrices() {
+  const test = key => w.getByTestId(key);
+  const file = path.join(dir,'本地报价.json');
+  fs.writeFileSync(file,JSON.stringify({format:'steam-picker-prices-v1',source:'隔离测试',country:'CN',currency:'CNY',
+    collectedAt:new Date().toISOString(),prices:[{appid:383870,current:0,low:0},{appid:413150,current:10.99,low:3.5}]}));
+  await app.evaluate(({dialog},file)=>{
+    globalThis.valueMocks = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox,request:globalThis.fetch,count:0};
+    globalThis.valueMocks.reading = new Promise(resolve=>{globalThis.valueMocks.started = resolve;});
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]});
+    dialog.showMessageBox = async (_win,opts) => ({response:opts.title === '确认联网查询' && opts.defaultId === 0 ? 1 : 0});
+    globalThis.fetch = async (url,init) => {
+      if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-steam-low') {
+        const id = '00000000-0000-4000-8000-000000383870';
+        const stamp = {shop:{id:61},timestamp:'2025-02-06T12:00:00+08:00',expiry:null};
+        if (url.endsWith('/lookup/id/shop/61/v1')) return Response.json({'app/383870':id});
+        if (url.endsWith('/games/storelow/v2?country=CN&shops=61')) return Response.json([
+          {id,lows:[{...stamp,price:{amount:3,amountInt:300,currency:'CNY'}}]},
+        ]);
+        if (url.endsWith('/games/prices/v3?country=CN&vouchers=false&shops=61')) return Response.json([
+          {id,historyLow:{all:{amount:0,amountInt:0,currency:'CNY'}},
+            deals:[{...stamp,price:{amount:5,amountInt:500,currency:'CNY'}}]},
+        ]);
+        throw Error('Unexpected test endpoint');
+      }
+      if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-cancel') {
+        const state = globalThis.valueMocks;
+        state.itad = (state.itad ?? 0)+1;
+        // A stalled body that deliberately ignores init.signal.
+        return new Response(new ReadableStream({
+          pull() { state.started(); },
+          cancel() { state.canceled = true; },
+        },{highWaterMark:0}));
+      }
+      if (!String(url).startsWith('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/'))
+        throw Error('Unexpected mock request');
+      const input = JSON.parse(new URL(url).searchParams.get('input_json'));
+      globalThis.valueMocks.count++;
+      if (init.credentials !== 'omit' || input.context.country_code !== 'CN') throw Error('Unexpected pricing data');
+      return Response.json({response:{store_items:input.ids.map(({appid})=>({
+        appid,type:0,item_type:0,success:1,visible:true,is_free:appid === 383870,
+      }))}});
+    };
+  },file);
+  try {
+    await test('tools-value').click();
+    const panel = test('price-tool');
+    if (packaged) {
+      await panel.getByRole('button',{name:'导入报价'}).waitFor();
+      assert.equal(await w.getByLabel('报价来源').locator('option').count(),1);
+      assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
+      for (const source of ['steam','itad','itad-steam']) {
+        await assert.rejects(w.evaluate(async source=>{
+          const api=window.steamPicker;
+          return api.prices((await api.getBootstrap()).activeProfileId,
+            {op:'query',region:'CN',scope:'owned',ids:[413150],source});
+        },source),/仅支持本地报价文件/);
+      }
+    } else {
+    await panel.getByRole('button',{name:'查看发送清单'}).waitFor();
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-start');
+    await panel.getByRole('button',{name:'查看发送清单'}).click();
+    await panel.locator('.tool-identifiers').filter({hasText:/383870/}).waitFor();
+    await w.getByLabel('报价来源').selectOption('file');
+    }
+    await panel.getByRole('button',{name:'导入报价'}).click();
+    await test('price-report').filter({hasText:/本地文件.*隔离测试.*CNY/}).waitFor();
+    assert.match(await panel.locator('.tool-number').first().innerText(),/10\.99/);
+    await w.getByLabel('筛选报价明细').selectOption('free');
+    await panel.getByRole('button',{name:/看火人/}).waitFor();
+    assert.equal(await panel.locator('tbody tr').count(),1);
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-file');
+    await w.getByLabel('报价地区').selectOption('DE');
+    await test('price-report').waitFor({state:'detached'});
+    await test('nav-library').click();
+    await test('nav-tools').click();
+    assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
+    assert.equal(await w.getByLabel('报价来源').inputValue(),'file');
+    assert.equal(await panel.locator('.tool-identifiers').count(),0);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+    const euro = JSON.stringify({format:'steam-picker-prices-v1',source:'独立地区',country:'DE',currency:'EUR',
+      collectedAt:new Date().toISOString(),prices:[{appid:413150,current:7,low:2}]});
+    fs.writeFileSync(file,euro);
+    await w.getByLabel('报价来源').selectOption('file');
+    await panel.getByRole('button',{name:'导入报价'}).click();
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
+    await w.getByLabel('报价地区').selectOption('CN');
+    await test('price-report').waitFor();
+    if (packaged) {
+      const profile=await resetActiveProfile();
+      await test('price-report').waitFor({state:'detached'});
+      assert.equal(await w.evaluate(id=>window.steamPicker.prices(id,{op:'read',region:'DE'}),profile),null);
+      assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+      console.log('PASS packaged offline prices, IPC denial, import and reset');
+      return;
+    }
+    await w.getByLabel('报价来源').selectOption('itad');
+    await w.getByLabel('查询哪些游戏').selectOption('untouched');
+    const credential = w.getByLabel('IsThereAnyDeal 密钥');
+    await credential.fill('fixture-never-sent');
+    await test('tools-saves').click();
+    await test('tools-value').click();
+    assert.equal(await w.getByLabel('报价来源').inputValue(),'itad');
+    assert.equal(await w.getByLabel('查询哪些游戏').inputValue(),'untouched');
+    assert.equal(await credential.inputValue(),'');
+    await w.getByLabel('查询哪些游戏').selectOption('owned');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await panel.getByRole('alert').filter({hasText:/密钥/}).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),0);
+    await w.getByLabel('报价来源').selectOption('steam');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await w.getByText(/Steam 商店 · CNY/).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    assert.match(await panel.locator('.tool-number').first().innerText(),/0\.00/);
+    assert.equal(await panel.locator('.tool-number').nth(1).innerText(),'—');
+    assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if (env.PICKER_OVERVIEW_ONLY) await shot('value-steam');
+    await libraryLayout('value-steam');
+    const clear = panel.getByRole('button',{name:'清除本区报价'});
+    await clear.click();
+    const dialog = w.getByRole('dialog',{name:'清除中国大陆的报价？'});
+    await dialog.waitFor();
+    assert.equal(await w.evaluate(()=>document.activeElement?.textContent),'取消');
+    await libraryLayout('value-clear');
+    await w.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.ok(await test('price-report').isVisible());
+    await clear.click();
+    await dialog.getByRole('button',{name:'确认清除'}).click();
+    await test('price-report').waitFor({state:'detached'});
+    await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='报价地区');
+    await w.getByLabel('报价来源').selectOption('itad-steam');
+    await credential.fill('fixture-steam-low');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await test('price-report').filter({hasText:/仅 Steam.*CNY/}).waitFor();
+    assert.equal(await credential.inputValue(),'');
+    const priced = panel.locator('tbody tr').filter({hasText:/比史低高/});
+    assert.match(await priced.innerText(),/5\.00.*比史低高.*2\.00.*3\.00.*2025\/2\/6/s);
+    await libraryLayout('value-itad-steam');
+    await w.getByLabel('报价来源').selectOption('itad');
+    assert.match(await test('price-report').innerText(),/仅 Steam/);
+    assert.equal(await panel.getByText('Steam 史低合计').count(),2);
+    console.log('PASS Steam low date, difference and store provenance after switching sources');
+    await w.getByLabel('报价地区').selectOption('DE');
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
+    assert.equal(fs.readFileSync(file,'utf8'),euro);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    await w.getByLabel('报价来源').selectOption('itad');
+    await credential.fill('fixture-cancel');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await app.evaluate(()=>Promise.race([
+      globalThis.valueMocks.reading,
+      new Promise((_,reject)=>AbortSignal.timeout(5000).addEventListener('abort',()=>reject(Error('No quote body read')))),
+    ]));
+    assert.equal(await credential.inputValue(),'');
+    await panel.getByRole('button',{name:'停止查询'}).click();
+    await panel.getByRole('alert').filter({hasText:/查询已停止，本地原有报价未变/}).waitFor({timeout:5000});
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.canceled),true);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.itad),1);
+    await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
+    assert.ok(await panel.getByRole('button',{name:/联网查询/}).isEnabled());
+    console.log('PASS stopped a stalled quote body, kept prior report and released controls');
+    await credential.fill('fixture-never-sent');
+    const id = await resetActiveProfile();
+    await test('price-report').waitFor({state:'detached'});
+    assert.equal(await credential.inputValue(),'');
+    assert.equal(await w.getByLabel('报价地区').inputValue(),'DE');
+    assert.equal(await w.evaluate(id=>window.steamPicker.prices(id,{op:'read',region:'DE'}),id),null);
+    assert.equal(await app.evaluate(()=>globalThis.valueMocks.count),1);
+    console.log('PASS local price privacy, currency, region isolation and coverage');
+    console.log('PASS same-profile reset clears quote and unsent key without a network request');
+  } finally {
+    await app.evaluate(({dialog})=>{
+      const old = globalThis.valueMocks;
+      dialog.showOpenDialog = old.open;
+      dialog.showMessageBox = old.confirm;
+      globalThis.fetch = old.request;
+      delete globalThis.valueMocks;
+    });
+  }
 }
 
 async function checkShelf() {
@@ -1206,11 +1927,22 @@ async function checkSound() {
     await w.reload();
     await w.getByTestId('picker-page').waitFor();
   }
+  const noWebGL = env.PICKER_NO_GPU === '1';
+  const trigger = noWebGL ? '#grabZone' : '#vesselCanvas';
+  async function waitForPack(frame) {
+    if (noWebGL) {
+      await frame.locator('html[data-vessel3d="0"] #grabZone').waitFor({timeout:14000});
+      // The wrapper accepts keyboard input after the 900 ms entrance animation.
+      await w.waitForTimeout(1050);
+    } else {
+      await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
+    }
+  }
   async function pack() {
     await btn('沉浸开包').click();
     await immersiveFrame().locator('#grabZone[aria-label^="卡包内有"]').waitFor({state:'attached',timeout:14000});
     const frame = w.frames().find(f => f.url().includes('prism-holo-pack'));
-    await frame.waitForFunction(() => window.__vessel3d?.isReady(), null, {timeout:14000});
+    await waitForPack(frame);
     return frame;
   }
 
@@ -1220,7 +1952,7 @@ async function checkSound() {
   assert.equal(await w.locator('.pk-pack').count(), 0);
   await configure(false);
   const muted = await pack();
-  await muted.locator('#vesselCanvas').press('Enter');
+  await muted.locator(trigger).press('Enter');
   await muted.locator('.card[data-card-id]').first().waitFor({timeout:12000});
   for (const frame of [w, muted]) assert.equal(await frame.evaluate(() => window.sfxPeak), 0);
 
@@ -1232,7 +1964,7 @@ async function checkSound() {
     await switcher.getByRole('button', { name: label, exact: true }).click();
     await live.waitForFunction(key => document.documentElement.dataset.packTheme === key, theme);
   }
-  await live.waitForFunction(() => window.__vessel3d?.isReady(), null, { timeout:14000 });
+  await waitForPack(live);
   // Decode the recordings actually requested by the built app, including the
   // three original host-side switcher clicks, rather than unused bundled files.
   const counts = await w.evaluate(async () => {
@@ -1250,7 +1982,7 @@ async function checkSound() {
   console.log('PASS active recordings', counts);
   await w.waitForTimeout(1750);
   await live.evaluate(() => { window.sfxPeak = 0; });
-  await live.locator('#vesselCanvas').press('Enter');
+  await live.locator(trigger).press('Enter');
   await live.waitForFunction(() => window.sfxPeak > 0.001, null, { timeout: 500 });
   await live.locator('.card[data-card-id]').first().waitFor({timeout:12000});
   await live.locator('#againBtn').waitFor({timeout:12000});
@@ -1381,6 +2113,7 @@ async function checkImmersivePerformance() {
 
 // Isolated Electron run. Simulate slow animation ticks only while flipping.
 async function stressImmersive() {
+  const fixed = env.PICKER_FX_FIXED;
   await app.evaluate(({BrowserWindow}) => {
     const win = BrowserWindow.getAllWindows()[0];
     win.webContents.setBackgroundThrottling(false);
@@ -1390,7 +2123,7 @@ async function stressImmersive() {
   await w.evaluate(async value => {
     const api = window.steamPicker;
     await api.batchCommand((await api.getBootstrap()).activeProfile.id,{op:'prefs',value});
-  }, {...prefs,pack:'forest',size:5,sound:false,lowPerf:false});
+  }, {...prefs,pack:fixed ?? 'forest',size:5,sound:false,lowPerf:false});
   await w.reload();
   await w.getByTestId('picker-page').waitFor();
   const memory = async label => {
@@ -1435,7 +2168,7 @@ async function stressImmersive() {
   const mode = process.env.PICKER_FX_MEMORY;
   if (['2d', '2d-diagnose', '3d', '3d-diagnose'].includes(mode)) {
     const pouch = mode.startsWith('2d');
-    const label = pouch ? '2D' : '3D';
+    const label = fixed ? '3D-' + fixed : pouch ? '2D' : '3D';
     const diagnose = mode.endsWith('-diagnose');
     const overBudget = [];
     let baseline;
@@ -1447,8 +2180,10 @@ async function stressImmersive() {
         assert.equal(await f.evaluate(() => !!window.__vessel3d), false);
         if (i === 1) await checkPouchEdges(f);
       } else {
-        await switchTo(i % 2 ? 'apple' : 'rhine');
+        const theme = fixed ?? (i % 2 ? 'apple' : 'rhine');
+        if (!fixed) await switchTo(theme);
         await ready(f);
+        assert.equal(await f.evaluate(() => document.documentElement.dataset.packTheme), theme);
         await f.evaluate(() => {
           const controller = window.__vessel3d;
           const gl = document.querySelector('#vesselCanvas').getContext('webgl2');

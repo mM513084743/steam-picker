@@ -48,6 +48,9 @@ import type {
 } from './types';
 
 export interface SteamPickerApi extends DiagnosticApi {
+  readonly onlinePrices?: boolean;
+  readonly isLinux: boolean;
+  exploration(profileId: number): Promise<import('../core/exploration').ExplorationActivity[]>;
   activityReport(profileId:number, day:string, unit:import('../core/reportPeriod').ReportUnit):
     ReturnType<typeof import('../main/activityReport').readActivityReport>;
   gameAlmanac(day:string):Promise<ReturnType<typeof import('../core/gameAlmanac').gameAlmanac>>;
@@ -77,6 +80,13 @@ export interface SteamPickerApi extends DiagnosticApi {
   draw(filters: PickerFilters, options: PickerOptions): Promise<DrawResult>;
   getHistory(): Promise<DrawHistoryItem[]>;
 
+  onProfileReset(listener: () => void): () => void;
+  assistant(profile: number, action: import('./assistant').AssistantAction): Promise<import('./assistant').AssistantStatus>;
+  party(profile: number, action: import('./party').PartyAction): Promise<import('./party').PartyResult>;
+  prices(profile: number, action: import('./value').PriceAction): Promise<import('./value').PriceReport|null>;
+  onPriceProgress(listener: (progress: import('./value').PriceProgress) => void): () => void;
+  saves(profile: number, command: import('./saves').SaveCommand): Promise<import('./saves').SaveReply>;
+  setCloudCheck(profile: number, appid: number, value: import('../core/cloud').CloudSupport): Promise<void>;
   setUserState(appid: number, patch: UserStatePatch): Promise<GameDetail | null>;
   insight(appid:number,kind:import('./types').InsightKind,refresh:boolean):Promise<import('./types').Insight>;
   getGameDetail(appid: number): Promise<GameDetail | null>;

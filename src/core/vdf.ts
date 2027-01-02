@@ -161,6 +161,7 @@ export function parseLibraryFolders(text: string): string[] {
 }
 
 export interface AppManifestFields {
+  buildId?:string;
   appid: number;
   name: string;
   stateFlags: number;
@@ -181,6 +182,7 @@ export function parseAppManifest(text: string): AppManifestFields | null {
   const state = getObject(root, 'AppState') ?? root;
   const appid = Number(getString(state, 'appid', ''));
   if (!Number.isInteger(appid) || appid <= 0) return null;
+  const buildId = getString(state, 'buildid', '');
   const int = (key: string) => {
     const n = Number(getString(state, key, '0'));
     return Number.isFinite(n) ? Math.trunc(n) : 0;
@@ -188,6 +190,7 @@ export function parseAppManifest(text: string): AppManifestFields | null {
   return {
     appid,
     name: getString(state, 'name', ''),
+    ...(/^[1-9]\d{0,9}$/.test(buildId) ? {buildId} : {}),
     stateFlags: int('StateFlags'),
     installDir: getString(state, 'installdir', ''),
     sizeOnDisk: /^\d+$/.test(getString(state, 'SizeOnDisk', '')) && Number.isSafeInteger(int('SizeOnDisk'))

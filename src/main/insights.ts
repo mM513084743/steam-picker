@@ -57,7 +57,8 @@ export async function requestInsight(request: FetchLike, id: number, kind: Insig
   if (!response.ok) throw Error('商店暂不可用');
   return kind === 'recent' ? recentSummary(await response.text()) : parseDetails(await response.json(), id);
 }
-export function createInsights(db: Database.Database, load: (id: number, kind: InsightKind) => Promise<Insight>) {
+export function createInsights(db: Database.Database, load: (id: number, kind: InsightKind) => Promise<Insight>,
+  onStored?: (id: number, data: Insight, updated: number) => void) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS game_insights(appid INTEGER,kind TEXT,payload TEXT,updated INTEGER,PRIMARY KEY(appid,kind))',
   );
@@ -93,12 +94,10 @@ export function createInsights(db: Database.Database, load: (id: number, kind: I
       else active++;
       try {
         const data = await load(id, kind);
-        db.prepare('INSERT OR REPLACE INTO game_insights VALUES(?,?,?,?)').run(
-          id,
-          kind,
-          JSON.stringify(data),
-          now,
-        );
+        db.transaction(() => {
+          db.prepare('INSERT OR REPLACE INTO game_insights VALUES(?,?,?,?)').run(id, kind, JSON.stringify(data), now);
+          if (kind === 'total') onStored?.(id,data,now);
+        })();
         retry.delete(key);
         return { ...data, updated: now };
       } catch {

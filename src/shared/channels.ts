@@ -5,6 +5,7 @@ export const IPC = {
   saveDiagnostics: 'diagnostics:save',
   clearDiagnostics: 'diagnostics:clear',
   reportInterfaceError: 'diagnostics:interface-error',
+  exploration:'picker:exploration',
   activityReport:'picker:activity-report',
   gameAlmanac:'picker:almanac',
   batchCommand:'picker:command',
@@ -33,6 +34,11 @@ export const IPC = {
   pickerDraw: 'picker:draw',
   pickerHistory: 'picker:history',
 
+  assistant: 'library:assistant',
+  party: 'library:party',
+  prices: 'library:prices',
+  saves: 'game:saves',
+  setCloudCheck: 'game:cloud-check',
   setUserState: 'game:set-user-state',
   insight: 'game:insight',
   gameDetail: 'game:detail',
@@ -71,6 +77,8 @@ export const IPC = {
 } as const;
 
 export const EVENTS = {
+  profileReset: 'event:profile-reset',
+  priceProgress: 'event:price-progress',
   tagSyncProgress: 'event:tag-sync-progress',
   steamStatus: 'event:steam-status',
   nameProbeProgress: 'event:name-probe-progress',

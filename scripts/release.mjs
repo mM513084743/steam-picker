@@ -58,7 +58,9 @@ for (const file of ['resources/app-update.yml', path.join(sqlite, '..', 'build')
 assert.deepEqual(fs.readdirSync(path.join(app,sqlite)).filter(file => file.endsWith('.node')), ['win32-x64.node']);
 const binding = sqlite + '/win32-x64.node';
 assert.equal(digest(path.join(app,binding)), digest('node_modules/better-sqlite3/prebuilds/win32-x64.node'));
-const checks = [productName + '.exe', 'resources/app.asar', binding, source, notices, 'LICENSE',
+const bridge = 'resources/mcp-stdio.cjs';
+assert.equal(digest(path.join(app,bridge)),digest('scripts/mcp-stdio.cjs'),bridge);
+const checks = [productName + '.exe', 'resources/app.asar', bridge, binding, source, notices, 'LICENSE',
   'LICENSE.electron.txt', 'LICENSES.chromium.html'];
 for (const file of checks) assert.ok(fs.statSync(path.join(app,file)).size > 0, file);
 const sums = [];

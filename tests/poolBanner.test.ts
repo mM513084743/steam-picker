@@ -345,9 +345,10 @@ describe('直接抽卡与锁卡', () => {
   });
 
   it('四档直接可抽，呈现模式独立，偏好允许 2–10 款', () => {
-    expect(drawTiers.map(t => t.size)).toEqual([1, 3, 5, 10]);
+    expect(drawTiers.map(t => t.size)).toEqual([1, 3, 10, 5]);
     expect(drawTiers.every(t => t.detail.startsWith('¥0 · '))).toBe(true);
-    expect(drawTiers[3].detail).toBe('¥0 · 库内抽取');
+    expect(drawTiers[2].detail).toBe('¥0 · 库内抽取');
+    expect(drawTiers[3].detail).toBe('¥0 · 五选一');
     for (const mode of ['normal', 'quick'] as const) {
       const html = renderToStaticMarkup(createElement(DrawControls, { mode, onMode: vi.fn(), onDraw: vi.fn(), disabled: false }));
       expect(html.match(/data-count=/g)).toHaveLength(4);
@@ -355,6 +356,7 @@ describe('直接抽卡与锁卡', () => {
       expect(html).toContain('aria-pressed="true">' + (mode === 'quick' ? '快速' : '正常'));
       expect(html).not.toContain('沉浸');
       expect(html).toContain('只从当前游戏库抽取 · 零余额消耗');
+      expect(html).toContain('为什么这里是五连？因为五连抽卡好看');
       expect(html).not.toContain('已购');
       for (const { label, detail, size } of drawTiers) {
         expect(html).toContain(label);
@@ -362,6 +364,7 @@ describe('直接抽卡与锁卡', () => {
         expect(html).toContain(detail);
       }
     }
+
     for (let size = 1; size <= 10; size++) {
       expect(sampleWithLocks(candidates, size, [], [])?.shown).toHaveLength(size);
     }

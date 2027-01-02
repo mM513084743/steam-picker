@@ -4,7 +4,7 @@
 
 ## 已知限制
 
-- [C040-1](#问题登记) 本地 v0.6.0 RC1 安装器在 Windows 上多次漏写两份运行库。暂勿用它升级正式版。`595473a` 的[自动恢复](versions/v0.6.0.md#c040-2-升级失败自动恢复)已纳入 RC2 和 RC3 并在沙盒复验。原机 RC2 和 RC3 首次安装均完整，RC1 当时的缺件原因仍未查明。
+- [C040-1](#问题登记) 本地 v0.6.0 RC1 安装器在 Windows 上多次漏写两份运行库。该候选包已停用。`595473a` 的[自动恢复](versions/v0.6.0.md#c040-2-升级失败自动恢复)已随 v0.6.0 发布，后续在 [v0.6.1 沙盒](versions/v0.6.1.md#断网沙盒复测)复验。原机 RC2 和 RC3 首次安装均完整，RC1 当时的缺件原因仍未查明。
 - 升级到 v0.5.11 时，旧版未绑定档案的 API Key 需要重新填写。旧备份不会被自动改写，可能仍含旧的代理地址。已开启的共享时长信任也不会被批量重置。详见[安全说明](../SECURITY.md)及[回归记录](diagnostics-v0.5.11-audit.md#修复与回归)。
 - 数据库备份的写入保护只协调遵守同一协议、访问同一文件系统的进程。同步盘的离线副本请各用独立文件名。若在最后替换时强制中断，可能留下 `.picker-lock` 目录，应用会停止替换。先确认没有写入者，详见[备份冲突处理](CORE_LAB.md#七项修复与验证)。
 - Windows x64 发行文件未签名。下载时核对仓库、版本和 SHA256。安装版与便携版默认共用同一个数据目录，不能靠切换版本隔离测试。
@@ -20,6 +20,7 @@
 - [C040-4](versions/v0.6.0.md#c040-4-3d-卡盒显存) 的开发修复 `4106c19` 让明暗背景跨子页复用，长测未再观察到大图副本逐次累积。早期修复轮仍有间歇性超限。第 4 次若落在显存低谷，会放大后续增量。保留同一进程的全部读数，结合 Chromium 图像传输缓存判断。[RC2 安装版](versions/v0.6.0.md#c040-5-本地候选版-rc2)在正常和低内存模式下均复现，9 轮有 6 轮达到告警值。部分峰值伴随大量页面图块，切换软件绘制仍复现。目录版固定「暮色」二维主题，未加载 3D 卡盒控制器也会超限。复测需分别覆盖从二维切到三维、固定三维和固定二维。独立低配机待补。
 - [C040-6](versions/v0.6.0.md#c040-6-本地候选版-rc3) 将侧边裁剪移到每个移动片的内部。回归时留意斜视时左右边缘、双向撕包、再抽和重进后的轮廓。避免在带三维变换的侧片上直接裁剪。
 - [RC3 实测](versions/v0.6.0.md#rc3-显存回归)未重现 RC2 的超限。固定「莱茵」和「像素」各有一轮低基线，最大增量为 185 和 190 MiB。保留原告警线，记录第 4、8 次和整轮读数，另查是否持续增长。独立低配机重点复测这两组和固定「暮色」。
+- [C063 开发版复测](PERFORMANCE_C063.md#专用显存)中，原基线交替切换 3D 时第 4 次 44 MiB，第 8 次 244 MiB。另有 60 次长测末段平稳，保留短测告警。复核固定主题可在 `3d` 或 `3d-diagnose` 组另设 `PICKER_FX_FIXED=rhine`（莱茵）、`balatro`（像素）或 `apple`（流体），直接按该主题打开。固定暮色仍用 `2d` 或 `2d-diagnose`。
 - 在 Windows 构建后，设置 `PICKER_HEADLESS=1` 和 `PICKER_FX_MEMORY=2d` 运行 `npm run test:desktop`，固定「暮色」。另用 `3d` 从「暮色」交替切到「流体」和「莱茵」。两者各开关 20 次，改用 `2d-diagnose`、`3d-diagnose` 各开关 60 次。低内存对照加 `PICKER_LOW_MEMORY=1`，仍保留硬件加速。应用内低性能和禁用 WebGL 单独测试。
 - 每 4 次关闭等 3 秒，在同一 GPU 进程内以第 4 次为基线。专用显存增量达到 192 MiB 即告警，长测保留超限结果并记录闲置及模拟压力后的数值。Windows 的这四项检查缺少专用显存计数器时直接报错，记为未完成，不能用工作集替代。沙盒的软件渲染结果不能代表低配实机。
 
@@ -30,11 +31,12 @@
 | 改动 | 已有验证入口 | 还要直接核对 |
 |---|---|---|
 | 登录、密钥、诊断与导出 | [C047 合成回归](contracts/diagnostics.md#回归) | 默认短提示、问号与键盘焦点、保存与预览一致、切换档案和恢复旧备份后的隔离、清除失败重试。不要用个人记录做样例。 |
+| 存档、联机清单、报价与助手 | [C062 复测入口](SECURITY_REVIEW_C062.md#验收与复测) | 确认期间换档或重载窗口，清除授权时中止重试，核对存档中断回滚、清单写入失败、报价正文停滞和旧助手连接失效。只用隔离样本。 |
 | 实际程序与跨版读写 | `npm test -- tests/pickerTarget.test.ts tests/pickerProfile.test.ts`，`npm run test:upgrade -- --journal --desktop` | 核对启动与重启的目标、隔离路径、跨时区的日期和跨月旧批次。Windows 指定 `PICKER_UPGRADE_EXE`，打包后另测极简，见[联验](ENGINEERING.md#c044-开发版联验)。 |
 | 音效与开包 | `npm test -- tests/soundEngine.test.ts`，`PICKER_AUDIO=1 npm run test:desktop` | 三套普通保留旧音，另三套普通保留新音。六套沉浸逐一听，切换静音不补播。声音信号测试不能替代试听。 |
 | 稀有度、皮肤和卡背 | `npm test -- tests/cardRarity.test.ts tests/pickerStyles.test.ts`，`PICKER_AUDIT=print,backs,flip npm run test:desktop` | 核对单抽、十连和不足十款的末包。六套皮肤的普通和沉浸都核对 UR 与非 UR。亮底、缺图、禁用、键盘焦点、低性能分别检查。 |
 | 归属与同步 | `npm test -- tests/ownership.test.ts tests/localAndApiSync.test.ts tests/syncBoundaries.test.ts tests/databaseBackup.test.ts`，`PICKER_AUDIT=ownership npm run test:desktop` | 三种来源计数和实际抽取一致。仅同步时长不新增游戏。同账号可迁移精确分钟，普通文件和跨账号数据不赋予 API 时长。空分组不占入口，恢复后仍可主动退出。 |
-| 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=modes,pool,draft,visual npm run test:desktop` | 核对正常开包、快速直出、沉浸单次和旧偏好迁移。十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
+| 完整模式卡池与通行证 | `npm test -- tests/poolBanner.test.ts tests/rendererInteractions.test.ts`，`PICKER_AUDIT=modes,pool,draft,visual npm run test:desktop` | 核对正常开包、快速直出、沉浸单次和旧偏好迁移。按 [D29](DECISIONS.md#d29--2027-01-02--五连与换卡池) 检查四档、五连说明和换池位置，键盘返回后核对批次、锁定与选中提示。十连锁定缩到三连，满锁拦截不写历史。同档重抽核对新批次。带锁卡改偏好时核对历史、沉浸和快速结果。慢图和画布恢复要看窗口实际像素，另用原生窗口验证缩放。 |
 | 写入、补卡和撤销 | `npm run test:picker`，`npm test -- tests/pickerStore.test.ts tests/pickerRound.test.ts tests/pickerShortcuts.test.ts` | 模拟写入停顿及失败。失败时原批次仍在，草稿可改，重试只增加一批。确认时不能改选，连续锁卡按顺序生效。跳过补卡失败可撤销，情景排除从筛选恢复。启动请求发出后记账失败不能提示再次启动。 |
 | [卡池背景海报墙](ENGINEERING.md#c043-海报墙验收) | 单独运行 `PICKER_AUDIT=wall npm run test:desktop`，加 `PICKER_WALL_LAPS=3` 看三圈实播，另跑 `PICKER_AUDIT=pool npm run test:desktop` | 核对三档窗口右下角与循环接缝，切换减少动态效果。五款静止且有淡入，六款开始移动，低性能不淡入。打开外观和更新窗口看实际播放状态。另用原生窗口开目录、最小化再恢复，直到关闭目录才续播。 |
 | 日课、黄历和回顾 | `PICKER_AUDIT=journal npm run test:desktop`，六主题加 `PICKER_LAYOUT=1` | 日课三连后锁一款，保存情景并套用同规则组合，检查本轮剩余、锁卡和归因。再抽普通全库，重开并从最近记录和日历恢复，切换档案。`npm run test:picker` 另查黄历失败、回顾重试焦点和延迟写入。[初验](ENGINEERING.md#c042-日课与回顾验收) · [复核](ENGINEERING.md#c042-复核修复) |
@@ -81,7 +83,7 @@ C041 在 WSL 的 `PICKER_HEADLESS=1 PICKER_SWIFTSHADER=1 PICKER_LAYOUT=1 PICKER_
 - Codex · `abfb18e`。设置 `PICKER_AUDIT=jouranl` 或执行 `npm run test:upgrade -- --jouranl`，拼错的日课专项被跳过，脚本仍成功。`6ee5514` 在启动前拒绝未知用例、拼错的参数、海报墙混跑、无效圈数，以及只设 `PICKER_UPGRADE_EXE` 却未加 `--desktop`。正确拼法是 `journal`。
 - Codex · Windows，Node 26.15.0，默认香港时区，未设置 `TZ`。`abfb18e` 的 `--desktop` 通过，前面加 `--journal` 后 8 批和 2,000 批均失败。应用显示旧批次为 12 月 31 日，脚本却预期 30 日。单独删除 `TZ` 后 Node 仍按洛杉矶时间计算。`461bef7` 先恢复原时区，再还原环境变量，核对时区名和偏移。用同一目录版重跑两种批数通过。未修改系统时区或玩家记录。详见[联验](ENGINEERING.md#c044-开发版联验)。
 
-### C040-1 · Windows 安装目录缺两份图形运行库，阻塞发布
+### C040-1 · v0.6.0 RC1 安装缺两份图形运行库，原机原因待复现
 
 - 负责人为 Codex。v0.6.0 RC1，Windows x64，当前用户，隔离合成档案。用同一份安装包全新安装，或先装正式版 v0.5.9，再在同一目录升级。验收包括[安装目录逐文件比对和卸载](RELEASE.md#本地候选版)。
 - 预期 138 个文件与目录版一致，另有可用的卸载器。初版曾报告成功却缺少 `d3dcompiler_47.dll` 和 `vulkan-1.dll`，同一安装包后来也完整安装过。短时占用后能重试成功，与持续丢文件分开记录。
@@ -92,7 +94,7 @@ C041 在 WSL 的 `PICKER_HEADLESS=1 PICKER_SWIFTSHADER=1 PICKER_LAYOUT=1 PICKER_
 - 卸载 RC1 后，安装目录外仍有约 126 MiB 的原安装包缓存。重装并卸载 v0.5.9 后，此处留存的是 v0.5.9 安装包。缓存随沙盒销毁。
 - [C040-3 原机对照](versions/v0.6.0.md#c040-3-原机缺件排查)确认四次失败时两份 DLL 均已在临时目录写完，目标目录没有相应的文件变更。对照试验可以观察到先写入再移走的记录。普通文件占用未重现同样的两段长等待，缺少故障时的操作返回值，不能认定拦截来源。复发时按[取证步骤](RELEASE.md#安装缺件时保留证据)保留现场。
 
-### C040-2 · 升级失败后旧版无法直接使用
+### C040-2 · RC1 升级失败后旧版无法直接使用，恢复保护已发布
 
 - 负责人为 Codex。RC1 的最短复现见 C040-1。持续移走两份 DLL 后，预期仍能打开原版，实测必须手工卸载残缺新版、重装原版。
 - `595473a` 在开发版中改为先暂存并逐文件校验。首次失败只重试一次。目录切换后，若登记或文件核对不通过，在启动前撤回改动。详见[恢复路径与边界](RELEASE.md#升级失败与恢复)。

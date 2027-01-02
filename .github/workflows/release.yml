@@ -48,6 +48,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      # Resolve Electron before the timed desktop target checks on a fresh runner.
+      - run: npm run doctor
       - id: build
         run: npm run release:prepare
       - id: upload

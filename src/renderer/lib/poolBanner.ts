@@ -90,8 +90,8 @@ export function savedDrawMode(value: string | null): DrawMode {
 export const drawTiers = [
   { size: 1, label: '单抽', detail: '¥0 · 库内抽取' },
   { size: 3, label: '三连', detail: '¥0 · 三选一' },
-  { size: 5, label: '五连', detail: '¥0 · 五选一' },
   { size: 10, label: '十连', detail: '¥0 · 库内抽取' },
+  { size: 5, label: '五连', detail: '¥0 · 五选一' },
 ] as const;
 
 // Baseline intervals of rollRarity. Boundary tests exercise the actual sampler.

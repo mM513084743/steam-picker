@@ -64,6 +64,8 @@ export interface AppSettings {
   hasApiKey: boolean;
   /** Whether the settings store still holds an encrypted key, regardless of which profile can use it. */
   hasStoredApiKey: boolean;
+  canRememberKey?: boolean;
+  temporaryLogin?: boolean;
   apiKeyState: 'none' | 'session' | 'stored' | 'other' | 'legacy' | 'unavailable';
   proxyMode?: ProxyMode;
   proxyUrl?: string;
@@ -101,6 +103,7 @@ export interface StoreMetadata {
   updated?: number;
 }
 export interface GameView {
+  cloudCheck?: { value: 'yes' | 'no'; checkedAt: number };
   metadata?: StoreMetadata;
   appid: number;
   /** 最终显示名：手动/导入别名 > Steam 简中名 > 家庭网关名 */
@@ -496,7 +499,6 @@ export interface PickerMeta {
   tags: TagOption[];
   presets: PresetView[];
   history: DrawHistoryItem[];
-  familyPlaytimeUnknown: number;
   playtimeTrusted: boolean;
   activeProfileId: number | null;
 }

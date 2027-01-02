@@ -1,4 +1,4 @@
-/** Offline v0.5.9 upgrade and optional v0.6.0 journal round trip. Synthetic data only. */
+/** Offline v0.5.9 upgrade with optional v0.6.0 journal and v0.6.1 toolbox checks. Synthetic data only. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,6 +14,7 @@ import { desktopTarget } from './picker-target.mjs';
 const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const previous = '648c25ee38d6840e0731db2826af8725bbf56083';
 const beforeJournal = '1f790f2934dce2ede855c038627f8b2e88f625bf';
+const beforeTools = '194c9805f200da9aa6cd99091709cd5303fbc424';
 const require = createRequire(import.meta.url);
 const oldSource = (revision, file) => execFileSync('git', ['show', revision + ':' + file], {
   cwd: root, encoding: 'utf8', windowsHide: true,
@@ -35,6 +36,7 @@ async function compile(directory, revision) {
       'export { readActivityReport } from "./src/main/activityReport"',
       'export { SettingsService } from "./src/main/settings"',
       'export { verifyDatabaseCopy } from "./src/main/databaseBackup"',
+      'export { checkedSquad } from "./src/core/party"',
     ]),
   ];
   await build({
@@ -54,7 +56,10 @@ async function compile(directory, revision) {
       },
     }] : [],
   });
-  return require(outfile);
+  const api = require(outfile);
+  // v0.5.9 took a raw SQLite connection. Later versions take AppDatabase.
+  if (revision !== previous) return api;
+  return { ...api, groupCommand: (app, profile, cmd) => api.groupCommand(app.raw(), profile, cmd) };
 }
 
 const state = (version, db, profile) => version.pickerCommand(db, profile, { op: 'load' });
@@ -83,7 +88,7 @@ function seed(old, db, account, count, label) {
     { ...old.emptyGroup(), name: '旧分组', members: [10000, 10003] },
     { ...old.emptyGroup(), name: '旧标签组', mode: 'auto', tags: [99] },
   ];
-  for (const group of groups) old.groupCommand(db.raw(), id, { op: 'save', group });
+  for (const group of groups) old.groupCommand(db, id, { op: 'save', group });
   const prefs = { ...old.defaults(), size: 5, pack: 'forest', lowPerf: true, sound: false };
   const command = cmd => old.pickerCommand(db, id, cmd);
   command({ op: 'prefs', value: prefs });
@@ -91,7 +96,7 @@ function seed(old, db, account, count, label) {
   const candidates = db.getLibrary(id).games.filter(g => [10000, 10001, 10006].includes(g.appid));
   const { items } = old.rankPool(candidates, prefs, {}, {}, now);
   assert.equal(items.length, 3);
-  // v0.5.9 stores its own wall clock in the SQL row as well as the time
+  // Older builds store their own wall clock in the SQL row as well as the time
   // supplied by the renderer in the payload. Seed both in the previous month.
   const lastDay = new Date(now * 1000);
   lastDay.setDate(0);
@@ -252,8 +257,72 @@ function checkRollback(old, current, dir, source, seed) {
   console.log('PASS pre-removal recovery and v0.5.9 round trip of dynamic group and legacy edits');
 }
 
-const { values: { desktop, journal } } = parseArgs({
-  options: { desktop: { type: 'boolean' }, journal: { type: 'boolean' } },
+// Run the last public reader only on disposable databases. The original v0.6.1
+// backup must remain usable independently of any writes by the new version.
+async function checkToolboxUpgrade(release, current, dir) {
+  const before = path.join(dir, 'v061.db');
+  const after = path.join(dir, 'with-tools.db');
+  const copy = path.join(dir, 'reopened.db');
+  const source = new release.AppDatabase(path.join(dir, 'seed-v061.db'));
+  let a, b;
+  try {
+    a = seed(release, source, release.ME, 10, '甲的译名');
+    b = seed(release, source, release.OTHER, 10, '乙的译名');
+    assert.equal(source.raw().prepare(
+      "SELECT count(*) FROM sqlite_schema WHERE name IN ('cloud_checks', 'party_squads')"
+    ).pluck().get(), 0);
+    await source.backupTo(before);
+  } finally { source.close(); }
+
+  current.verifyDatabaseCopy(before, 3);
+  const original = fs.readFileSync(before);
+  fs.copyFileSync(before, copy, fs.constants.COPYFILE_EXCL);
+  const squad = current.checkedSquad({ mode:'any', ownership:'all', members:[{
+    label:'合成队友', active:true, list:{ format:'pickdeck-party-1', date:'2027-01-01', games:[{ appid:10000 }] },
+  }] });
+  const team = (db, id) => db.raw().prepare('SELECT payload FROM party_squads WHERE profile_id=?').pluck().get(id);
+  const mark = (db, id) => db.getGameDetail(id, 10000).game.cloudCheck?.value;
+  const db = new current.AppDatabase(copy);
+  try {
+    for (const profile of [a, b]) {
+      checkProfile(current, db, profile);
+      assert.equal(team(db, profile.id), undefined);
+      assert.equal(mark(db, profile.id), undefined);
+      db.setCloudCheck(profile.id, 10000, profile === a ? 'yes' : 'no');
+    }
+    db.setActiveProfile(a.id);
+    db.raw().prepare('INSERT INTO party_squads(profile_id,payload) VALUES (?,?)').run(a.id, JSON.stringify(squad));
+    await db.backupTo(after);
+  } finally { db.close(); }
+
+  current.verifyDatabaseCopy(after, 3);
+  function checkTools(restored) {
+    for (const profile of [a, b]) checkProfile(current, restored, profile);
+    assert.equal(mark(restored, a.id), 'yes');
+    assert.equal(mark(restored, b.id), 'no');
+    assert.deepEqual(current.checkedSquad(JSON.parse(team(restored, a.id))), squad);
+    assert.equal(team(restored, b.id), undefined);
+  }
+  const restored = new current.AppDatabase(after);
+  try { checkTools(restored); } finally { restored.close(); }
+  const legacy = new release.AppDatabase(after);
+  try {
+    checkProfile(release, legacy, a);
+    legacy.setUserState(a.id, 10007, { note:'旧版编辑' });
+  } finally { legacy.close(); }
+  const reopened = new current.AppDatabase(after);
+  try {
+    checkTools(reopened);
+    assert.equal(reopened.getGameDetail(a.id, 10007).game.note, '旧版编辑');
+    assert.notEqual(reopened.getGameDetail(b.id, 10007).game.note, '旧版编辑');
+    assert.equal(scalar(reopened, 'user_version'), 3);
+  } finally { reopened.close(); }
+  assert.ok(original.equals(fs.readFileSync(before)), 'Original v0.6.1 backup changed');
+  console.log('PASS v0.6.1 backup, cloud marks, one saved team, profile isolation and older writer round trip');
+}
+
+const { values: { desktop, journal, toolbox } } = parseArgs({
+  options: { desktop: { type: 'boolean' }, journal: { type: 'boolean' }, toolbox: { type: 'boolean' } },
 });
 if (!desktop && process.env.PICKER_UPGRADE_EXE !== undefined)
   throw Error('指定 PICKER_UPGRADE_EXE 时请加 --desktop，以验证该程序。');
@@ -276,6 +345,10 @@ try {
     assert.equal(JSON.parse(oldSource(beforeJournal, 'package.json')).version, '0.6.0');
     const { checkJournalUpgrade } = await import('./upgrade-journal.mjs');
     await checkJournalUpgrade(await compile(workspace, beforeJournal), current, dir);
+  }
+  if (toolbox) {
+    assert.equal(JSON.parse(oldSource(beforeTools, 'package.json')).version, '0.6.1');
+    await checkToolboxUpgrade(await compile(workspace, beforeTools), current, dir);
   }
   if (target) {
     const { checkDesktopUpgrade } = await import('./upgrade-desktop.mjs');

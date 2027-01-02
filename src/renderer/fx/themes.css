@@ -1197,7 +1197,9 @@ body[data-theme='balatro'] .pk-outline {
   box-shadow: 0 3px 0 #14191c;
 }
 
-body[data-theme='balatro'] .onboarding {
+body[data-theme='balatro'] .onboarding,
+body[data-theme='balatro'] .assistant-page,
+body[data-theme='balatro'] .value-hours-form {
   --t-btn-primary: #cf342f;
 }
 
@@ -2542,12 +2544,12 @@ body[data-theme] .pk-decision .pk-primary {
   color: var(--text-2);
   min-height: 18px;
 }
-.pk-stage:has(article[data-locked='true']) + .pk-decision > p {
+.pk-stage:has(article[data-locked='true']) ~ .pk-decision > p {
   color: var(--lock-note, var(--v56-border-locked));
 }
 body[data-theme='endfield'] .pk-decision { --lock-note: #943706; }
 body[data-theme='rhine'] .pk-decision { --lock-note: #116451; }
-.pk-stage:has(article.picked) + .pk-decision > p {
+.pk-stage:has(article.picked) ~ .pk-decision > p {
   color: var(--text);
   font-weight: 600;
 }
@@ -2649,7 +2651,6 @@ body[data-theme] .app-shell .sidebar .nav-item.active {
 }
 .pk-stage .pk-cards.two-rows { --card-height: calc((100cqh - 38px) / 2); }
 body[data-theme='endfield'] .pk-stage .pk-cards { --card-width: calc(var(--card-height) / 2); }
-.pk-stage + .pk-decision { flex: none; margin-top: 8px; }
 .pk-decision .pk-actions { margin-top: 0; }
 .pk-stage .pk-cards article:focus-within { outline: 2px solid var(--v56-accent-primary); outline-offset: 2px; }
 .pk-stage .pk-cards article[data-locked=true] .pk-lock::after { content: '已锁定'; font-size: 10px; }

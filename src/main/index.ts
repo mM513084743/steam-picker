@@ -27,6 +27,7 @@ protocol.registerSchemesAsPrivileged([
 
 const userDataOverride = (process.env.STEAM_PICKER_USER_DATA ?? '').trim();
 app.setName('steam-picker');
+if (process.platform === 'linux') app.setDesktopName('steam-picker.desktop');
 if (userDataOverride) {
   fs.mkdirSync(userDataOverride, { recursive: true });
   app.setPath('userData', userDataOverride);
@@ -85,6 +86,7 @@ function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: app.isPackaged ? [] : ['--picker-development-prices'],
       spellcheck: false,
       webSecurity: true,
       // A hidden native window can be throttled to ~3 fps on Windows even
@@ -199,6 +201,7 @@ if (gotLock) {
     protocol.handle('steamcover', (request) => coverCache.handle(request));
 
     const steamSession = new SteamSession({
+      temporaryLogin:settings.temporaryLogin,
       networkIssue: () => settings.networkIssue,
       cleanupPending: database.getMeta('steamCleanupPending') === '1',
       setCleanupPending: pending => pending

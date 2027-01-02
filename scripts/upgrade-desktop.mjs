@@ -1,6 +1,6 @@
 /** Start the built Electron app on a separate copy of the v0.5.9 test backup. */
 import { _electron } from 'playwright-core';
-import { graphicsArgs, checkGraphics, captureFailure } from './picker-graphics.mjs';
+import { graphicsArgs, checkGraphics, captureFailure, captureHiddenWindow } from './picker-graphics.mjs';
 import { verifyDesktopTarget } from './picker-target.mjs';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -53,14 +53,15 @@ export async function checkDesktopUpgrade(root, dir, target) {
   const test = name => page.getByTestId(name);
   async function shot(name) {
     if (!output) return;
-    const png = await app.evaluate(async ({ BrowserWindow }) =>
-      (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString('base64'));
+    const { png, repainted } = await app.evaluate(captureHiddenWindow);
+    if (repainted) console.log('Captured fresh offscreen paint after UnknownVizError:', name);
     fs.writeFileSync(path.join(output, 'upgrade-' + name + '.png'), Buffer.from(png, 'base64'));
   }
   async function start() {
     const start = performance.now();
     app = await _electron.launch({
       executablePath, cwd: root, env,
+      ...(target.packaged && process.platform === 'linux' ? {chromiumSandbox:true} : {}),
       args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
         ...graphicsArgs(env), ...(packaged ? [] : [root])],
     });

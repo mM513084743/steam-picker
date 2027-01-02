@@ -75,6 +75,7 @@ export function linuxSteamRoots(home: string, dataHome?: string): string[] {
     path.join(flatpak, '.local/share/Steam'),
     path.join(flatpak, 'data/Steam'),
     path.join(flatpak, '.steam/steam'),
+    path.join(home,'snap/steam/common/.local/share/Steam'),
   ];
   return [...new Set(roots)];
 }
@@ -107,7 +108,12 @@ export function findSteamClient(root: string, platform: NodeJS.Platform = proces
 export function findSteamRoot(override?: string | null): SteamRootResult {
   const trimmed = (override ?? '').trim();
   if (trimmed) {
-    const dir = normalizeDir(trimmed);
+    let dir = normalizeDir(trimmed);
+    if (process.platform === 'linux') {
+      if (dir.startsWith('~/') && process.env.HOME && path.isAbsolute(process.env.HOME))
+        dir = path.resolve(process.env.HOME,dir.slice(2));
+      if (!path.isAbsolute(dir)) return {root:null,source:'override',error:'请输入以 / 或 ~/ 开头的 Steam 目录'};
+    }
     if (isDirectory(dir)) {
       return { root: dir, source: 'override' };
     }
@@ -213,6 +219,24 @@ function readManifest(steamapps: string, fileName: string) {
   } catch {
     return null;
   }
+}
+
+// Recheck just the scanned game's manifest before handing a remote request
+// to Steam. A cached database row can outlive an uninstall or a detached disk.
+export function stillInstalled(library:string|null,appid:number) {
+  return !!installedManifest(library,appid);
+}
+
+export function installedManifest(library:string|null,appid:number) {
+  if (!library || !path.isAbsolute(library) || !Number.isInteger(appid) || appid<=0 || appid>0xffffffff) return false;
+  const steamapps = path.join(library,'steamapps');
+  const file = 'appmanifest_'+appid+'.acf';
+  try {
+    const stat = fs.lstatSync(path.join(steamapps,file));
+    if (!stat.isFile() || stat.size>2*1024*1024) return false;
+    const manifest = readManifest(steamapps,file);
+    return manifest && (manifest.stateFlags & 4)===4 ? manifest : false;
+  } catch { return false; }
 }
 
 // Keep only identity stamps for incomplete installs from the previous lookup.
