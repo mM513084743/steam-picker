@@ -1154,6 +1154,8 @@ it('AI 授权明确校验单款范围和权限，拒绝旧授权、越界、缺�
   const event = mainEvent();
   const run = (cmd:unknown)=>mock.handlers.get(IPC.assistant)!(event,profileId,cmd);
   const single = {op:'grant',label:'单款',target:100,rights:['activity']};
+  const bulk = vi.spyOn(db,'getLibrary');
+  const limited = vi.spyOn(db,'getGamesById');
   for (const cmd of [{op:'grant',label:'旧版',personal:true},{...single,target:undefined},
     ...[-1,0,480,'100',1.2,2**32,999].map(target=>({...single,target})),
     ...[null,['groups'],['draw'],['install'],['activity','activity'],['launch'],['shell'],['launch',null]]
@@ -1164,6 +1166,8 @@ it('AI 授权明确校验单款范围和权限，拒绝旧授权、越界、缺�
     const state = await run(single);
     expect(state.clients).toMatchObject([{label:'单款',games:1,target:100,rights:['activity']}]);
     const dialog = mock.dialog.showMessageBox.mock.calls[0][1];
+    expect(bulk).not.toHaveBeenCalled();
+    expect(limited).toHaveBeenLastCalledWith(profileId,[100]);
     expect(dialog.detail).toContain('AppID 100');
     expect(dialog.detail).toContain('游玩与归属');
     expect(dialog.detail).not.toMatch(/安装与磁盘|请求启动|试抽|7656119/);

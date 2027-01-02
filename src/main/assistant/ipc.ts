@@ -98,14 +98,16 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
       const current = status().clients;
       if (current.length>=4) throw Error('最多同时授权 4 个客户端，请先撤销不用的授权');
       if (current.some(c=>c.label===label)) throw Error('请给不同客户端取不同的本机称呼');
-      const lib = db.getLibrary(profile);
-      const games = lib.games.filter(g=>isGameLike(g) && g.appid!==480 &&
+      // A single-game approval never loads the rest of a large inventory.
+      const rows = target==='library' ? db.getLibrary(profile).games : db.getGamesById(profile,[target]);
+      const scanned = !!db.getInstallSummary(null)?.ok;
+      const games = rows.filter(g=>isGameLike(g) && g.appid!==480 &&
         Number.isInteger(g.appid) && g.appid>0 && g.appid<=0xffffffff &&
         (target==='library' || g.appid===target));
       if (!games.length) throw Error('请从当前档案选择游戏');
       const allowed = new Set<number>();
       if (rights.includes('launch')) {
-        for (const g of games) if (lib.install?.ok && g.playable && g.fullyInstalled) allowed.add(g.appid);
+        for (const g of games) if (scanned && g.playable && g.fullyInstalled) allowed.add(g.appid);
         if (!allowed.size) throw Error('所选范围内没有可启动的游戏，请先扫描安装情况');
       }
       const summary = target==='library' ? '本档案全部 '+games.length+' 款游戏' :
@@ -122,7 +124,7 @@ export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
       const created = Date.now();
       const id = randomUUID();
       const grant = new AssistantGrant({
-        games,now:Math.floor(created/1000),scanned:!!lib.install?.ok,
+        games,now:Math.floor(created/1000),scanned,
         groups:rights.includes('groups') ? readProfileGroups(db,profile).groups : [],
         pick:rights.includes('draw') ? pickerCommand(db,profile,{op:'preview'}) ?? undefined : undefined,
       },rights,valid,entry=>{
