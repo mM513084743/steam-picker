@@ -1,4 +1,4 @@
-import { stardewId } from './stardew';
+import { CompatibilityError, stardewId } from './stardew';
 import { dialog, type BrowserWindow } from 'electron';
 import type { ToolSession } from '../toolSession';
 import { steamState } from '../saves/running';
@@ -26,7 +26,9 @@ export async function selectMod(win:BrowserWindow,valid:()=>boolean,automatic:bo
   }
   try {return new ModWorkspace(mod?'mod':'ini',picked.filePaths[0],
     automatic?()=>!tools.gameBusy && steamState(appid)==='stopped':undefined,appid,restore);}
-  catch {throw Error(farm?'请选星露谷物语 1.6 的 Mods，检查 SMAPI、ContentPatcher 2.x 文件夹和已有助手文件。':mod?'请选择本机 mods 文件夹。请排除其他版本的 PickDeck Helper，现有模组必须为本助手生成且未经改动。':
+  catch (error) {
+    if (error instanceof CompatibilityError) throw error;
+    throw Error(farm?'请选星露谷物语 1.6 的 Mods，检查 SMAPI、ContentPatcher 2.x 文件夹和已有助手文件。':mod?'请选择本机 mods 文件夹。请排除其他版本的 PickDeck Helper，现有模组必须为本助手生成且未经改动。':
     '请选择 config 文件夹下的 config.ini，需包含已启用的自动保存设置。');}
 }
 

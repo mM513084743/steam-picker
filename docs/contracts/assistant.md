@@ -64,7 +64,7 @@ C060、C066 · 桌面端契约 v5 · v0.7.0 开发版。公开版 v0.6.1 尚无�
 
 首个内置模板支持《异星工厂》2.0（AppID 427520）。游戏版本请在游戏内确认，Steam Build ID 不能直接换算为版本号。实现依据为[官方模组教程](https://wiki.factorio.com/Tutorial:Modding_tutorial/Gangsir)和[角色原型字段](https://lua-api.factorio.com/latest/prototypes/CharacterPrototype.html)。授权和写入时检查目录中其他同名版本或压缩包。此项不验证游戏版本。
 
-《星露谷物语》1.6（413150）选择安装目录下的 Mods。只向 PickDeck.Parsnip 写入固定 manifest.json 和 content.json，使用 Content Patcher 的 EditData 修改 Data/Objects 中物品 24 的 Price。授权和写入时检查游戏依赖清单、SMAPI 启动文件、ContentPatcher 目录的清单和 DLL。仅接受 2.x 并检查最低游戏版本。此检查无法证明 SMAPI 版本匹配或排除其他内容包覆盖。请自行确认 SMAPI 已退出，Steam 可能看不到独立启动的游戏。使用 SMAPI 启动后核对加载结果。初值 35 为原版默认值，未读取其他内容包或存档。更改影响所有存档。两种授权方式及本机还原规则同下，星露谷不支持自动保存配置。
+《星露谷物语》1.6（413150）选择安装目录下的 Mods。只向 PickDeck.Parsnip 写入固定 manifest.json 和 content.json，使用 Content Patcher 的 EditData 修改 Data/Objects 中物品 24 的 Price。授权和写入时检查游戏依赖清单、SMAPI 启动文件、ContentPatcher 目录的清单和 DLL。仅接受 2.x 并检查最低游戏版本。若清单声明最低 SMAPI 版本，读取 Windows 启动文件版本进行核对。已知游戏 1.6.15 与 Content Patcher 2.3.0 不兼容，会拒绝写入。实测可用组合为 SMAPI 4.5.2 和 Content Patcher 2.9.1。预检不能排除其他内容包覆盖。请自行确认 SMAPI 已退出，Steam 可能看不到独立启动的游戏。使用 SMAPI 启动后核对加载结果。初值 35 为原版默认值，未读取其他内容包或存档。更改影响所有存档。两种授权方式及本机还原规则同下，星露谷不支持自动保存配置。
 
 以下以异星工厂为例。
 

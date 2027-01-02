@@ -660,7 +660,7 @@ try {
   fs.writeFileSync(path.join(farmRoot,'StardewModdingAPI.exe'),'fixture');
   fs.writeFileSync(path.join(cpDir,'ContentPatcher.dll'),'fixture');
   fs.writeFileSync(path.join(cpDir,'manifest.json'),JSON.stringify({
-    UniqueID:'Pathoschild.ContentPatcher',Version:'2.3.0',EntryDll:'ContentPatcher.dll'}));
+    UniqueID:'Pathoschild.ContentPatcher',Version:'2.9.1',EntryDll:'ContentPatcher.dll'}));
   await app.evaluate(({dialog},dir)=>{
     dialog.showOpenDialog=async()=>({filePaths:[dir],canceled:false});
   },farmMods);

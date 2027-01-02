@@ -122,7 +122,7 @@ function farmFixture() {
   fs.writeFileSync(path.join(root,'StardewModdingAPI.exe'),'fixture');
   fs.writeFileSync(path.join(folder,'ContentPatcher.dll'),'fixture');
   const manifest=path.join(folder,'manifest.json');
-  fs.writeFileSync(manifest,JSON.stringify({UniqueID:'Pathoschild.ContentPatcher',Version:'2.3.0',
+  fs.writeFileSync(manifest,JSON.stringify({UniqueID:'Pathoschild.ContentPatcher',Version:'2.9.1',
     MinimumGameVersion:'1.6.4',EntryDll:'ContentPatcher.dll'}));
   return manifest;
 }
@@ -165,4 +165,23 @@ it('异星工厂另一个版本出现时停止写入',()=>{
   fs.writeFileSync(path.join(mods,'pickdeck-helper_2.0.0.zip'),'test');
   expect(w.install({extraSlots:3},live)).toBe('failed');
   expect(()=>new ModWorkspace('mod',mods)).toThrow();
+});
+
+it('拒绝实测不兼容的加载器，检查 SMAPI 最低版本且写入前重验',()=>{
+  const manifest=farmFixture();
+  const open=()=>new ModWorkspace('mod',mods,live,413150);
+  const meta=JSON.parse(fs.readFileSync(manifest,'utf8'));
+  fs.writeFileSync(manifest,JSON.stringify({...meta,Version:'2.3.0'}));
+  expect(open).toThrow(/2\.3\.0/);
+  fs.writeFileSync(manifest,JSON.stringify({...meta,MinimumApiVersion:'4.1.10'}));
+  expect(open).toThrow(/无法核对/);
+  const version=(v:string)=>fs.writeFileSync(path.join(root,'StardewModdingAPI.exe'),
+    Buffer.from('FileVersion\0\0'+v+'.0\0','utf16le'));
+  version('4.1.9');
+  expect(open).toThrow(/4\.1\.10/);
+  version('4.1.10');
+  const w=open();
+  version('4.0.8');
+  expect(w.install({parsnipPrice:50},live)).toBe('failed');
+  expect(fs.readdirSync(mods)).toEqual(['ContentPatcher']);
 });
