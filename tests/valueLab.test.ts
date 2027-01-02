@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { estimate, pricePlan } from '../src/lab/value';
+import { timeBucket } from '../src/core/libraryOverview';
+import { estimate, pricePlan, unplayedForValue, validValueHours } from '../src/lab/value';
 import { makeGame, familyGame } from './helpers';
 import { catalog, noon, sampleFeed } from './lab/catalog';
 const day = 86400000;
@@ -32,6 +33,32 @@ describe('offline price workbook', () => {
     expect(result.untouched.current.minor).toBe(1200 + 1345 + 8160);
     expect(estimate(games, { ...feed, prices: [] }, 'CN', noon).owned.current.minor).toBeNull();
     expect(estimate([games[5]], feed, 'CN', noon).owned.current.minor).toBe(0);
+  });
+  it('keeps the adjustable cutoff exclusive and local to inventory valuation', () => {
+    const games = [0,149,150,151,null,0,-1,NaN].map((playtimeMinutes,i) =>
+      makeGame({appid:100+i,playtimeMinutes,playtimeSource:i === 5 ? 'unknown' : 'api'}));
+    games.push(familyGame({appid:108,playtimeMinutes:0,playtimeSource:'family'}));
+    const feed = sampleFeed('CN', games);
+    const original = estimate(games, feed, 'CN', noon);
+    const range = estimate(games, feed, 'CN', noon, 2.5);
+    expect(original.untouched.games).toBe(1);
+    expect(range.rows.filter(g=>g.unplayed).map(g=>g.appid)).toEqual([100,101]);
+    expect(range.untouched.games).toBe(2);
+    expect(range.untouched.current).toEqual({minor:2545,count:2,missing:0});
+    expect(range.owned).toEqual(original.owned);
+    expect(games.map(timeBucket)).toEqual(['zero','short','short','short','unknown','unknown','unknown','unknown','zero']);
+    expect(estimate(games, feed, 'CN', noon)).toEqual(original);
+  });
+  it('supports fractional hours without display rounding or a floating point boundary drift', () => {
+    const matches = (n:number,h:number) => unplayedForValue(makeGame({appid:100,playtimeMinutes:n}),h);
+    expect(matches(249,4.15)).toBe(false);
+    expect(matches(248,4.15)).toBe(true);
+    expect(matches(1,0.02)).toBe(true);
+    expect(matches(1,0.01)).toBe(false);
+    expect(matches(150,2.51)).toBe(true);
+    for (const h of [0,0.01,0.25,2.5,4.15,1_000_000]) expect(validValueHours(h)).toBe(true);
+    for (const h of [NaN,-1,Infinity,0.001,1_000_001,'2.5',null,false,{}]) expect(validValueHours(h)).toBe(false);
+    expect(()=>estimate([],sampleFeed('CN',[]),'CN',noon,NaN)).toThrow('时长');
   });
   it('excludes other currencies, invalid precision, V3 voucher deals, expired offers and conflicting mappings', () => {
     const games = catalog(2);

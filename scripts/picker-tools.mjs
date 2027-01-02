@@ -32,6 +32,8 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
     'party-leave': 'dialog:modal .btn-danger-ghost',
     'value-steam': '.tool-remove',
     'value-clear': 'dialog:modal .btn-danger-ghost',
+    'value-range': '.value-hours-form .btn-primary',
+    'value-adjusted': '.value-hours',
   };
   let minimum = Infinity;
   try {
@@ -61,6 +63,13 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
             if (body.scrollWidth>body.clientWidth || body.scrollHeight>body.clientHeight ||
                 [...projects.querySelectorAll('a')].some(a=>a.getBoundingClientRect().bottom>innerHeight))
               issues.push('project links clipped');
+          }
+          const hours = document.querySelector('.value-hours-form');
+          if (hours) {
+            const body = hours.closest('.modal-body');
+            if (body.scrollWidth>body.clientWidth+1 || body.scrollHeight>body.clientHeight+1 ||
+                hours.querySelector('.btn-primary').getBoundingClientRect().bottom>innerHeight)
+              issues.push('valuation range editor clipped');
           }
           const tools = document.querySelector('.library-tools');
           const assistant = document.querySelector('.assistant-page');
@@ -152,4 +161,123 @@ export async function checkRevealedSave(profile, file, packaged) {
     assert.deepEqual(entries.get('data/0'),Buffer.from('original'));
     console.log('PASS revealed ZIP, receipt, save index and original bytes after live file changed');
   } finally { zip.close(); }
+}
+
+// A separate synthetic profile leaves the all-zero library used by the other
+// workflows intact. Intercept the entire request including the native prompt.
+export async function checkValueHours({app,w,snapshot,libraryLayout}) {
+  const original = await w.evaluate(async()=> (await window.steamPicker.getBootstrap()).activeProfileId);
+  const fixture = JSON.parse(snapshot('76561197960265733'));
+  fixture.apps = fixture.apps.slice(0,5);
+  for (const [i,minutes] of [0,149,150,151,0].entries()) fixture.apps[i].rt_playtime_raw=minutes;
+  fixture.apps[4].playtime_unknown=true;
+  const result = await w.evaluate(t=>window.steamPicker.importSnapshot(t),JSON.stringify(fixture));
+  assert.ok(result.ok && result.profileId!==original);
+  const go = async()=>{
+    await w.reload();
+    await w.getByTestId('nav-tools').click();
+    await w.getByTestId('tools-value').click();
+  };
+  const panel = w.getByTestId('price-tool');
+  const edit = panel.getByRole('button',{name:/没玩过 ·/});
+  const dialog = w.getByRole('dialog',{name:'哪些游戏算没玩过？'});
+  const field = dialog.getByRole('spinbutton',{name:'时长上限（小时）'});
+  const confirm = dialog.getByRole('button',{name:'应用'});
+  const summary = panel.locator('.tool-value-grid');
+  const choose = async value=>{
+    await edit.click();
+    await field.fill(value);
+    await field.press('Enter');
+    await dialog.waitFor({state:'detached'});
+    await w.waitForFunction(()=>document.activeElement?.classList.contains('value-hours'));
+  };
+  const reads = ()=>app.evaluate(()=>globalThis.hoursTest.requests);
+  const times = ()=>w.evaluate(async()=> (await window.steamPicker.getLibrary()).games
+    .map(g=>[g.appid,g.playtimeMinutes,g.playtimeSource]));
+  await app.evaluate(({dialog})=>{
+    const state = globalThis.hoursTest = {confirm:dialog.showMessageBox,fetch:globalThis.fetch,requests:[],prompts:[]};
+    dialog.showMessageBox = async (_win,opts)=>{
+      state.prompts.push(opts.detail);
+      return {response:opts.title==='确认联网查询' && opts.defaultId===0 ? 1 : 0};
+    };
+    globalThis.fetch = async url=>{
+      if (!String(url).startsWith('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/'))
+        throw Error('Unexpected test endpoint');
+      const ids = JSON.parse(new URL(url).searchParams.get('input_json')).ids.map(row=>row.appid);
+      state.requests.push(ids);
+      return Response.json({response:{store_items:ids.map(appid=>({
+        appid,success:1,visible:true,type:0,is_free:true,
+      }))}});
+    };
+  });
+  try {
+    await go();
+    const before = await times();
+    assert.match(await edit.innerText(),/仅 0 分钟/);
+    await w.getByLabel('查询哪些游戏').selectOption('untouched');
+    await panel.getByRole('button',{name:'查看发送清单'}).click();
+    const ids = panel.locator('.tool-identifiers');
+    assert.equal(await ids.innerText(),'383870');
+    await edit.click();
+    await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='时长上限（小时）');
+    for (const text of ['','0','-1','0.001','1000001']) {
+      await field.fill(text);
+      assert.ok(await confirm.isDisabled());
+    }
+    await field.fill('2.5');
+    await dialog.getByRole('status').filter({hasText:'0 至 149 分钟 · 计入 2 款自有游戏'}).waitFor();
+    await libraryLayout('value-range');
+    await field.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await ids.innerText(),'383870');
+    await choose('2.5');
+    assert.deepEqual((await ids.innerText()).split('、').sort(),['383870','413150']);
+    assert.deepEqual(await reads(),[]);
+    await panel.getByRole('button',{name:'联网查询 2 款'}).click();
+    await summary.getByText('自有且没玩过 · 2 款').waitFor();
+    assert.deepEqual((await reads()).map(ids=>ids.sort()),[[383870,413150]]);
+    assert.match(await app.evaluate(()=>globalThis.hoursTest.prompts[0]),/低于 2\.5 小时/);
+    await w.getByLabel('筛选报价明细').selectOption('untouched');
+    await choose('3');
+    await summary.getByText('自有且没玩过 · 4 款').waitFor();
+    assert.match(await summary.innerText(),/有报价 2 款 · 缺价 2 款/);
+    assert.equal(await panel.locator('tbody tr').count(),4);
+    assert.equal(await w.getByLabel('筛选报价明细').inputValue(),'untouched');
+    assert.match(await panel.locator('.price-source').innerText(),/仅没玩过 · 低于 2\.5 小时/);
+    await panel.getByText(/已按「低于 3 小时」在本机重算/).waitFor();
+    await choose('2.5');
+    await summary.getByText('自有且没玩过 · 2 款').waitFor();
+    assert.equal(await panel.locator('tbody tr').count(),2);
+    assert.equal(await panel.getByText(/在本机重算/).count(),0);
+    await panel.getByRole('button',{name:'收起清单'}).click();
+    await libraryLayout('value-adjusted');
+    assert.equal((await reads()).length,1);
+    assert.equal(await app.evaluate(()=>globalThis.hoursTest.prompts.length),1);
+    assert.deepEqual(await times(),before);
+    await go();
+    assert.match(await edit.innerText(),/低于 2\.5 小时/);
+    await w.evaluate(id=>window.steamPicker.switchProfile(id),original);
+    await go();
+    assert.match(await edit.innerText(),/仅 0 分钟/);
+    await w.evaluate(id=>window.steamPicker.switchProfile(id),result.profileId);
+    await go();
+    assert.match(await edit.innerText(),/低于 2\.5 小时/);
+    await edit.click();
+    await dialog.getByRole('button',{name:'恢复仅 0 分钟'}).click();
+    await w.getByLabel('查询哪些游戏').selectOption('untouched');
+    await panel.getByRole('button',{name:'联网查询 1 款'}).waitFor();
+    await go();
+    assert.match(await edit.innerText(),/仅 0 分钟/);
+    assert.equal((await reads()).length,1);
+    console.log('PASS valuation-only cutoff, 149/150 minutes, unknown, preview, missing prices, one confirmed request, reload, profiles and reset');
+  } finally {
+    await app.evaluate(({dialog})=>{
+      dialog.showMessageBox=globalThis.hoursTest.confirm;
+      globalThis.fetch=globalThis.hoursTest.fetch;
+      delete globalThis.hoursTest;
+    });
+    await w.evaluate(id=>window.steamPicker.switchProfile(id),original);
+    await w.reload();
+    await w.getByTestId('picker-page').waitFor();
+  }
 }

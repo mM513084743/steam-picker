@@ -1,19 +1,38 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PriceSource, PriceScope } from '../../../shared/value';
-import type { Region } from '../../../core/value';
+import { validValueHours, type Region } from '../../../core/value';
+import { useToast } from '../../components/Toast';
 import { ToolConfirmation } from './ToolConfirmation';
 
 export type Tool = 'saves' | 'value' | 'party';
-export type PriceOptions = {region: Region; mode: PriceSource; scope: PriceScope};
-const initialPriceOptions: PriceOptions = {region: 'CN', mode: 'steam', scope: 'owned'};
+export type PriceOptions = {region: Region; mode: PriceSource; scope: PriceScope; belowHours: number};
+function initialPriceOptions(profile?:number): PriceOptions {
+  const defaults: PriceOptions = {region:'CN',mode:'steam',scope:'owned',belowHours:0};
+  if (!profile) return defaults;
+  try {
+    const hours = Number(localStorage.getItem('valuation.belowHours.' + profile));
+    if (validValueHours(hours)) defaults.belowHours = hours;
+  } catch { /* Keep the zero-minute rule when local storage is unavailable. */ }
+  return defaults;
+}
 type Draft = 'squad' | 'export' | 'both';
 type Destination = { profile: number; go: () => void; draft: Draft };
 
-// Keep only navigation choices in memory. Never retain a friend's list, a
+// Only the valuation threshold persists. Never retain a friend's list, a
 // file selection, a key or a backup ticket beyond its owning panel.
 export function useToolNavigation(profile?: number) {
   const [active, select] = useState<Tool>('saves');
-  const [priceOptions, setPriceOptions] = useState(initialPriceOptions);
+  const notify = useToast();
+  const [priceOptions, updatePrices] = useState(()=>initialPriceOptions(profile));
+  const setPriceOptions = (options:PriceOptions) => {
+    updatePrices(options);
+    if (!profile || priceOptions.belowHours === options.belowHours) return;
+    try {
+      const key = 'valuation.belowHours.' + profile;
+      if (options.belowHours) localStorage.setItem(key,String(options.belowHours));
+      else localStorage.removeItem(key);
+    } catch { notify('已临时应用估值范围，下次打开时可能需要重新设置。'); }
+  };
   const [squadRevision, setSquadRevision] = useState(0);
   const lastProfile = useRef(profile);
   const [draft, setDraft] = useState<Draft>();
@@ -24,7 +43,7 @@ export function useToolNavigation(profile?: number) {
     if (lastProfile.current === profile) return;
     lastProfile.current = profile;
     select('saves');
-    setPriceOptions(initialPriceOptions);
+    updatePrices(initialPriceOptions(profile));
     setDraft(undefined);
     setPending(undefined);
   }, [profile]);

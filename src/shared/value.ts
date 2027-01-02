@@ -4,11 +4,12 @@ export type OnlinePriceSource = 'steam' | 'itad' | 'itad-steam';
 export type PriceSource = OnlinePriceSource | 'file';
 export type PriceScope = 'owned' | 'untouched';
 export type PriceAction =
-  | { op:'read' | 'clear'; region:Region }
+  | { op:'read' | 'file' | 'clear'; region:Region; belowHours?:number }
   | { op:'cancel' }
-  | { op:'file'; region:Region }
-  | { op:'query'; region:Region; source:OnlinePriceSource; scope:PriceScope; ids:number[]; key?:string };
+  | { op:'query'; region:Region; source:OnlinePriceSource; scope:PriceScope; ids:number[]; belowHours?:number; key?:string };
 export type PriceReport = ReturnType<typeof estimate> & {
   source: PriceSource; label:string; scope:PriceScope; family: number; unknownTime: number;
+  /** Original limit for a partial online request, even when reclassifying a cached feed. */
+  queriedBelowHours?: number;
 };
 export type PriceProgress = { profile: number; stage:'lookup' | 'prices' | 'storelow'; current:number; total:number };

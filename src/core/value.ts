@@ -34,6 +34,20 @@ export const money = (m: Money | null | undefined, currency: string) => {
     return null;
   return m.amountInt;
 };
+// Only inventory valuation can opt into a broader definition. Zero is the
+// original rule; compare the raw minutes, never a rounded display string.
+export function validValueHours(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1_000_000 && Number(value.toFixed(2)) === value;
+}
+
+export function unplayedForValue(game: GameView, belowHours: number) {
+  const bucket = timeBucket(game);
+  return bucket === 'zero' || (bucket !== 'unknown' && game.playtimeMinutes !== null &&
+    game.playtimeMinutes / 60 < belowHours);
+}
+
+export const valueHoursLabel = (hours: number) => hours === 0 ? '仅 0 分钟' : '低于 ' + hours + ' 小时';
+
 export const owned = (library: readonly GameView[]) =>
   Array.from(
     new Map(
@@ -70,7 +84,8 @@ export function pricePlan(library: readonly GameView[], feed: Feed) {
   };
 }
 
-export function estimate(library: readonly GameView[], feed: Feed, region: Region, nowMs: number) {
+export function estimate(library: readonly GameView[], feed: Feed, region: Region, nowMs: number, belowHours = 0) {
+  if (!validValueHours(belowHours)) throw Error('估值时长上限无效');
   if (!Object.hasOwn(regions, region) || feed.country !== region) throw Error('地区不同，不能合并估值');
   const currency = regions[region];
   const age = nowMs - feed.collectedMs;
@@ -118,7 +133,7 @@ export function estimate(library: readonly GameView[], feed: Feed, region: Regio
     const value = quote?.steamLow === undefined ? quote?.historyLow?.all : quote.steamLow?.price;
     const low = age <= 30 * day ? money(value, currency) : null;
     const lowAt = low !== null ? quote?.steamLow?.at : undefined;
-    return { appid: g.appid, name: g.name, unplayed: timeBucket(g) === 'zero', current, low, ambiguous, ...(lowAt!==undefined ? {lowAt} : {}) };
+    return { appid: g.appid, name: g.name, unplayed: unplayedForValue(g, belowHours), current, low, ambiguous, ...(lowAt!==undefined ? {lowAt} : {}) };
   });
   const sum = (subset: typeof rows, key: 'current' | 'low') => {
     const valid = subset.flatMap((g) => (g[key] === null ? [] : [g[key]]));

@@ -1198,7 +1198,8 @@ body[data-theme='balatro'] .pk-outline {
 }
 
 body[data-theme='balatro'] .onboarding,
-body[data-theme='balatro'] .assistant-page {
+body[data-theme='balatro'] .assistant-page,
+body[data-theme='balatro'] .value-hours-form {
   --t-btn-primary: #cf342f;
 }
 

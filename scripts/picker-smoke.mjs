@@ -1412,6 +1412,8 @@ async function checkOverview() {
   await checkParty(focusOn);
   await test('nav-library').click();
   await test('library-tab-overview').click();
+  const {checkValueHours} = await import('./picker-tools.mjs');
+  await checkValueHours({app,w,snapshot,libraryLayout});
   console.log('PASS library overview, exploration and cloud checks');
 }
 

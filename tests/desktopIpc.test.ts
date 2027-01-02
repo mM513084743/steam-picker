@@ -392,6 +392,43 @@ it('仅查没玩过的报价仍说明全库自有游戏中有多少时长未知'
   expect(JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!).ids).toEqual([{appid:100}]);
 });
 
+it('估值按实际分钟复核查询范围，修改上限只重算本地缓存并保留上次发送范围',async()=>{
+  profileId = db.importSnapshot(snapshot(ME,100,101,102,103),{source:'test'}).profileId;
+  db.raw().prepare("UPDATE games SET playtime_minutes=CASE appid WHEN 100 THEN 0 WHEN 101 THEN 149 WHEN 102 THEN 150 END, "+
+    "playtime_source=CASE WHEN appid=103 THEN 'unknown' ELSE 'api' END WHERE profile_id=?").run(profileId);
+  const event = mainEvent();
+  const run = (cmd:object) => mock.handlers.get(IPC.prices)!(event,profileId,{region:'CN',...cmd});
+  const query = {op:'query',source:'steam',scope:'untouched',ids:[100,101],belowHours:2.5};
+  for (const belowHours of [-1,NaN,null,Infinity,'2.5',0.001,1_000_001]) {
+    await expect(run({...query,belowHours})).rejects.toThrow(/时长/);
+    await expect(run({op:'read',belowHours})).rejects.toThrow(/时长/);
+  }
+  for (const ids of [[100],[100,102],[100,101,102],[100,101,103]]) await expect(run({...query,ids})).rejects.toThrow(/范围/);
+  expect(mock.dialog.showMessageBox).not.toHaveBeenCalled();
+  mock.dialog.showMessageBox.mockResolvedValue({response:1});
+  fetchImpl.mockResolvedValueOnce(Response.json({response:{store_items:[100,101].map(appid=>
+    ({appid,success:1,visible:true,type:0,is_free:true}))}}));
+  const first = await run(query);
+  expect(first).toMatchObject({unknownTime:1,queriedBelowHours:2.5,untouched:{games:2,current:{count:2,missing:0}}});
+  expect(mock.dialog.showMessageBox.mock.calls[0][1].detail).toContain('低于 2.5 小时');
+  const sent = JSON.parse(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('input_json')!);
+  expect(sent.ids).toEqual([{appid:100},{appid:101}]);
+  expect(JSON.stringify(sent)).not.toMatch(/belowHours|playtime|2\.5|149|150/i);
+  expect(await run({op:'read',belowHours:3})).toMatchObject({
+    queriedBelowHours:2.5,untouched:{games:3,current:{count:2,missing:1}},
+    rows:[{appid:100},{appid:101},{appid:102,current:null,low:null}],
+  });
+  expect(await run({op:'read'})).toMatchObject({queriedBelowHours:2.5,untouched:{games:1}});
+  expect(await run({op:'read',belowHours:2.5})).toEqual(first);
+  expect(mock.dialog.showMessageBox).toHaveBeenCalledOnce();
+  mock.dialog.showMessageBox.mockImplementationOnce(async()=>{
+    db.raw().prepare("UPDATE games SET playtime_minutes=150 WHERE profile_id=? AND appid=101").run(profileId);
+    return {response:1};
+  });
+  await expect(run(query)).rejects.toThrow(/变更/);
+  expect(fetchImpl).toHaveBeenCalledOnce();
+});
+
 it('本机清单和报价拒绝网络路径、文件流、多选和虚拟归档，不回显原生错误',async()=>{
   const event = mainEvent();
   const run = (filePaths:string[])=>{
@@ -412,7 +449,9 @@ it('本机清单和报价拒绝网络路径、文件流、多选和虚拟归档�
 
 it('本机报价只打开对话框选中的 JSON，不触发网络，取消不会丢失已有报价', async()=>{
   const event = mainEvent();
-  const run = (op:string) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN'});
+  const run = (op:string,belowHours?:number) => mock.handlers.get(IPC.prices)!(event,profileId,{op,region:'CN',belowHours});
+  db.raw().prepare("UPDATE games SET playtime_minutes=CASE appid WHEN 100 THEN 149 ELSE 150 END, "+
+    "playtime_source='family' WHERE profile_id=?").run(profileId);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sp-local-price-'));
   try {
     const file = path.join(dir,'测试价格.json');
@@ -421,9 +460,15 @@ it('本机报价只打开对话框选中的 JSON，不触发网络，取消不�
       currency:'CNY',collectedAt:new Date().toISOString(),prices}));
     mock.dialog.showOpenDialog.mockResolvedValueOnce({canceled:false,filePaths:[file]})
       .mockResolvedValueOnce({canceled:true}).mockResolvedValue({canceled:false,filePaths:[file]});
-    const saved = await run('file');
-    expect(saved.owned).toMatchObject({games:2,current:{minor:700,count:1},low:{minor:110}});
-    expect(await run('file')).toEqual(saved);
+    const adjusted = await run('file',2.5);
+    expect(adjusted.owned).toMatchObject({games:2,current:{minor:700,count:1},low:{minor:110}});
+    expect(adjusted.untouched).toMatchObject({games:1,current:{minor:700,count:1},low:{minor:110}});
+    expect(adjusted.queriedBelowHours).toBeUndefined();
+    expect(await run('file',2.5)).toEqual(adjusted);
+    const saved = await run('read');
+    expect(saved.untouched.games).toBe(0);
+    expect(saved.owned).toEqual(adjusted.owned);
+    expect(await run('read',2.5)).toEqual(adjusted);
     fs.writeFileSync(file,'not-json');
     await expect(run('file')).rejects.toThrow(/^无法读取文件/);
     expect(await run('read')).toEqual(saved);

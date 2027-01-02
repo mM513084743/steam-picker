@@ -1,7 +1,7 @@
 import { dialog, ipcMain } from 'electron';
 import { IPC, EVENTS } from '../shared/channels';
 import type { PriceAction, PriceReport, PriceSource, PriceScope } from '../shared/value';
-import { estimate, owned, regions, type Feed, type Region } from '../core/value';
+import { estimate, owned, regions, unplayedForValue, validValueHours, valueHoursLabel, type Feed, type Region } from '../core/value';
 import { timeBucket } from '../core/libraryOverview';
 import { isGameLike } from '../core/picker';
 import type { GameView } from '../shared/types';
@@ -10,9 +10,9 @@ import type { ToolSession } from './toolSession';
 import { chooseJson } from './libraryFiles';
 import { PriceSourceClient, importPrices, priceStopped, validRegion } from './pricing';
 
-type Cached = { feed:Feed; label:string; source:PriceSource; scope:PriceScope };
-const select = (games:GameView[], scope:PriceScope) =>
-  owned(games).filter(g=>scope === 'owned' || timeBucket(g) === 'zero');
+type Cached = { feed:Feed; label:string; source:PriceSource; scope:PriceScope; queriedBelowHours?:number };
+const select = (games:GameView[], scope:PriceScope, belowHours:number) =>
+  owned(games).filter(g=>scope === 'owned' || unplayedForValue(g,belowHours));
 const obsolete = '游戏库已变更，请重新确认范围';
 
 export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
@@ -35,15 +35,18 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
       return null;
     }
     if (!validRegion(cmd.region)) throw Error('请选择可用地区');
-    const region = cmd.region;
+    const {region,belowHours = 0} = cmd;
+    if (!validValueHours(belowHours)) throw Error('估值时长上限无效');
     const guard = () => {
       if (!current() || profile !== db.getActiveProfile()?.id) throw Error(obsolete);
     };
-    const summary = ({feed,scope,source,label}:Cached):PriceReport => {
+    const summary = ({feed,scope,source,label,queriedBelowHours}:Cached):PriceReport => {
       const games = db.getLibrary(profile).games;
-      const selected = select(games,scope);
+      // Read only from the saved feed. Newly eligible IDs remain unpriced
+      // until an explicit, separately confirmed query includes them.
+      const selected = select(games,scope,belowHours);
       return {
-        ...estimate(selected,feed,region,Date.now()), label,scope,source,
+        ...estimate(selected,feed,region,Date.now(),belowHours), label,scope,source,queriedBelowHours,
         family:games.filter(g => !g.ownedByMe && g.familyOnly && isGameLike(g)).length,
         unknownTime:owned(games).filter(g => timeBucket(g) === 'unknown').length,
       };
@@ -71,7 +74,7 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
         if ((source !== 'steam' && source !== 'itad' && source !== 'itad-steam') || (scope !== 'owned' && scope !== 'untouched') ||
           !Array.isArray(ids) || ids.length > 50_000 || !ids.length ||
           (source === 'steam' && cmd.key !== undefined)) throw Error('报价请求无效');
-        const picks = select(games,scope);
+        const picks = select(games,scope,belowHours);
         const requested = new Set(ids);
         if (picks.length !== ids.length || ids.length !== requested.size || !picks.every(g=>requested.has(g.appid)))
           throw Error(obsolete);
@@ -79,7 +82,8 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
           source === 'itad-steam' ? 'IsThereAnyDeal · 仅 Steam' : 'IsThereAnyDeal · 跨店';
         const decision = await dialog.showMessageBox(win,{
           type:'question', title:'确认联网查询', message:'向 ' + label + ' 查询 ' + ids.length + ' 款游戏的报价',
-          detail:'将发送这些游戏的 AppID 和地区（' + region + ' / ' + regions[region] +
+          detail:(scope === 'untouched' ? '仅查询没玩过的自有游戏（' + valueHoursLabel(belowHours) + '，时长未知不计入）。' : '') +
+            '将发送这些游戏的 AppID 和地区（' + region + ' / ' + regions[region] +
             '），不发送 Steam 账号、时长或备注。' +
             (source !== 'steam' ? '本次还会向 IsThereAnyDeal 发送你填写的密钥和映射的游戏编号。请仅使用有权使用的密钥。' : '') +
             (source === 'itad-steam' ? '只查 Steam 的现价和历史低价。' :
@@ -89,14 +93,14 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
         });
         check();
         if (decision.response !== 1) return cache.has(region) ? summary(cache.get(region)!) : null;
-        const fresh = select(db.getLibrary(profile).games,scope);
+        const fresh = select(db.getLibrary(profile).games,scope,belowHours);
         if (fresh.length !== picks.length || !fresh.every(g=>requested.has(g.appid))) throw Error(obsolete);
         const feed = await client.query({games:picks,region,source,signal:ac.signal,check,key:cmd.key,
           progress:(stage,current,total)=>{
             check(); win.webContents.send(EVENTS.priceProgress,{profile,stage,current,total});
           }});
         if (!feed.prices.length) throw Error('没有取得可用的报价，保留原有数据');
-        saved = {feed,label,source,scope};
+        saved = {feed,label,source,scope,...(scope === 'untouched' ? {queriedBelowHours:belowHours} : {})};
       } else throw Error('报价命令无效');
       check();
       const result = summary(saved);

@@ -83,6 +83,12 @@
 .price-controls .select { flex: 1 1 140px; }
 .price-controls .select:nth-child(2) { flex-grow: 1.5; flex-basis: 205px; }
 .price-controls .select:nth-child(3) { flex-basis: 172px; }
+.value-hours { margin-inline-start: auto; }
+.value-hours[aria-disabled="true"] { cursor: wait; }
+.value-hours-form .input { width: 132px; }
+.value-hours-form [role="status"] { font-weight: 600; }
+.value-hours-actions { justify-content: flex-end; }
+.value-hours-actions .tool-link { margin-inline-end: auto; }
 .price-coverage { height: 4px; margin: 7px 0; background: var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .price-coverage span { display: block; height: 100%; background: var(--blue); }
 .tool-value-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); }
