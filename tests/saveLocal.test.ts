@@ -52,6 +52,24 @@ afterEach(() => {
 });
 
 describe('local save grants and archive lifecycle', () => {
+  it('loads only the selected games and current grants, including on an empty toolbox visit', async () => {
+    const full = vi.spyOn(app, 'getLibrary');
+    const selectedGames = vi.spyOn(app, 'getGamesById');
+    expect(await act({op:'list'})).toEqual({rows:[]});
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, []);
+    await choose();
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [10]);
+    await choose(folder('second'), 30);
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [10, 30]);
+    app.setCloudCheck(profile, 10, 'yes');
+    expect((await act({op:'list'})).rows.map(r => r.cloud)).toEqual(['yes', 'unknown']);
+    await act({op:'forget', appid:10});
+    expect((await act({op:'list'})).rows.map(r => r.appid)).toEqual([30]);
+    expect(selectedGames).toHaveBeenLastCalledWith(profile, [30]);
+    await expect(act({op:'versions',appid:999})).rejects.toThrow('当前档案');
+    expect(full).not.toHaveBeenCalled();
+  });
+
   it('requires a fresh preview for each write, validates multi-folder restore, and rolls back even new files', async () => {
     write('old.sav','original');
     write('one.dat','A');
@@ -352,11 +370,46 @@ describe('local save grants and archive lifecycle', () => {
     space.mockRestore();
     const stats = vi.spyOn(fs,'statfsSync');
     const state = vi.spyOn(host,'state');
-    await restore(version.id);
+    // Test a fast series of writes deterministically. Time spent syncing the
+    // real files to a slow volume must not count as extra probes here.
+    const clock = vi.spyOn(performance,'now').mockReturnValue(0);
+    try { await restore(version.id); }
+    finally { clock.mockRestore(); }
     expect(read('0.sav')).toBe('original');
     expect(state.mock.calls.length).toBeLessThan(16);
     expect(stats.mock.calls.filter(([file])=>file === game)).toHaveLength(1);
     expect(fs.readdirSync(game)).toHaveLength(48);
+  },30_000);
+
+  it('stops a slow restore if Steam reports the game running between two writes',async()=>{
+    write('a.sav','old-a'); write('b.sav','old-b');
+    await choose(); await backup();
+    const [version] = await list();
+    write('a.sav','new-a'); write('b.sav','new-b');
+    const clock = vi.spyOn(performance,'now').mockReturnValue(0);
+    const put = GuardedDirectory.prototype.write;
+    const writes = vi.spyOn(GuardedDirectory.prototype,'write').mockImplementation(function(this:GuardedDirectory,...args) {
+      put.call(this,...args);
+      if (args[0] === 'a.sav') {
+        clock.mockReturnValue(351);
+        host.state = () => 'running';
+      }
+    });
+    try {
+      await expect(restore(version.id)).rejects.toThrow('恢复中断');
+      expect(read('a.sav')).toBe('old-a');
+      expect(read('b.sav')).toBe('new-b');
+    } finally {
+      clock.mockRestore();
+      writes.mockRestore();
+      host.state = () => 'stopped';
+    }
+    const pending = (await list()).find(v=>v.pending)!;
+    expect(pending.kind).toBe('rollback');
+    await restore(pending.id);
+    expect(read('a.sav')).toBe('new-a');
+    expect(read('b.sav')).toBe('new-b');
+    expect((await list()).some(v=>v.pending)).toBe(false);
   });
 
   it('allows a restore when an unrelated, previously empty grant is offline',async()=>{
@@ -388,11 +441,34 @@ describe('local save grants and archive lifecycle', () => {
     const library = vi.spyOn(app,'getLibrary');
     const result = await act({op:'backup',ticket:review.ticket!});
     expect(result.rows.map(r=>r.status)).toEqual(['saved','saved','saved']);
-    expect(library).toHaveBeenCalledTimes(1);
+    expect(library).not.toHaveBeenCalled();
     const pending = await inspect((await list())[0].id);
     host.confirm = async()=>{app.setCloudCheck(profile,10,'yes');return true;};
     await expect(act({op:'restore',ticket:pending.ticket!})).rejects.toThrow('失效');
     expect(read('1.sav')).toBe('one');
+  });
+
+  it.each(['restore','rollback'])('rejects a same-profile rebuild during the final %s confirmation without writing',async kind=>{
+    write('1.sav','original');
+    await choose();
+    await backup();
+    write('1.sav','edited');
+    const [first] = await list();
+    if (kind === 'rollback') await restore(first.id);
+    const before = await list();
+    const ref = before.find(v => v.kind === (kind === 'restore' ? 'save' : 'rollback'))!;
+    const {ticket} = await inspect(ref.id);
+    const value = read('1.sav');
+    host.confirm = async () => {
+      app.importSnapshot(makeSnapshot(ME,[makeApp({appid:10})]),{source:'test'});
+      return true;
+    };
+    await expect(act({op:'restore',ticket:ticket!})).rejects.toThrow('切换');
+    expect(read('1.sav')).toBe(value);
+    expect(await act({op:'list'})).toEqual({rows:[]});
+    await expect(act({op:'restore',ticket:ticket!})).rejects.toThrow('失效');
+    await choose();
+    expect(await list()).toEqual(before);
   });
 
   it('does not accept renderer paths or arbitrary archive names and never grants a stale dialog', async () => {

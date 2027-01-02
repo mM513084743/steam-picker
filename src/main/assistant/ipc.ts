@@ -2,7 +2,8 @@ import { app, clipboard, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isGameLike } from '../../core/picker';
-import { EVENTS, IPC } from '../../shared/channels';
+import type { ToolSession } from '../toolSession';
+import { IPC } from '../../shared/channels';
 import type { AssistantAction, AssistantClient, AssistantLog, AssistantStatus } from '../../shared/assistant';
 import type { AppContext } from '../context';
 import { readProfileGroups } from '../groups';
@@ -13,7 +14,7 @@ type Client = Omit<AssistantClient,'connected'> & {grant:AssistantGrant};
 const stale = '档案或窗口已变更，请重新授权';
 const bad = '本机助手请求无效';
 
-export function registerAssistantIpc(ctx:AppContext) {
+export function registerAssistantIpc(ctx:AppContext, tools:ToolSession) {
   const { db } = ctx;
   const clients = new Map<string,Client>();
   const calls:AssistantLog[] = [];
@@ -24,16 +25,7 @@ export function registerAssistantIpc(ctx:AppContext) {
     for (const entry of clients.values()) entry.grant.close();
     clients.clear();
   };
-  const reset = () => {disable();calls.length=0;};
-  db.onProfileInvalidated(()=>{
-    const visible = clients.size>0 || calls.length>0 || busy;
-    reset();
-    // A same-profile resync does not necessarily remount the settings view.
-    // Never expose a profile identifier or let a closing window abort a sync.
-    if (visible) {
-      try { ctx.emit(EVENTS.assistantReset,null); } catch { /* window already closed */ }
-    }
-  });
+  tools.onReset(() => { disable(); calls.length=0; });
   const status = ():AssistantStatus => {
     const list:AssistantClient[] = [];
     for (const [id,{grant,...view}] of clients) {
@@ -42,21 +34,10 @@ export function registerAssistantIpc(ctx:AppContext) {
     }
     return {clients:list,log:[...calls].reverse()};
   };
-  const tracked = new WeakSet<Electron.WebContents>();
   ipcMain.handle(IPC.assistant,async(event,profile:unknown,input:unknown):Promise<AssistantStatus>=>{
-    const win = ctx.getMainWindow();
-    const frame = event.senderFrame;
-    if (!win || win.isDestroyed() || !frame || event.sender!==win.webContents || frame!==win.webContents.mainFrame)
-      throw Error('请在主窗口管理本机助手');
-    if (!tracked.has(event.sender)) {
-      tracked.add(event.sender);
-      event.sender.on('did-navigate',reset);
-      event.sender.once('destroyed',reset);
-    }
-    const revision = db.profileRevision;
+    const {win,current:isCurrent} = tools.enter(event,'请在主窗口管理本机助手');
     const start = generation;
-    const valid = ()=>start===generation && revision===db.profileRevision && !win.isDestroyed() &&
-      ctx.getMainWindow()===win && !win.webContents.isDestroyed() && frame===win.webContents.mainFrame;
+    const valid = () => start===generation && isCurrent();
     if (!valid() || typeof profile!=='number' || profile!==db.getActiveProfile()?.id) throw Error(stale);
     if (!input || typeof input!=='object' || Array.isArray(input)) throw Error(bad);
     const cmd = input as AssistantAction;

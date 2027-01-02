@@ -188,6 +188,14 @@ try {
   await panel.getByRole('status').filter({hasText:'配置均已失效'}).waitFor();
   await endExtended;
   await assert.rejects(connect(second));
+  // Revocation also clears a draft grant, even while no client exists.
+  const label = panel.getByLabel('客户端称呼');
+  const personal = panel.getByRole('checkbox',{name:/另允许个人数据/});
+  await label.fill('未确认');
+  await personal.check();
+  await importGames(snapshot('76561197960265729',1024));
+  await w.waitForFunction(()=>document.querySelector('[aria-label="客户端称呼"]')?.value==='');
+  assert.equal(await personal.isChecked(),false);
   const fresh = await manage(id,{op:'grant',label:'重新授权',personal:false});
   await manage(id,{op:'copy',id:fresh.clients[0].id});
   const renewed = await takeConfig();
@@ -218,6 +226,11 @@ try {
     assert.equal((await call(client,'inventory_summary')).games,5);
     return client;
   }
+  const reloaded = closed(await grantOther());
+  await w.reload();
+  await reloaded;
+  assert.deepEqual(await manage(other,{op:'status'}),{clients:[],log:[]});
+  console.log('PASS draft permission reset, window reload closes active assistant');
   const switched = closed(await grantOther());
   await w.evaluate(id=>window.steamPicker.switchProfile(id),id);
   await switched;

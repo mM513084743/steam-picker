@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Dices } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChevronRight, Dices } from 'lucide-react';
 import type { GameView } from '../../shared/types';
 import type { PickState } from '../../core/batch';
 import { explorationOf, type ExplorationActivity, type ExplorationSlice } from '../../core/exploration';
@@ -24,6 +24,7 @@ function Breakdown({ played, zero, unknown }: { played: number; zero: number; un
 // One primary draw. Keep the library's 13px labels, theme tokens and 16px panel spacing.
 export function ExplorationReport({ profile, games, scanned, ready, failed, refreshKey,
   suspended, pick, error, now, onOpen }: Props) {
+  const returnTo = useRef<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<ExplorationActivity[] | null>(null);
   const [problem, setProblem] = useState('');
@@ -40,6 +41,17 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
   const pools = useMemo(() => report?.opportunities.map(slice =>
     ({ slice, ...drawSummary(slice.games, pick, now) })) ?? [], [report, pick, now]);
   const primary = pools.find(item => item.drawable);
+  // The report refreshes after a draw and recreates the buttons. Restore
+  // by pool, falling back to the selected tab if nothing remains eligible.
+  useLayoutEffect(() => {
+    if (!returnTo.current || suspended || (!ready && !failed) ||
+        (!problem && ready && (!report || (!pick && !error)))) return;
+    const button = document.getElementById(returnTo.current);
+    const target = button && !button.matches(':disabled') ? button :
+      document.querySelector<HTMLElement>('.lo-tab[aria-pressed=true]');
+    target?.focus({preventScroll:true});
+    returnTo.current = null;
+  },[suspended, ready, failed, problem, report, pick, error]);
 
   if (problem) return <div role="alert" className="xp-state">{problem}
     <button className="lo-btn" onClick={() => setRetry(n => n + 1)}>重新读取</button></div>;
@@ -60,7 +72,7 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
           <div className="xp-key">
             {[played, zero, unknown].map(item => <button key={item.key} disabled={!item.games.length}
               onClick={() => onOpen(item, false)} data-testid={'explore-' + item.key}>
-              <i />{item.title} {item.games.length}
+              <i />{item.title} {item.games.length}{!!item.games.length && <ChevronRight size={13} aria-hidden />}
             </button>)}
           </div>
         </div>
@@ -72,7 +84,8 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
           <div className="xp-numbers">
             {[drawn, chosen, launched].map(item => <button key={item.key} disabled={!item.games.length}
               onClick={() => onOpen(item, false)} data-testid={'explore-' + item.key}>
-              <strong>{item.games.length}</strong>{item.title}
+              <strong>{item.games.length}</strong>
+              <span>{item.title}{!!item.games.length && <ChevronRight size={14} aria-hidden />}</span>
             </button>)}
           </div>
         </div>
@@ -87,14 +100,17 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
             {(error || reason) && <HelpTip label={slice.title + '的可抽范围'}>{error || reason}</HelpTip>}
           </p>
           <div className="xp-actions">
-            <button className={'lo-btn' + (item === primary ? ' lo-btn-primary' : '')}
-              title="立即抽一批并记入抽卡历史" disabled={!drawable || suspended} onClick={() => onOpen(slice, true)}
+            <button className={'lo-btn' + (item === primary ? ' lo-btn-primary' : '')} id={'explore-draw-' + slice.key}
+              title="立即抽一批并记入抽卡历史" disabled={!drawable || suspended} onClick={event => {
+                returnTo.current = event.currentTarget.id;
+                onOpen(slice, true);
+              }}
               aria-label={'从「' + slice.title + '」抽一批'}>
               <Dices size={15} aria-hidden />抽一批
             </button>
             <button className="btn btn-ghost btn-sm" disabled={!slice.games.length}
               aria-label={'查看「' + slice.title + '」列表'} onClick={() => onOpen(slice, false)}>
-              看列表<ArrowUpRight size={14} aria-hidden />
+              查看列表<ArrowRight size={14} aria-hidden />
             </button>
           </div>
         </section>;
@@ -110,7 +126,7 @@ export function ExplorationReport({ profile, games, scanned, ready, failed, refr
           <div><span>标签</span><span>共计</span><span aria-hidden="true"/><span>玩过</span><span>没玩过</span><span>时长未知</span></div>
           {tags.map(tag => <button key={tag.key} onClick={() => onOpen(tag, false)}
             aria-label={`${tag.title}，共 ${tag.games.length} 款，玩过 ${tag.played}，没玩过 ${tag.zero}，时长未知 ${tag.unknown}。查看列表`}>
-            <span title={tag.title}>{tag.title}</span><span>{tag.games.length}</span>
+            <span className="xp-tag"><span title={tag.title}>{tag.title}</span><ChevronRight size={14} aria-hidden /></span><span>{tag.games.length}</span>
             <Breakdown {...tag} /><span>{tag.played}</span><span>{tag.zero}</span><span>{tag.unknown}</span>
           </button>)}
         </div>}

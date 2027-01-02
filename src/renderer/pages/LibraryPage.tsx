@@ -1,6 +1,7 @@
 import { CloudBadge } from '../components/CloudSupport';
 import { cloudInfo } from '../../core/cloud';
 import { isGameLike } from '../../core/picker';
+import type { ToolNavigation } from './tools/useToolNavigation';
 import { ExplorationReport } from './ExplorationReport';
 import type { ExplorationSlice } from '../../core/exploration';
 import { LibraryOverview, LibraryTabs, LibraryDrawBar, treasureLabel, type LibraryTab } from './LibraryOverview';
@@ -99,7 +100,7 @@ export function LibraryPage({
   library,
   refreshKey,
   onOpenGame,
-  onGoSync, onManageGroups, onDraw, suspended,
+  onGoSync, onManageGroups, onDraw, suspended, tools,
 }: {
   library: LibraryResponse;
   refreshKey: number;
@@ -108,6 +109,7 @@ export function LibraryPage({
   onManageGroups: (id?:number) => void;
   onDraw: (draw: LibraryDraw) => void;
   suspended: boolean;
+  tools: ToolNavigation;
 }) {
   const profile = library.profile.id;
   const modeKey = 'library.overview.' + profile;
@@ -171,30 +173,63 @@ export function LibraryPage({
   const [scrollRef, scrollWidth] = useElementWidth<HTMLDivElement>(listing);
   const scoped = useMemo(() => groups.members ? library.games.filter(g => groups.members!.has(g.appid)) : library.games,
     [library.games,groups.members]);
-  const info = useMemo(() => overviewOf(scoped, groups.ready ? groups.index.get(-1) : undefined, now, !!library.install?.ok),
-    [scoped, groups.index, groups.ready, now, library.install?.ok]);
-  const tags = useMemo(() => [...new Map(library.games.flatMap(g => g.tags.map(t => [t.tagid,t.name] as const)))]
-    .sort((a,b) => a[1].localeCompare(b[1],'zh-CN')), [library.games]);
+  const needOverview = overview || !!selectedMetric;
+  const info = useMemo(() => needOverview
+    ? overviewOf(scoped, groups.ready ? groups.index.get(-1) : undefined, now, !!library.install?.ok) : null,
+    [needOverview, scoped, groups.index, groups.ready, now, library.install?.ok]);
+  const hasUnknownOwner = useMemo(() => scoped.some(g => !g.ownedByMe && !g.familyOnly), [scoped]);
+  const tags = useMemo(() => {
+    const names = new Map<number, string>();
+    for (const game of library.games) for (const t of game.tags) names.set(t.tagid, t.name);
+    return [...names].sort((a,b) => a[1].localeCompare(b[1], 'zh-CN'));
+  }, [library.games]);
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0),[groups.selected]);
-  const treasures = info.treasures;
+  const treasures = info?.treasures ?? [];
   const cards = Array.from({length: Math.min(3,treasures.length)}, (_,i) => treasures[(offset+i)%treasures.length]);
   // Drive keys are local to the selected group and the latest install scan.
-  const missingDrive = selectedMetric.startsWith('drive:') && !info.matches.has(selectedMetric);
+  const missingDrive = selectedMetric.startsWith('drive:') && !info?.matches.has(selectedMetric);
   const scanLost = !library.install?.ok && ['installed','disk','idle','missingDisk'].includes(selectedMetric);
   const metric = missingDrive || scanLost ? '' : selectedMetric;
   useEffect(() => {
     if (metric !== selectedMetric) setMetric('');
   }, [metric, selectedMetric]);
-  const metricName = metric === 'treasures' ? treasureLabel :
+  const metricIds = metric ? info?.matches.get(metric) : undefined;
+  const metricName = !metric || !info ? undefined : metric === 'treasures' ? treasureLabel :
     [...info.metrics,...info.panels.flatMap(p=>[...p.items,...(p.volumes ?? [])])].find(m=>m.key===metric)?.label;
 
+  // Filtering preserves the base order. Stable rank sorting then only touches search hits.
+  const ordered = useMemo(() => {
+    const sorted = [...scoped];
+    const collator = new Intl.Collator('zh-Hans-CN');
+    const byName = (a: GameView, b: GameView) => collator.compare(a.name, b.name);
+    switch (sortBy) {
+      case 'playtime':
+        sorted.sort((a, b) => (b.playtimeMinutes ?? -1) - (a.playtimeMinutes ?? -1) || byName(a, b));
+        break;
+      case 'lastPlayed':
+        sorted.sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || byName(a, b));
+        break;
+      case 'acquired':
+        sorted.sort((a, b) => (b.rtTimeAcquired ?? 0) - (a.rtTimeAcquired ?? 0) || byName(a, b));
+        break;
+      case 'disk':
+        sorted.sort((a,b) => (diskBytes(b) ?? -1) - (diskBytes(a) ?? -1) || byName(a,b));
+        break;
+      case 'appid':
+        sorted.sort((a, b) => a.appid - b.appid);
+        break;
+      default:
+        sorted.sort(byName);
+    }
+    return sorted;
+  }, [scoped, sortBy]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const ranks = new Map<number, number>();
-    const list = scoped.filter((g) => {
+    const list = ordered.filter((g) => {
       if (subset && !subset.ids.has(g.appid)) return false;
-      if (metric && !info.matches.get(metric)?.has(g.appid)) return false;
+      if (metric && !metricIds?.has(g.appid)) return false;
       if (tag && !g.tags.some(t=>t.tagid===tag)) return false;
       if (high && !matchesRule(g,'high')) return false;
       if (sourceFilter === 'owned' && !g.ownedByMe) return false;
@@ -240,36 +275,14 @@ export function LibraryPage({
       }
       if (q) {
         const rank = searchRank(g,q);
-        ranks.set(g.appid, rank);
+        if (rank) ranks.set(g.appid, rank);
         return rank > 0;
       }
       return true;
     });
-
-    const sorted = [...list];
-    const byName = (a: GameView, b: GameView) => a.name.localeCompare(b.name, 'zh-Hans-CN');
-    switch (sortBy) {
-      case 'playtime':
-        sorted.sort((a, b) => (b.playtimeMinutes ?? -1) - (a.playtimeMinutes ?? -1) || byName(a, b));
-        break;
-      case 'lastPlayed':
-        sorted.sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || byName(a, b));
-        break;
-      case 'acquired':
-        sorted.sort((a, b) => (b.rtTimeAcquired ?? 0) - (a.rtTimeAcquired ?? 0) || byName(a, b));
-        break;
-      case 'disk':
-        sorted.sort((a,b) => (diskBytes(b) ?? -1) - (diskBytes(a) ?? -1) || byName(a,b));
-        break;
-      case 'appid':
-        sorted.sort((a, b) => a.appid - b.appid);
-        break;
-      default:
-        sorted.sort(byName);
-    }
-    if (q) sorted.sort((a,b)=>ranks.get(b.appid)! - ranks.get(a.appid)!);
-    return sorted;
-  }, [scoped, subset, query, sourceFilter, statusFilter, sortBy, info, metric, tag, high]);
+    if (q) list.sort((a,b)=>ranks.get(b.appid)! - ranks.get(a.appid)!);
+    return list;
+  }, [ordered, subset, query, sourceFilter, statusFilter, metricIds, metric, tag, high]);
   const drawGames = useMemo(() => overview ? treasures.map(t=>t.game) : filtered, [overview, treasures, filtered]);
   const summary = useMemo(() => scopeReady ? drawSummary(drawGames, pick, now) : {
     drawable: null, reason: groups.failed ? '分组未能加载，请先切换到全部游戏。' : '正在更新分组…',
@@ -329,7 +342,6 @@ export function LibraryPage({
     const ids = slice.games.map(g => g.appid);
     if (drawNow) {
       if (!pick || !drawSummary(slice.games, pick, now).drawable) return;
-      focus.current = document.activeElement as HTMLElement;
       setPick(null);
       onDraw({ profile, ids, immersive: false, label: slice.title });
     } else {
@@ -337,6 +349,7 @@ export function LibraryPage({
       setSortBy('name');
       selectSlice({ group: groups.selected, title: slice.title, ids: new Set(ids) });
       changeMode('list');
+      document.querySelector<HTMLElement>('[data-testid="library-tab-list"]')?.focus();
     }
   }
   const filters = [metric, sourceFilter, statusFilter, high ? 'high' : ''].filter(key => key && key !== 'all');
@@ -348,11 +361,13 @@ export function LibraryPage({
       <header className="page-head library-head">
         <h1><LibraryBig size={24} className="text-blue" /> 游戏库</h1>
         {!listing && tab !== 'tools' && <div className="overview-scope">统计范围 {groups.selector}</div>}
-        <LibraryTabs active={tab} onChange={changeMode} />
+        <LibraryTabs active={tab} onChange={next => {
+          if (next !== tab) tools.leave(() => changeMode(next));
+        }} />
       </header>
       {tab === 'tools' ? (
         <Suspense fallback={<div className="xp-state" role="status">正在打开工具箱…</div>}>
-          <LibraryTools key={profile} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
+          <LibraryTools key={profile} tools={tools} library={library} onOpen={onOpenGame} pick={pick} now={now} drawError={error}
             onDraw={(games,immersive,label)=>{
               if (suspended || !pick || !drawSummary(games,pick,now).drawable) return;
               focus.current = document.activeElement as HTMLElement;
@@ -364,7 +379,7 @@ export function LibraryPage({
         <ExplorationReport profile={profile} games={scoped} ready={scopeReady} failed={groups.failed}
           scanned={!!library.install?.ok} suspended={suspended} refreshKey={refreshKey}
           pick={pick} error={error} now={now} onOpen={openSlice} />
-      ) : overview ? (
+      ) : overview && info ? (
         <LibraryOverview metrics={info.metrics} panels={info.panels} cards={cards}
           total={treasures.length} drawable={summary.drawable} reason={error || summary.reason}
           onMetric={jump} onOpen={onOpenGame}
@@ -407,7 +422,7 @@ export function LibraryPage({
           onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
           aria-label="按拥有来源筛选"
         >
-          <option value="all">{info.matches.get('ownerUnknown')?.size ? '全部来源（含归属未知）' : '全部来源'}</option>
+          <option value="all">{hasUnknownOwner ? '全部来源（含归属未知）' : '全部来源'}</option>
           <option value="owned">自己拥有</option>
           <option value="family">家庭共享（他人拥有）</option>
         </select>
@@ -462,7 +477,7 @@ export function LibraryPage({
       <LibraryDrawBar matched={filtered.length} drawable={summary.drawable} reason={error || summary.reason}
         onDraw={draw} onSave={canSave ? ()=>groups.createRule([...new Set(filters)] as LibraryRule[],tag) : undefined}>
         {subset && <button type="button" className="btn btn-secondary btn-sm library-subset"
-          data-testid="library-subset" title={subset.title} onClick={() => selectSlice(null)}>
+          data-testid="library-subset" aria-label={'移除探索筛选「' + subset.title + '」'} title={subset.title} onClick={() => selectSlice(null)}>
           <span>{subset.title}</span> <X size={13} />
         </button>}
         {metric && <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setMetric('')}>

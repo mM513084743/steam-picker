@@ -499,7 +499,6 @@ export interface PickerMeta {
   tags: TagOption[];
   presets: PresetView[];
   history: DrawHistoryItem[];
-  familyPlaytimeUnknown: number;
   playtimeTrusted: boolean;
   activeProfileId: number | null;
 }

@@ -36,6 +36,7 @@ export function DrawControls({ mode, onMode, onDraw, disabled }: {
           </button>
         ))}
       </div>
+      <p className="pool-tier-note">为什么这里是五连？因为五连抽卡好看</p>
     </div>
   );
 }

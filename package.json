@@ -61,6 +61,7 @@
     "doctor": "node scripts/doctor.mjs",
     "docs:check": "node scripts/check-project.mjs",
     "test:desktop": "node scripts/picker-smoke.mjs",
+    "test:library": "node scripts/picker-library.mjs",
     "test:diagnostics": "node scripts/check-diagnostics.mjs",
     "test:upgrade": "node scripts/upgrade-smoke.mjs",
     "test:picker": "node scripts/picker-smoke.mjs --critical",

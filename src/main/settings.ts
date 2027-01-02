@@ -14,8 +14,13 @@ export class SettingsService {
   // keyring becoming available later must not silently persist this login.
   readonly temporaryLogin = process.platform === 'linux' && !canPersistSecrets(safeStorage);
   private sessionApiKey: { value: string; profileId: number } | null = null;
-  private keyVersion = 0;
-  get keyRevision(): number { return this.keyVersion; }
+  private authorization = new AbortController();
+  get keyAuthorization(): AbortSignal { return this.authorization.signal; }
+  private invalidateKey() {
+    const previous = this.authorization;
+    this.authorization = new AbortController();
+    previous.abort();
+  }
 
   private proxyChanging = false;
   private proxyIssue = '';
@@ -104,6 +109,8 @@ export class SettingsService {
     return enabled;
   }
 
+  get hasStoredApiKey(): boolean { return !!this.db.getMeta(API_KEY_META); }
+
   private savedProfileId(): number | null {
     const value = Number(this.db.getMeta(API_PROFILE_META));
     return Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -111,7 +118,7 @@ export class SettingsService {
 
   private keyState(profileId: number | undefined): AppSettings['apiKeyState'] {
     if (profileId && this.sessionApiKey?.profileId === profileId) return 'session';
-    if (this.db.getMeta(API_KEY_META)) {
+    if (this.hasStoredApiKey) {
       const id = this.savedProfileId();
       if (id === null) return 'legacy';
       if (id === profileId) return this.decryptStored() ? 'stored' : 'unavailable';
@@ -133,7 +140,7 @@ export class SettingsService {
     try {
       if (!canPersistSecrets(safeStorage)) return null;
       const value = safeStorage.decryptString(Buffer.from(enc, 'base64'));
-      return value || null;
+      return /^[0-9a-f]{32}$/i.test(value) ? value : null;
     } catch {
       return null;
     }
@@ -147,16 +154,16 @@ export class SettingsService {
       this.db.setMeta(API_PROFILE_META, String(profileId));
     })();
     this.sessionApiKey = null;
-    this.keyVersion++;
+    this.invalidateKey();
   }
 
   useApiKeyThisSession(apiKey: string, profileId: number): void {
     this.sessionApiKey = { value: apiKey, profileId };
-    this.keyVersion++;
+    this.invalidateKey();
   }
 
   clearApiKey(onlyProfile?: number): void {
-    this.keyVersion++;
+    this.invalidateKey();
     if (onlyProfile === undefined || this.sessionApiKey?.profileId === onlyProfile) this.sessionApiKey = null;
     if (onlyProfile !== undefined && this.savedProfileId() !== onlyProfile) return;
     this.db.raw().transaction(() => {
@@ -182,7 +189,7 @@ export class SettingsService {
       canRememberKey:canPersistSecrets(safeStorage),
       temporaryLogin:this.temporaryLogin,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
-      hasStoredApiKey: !!this.db.getMeta(API_KEY_META),
+      hasStoredApiKey: this.hasStoredApiKey,
       proxyMode: this.getProxyMode(),
       proxyError: this.proxyIssue || undefined,
       proxyUrl: this.getProxyUrl(),

@@ -4,14 +4,14 @@
 
 ## 接下来做什么
 
-林安排的 C054–C060 已完成[本地集成与双端验收](ENGINEERING.md#c054-至-c060-集成验收)。开发版有[探索报告](contracts/activity.md#探索报告)、[云标记与存档](contracts/storage.md)、[估值](contracts/prices.md)、[联机抽选](contracts/party.md)、[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)。本轮到 C060 为止，Steam Deck 暂缓，等林讨论。正式版与官网不变。
+[C063 大型游戏库与低配复测](PERFORMANCE_C063.md)已完成本机、WSL 和离线沙盒检查。后续优先在独立低配 Windows 电脑复核卡盒显存，沿用 192 MiB 告警线。[卡池后续](POOL_HANDOFF.md#开发版五连与换卡池)、[C061 草稿保护](ENGINEERING.md#c061-完整模式体验验收)与 [C062 授权边界](SECURITY_REVIEW_C062.md)均需保留。Steam Deck 暂缓，正式版与官网不变。
 
 ## 版本与交付边界
 
 | 范围 | 当前依据 |
 |---|---|
 | Windows x64 正式版 | [v0.6.1](https://github.com/mM513084743/steam-picker/releases/tag/v0.6.1) · `194c980`。日课、回顾、海报墙、本机诊断和欢迎页精简均已发布。[C049 核验](versions/v0.6.1.md#c049-发布核验)覆盖公开附件、构建来源、升级恢复、20 个沙盒场景及新旧版更新。EXE 无 Windows 发布者签名。 |
-| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 已在 `c8419dc` 合入，包含发布后的开发命令、工作流、验收脚本与文档。C050 日常验证至 `ce497c2`，C051 整理至 `6be849d`，C052 脚本与测试至 `d9f3447`，验收记录至 `780c742`。C054–C060 的代码和测试到 `4551bd2`，验收记录到 `95ad73c`。[开发分支同步](TEAM_HANDOFF.md#分支与基线)保留这 13 笔提交，另补 Windows 临时目录回归测试。原验收中 WSL 753 项通过，Windows 744 项通过、9 项按平台跳过，两个解压包的升级、诊断和助手实连均通过。接手时核对 HEAD 和远端差异。客户端版本号仍是 0.6.1。 |
+| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 合入 `c8419dc`。[C054–C060](ENGINEERING.md#c054-至-c060-集成验收) 含[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)，经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `c3cca22`。C061 验收至 `3b691b8`。C062 从 `2f26486` 开始，代码验收至 `70e603f`。C034 后续合入 `d51c725`，验收代码为 `a405b10`。C063 开发代码至 `ed8ccfb`，验收脚本至 `cd6ff78`。以上四组改动共 20 笔提交，另附交接和存档说明修订，通过 C064 [PR #10](https://github.com/mM513084743/steam-picker/pull/10) 同步，验证范围见[分支交接](TEAM_HANDOFF.md#分支与基线)。客户端版本号仍为 0.6.1。接手先核对实际 HEAD 和本地差异。 |
 | 官网与下载 | [PickDeck](https://pickdeck.online/download/) 独立部署。首页与下载页沿用 GitHub 公告，[W7](WEBSITE.md#w7-github-更新公告) 记录同版夸克链接与复验范围。 |
 | 实验与候选 | [离线实验室](LAB_PREVIEW.md)使用合成样本。自动备份、好友在线授权、更多报价服务、助手写操作和保底等按[后续清单](../ROADMAP.md)另行评估。 |
 

@@ -13,10 +13,10 @@
   --pool-kai: 'Kaiti SC', 'KaiTi', 'STKaiti', 'FangSong', var(--pool-song);
   --pool-sans: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
   --pool-button-radius: 11px;
-  --pool-ten: linear-gradient(135deg, #dfc790 0%, #c3a163 100%);
-  --pool-ten-ink: #231705;
+  --pool-five: linear-gradient(135deg, #dfc790 0%, #c3a163 100%);
+  --pool-five-ink: #231705;
   --pool-three: linear-gradient(135deg, #235884, #173757);
-  --pool-five: linear-gradient(135deg, #704598, #412762);
+  --pool-ten: linear-gradient(135deg, #704598, #412762);
 }
 body[data-theme='prism'] .pk-page {
   --sk-bg: #0f1024;
@@ -32,12 +32,16 @@ body[data-theme='balatro'] .pk-page {
   --sk-bg: #0e221a;
   --sk-bg2: #153328;
   --sk-fog: rgba(12, 29, 22, 0.95);
-  --sk-fog-mid: rgba(17, 40, 31, 0.76);
-  --pool-paper: #102d24;
-  --pool-glass: #11271fe3;
-  --pool-edge: #eee5cd;
+  --sk-fog-mid: rgba(17, 40, 31, 0.78);
+  --sk-poster-border: rgba(247, 244, 236, 0.52);
+  --pool-paper: #102b22;
+  --pool-glass: #10261ef0;
+  --pool-edge: #f7f4ec;
   --pool-radius: 6px;
-  --pool-button-radius: 5px;
+  --pool-button-radius: 4px;
+  --pool-song: 'BalatroPixel', 'Consolas', monospace;
+  --pool-kai: 'BalatroPixel', 'Consolas', monospace;
+  --pool-sans: 'BalatroPixel', 'Consolas', monospace;
 }
 body[data-theme='endfield'] .pk-page {
   --sk-bg: #e7eaef;
@@ -76,7 +80,7 @@ body[data-theme='apple'] .pk-page {
 }
 body:is([data-theme='endfield'], [data-theme='rhine']) .pk-page {
   --pool-three: linear-gradient(135deg, #2e557b, #243f74);
-  --pool-five: linear-gradient(135deg, #77446e, #4b2e60);
+  --pool-ten: linear-gradient(135deg, #77446e, #4b2e60);
   color-scheme: light;
 }
 
@@ -109,8 +113,25 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .pool-banner {
   box-shadow: 0 5px 20px #391d0810;
 }
 body[data-theme='balatro'] .pool-banner {
-  border-width: 2px;
-  box-shadow: 0 4px #111b1d;
+  border: 3px solid #f7f4ec;
+  box-shadow: 0 5px 0 #0c1713;
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+  font-synthesis-weight: none;
+}
+body[data-theme='balatro'] .pool-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.085) 2px,
+    rgba(0, 0, 0, 0.085) 3px
+  );
 }
 
 /* Cover order is visual only. */
@@ -796,23 +817,39 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
   --relief-depth: rgba(0, 0, 0, .26);
   --relief-sub: rgba(6, 16, 36, .58);
 }
-.pool-tiers button[data-count='5'] {
-  background: var(--pool-five);
+.pool-tiers button[data-count='10'] {
+  background: var(--pool-ten);
   --key-edge: #321a48;
   --relief-hi: rgba(255, 255, 255, .16);
   --relief-lo: rgba(26, 10, 44, .78);
   --relief-depth: rgba(0, 0, 0, .28);
   --relief-sub: rgba(26, 10, 44, .6);
 }
-.pool-tiers button[data-count='10'] {
-  background: var(--pool-ten);
-  color: var(--pool-ten-ink);
+.pool-tiers button[data-count='5'] {
+  background: var(--pool-five);
+  color: var(--pool-five-ink);
   --key-edge: #785826;
-  /* Keep ten-pull typography crisp with zero dark top ghosting and soft warm bottom rim. */
+  /* Keep five-pull gold hero typography crisp with zero dark top ghosting and soft warm bottom rim. */
   --relief-hi: rgba(195, 161, 99, 0);
   --relief-lo: rgba(255, 248, 220, .42);
   --relief-depth: transparent;
   --relief-sub: rgba(255, 248, 220, .32);
+}
+.pool-draw > .pool-tier-note {
+  margin: -2px 0 0;
+  justify-self: end;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: var(--pool-button-radius);
+  border: 1px solid var(--rim, var(--scene-border));
+  background: var(--pool-glass);
+  color: var(--text-2);
+  font-size: clamp(11px, 2.05cqw, 13px);
+  line-height: 1.35;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pool-tiers button:active:enabled strong {
   text-shadow:
@@ -820,7 +857,6 @@ body:is([data-theme='endfield'], [data-theme='rhine']) .quote-box {
     0 .8px 0 var(--relief-lo, rgba(6, 13, 28, .68));
 }
 .pool-tiers button:disabled :is(strong, small) { text-shadow: none; }
-body[data-theme='balatro'] .pool-tiers button:enabled { --key-edge: #0d1c19; border-width: 2px; }
 body[data-theme='endfield'] .pool-tiers button:enabled { --key-edge: #161616; }
 .pool-tiers button:disabled {
   opacity: 1;
@@ -978,3 +1014,97 @@ html[data-perf='low'] body:not([data-theme='balatro']) :is(.pk-panel, .modal-pan
 }
 html[data-perf='low'] body[data-theme='apple'] .modal-panel:has(.pool-dialog) { background: #171f33; }
 html[data-perf='low'] body[data-theme='rhine'] .modal-panel:has(.pool-dialog) { background: #fffdfa; }
+/* Balatro Pixel Arcade Pool Banner: unified pixel typography & stepped framing. */
+body[data-theme='balatro'] .pk-page :is(.pool-banner, .pool-draw, .pool-dialog),
+body[data-theme='balatro'] .pk-page :is(.pool-banner, .pool-draw, .pool-dialog) :is(button, select, input, strong, small, span, p, h2, h4, th, td, caption) {
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+  font-synthesis-weight: none;
+}
+body[data-theme='balatro'] .pool-banner :is(.pool-index, .pool-log, .pool-summary, .dock-header, .pool-tier-note) {
+  border: 2px solid #eee5cd;
+  border-radius: 4px;
+  background: var(--pool-glass);
+  backdrop-filter: none;
+  box-shadow: 0 3px 0 #0c1713;
+}
+body[data-theme='balatro'] .pool-banner .side-nav {
+  border: 2px solid #eee5cd;
+  background: #0e1e18eb;
+  backdrop-filter: none;
+  box-shadow: 0 3px 0 #0c1713;
+}
+body[data-theme='balatro'] .pool-banner .prev { border-left: 0; border-radius: 0 4px 4px 0; }
+body[data-theme='balatro'] .pool-banner .next { border-right: 0; border-radius: 4px 0 0 4px; }
+body[data-theme='balatro'] .pool-banner .wall-card {
+  border-radius: 4px;
+  border: 2px solid rgba(247, 244, 236, 0.48);
+  box-shadow: 0 4px 0 #0c1713;
+}
+body[data-theme='balatro'] .pool-banner .pool-markers button::before {
+  height: 4px;
+  border-radius: 0;
+}
+body[data-theme='balatro'] .pool-banner .pool-markers button[aria-current]::before {
+  height: 6px;
+  box-shadow: 0 2px 0 #0c1713;
+}
+body[data-theme='balatro'] .pool-banner :is(.pool-eyebrow, .trb-pill, .bl-tag, .art-stamp, .stamp-overdue, .leaf-pill, .red-chop, .volt-tag, .talisman, .coop-badge, .ready-led) {
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #09130f;
+}
+body[data-theme='balatro'] .pool-banner .art-title {
+  font-weight: 400;
+  letter-spacing: .06em;
+  text-shadow: 3px 3px 0 #09130f;
+}
+body[data-theme='balatro'] .pool-banner :is(.lockup-any, .lockup-explore, .lockup-hard) .art-title {
+  text-shadow: none;
+  filter: drop-shadow(3px 3px 0 #09130f);
+}
+body[data-theme='balatro'] .pool-banner .lockup-fast .art-title {
+  text-shadow: -3px 0 0 #0964a3, 3px 2px 0 #c11b31, 4px 4px 0 #09130f;
+}
+body[data-theme='balatro'] .pool-banner .lockup-round .art-title {
+  text-shadow: 3px 3px 0 #581c87, 5px 5px 0 #09130f;
+}
+body[data-theme='balatro'] .pool-banner .lockup-round .inf-badge {
+  text-shadow: 3px 3px 0 #581c87;
+}
+body[data-theme='balatro'] .pool-banner .lockup-coop .art-title {
+  -webkit-text-stroke: 0;
+  text-shadow: 3px 3px 0 #ea580c, 5px 5px 0 #09130f;
+}
+body[data-theme='balatro'] .pool-banner .quote-box {
+  border-left-width: 4px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mood) 18%, #0e221af0), #0e221a90 80%, transparent);
+}
+body[data-theme='balatro'] .pool-tiers button:enabled {
+  border: 2px solid #f7f4ec;
+  --key-edge: #0d1c19;
+  box-shadow: 0 4px 0 var(--key-edge), inset 0 2px #ffffff26;
+}
+body[data-theme='balatro'] .pool-tiers button strong {
+  font-weight: 400;
+  text-shadow:
+    0 -.7px 0 var(--relief-hi, rgba(255, 255, 255, .22)),
+    0 2px 0 var(--relief-lo, rgba(6, 13, 28, .75));
+}
+body[data-theme='balatro'] .pool-tiers button small {
+  font-weight: 400;
+}
+html[data-perf='low'] body[data-theme='balatro'] .pool-banner::after { display: none; }
+/* The pixel decorations override the generic low-performance rules above.
+   Keep the four draw buttons' press feedback even with a static wall. */
+html[data-perf='low'] body[data-theme='balatro'] .pool-banner {
+  box-shadow: none;
+  & :is(.wall-card, .side-nav, .pool-index, .pool-log, .pool-summary, .dock-header, .pool-tier-note,
+        .pool-eyebrow, .trb-pill, .bl-tag),
+  & .pool-markers button::before {
+    box-shadow: none;
+  }
+  & .pool-title :is(h2, span) {
+    filter: none;
+    text-shadow: none;
+    box-shadow: none;
+  }
+}

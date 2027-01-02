@@ -1,6 +1,6 @@
 # 团队换会话交接
 
-2027-01-02（香港时间） · C060 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
+2027-01-02（香港时间） · C064 开发分支同步 · [当前进度](CURRENT.md) · [任务板](../TASKS.md) · [协作规范](TEAM.md) · [四份开场指令](#四份开场指令)
 
 先读主开发树的文档，再核对实际工作树。以下是整理时的快照。后续提交查 Git，功能是否发布查[版本档案](versions/README.md)，旧任务查[历史记录](TASK_HISTORY.md)。只交接时保留原分支和未提交工作。
 
@@ -8,20 +8,27 @@
 
 | 角色 | WSL 工作树与分支 | 已交付范围与下一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。先看最新 HEAD，保留原有本机文档差异。 |
-| Gemini | `steam-picker-ui` · `ui/integration` | 海报墙 `8063ca1` 已合入 `a71ee90`，主线修复至 `635407a`。另有两份旧原型未跟踪。保留原型，先对照主线后来改动，再确定新任务基线。 |
-| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `4551bd2` | 已复核 C054–C060。最后一次为 C058–C060 七项定点回查。进入工作前检查当前提交。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
-| Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
+| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。[C061 完整模式体验](ENGINEERING.md#c061-完整模式体验验收)验收至 `3b691b8`。[C062 安全与隐私](SECURITY_REVIEW_C062.md)验收至 `70e603f`。[C063 大库复测](PERFORMANCE_C063.md)脚本至 `cd6ff78`。先看最新 HEAD，保留原有本机文档差异。 |
+| Gemini | `steam-picker-ui` · `ui/integration` | 海报墙 `8063ca1` 已合入 `a71ee90`，主线修复至 `635407a`。C061 提供交互方案并复看 Windows 截图。[卡池后续](POOL_HANDOFF.md#开发版五连与换卡池) `d51c725` 已合入，主线修复至 `a405b10`。保留两份未跟踪旧原型，先对照主线后来改动，再确定新任务基线。 |
+| 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `be16ff7` | [C061](ENGINEERING.md#c061-完整模式体验验收)四项已回查。[C062](SECURITY_REVIEW_C062.md)初审 `4b04e5a`，在 `70e603f` 回查确认两项均已解决。C064 独立复核范围见下方分支记录。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
+| Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。C061 对照工具界面与小队确认框审校。C062 按四组失败场景审校提示，修订纳入主线。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
 
 ## 分支与基线
 
 - **正式版**　WSL 本地 `main` 原为 `df1bd8d`，无独有提交、无工作树占用。本次快进至 `194c980` 并跟踪 `origin/main`。该提交与标签 `v0.6.1` 一致。今后核对某次发布用对应标签和公开附件。
 - **开发版**　C053 通过 [PR #8](https://github.com/mM513084743/steam-picker/pull/8) 合入 `c8419dc`。Windows 检查通过，两端 `develop` 当时已对齐。完整保留 `5392630..780c742` 的 11 笔提交，另附本次交接。范围覆盖 C049 验证修正、C050 日常测试、C051 整理和 C052 升级验收。已核对提交祖先与合入前后的文件树。
-- **C054–C060 同步**　[PR #9](https://github.com/mM513084743/steam-picker/pull/9) 仅面向 `develop`，保留 [`c8419dc..95ad73c` 的 13 笔提交](https://github.com/mM513084743/steam-picker/compare/c8419dc...95ad73c)，另附交接说明及 Windows 临时目录回归测试。验收代码为 `4551bd2`，两端的[实测与限制](ENGINEERING.md#c054-至-c060-集成验收)见 `95ad73c`。GitHub 的 Windows 检查结果和合并提交以该请求为准。`main`、正式标签和官网不变。Steam Deck 按林的要求暂缓。各工作树仍需分别核对本地差异。
+- **C054–C060 同步**　[PR #9](https://github.com/mM513084743/steam-picker/pull/9) 仅面向 `develop`，保留 [`c8419dc..95ad73c` 的 13 笔提交](https://github.com/mM513084743/steam-picker/compare/c8419dc...95ad73c)，另附交接说明及 Windows 临时目录回归测试。验收代码为 `4551bd2`，两端的[实测与限制](ENGINEERING.md#c054-至-c060-集成验收)见 `95ad73c`。已合入 `c3cca22`，Windows 检查记录见该请求。`main`、正式标签和官网不变。Steam Deck 按林的要求暂缓。各工作树仍需分别核对本地差异。
+- **C061**　从 `c3cca22` 开始，在 `develop` 本地完成[体验验收](ENGINEERING.md#c061-完整模式体验验收)，代码到 `3b691b8`。该阶段仅本地开发，后续随 C064 同步。恢复、估值和联机草稿行为见 [D28](DECISIONS.md#d28--2027-01-02--完整模式的探索和工具箱)。
+- **C062**　从 `2f26486` 开始，开发代码验收到 `70e603f`。见[安全与隐私复核](SECURITY_REVIEW_C062.md)。跨端验收逐一比对 640 个受版本控制的文件。窗口与档案授权、助手、密钥和清单有新增回归，主进程、预加载和页面要一起更新。正式版、官网与 Steam Deck 安排不变。
+- **C034 卡池后续**　主线以 C062 的 `c894c09` 为起点，合入 `fb9e1c5`，保留双方对桌面脚本的修改。按 [D29](DECISIONS.md#d29--2027-01-02--五连与换卡池) 验收至 `a405b10`。新改动先对照主线的像素低性能样式、状态提示与桌面脚本，避免从旧 UI 提交覆盖。
+- **C063**　从 `8923807` 起，`ff26333` 缩小详情、存档和历史的查询范围，`ed8ccfb` 优化列表。`8b4b962` 增加大库和固定主题显存专项，`cd6ff78` 复用离屏截图恢复。两端逐文件核对 642 项。见[性能记录](PERFORMANCE_C063.md)，继续保留 192 MiB 告警线。独立低配机待补。
+- **C064 开发分支同步**　[PR #10](https://github.com/mM513084743/steam-picker/pull/10) 以 `c3cca22` 为基线，保留 [C061 至 C063 含卡池后续的 20 笔提交](https://github.com/mM513084743/steam-picker/compare/c3cca22...be16ff7)。本机未提交的文档差异不在范围内。`main`、v0.6.1 与官网不变。合并后用 `git merge-base --is-ancestor be16ff7 origin/develop` 核实原提交，再比较合并提交与其第二父提交的文件树。
+  - 大肥鱼静态复核了 `c3cca22..be16ff7`，未发现阻断或重要问题。指出[存档契约](contracts/storage.md#边界和检查)仍称每次确认加载全库。已对照 `ff26333` 和[存档测试](../tests/saveLocal.test.ts)改为仅查已授权目录涉及的游戏及本次指定的游戏。
+  - WSL 重跑本次改动涉及的 7 个测试文件，183 项通过。`cd6ff78` 之后仅修改文档。双端完整回归和实机限制见 [C063](PERFORMANCE_C063.md)。GitHub 的 Windows 合并检查见 PR。
 - **历史基线**　C051 整理时，`origin/develop` 的 `5392630` 和 `main` 的 `194c980` 文件树相同。三笔仅在 `main` 上的历史合并不代表开发分支漏了功能。
 - **协作工作树**　`ui/integration` 的提交已被主线包含，未跟踪文件仍只在原树。`steam-picker-gemini` 的 `feature/fx-holo-pack` 是历史原型，含未提交素材。两者分开保存。`copy/zh-review` 与主线有分叉，逐项核对，避免整分支覆盖。
 - **保留的历史分支**　`archive/name-probe-20261227`、`ci/windows-build-provenance`、`release/v0.5.5` 的最新提交均已在开发和正式历史内。`local/c027-integration` 的 `9c1033e`、`9bdecf6` 是本地试合并和说明，保留供追溯。正式构建来源见 [C027](RELEASE.md#verify-provenance) 与 [C049](versions/v0.6.1.md#c049-发布核验)。
-- **Windows 与官网**　Windows 是独立检出。`steam-picker-v040` 仍停在 `634504b` 并有本地改动。C050 实测使用独立验收检出 `ce497c2`。C060 使用 `4551bd2` 的 Git 归档和独立 Windows 依赖，比对 635 个源文件及成包后的 136 个文件。任务开始先[比对两端](ENGINEERING.md#日常怎么验收)。[官网](WEBSITE.md)独立提交与部署。
+- **Windows 与官网**　Windows 是独立检出。`steam-picker-v040` 仍停在 `634504b` 并有本地改动。C050 实测使用独立验收检出 `ce497c2`。C060 使用 `4551bd2` 的 Git 归档和独立 Windows 依赖，比对 635 个源文件及成包后的 136 个文件。C061 逐一比对 638 个受版本控制的文件，在独立 Windows 目录运行开发版。任务开始先[比对两端](ENGINEERING.md#日常怎么验收)。[官网](WEBSITE.md)独立提交与部署。
 
 在 WSL 主开发树查看下列信息。`origin/*` 是本机缓存，需与 GitHub 现场比较时先运行 `git fetch origin`。左右计数分别属于左、右两端。最后一条只检查当前目录，其他工作树分别运行。
 
@@ -36,7 +43,7 @@ git status --short -uall
 
 ### 交接中容易漏掉的差异
 
-- [C034 卡池](POOL_HANDOFF.md) 的 UI 首版见 `0089612..df35b52`，定稿见 `9c6b773..e7d44d0`，四档调整至 `7cf7e0c`。`c5cbe69`、`b346b76`、`0089612` 的 Git 文件树相同。日课 `f957b6c` 与海报墙 `8063ca1` 另经主线集成和复核。
+- [C034 卡池](POOL_HANDOFF.md) 的 UI 首版见 `0089612..df35b52`，定稿见 `9c6b773..e7d44d0`，v0.6.0 四档调整至 `7cf7e0c`。开发版次序与切池位置按 [D29](DECISIONS.md#d29--2027-01-02--五连与换卡池)。`c5cbe69`、`b346b76`、`0089612` 的 Git 文件树相同。日课 `f957b6c` 与海报墙 `8063ca1` 另经主线集成和复核。
 - 大肥鱼的 C025、C026 复核分别止于 `c79436e`、`36c00f3`。[C038](ENGINEERING.md#c038-复核修复) 初审 `596f0e9`，回查 `491abff`、`fc8658d`。C042 回查至 `10f655a`，C043 至 `635407a`。C046 从 `8852e2a` 至 `da1818d`，C047 从 `98470a5` 至 `1bf2abb`。C054–C060 的审查和验收范围见[工程记录](ENGINEERING.md#c054-至-c060-集成验收)。中文审校的后一轮针对 `1dcc245`，主开发自测单列，不能扩大独立审查范围。
 - Minmax M4 的 C042 复核至 `0f67d50`，C046 至 `aa27869`，C047 对照 `da94e31..88c674e`。后续措辞修正见 `1bf2abb`。C048 由 Minmax M4 核对欢迎页短句，Gemini 复看新旧截图。
 - 中文审校树与 `develop` 的共同祖先是 `f4f8c77`。`3d5772d`、`ac76d87`、`6b5c124` 包含用语规范、省略号、量词与玩家习惯。审校树的 `docs/COPY.md` 可供对照，主线没有这份文件。`6a4e12c` 的「明珠蒙尘」已被后续「吃灰游戏」取代。`80b8c8e`、`2b528a2` 涉及标题、寄语和排版。已按标题和顺序逐项对照审校树 `docs/SCENES.md` 与主线 `src/renderer/lib/sceneCopy.ts`，15 组标题、副标题与 105 句全部一致。规则说明和其他界面文字仍需分别判断，避免整分支合入。

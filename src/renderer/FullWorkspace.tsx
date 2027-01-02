@@ -23,6 +23,7 @@ import { formatDateTime, maskSteamId } from './lib/format';
 import { ImageProvider } from './pages/ImageSync';
 import { GroupsPage, type GroupTarget } from './pages/GroupsPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { useToolNavigation } from './pages/tools/useToolNavigation';
 import { NameFixPage } from './pages/NameFixPage';
 import { Onboarding } from './pages/Onboarding';
 import { PickerPage } from './pages/PickerPage';
@@ -68,6 +69,18 @@ export default function FullWorkspace({
   const [draw, setDraw] = useState<LibraryDraw>();
   const [groupTarget, setGroupTarget] = useState<GroupTarget>();
   const [page, setPage] = useState<Page>('picker');
+  const tools = useToolNavigation(profileId);
+  const navigate = (next: Page) => {
+    const go = () => {
+      setDraw(undefined);
+      setOrigin(undefined);
+      setGroupTarget(undefined);
+      setPage(next);
+    };
+    // A scoped draw temporarily covers the same library, so returning is safe.
+    if (next === 'library') go();
+    else tools.leave(go);
+  };
   const scoped = page === 'picker' && draw && draw.profile === profileId ? draw : undefined;
   useEffect(() => {
     if (page !== 'picker' || profileId !== draw?.profile) setDraw(undefined);
@@ -113,7 +126,7 @@ export default function FullWorkspace({
   const navItems: { id: Page; label: string; icon: React.ReactNode; hint: string; badge?: number }[] = [
     { id: 'picker', label: '抽卡', icon: <Dices size={18} />, hint: '按标签与权重抽卡' },
     { id: 'groups', label: '分组', icon: <Folders size={18} />, hint: '浏览收藏架、管理分组与 Steam 收藏夹' },
-    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '浏览全部游戏条目与详情' },
+    { id: 'library', label: '游戏库', icon: <LibraryBig size={18} />, hint: '游戏列表、概览、探索报告和工具箱' },
     { id: 'names', label: '中文名补全', icon: <Languages size={18} />, hint: '查找并确认社区译名候选' },
     { id: 'sync', label: '同步与设置', icon: <Settings2 size={18} />, hint: '同步游戏库、标签和偏好设置' },
   ];
@@ -139,7 +152,7 @@ export default function FullWorkspace({
               type="button"
               className={`nav-item ${page === item.id ? 'active' : ''}`}
               data-testid={`nav-${item.id}`}
-              onClick={() => {setDraw(undefined);setOrigin(undefined);setGroupTarget(undefined);setPage(item.id)}}
+              onClick={() => navigate(item.id)}
               title={item.hint}
             >
               {item.icon}
@@ -156,7 +169,7 @@ export default function FullWorkspace({
 
         <div className="sidebar-spacer" />
 
-        <button type="button" className="sidebar-profile" onClick={() => setPage('sync')} title={active ? `账号 ${maskSteamId(active.steamid)} · 最近同步 ${formatDateTime(active.lastSyncedAt)}` : "查看账号档案"} aria-label="查看账号档案">
+        <button type="button" className="sidebar-profile" onClick={() => navigate('sync')} title={active ? `账号 ${maskSteamId(active.steamid)} · 最近同步 ${formatDateTime(active.lastSyncedAt)}` : "查看账号档案"} aria-label="查看账号档案">
           {active ? (
             <>
               <div className="sp-head">
@@ -195,12 +208,12 @@ export default function FullWorkspace({
         </div>
       </aside>
 
-      <ImageProvider library={library} picker={page==='picker'} open={()=>setPage('sync')}>
+      <ImageProvider library={library} picker={page==='picker'} open={()=>navigate('sync')}>
       <main className="main-area">
         {page === 'picker' &&
           (hasData ? (
             <PickerPage key={library!.profile.id+'-'+(scoped?'library':origin?.id??'home')}
-              onMinimal={onMinimal}
+              onMinimal={() => tools.leave(onMinimal)}
               sceneQuotes={sceneQuotes}
               fromLibrary={scoped}
               origin={origin?.profile===library!.profile.id?origin?.id:undefined}
@@ -208,7 +221,7 @@ export default function FullWorkspace({
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={showView}
-              onGoSync={() => setPage('sync')}
+              onGoSync={() => navigate('sync')}
               onSetPlaytimeTrusted={(trusted) => setTrust(active!.id, trusted)}
               onChanged={refreshAll}
             />
@@ -229,14 +242,14 @@ export default function FullWorkspace({
 
         {(page === 'library' || !!scoped || (page === 'groups' && !hasData)) &&
           (hasData ? (
-            <LibraryPage key={library!.profile.id}
+            <LibraryPage key={library!.profile.id} tools={tools}
               suspended={!!scoped}
               onDraw={session=>{setOrigin(undefined);setDraw(session);setPage('picker')}}
               onManageGroups={id => {setGroupTarget(id ? {profile:library!.profile.id,id} : undefined); setPage('groups')}}
               library={library!}
               refreshKey={refreshKey}
               onOpenGame={(id)=>showView({id})}
-              onGoSync={() => setPage('sync')}
+              onGoSync={() => navigate('sync')}
             />
           ) : (
             <div className="page-scroll">
@@ -305,6 +318,7 @@ export default function FullWorkspace({
         />
       )}
 
+      {tools.dialog}
       {scriptsOpen && (
         <Modal title="浏览器备用导出工具" onClose={() => setScriptsOpen(false)} size="lg">
           <FallbackScriptsCard />

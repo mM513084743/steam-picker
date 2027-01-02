@@ -114,6 +114,27 @@ it('密钥或 URL 不随异常返回，响应同时限制声明和实际大小',
   await expect(limitedJson(new Response('[]',{headers:{'Content-length':'100'}}),4)).rejects.toThrow();
   await expect(limitedJson(new Response('[1,2]'),4)).rejects.toThrow();
 });
+it.each(['cancel','timeout'])('ITAD 正文停滞也能 %s，取消读取，不启动下一批',async reason=>{
+  vi.useFakeTimers();
+  const ac = new AbortController();
+  const stop = vi.fn();
+  const body = new ReadableStream<Uint8Array>({cancel:stop});
+  const fetch = vi.fn<FetchLike>(async()=>new Response(body));
+  const query = new PriceSourceClient(fetch,0).query({...opts,source:'itad',key,signal:ac.signal});
+  const result = query.then(()=> 'unexpected',error=>error.message);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(body.locked).toBe(true);
+    if (reason==='cancel') ac.abort();
+    await vi.advanceTimersByTimeAsync(reason==='cancel' ? 0 : 15_000);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(await result).toMatch(reason==='cancel' ? /已停止，本地原有报价未变/ : /超时，本地原有报价未变，可稍后重试/);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { ac.abort(); vi.useRealTimers(); }
+});
+
 it('取消或档案切换后不再发下一批',async()=>{
   for (const cancel of [true,false]) {
     const ac = new AbortController();

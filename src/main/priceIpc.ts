@@ -6,31 +6,27 @@ import { timeBucket } from '../core/libraryOverview';
 import { isGameLike } from '../core/picker';
 import type { GameView } from '../shared/types';
 import type { AppContext } from './context';
+import type { ToolSession } from './toolSession';
 import { chooseJson } from './libraryFiles';
-import { PriceSourceClient, importPrices, validRegion } from './pricing';
+import { PriceSourceClient, importPrices, priceStopped, validRegion } from './pricing';
 
 type Cached = { feed:Feed; label:string; source:PriceSource; scope:PriceScope };
 const select = (games:GameView[], scope:PriceScope) =>
   owned(games).filter(g=>scope === 'owned' || timeBucket(g) === 'zero');
 const obsolete = '游戏库已变更，请重新确认范围';
 
-export function registerPriceIpc(ctx:AppContext) {
+export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
   const client = new PriceSourceClient(ctx.fetchImpl);
   const cache = new Map<Region,Cached>();
-  let revision = -1;
   let pending: AbortController | undefined;
+  tools.onReset(() => {
+    pending?.abort();
+    pending = undefined;
+    cache.clear();
+  });
   ipcMain.handle(IPC.prices,async (event, profile:unknown, input:unknown):Promise<PriceReport|null> => {
-    const win = ctx.getMainWindow();
-    const frame = event.senderFrame;
-    if (!win || win.isDestroyed() || !frame || event.sender !== win.webContents || frame !== win.webContents.mainFrame)
-      throw Error('请在主窗口查看估值');
-    const db = ctx.db, start = db.profileRevision;
-    if (revision !== start) {
-      pending?.abort();
-      pending = undefined;
-      cache.clear();
-      revision = start;
-    }
+    const {win,current} = tools.enter(event,'请在主窗口查看估值');
+    const db = ctx.db;
     if (!input || typeof input !== 'object' || Array.isArray(input) || typeof profile !== 'number' ||
       profile !== db.getActiveProfile()?.id) throw Error(obsolete);
     const cmd = input as PriceAction;
@@ -41,8 +37,7 @@ export function registerPriceIpc(ctx:AppContext) {
     if (!validRegion(cmd.region)) throw Error('请选择可用地区');
     const region = cmd.region;
     const guard = () => {
-      if (db.profileRevision !== start || profile !== db.getActiveProfile()?.id ||
-        win.isDestroyed() || ctx.getMainWindow() !== win || frame !== win.webContents.mainFrame) throw Error(obsolete);
+      if (!current() || profile !== db.getActiveProfile()?.id) throw Error(obsolete);
     };
     const summary = ({feed,scope,source,label}:Cached):PriceReport => {
       const games = db.getLibrary(profile).games;
@@ -61,12 +56,12 @@ export function registerPriceIpc(ctx:AppContext) {
     if (cmd.op === 'clear') { cache.delete(region); return null; }
     const ac = new AbortController();
     pending = ac;
-    const check = () => { guard(); if (ac.signal.aborted) throw Error('查询已停止，原有报价未变'); };
+    const check = () => { guard(); if (ac.signal.aborted) throw Error(priceStopped); };
     try {
       const games = db.getLibrary(profile).games;
       let saved: Cached;
       if (cmd.op === 'file') {
-        const raw = await chooseJson(win,'导入本地报价文件',8*1024*1024);
+        const raw = await chooseJson(win,'导入本地报价文件',8*1024*1024,check);
         check();
         if (raw === undefined) return cache.has(region) ? summary(cache.get(region)!) : null;
         const {feed,label} = importPrices(raw,region,Date.now(),new Set(owned(games).map(g=>g.appid)));
