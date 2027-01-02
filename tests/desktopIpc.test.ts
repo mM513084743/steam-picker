@@ -212,7 +212,7 @@ it('联机导出中途失败，清空本次新建文件的残余内容，不回�
     const run = ()=>mock.handlers.get(IPC.party)!(event,profileId,{op:'export',preview,minutes:false,installed:false});
     mock.dialog.showMessageBox.mockResolvedValue({response:1});
     mock.dialog.showSaveDialog.mockResolvedValue({canceled:false,filePath:file});
-    await expect(run()).rejects.toThrow(/^写入失败[^/\\]*$/);
+    await expect(run()).rejects.toThrow(/^写入失败，只留下一个空的新文件，原有文件未改动。请检查剩余空间，换个文件名重试。$/);
     expect(stub).toHaveBeenCalledOnce();
     expect(fs.statSync(file).size).toBe(0);
     const second = path.join(dir,'other.json');
@@ -220,7 +220,7 @@ it('联机导出中途失败，清空本次新建文件的残余内容，不回�
     stub.mockImplementationOnce(fd=>{ write(fd,'fixture'); throw Error('private '+second); });
     const truncate = vi.spyOn(fs,'ftruncateSync').mockImplementationOnce(()=>{ throw Error('private '+second); });
     try {
-      await expect(run()).rejects.toThrow(/^写入失败，文件中可能留有清单内容。请勿分享这个文件。$/);
+      await expect(run()).rejects.toThrow(/^写入失败，新文件可能留有清单内容。请勿分享，确认文件名后删除这个新文件再导出。$/);
       expect(fs.readFileSync(second,'utf8')).toBe('fixture');
     } finally { truncate.mockRestore(); }
     mock.dialog.showSaveDialog.mockRejectedValueOnce(Error('private '+file));
@@ -791,15 +791,23 @@ it('Steam 密钥查询只访问官方接口，拒绝重定向、缓存、Cookie 
   }
 });
 
-it('损坏的旧授权不可用，系统加密失败只显示固定提示且本次授权仍能清除',async()=>{
+it('损坏的旧授权不可用',()=>{
   db.setMeta('apiKeyEncrypted', Buffer.from('invalid').toString('base64'));
   db.setMeta('apiKeyProfileId', String(profileId));
   expect(settings.getSettings()).toMatchObject({apiKeyState:'unavailable',hasApiKey:false});
   expect(settings.resolveApiKey(ME)).toBeNull();
+});
+
+it.each([true,false])('新密钥未能加密保存时，按是否已有密钥 %s 提示，保留旧授权直至清除',async saved=>{
+  const previous = 'b'.repeat(32);
+  if (saved) settings.storeApiKey(previous,profileId);
   vi.spyOn(settings,'storeApiKey').mockImplementationOnce(()=>{ throw Error('private '+apiKey); });
   const result = await call(IPC.syncOwned,{apiKey,remember:true,steamid:ME,expectedProfileId:profileId});
   expect(result).toMatchObject({ok:true,message:expect.stringContaining('仅本次运行可用')});
-  expect(JSON.stringify(result)).not.toContain(apiKey);
+  expect(result.message.includes('以前保存的密钥仍在本机')).toBe(saved);
+  for (const value of [apiKey,previous,'private']) expect(JSON.stringify(result)).not.toContain(value);
+  expect(settings.resolveApiKey(ME)).toBe(apiKey);
+  expect(new SettingsService(db).resolveApiKey(ME)).toBe(saved ? previous : null);
   expect(settings.getSettings().apiKeyState).toBe('session');
   await call(IPC.clearApiKey);
   expect(settings.getSettings().apiKeyState).toBe('none');

@@ -1660,7 +1660,7 @@ async function checkPrices() {
     ]));
     assert.equal(await credential.inputValue(),'');
     await panel.getByRole('button',{name:'停止查询'}).click();
-    await panel.getByRole('alert').filter({hasText:/查询已停止/}).waitFor({timeout:5000});
+    await panel.getByRole('alert').filter({hasText:/查询已停止，本地原有报价未变/}).waitFor({timeout:5000});
     assert.equal(await app.evaluate(()=>globalThis.valueMocks.canceled),true);
     assert.equal(await app.evaluate(()=>globalThis.valueMocks.itad),1);
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();

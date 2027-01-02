@@ -20,7 +20,7 @@ export function writeNewJson(file: string, body: string) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw Error('文件已存在，请换一个新文件名');
     throw Error('写入失败，请检查目标位置和剩余空间');
   }
-  const uncertain = '写入失败，文件中可能留有清单内容。请勿分享这个文件。';
+  const uncertain = '写入失败，新文件可能留有清单内容。请勿分享，确认文件名后删除这个新文件再导出。';
   try {
     fs.writeFileSync(fd,body,'utf8');
     fs.fsyncSync(fd);
@@ -29,7 +29,7 @@ export function writeNewJson(file: string, body: string) {
       fs.ftruncateSync(fd,0);
       fs.fsyncSync(fd);
     } catch { throw Error(uncertain); }
-    throw Error('写入失败，新建的文件已清空。请检查剩余空间，换个文件名重试。');
+    throw Error('写入失败，只留下一个空的新文件，原有文件未改动。请检查剩余空间，换个文件名重试。');
   } finally {
     try { fs.closeSync(fd); } catch { throw Error(uncertain); }
   }

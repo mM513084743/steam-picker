@@ -8,7 +8,7 @@ import type { GameView } from '../shared/types';
 import type { AppContext } from './context';
 import type { ToolSession } from './toolSession';
 import { chooseJson } from './libraryFiles';
-import { PriceSourceClient, importPrices, validRegion } from './pricing';
+import { PriceSourceClient, importPrices, priceStopped, validRegion } from './pricing';
 
 type Cached = { feed:Feed; label:string; source:PriceSource; scope:PriceScope };
 const select = (games:GameView[], scope:PriceScope) =>
@@ -56,7 +56,7 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
     if (cmd.op === 'clear') { cache.delete(region); return null; }
     const ac = new AbortController();
     pending = ac;
-    const check = () => { guard(); if (ac.signal.aborted) throw Error('查询已停止，原有报价未变'); };
+    const check = () => { guard(); if (ac.signal.aborted) throw Error(priceStopped); };
     try {
       const games = db.getLibrary(profile).games;
       let saved: Cached;

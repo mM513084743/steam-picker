@@ -128,7 +128,7 @@ it.each(['cancel','timeout'])('ITAD 正文停滞也能 %s，取消读取，不�
     if (reason==='cancel') ac.abort();
     await vi.advanceTimersByTimeAsync(reason==='cancel' ? 0 : 15_000);
     expect(stop).toHaveBeenCalledOnce();
-    expect(await result).toMatch(reason==='cancel' ? /停止/ : /超时/);
+    expect(await result).toMatch(reason==='cancel' ? /已停止，本地原有报价未变/ : /超时，本地原有报价未变，可稍后重试/);
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);

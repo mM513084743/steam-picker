@@ -159,7 +159,7 @@ function retryMs(header:string|null) {
   return Number.isFinite(seconds) ? Math.max(60_000,seconds) : 300_000;
 }
 
-const interrupted = '查询已停止，原有报价未变';
+export const priceStopped = '查询已停止，本地原有报价未变。';
 export class PriceSourceClient {
   private pause = {steam:0,itad:0};
   private next = 0;
@@ -171,7 +171,7 @@ export class PriceSourceClient {
     if (source === 'itad' && (typeof key !== 'string' || !/^[!-~]{1,512}$/.test(key)))
       throw Error('请填写已获授权的 IsThereAnyDeal 密钥');
     if (Date.now() < this.pause[source]) throw Error('报价服务已暂停，请稍后再试');
-    const guard = () => { if (signal.aborted) throw Error(interrupted); check(); };
+    const guard = () => { if (signal.aborted) throw Error(priceStopped); check(); };
     const fetchJson = async (url:string,body?:string[]) => {
       guard();
       const wait = this.next-Date.now();
@@ -204,7 +204,7 @@ export class PriceSourceClient {
         });
       } catch (error) {
         guard();
-        if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('查询超时，原有报价未变');
+        if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('报价查询超时，本地原有报价未变，可稍后重试。');
         throw error;
       }
     };

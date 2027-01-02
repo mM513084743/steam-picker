@@ -669,11 +669,13 @@ export function registerIpc(ctx: AppContext): void {
     if (summary.ok && providedKey && summary.profileId && summary.profileId === ctx.db.getActiveProfile()?.id
         && !authorization.aborted) {
       if (rec.remember === true) {
+        const hadSavedKey = ctx.settings.hasStoredApiKey;
         try {
           ctx.settings.storeApiKey(providedKey, summary.profileId);
         } catch {
           ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);
-          summary.message = `${summary.message ?? ''}（新填的 API Key 未能加密保存，仅本次运行可用）`;
+          summary.message = (summary.message ?? '同步成功。') + '新 API Key 未能加密保存，仅本次运行可用。' +
+            (hadSavedKey ? '以前保存的密钥仍在本机。' : '');
         }
       } else {
         ctx.settings.useApiKeyThisSession(providedKey, summary.profileId);

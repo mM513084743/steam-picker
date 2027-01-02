@@ -109,6 +109,8 @@ export class SettingsService {
     return enabled;
   }
 
+  get hasStoredApiKey(): boolean { return !!this.db.getMeta(API_KEY_META); }
+
   private savedProfileId(): number | null {
     const value = Number(this.db.getMeta(API_PROFILE_META));
     return Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -116,7 +118,7 @@ export class SettingsService {
 
   private keyState(profileId: number | undefined): AppSettings['apiKeyState'] {
     if (profileId && this.sessionApiKey?.profileId === profileId) return 'session';
-    if (this.db.getMeta(API_KEY_META)) {
+    if (this.hasStoredApiKey) {
       const id = this.savedProfileId();
       if (id === null) return 'legacy';
       if (id === profileId) return this.decryptStored() ? 'stored' : 'unavailable';
@@ -187,7 +189,7 @@ export class SettingsService {
       canRememberKey:canPersistSecrets(safeStorage),
       temporaryLogin:this.temporaryLogin,
       hasApiKey: apiKeyState === 'session' || apiKeyState === 'stored',
-      hasStoredApiKey: !!this.db.getMeta(API_KEY_META),
+      hasStoredApiKey: this.hasStoredApiKey,
       proxyMode: this.getProxyMode(),
       proxyError: this.proxyIssue || undefined,
       proxyUrl: this.getProxyUrl(),
