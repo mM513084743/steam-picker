@@ -192,13 +192,36 @@ try {
   });
   for (const title of ['打开游戏','搜索评价','找无剧透攻略','帮我选游戏']) {
     await guide.getByRole('button',{name:title,exact:true}).click();
-    if (title==='搜索评价') await shot('assistant-reviews');
+    if (title==='搜索评价') {
+      await guide.getByRole('region',{name:title}).waitFor();
+      await w.waitForFunction(()=>!document.getAnimations().some(a=>a instanceof CSSTransition &&
+        a.effect.target.closest('.assistant-guide')));
+      await shot('assistant-reviews');
+    }
     const btn = guide.getByRole('button',{name:'复制例句 · '+title});
     await btn.click();
     await guide.getByRole('status').filter({hasText:'已复制「'+title+'」'}).waitFor();
     const prompt = await w.evaluate(()=>window.fixtureCopy);
     assert.ok(prompt?.length>12 && !/STEAM_PICKER|mcpServers|7656119|合成游戏|private fixture/.test(prompt));
   }
+  // Verify Chromium's selection fallback while the native modal makes
+  // document.body inert. Neither path may reach the system clipboard.
+  await w.evaluate(()=>{
+    navigator.clipboard.writeText = async()=>{throw Error('Permission denied');};
+    document.execCommand=cmd=>{
+      const field=document.activeElement;
+      window.fallbackSelected = cmd==='copy' && field instanceof HTMLTextAreaElement &&
+        !!field.closest('dialog:modal') && field.selectionStart===0 &&
+        field.selectionEnd===field.value.length && field.value===window.fixtureCopy;
+      return window.fallbackSelected;
+    };
+  });
+  const fallback = guide.getByRole('button',{name:'复制例句 · 帮我选游戏'});
+  await fallback.press('Enter');
+  await w.waitForFunction(()=>window.fallbackSelected!==undefined);
+  assert.equal(await w.evaluate(()=>window.fallbackSelected),true,'Copy fallback must select inside the open dialog');
+  await focused(fallback);
+  assert.equal(await w.locator('textarea[readonly]').count(),0);
   await w.keyboard.press('Escape');
   await guide.waitFor({state:'detached'});
   await focused(help);
