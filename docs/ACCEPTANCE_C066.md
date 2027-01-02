@@ -125,3 +125,7 @@ Windows 开发版 0.7.0，stdio 脚本与 8e45380 一致。通过「插件 → �
 ### 2027-01-02 · DSH Desktop 原生模组写入补验
 
 Windows 0.7.0 隔离开发版，模拟异星工厂已退出。默认 DeepSeek V4.1 Flash 通过原生 stdio 依次调用 get_mod_settings、install_single_player_mod、get_mod_settings，均成功且各阶段一次。模型将跑速从 100% 调到 140%，额外背包格数从 0 调到 12，回读和临时目录 data.lua 一致。测试脚本不再打印凭据，用户专属临时环境文件已在连接后删除，结束时已撤权并确认 DSH 测试连接移除。未启动真实游戏，未验证游戏加载或发布包。
+
+### 异星工厂 2.0.72 真实引擎对照（241576c）
+
+Windows Steam 未安装该游戏。在 WSL 临时目录使用官方 Linux headless 2.0.72（84292），通过本版 FactorioWorkspace.install 按 DSH 上次选择的 140%、12 格重新生成模组。两组均以 --create、地图种子 111 创建独立存档，同一测试模组在 on_init 创建 character，读取 character_running_speed 和主背包长度。对照组 0.15、80 格，加载 pickdeck-helper 1.0.0 data.lua 后为 0.21、92 格。验证了 2.0 引擎效果，未覆盖 Windows 客户端、2.1 或旧存档。未使用个人档案。
