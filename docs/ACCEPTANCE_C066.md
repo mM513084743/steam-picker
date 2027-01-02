@@ -121,3 +121,7 @@ PICKER_HEADLESS=1 PICKER_ASSISTANT_LAYOUT=1 npm run test:assistant
 ### 2027-01-02 · DSH Desktop 原生连接实测补验
 
 Windows 开发版 0.7.0，stdio 脚本与 8e45380 一致。通过「插件 → 连接器 → 添加 MCP 服务器 → 本地命令」，用本机 Node 直接运行 mcp-stdio.cjs，传入本次管道与临时凭据，凭据勾选「作为密钥」。仅授权一款合成游戏，无额外权限。默认模型 DeepSeek V4.1 Flash 在新对话中按要求查询，提示中未提供名称和编号。返回 Factorio - Lab 8731（427520），主进程日志只有一次 filter_games 成功。已撤权、关闭隔离实例、移除测试连接并确认自定义服务器列表为空。未测试 YAML 导入、打包版 Electron 启动、真实游戏库或模型写入。
+
+### 2027-01-02 · DSH Desktop 原生模组写入补验
+
+Windows 0.7.0 隔离开发版，模拟异星工厂已退出。默认 DeepSeek V4.1 Flash 通过原生 stdio 依次调用 get_mod_settings、install_single_player_mod、get_mod_settings，均成功且各阶段一次。模型将跑速从 100% 调到 140%，额外背包格数从 0 调到 12，回读和临时目录 data.lua 一致。测试脚本不再打印凭据，用户专属临时环境文件已在连接后删除，结束时已撤权并确认 DSH 测试连接移除。未启动真实游戏，未验证游戏加载或发布包。
