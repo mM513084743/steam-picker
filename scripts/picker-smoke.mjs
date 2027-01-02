@@ -159,7 +159,8 @@ async function boot() {
       // With fractional Windows scaling the hidden frame can skip even heights (719 → 721).
       // Only pin the scale for offscreen suites that check exact CSS breakpoints.
       ...(process.platform === 'win32' && env.PICKER_HEADLESS === '1' &&
-        (env.PICKER_DECK || wallAudit || (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
+        (env.PICKER_DECK || wallAudit || (env.PICKER_OVERVIEW_ONLY && env.PICKER_TOOLS_LAYOUT) ||
+          (env.PICKER_AUDIT === 'journal' && env.PICKER_LAYOUT === '1') ||
           env.PICKER_AUDIT?.split(',').some(key => key === '1' || key === 'visual'))
         ? ['--force-device-scale-factor=1'] : []),
       // Chromium chooses its shared-memory budget before the app's main JS runs.

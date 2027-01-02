@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {textContrast} from './picker-visuals.mjs';
+import {pickerResize, textContrast} from './picker-visuals.mjs';
 
 const sizes = [[1080,680], [1280,720], [1280,760], [1920,1080]];
 const themes = ['forest','prism','balatro','endfield','rhine','apple'];
@@ -10,16 +10,8 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
   const original = await w.evaluate(() => ({
     size: [innerWidth,innerHeight], theme: document.documentElement.dataset.theme,
   }));
-  async function resize([width,height]) {
-    const set = (x,y) => app.evaluate(({BrowserWindow},size) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(...size),[x,y]);
-    await set(width,height);
-    // Hidden Windows windows may round a frame edge by one DIP.
-    await w.waitForFunction(([x,y]) => Math.abs(x-innerWidth)<=1 && Math.abs(y-innerHeight)<=1,[width,height]);
-    const [dx,dy] = await w.evaluate(([x,y]) => [x-innerWidth,y-innerHeight],[width,height]);
-    if (dx || dy) await set(width+dx,height+dy);
-    await w.waitForFunction(([x,y]) => innerWidth===x && innerHeight===y,[width,height]);
-  }
+  const minimumSize = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].getMinimumSize());
+  const resize = pickerResize(app,w);
   const theme = value => w.evaluate(async t => {
     document.body.dataset.theme = document.documentElement.dataset.theme = t;
     await document.fonts.ready;
@@ -35,7 +27,7 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
   let minimum = Infinity;
   try {
     for (const size of sizes) {
-      await resize(size);
+      await resize(...size);
       for (const name of themes) {
         await theme(name);
         const failures = await w.evaluate(() => {
@@ -80,7 +72,12 @@ export async function checkLibraryLayout({app,w,shot}, stage) {
     console.log('PASS library layout',stage,sizes.length+' sizes × '+themes.length+' themes',
       Number.isFinite(minimum) ? 'minimum contrast '+minimum.toFixed(2) : '');
   } finally {
-    await resize(original.size);
-    await theme(original.theme);
+    try {
+      await resize(...original.size);
+      await theme(original.theme);
+    } finally {
+      await app.evaluate(({BrowserWindow},minimum) =>
+        BrowserWindow.getAllWindows()[0].setMinimumSize(...minimum),minimumSize);
+    }
   }
 }
