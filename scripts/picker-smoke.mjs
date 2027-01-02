@@ -1662,6 +1662,19 @@ async function checkPrices() {
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]});
     dialog.showMessageBox = async (_win,opts) => ({response:opts.title === '确认联网查询' && opts.defaultId === 0 ? 1 : 0});
     globalThis.fetch = async (url,init) => {
+      if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-steam-low') {
+        const id = '00000000-0000-4000-8000-000000383870';
+        const stamp = {shop:{id:61},timestamp:'2025-02-06T12:00:00+08:00',expiry:null};
+        if (url.endsWith('/lookup/id/shop/61/v1')) return Response.json({'app/383870':id});
+        if (url.endsWith('/games/storelow/v2?country=CN&shops=61')) return Response.json([
+          {id,lows:[{...stamp,price:{amount:3,amountInt:300,currency:'CNY'}}]},
+        ]);
+        if (url.endsWith('/games/prices/v3?country=CN&vouchers=false&shops=61')) return Response.json([
+          {id,historyLow:{all:{amount:0,amountInt:0,currency:'CNY'}},
+            deals:[{...stamp,price:{amount:5,amountInt:500,currency:'CNY'}}]},
+        ]);
+        throw Error('Unexpected test endpoint');
+      }
       if (String(url).startsWith('https://api.isthereanydeal.com/') && init.headers?.['ITAD-API-Key']==='fixture-cancel') {
         const state = globalThis.valueMocks;
         state.itad = (state.itad ?? 0)+1;
@@ -1747,6 +1760,18 @@ async function checkPrices() {
     await dialog.getByRole('button',{name:'确认清除'}).click();
     await test('price-report').waitFor({state:'detached'});
     await w.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='报价地区');
+    await w.getByLabel('报价来源').selectOption('itad-steam');
+    await credential.fill('fixture-steam-low');
+    await panel.getByRole('button',{name:/联网查询/}).click();
+    await test('price-report').filter({hasText:/仅 Steam.*CNY/}).waitFor();
+    assert.equal(await credential.inputValue(),'');
+    const priced = panel.locator('tbody tr').filter({hasText:/比史低高/});
+    assert.match(await priced.innerText(),/5\.00.*比史低高.*2\.00.*3\.00.*2025\/2\/6/s);
+    await libraryLayout('value-itad-steam');
+    await w.getByLabel('报价来源').selectOption('itad');
+    assert.match(await test('price-report').innerText(),/仅 Steam/);
+    assert.equal(await panel.getByText('Steam 史低合计').count(),2);
+    console.log('PASS Steam low date, difference and store provenance after switching sources');
     await w.getByLabel('报价地区').selectOption('DE');
     await test('price-report').filter({hasText:/独立地区.*EUR/}).waitFor();
     assert.equal(fs.readFileSync(file,'utf8'),euro);

@@ -6,7 +6,13 @@ export const regions = { CN: 'CNY', HK: 'HKD', US: 'USD', DE: 'EUR' } as const;
 export type Region = keyof typeof regions;
 export type Money = { amount: number; amountInt: number; currency: string };
 export type Deal = { price: Money; expiry: string | null; voucher?: string | null; timestamp?: string };
-export type PriceV3 = { id: string; historyLow: { all: Money | null }; deals: Deal[] };
+export type StoreLow = {price:Money; at:number};
+export type PriceV3 = {
+  id:string; historyLow:{all:Money|null}; deals:Deal[];
+  // Presence (including null) selects Steam only. Never fill gaps with a
+  // different store's minimum from the all-store prices endpoint.
+  steamLow?:StoreLow|null; ambiguous?:true;
+};
 export type Feed = {
   country: Region;
   collectedMs: number;
@@ -82,7 +88,7 @@ export function estimate(library: readonly GameView[], feed: Feed, region: Regio
   for (const row of feed.prices) {
     const id = gameId(row?.id);
     if (!id) continue;
-    prices.set(id, prices.has(id) ? null : row);
+    prices.set(id, prices.has(id) || row.ambiguous ? null : row);
   }
   const games = owned(library);
   const counts = new Map<string, number>();
@@ -109,8 +115,10 @@ export function estimate(library: readonly GameView[], feed: Feed, region: Regio
         if (n !== null && (current === null || n < current)) current = n;
       }
     }
-    const low = age <= 30 * day ? money(quote?.historyLow?.all, currency) : null;
-    return { appid: g.appid, name: g.name, unplayed: timeBucket(g) === 'zero', current, low, ambiguous };
+    const value = quote?.steamLow === undefined ? quote?.historyLow?.all : quote.steamLow?.price;
+    const low = age <= 30 * day ? money(value, currency) : null;
+    const lowAt = low !== null ? quote?.steamLow?.at : undefined;
+    return { appid: g.appid, name: g.name, unplayed: timeBucket(g) === 'zero', current, low, ambiguous, ...(lowAt!==undefined ? {lowAt} : {}) };
   });
   const sum = (subset: typeof rows, key: 'current' | 'low') => {
     const valid = subset.flatMap((g) => (g[key] === null ? [] : [g[key]]));

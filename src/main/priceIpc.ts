@@ -68,19 +68,22 @@ export function registerPriceIpc(ctx:AppContext, tools:ToolSession) {
         saved = {feed,label,scope:'owned',source:'file'};
       } else if (cmd.op === 'query') {
         const {source,scope,ids} = cmd;
-        if ((source !== 'steam' && source !== 'itad') || (scope !== 'owned' && scope !== 'untouched') ||
+        if ((source !== 'steam' && source !== 'itad' && source !== 'itad-steam') || (scope !== 'owned' && scope !== 'untouched') ||
           !Array.isArray(ids) || ids.length > 50_000 || !ids.length ||
           (source === 'steam' && cmd.key !== undefined)) throw Error('报价请求无效');
         const picks = select(games,scope);
         const requested = new Set(ids);
         if (picks.length !== ids.length || ids.length !== requested.size || !picks.every(g=>requested.has(g.appid)))
           throw Error(obsolete);
-        const label = source === 'steam' ? 'Steam 商店' : 'IsThereAnyDeal';
+        const label = source === 'steam' ? 'Steam 商店' :
+          source === 'itad-steam' ? 'IsThereAnyDeal · 仅 Steam' : 'IsThereAnyDeal · 跨店';
         const decision = await dialog.showMessageBox(win,{
           type:'question', title:'确认联网查询', message:'向 ' + label + ' 查询 ' + ids.length + ' 款游戏的报价',
           detail:'将发送这些游戏的 AppID 和地区（' + region + ' / ' + regions[region] +
             '），不发送 Steam 账号、时长或备注。' +
-            (source === 'itad' ? '本次还会向 IsThereAnyDeal 发送你填写的密钥和映射的游戏编号。请仅使用有权使用的密钥。' : '') +
+            (source !== 'steam' ? '本次还会向 IsThereAnyDeal 发送你填写的密钥和映射的游戏编号。请仅使用有权使用的密钥。' : '') +
+            (source === 'itad-steam' ? '只查 Steam 的现价和历史低价。' :
+              source === 'itad' ? '最低价可能来自不同商店。' : '') +
             '成功后将替换本次会话中这个地区的报价。',
           buttons:['取消','开始查询'],cancelId:0,defaultId:0,noLink:true,
         });
