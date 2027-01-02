@@ -5,7 +5,7 @@ import { owned, regions, type Region } from '../../../core/value';
 import type { PriceAction, PriceProgress, PriceReport, PriceScope } from '../../../shared/value';
 import type { GameView } from '../../../shared/types';
 import { cleanError, getApi } from '../../api';
-import { Modal } from '../../components/Modal';
+import { ToolConfirmation } from './ToolConfirmation';
 import { HelpTip } from '../../components/HelpTip';
 
 const labels = {CN:'中国大陆',HK:'中国香港',US:'美国',DE:'德国'};
@@ -166,16 +166,13 @@ export function ValuePanel({profile,games,onOpen,region,setRegion}:{
         </strong>
         <span className="tool-grow tool-secondary">{report.scope === 'owned' ? '全部自有游戏' : '仅没玩过的自有游戏'}</span>
         <button className="lo-btn lo-btn-outline tool-remove" disabled={busy} onClick={()=>setConfirmClear(true)}>清除本区报价</button>
-        {confirmClear && <Modal title={'清除' + labels[region] + '的报价？'} size="sm" onClose={()=>setConfirmClear(false)}>
-          <p>清除后需要重新查询或导入。其他地区的报价和本地文件不受影响。</p>
-          <div className="row gap-10 tool-confirm-actions">
-            <button className="btn btn-secondary" autoFocus onClick={()=>setConfirmClear(false)}>取消</button>
-            <button className="btn btn-danger-ghost" disabled={busy} onClick={()=>{
-              setConfirmClear(false);
-              void act({op:'clear',region});
-            }}>确认清除</button>
-          </div>
-        </Modal>}
+        {confirmClear && <ToolConfirmation title={'清除' + labels[region] + '的报价？'} confirm="确认清除"
+          busy={busy} onClose={()=>setConfirmClear(false)} onConfirm={()=>{
+            setConfirmClear(false);
+            void act({op:'clear',region});
+          }}>
+          清除后需要重新查询或导入。其他地区的报价和本地文件不受影响。
+        </ToolConfirmation>}
       </div>
       {report.stale && <p className="tool-error">这份报价超过 24 小时，现价已失效。超过 30 天的历史低价也不计入。</p>}
       <div className="tool-value-grid">

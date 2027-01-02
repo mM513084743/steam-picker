@@ -88,7 +88,17 @@ export function SavePanel({ profile, games, onOpen }: {
         if (result.ticket) void getApi().saves(profile,{op:'cancel',ticket:result.ticket}).catch(()=>{});
         return;
       }
-      setData(command.op === 'preview' ? {...result,versions} : result);
+      // Preview re-reads the archive. Never label a ticket using a stale
+      // history row or offer a write without the exact, current version.
+      if (command.op === 'preview' && (!result.ticket || result.preview?.appid !== command.appid ||
+          result.preview.version !== command.version || result.versions?.appid !== command.appid ||
+          !result.versions.items.some(item => item.id === command.version))) {
+        if (result.ticket) void getApi().saves(profile,{op:'cancel',ticket:result.ticket}).catch(()=>{});
+        setData({rows:result.rows});
+        setError('备份记录有变化，请重新打开记录并预览。');
+        return;
+      }
+      setData(result);
       setSelected(old => old.filter(key => result.rows.some(item => item.appid === key)));
     } catch (e) {
       if (id === request.current) {

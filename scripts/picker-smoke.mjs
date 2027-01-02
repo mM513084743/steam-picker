@@ -1244,7 +1244,11 @@ async function checkOverview() {
   const settings = await app.evaluate(({dialog}, fixture) => {
     globalThis.restoreSaveDialogs = {open:dialog.showOpenDialog,confirm:dialog.showMessageBox};
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[fixture]});
-    dialog.showMessageBox = async () => ({response:1});
+    dialog.showMessageBox = async (_win,opts) => {
+      const mock = globalThis.restoreSaveDialogs;
+      mock.last = {action:opts.message,defaultId:opts.defaultId,cancelId:opts.cancelId};
+      return {response:mock.cancel ? opts.cancelId : 1};
+    };
     // Isolate the Windows flag as well. Do not read the tester's Steam settings.
     if (process.platform === 'win32') {
       const child = process.getBuiltinModule('node:child_process');
@@ -1293,11 +1297,22 @@ async function checkOverview() {
       assert.equal(await test('save-review').count(),0);
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:'预览恢复'}).click();
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=true;});
+      await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
+      await save.getByRole('status').filter({hasText:'已取消恢复'}).waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认恢复存档',defaultId:0,cancelId:0});
+      assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
+      assert.equal(await save.getByRole('button',{name:'预览回滚'}).count(),0);
+      await app.evaluate(()=>{globalThis.restoreSaveDialogs.cancel=false;});
+      await save.getByRole('button',{name:'预览恢复'}).click();
       await save.getByRole('button',{name:'核对目录并确认恢复'}).click();
       await save.getByRole('button',{name:'预览回滚'}).click();
       assert.equal(fs.readFileSync(saveFile,'utf8'),'original');
       await save.getByRole('button',{name:'核对目录并确认回滚'}).click();
       await save.getByText(/已处理 1 个文件/).waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.restoreSaveDialogs.last),
+        {action:'确认回滚存档',defaultId:0,cancelId:0});
       assert.equal(fs.readFileSync(saveFile,'utf8'),'updated');
       await save.getByRole('button',{name:/解除授权/}).click();
       await test('save-folders').waitFor({state:'detached'});
@@ -1348,6 +1363,12 @@ async function checkParty(focusOn) {
     await button('制作我的清单').waitFor();
     if (env.PICKER_OVERVIEW_ONLY) await shot('party-start');
     await libraryLayout('party-start');
+    const privacy = w.getByRole('button',{name:'小队说明'});
+    await privacy.press('Enter');
+    const note = w.getByRole('note').filter({hasText:'数据库备份'});
+    await note.waitFor();
+    await w.keyboard.press('Escape');
+    await note.waitFor({state:'hidden'});
     await button('制作我的清单').click();
     const out = test('party-export');
     assert.ok(await out.getByRole('button',{name:'预览清单'}).isDisabled());
@@ -1362,6 +1383,7 @@ async function checkParty(focusOn) {
     const guard = w.getByRole('dialog',{name:'放弃本次更改？'});
     await out.getByRole('button',{name:'返回小队'}).click();
     await guard.getByText(/这次勾选/).waitFor();
+    assert.equal(await w.evaluate(()=>document.activeElement?.textContent),'继续编辑');
     await w.keyboard.press('Escape');
     await guard.waitFor({state:'detached'});
     assert.equal(await out.locator('tbody tr').count(),2);
@@ -1391,6 +1413,18 @@ async function checkParty(focusOn) {
     if (env.PICKER_OVERVIEW_ONLY) await shot('party-leave');
     await libraryLayout('party-leave');
     await guard.getByRole('button',{name:'继续编辑'}).click();
+    await button('制作我的清单').click();
+    await out.getByRole('checkbox',{name:/星露谷物语/}).check();
+    await test('tools-value').click();
+    await guard.getByText(/小队里未保存的更改和未导出的选择/).waitFor();
+    await w.keyboard.press('Enter');
+    await guard.waitFor({state:'detached'});
+    assert.ok(await out.getByRole('checkbox',{name:/星露谷物语/}).isChecked());
+    await out.getByRole('button',{name:'返回小队'}).click();
+    await guard.getByText(/这次勾选/).waitFor();
+    await guard.getByRole('button',{name:'放弃并离开'}).click();
+    assert.ok(await panel.getByRole('checkbox',{name:'队友甲'}).isChecked());
+    assert.equal(await saved(),undefined);
     await test('party-count').filter({hasText:/匹配 2 款/}).waitFor();
     fs.writeFileSync(alternate,JSON.stringify({...share,games:[{appid:413150,minutes:0}]}));
     await app.evaluate((_,file)=>{ globalThis.partyFixture = file; },alternate);
@@ -1423,6 +1457,8 @@ async function checkParty(focusOn) {
     assert.ok(await test('library-tools').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if (env.PICKER_OVERVIEW_ONLY) await shot('party-match');
     await libraryLayout('party-match');
+    const friend = panel.getByRole('checkbox',{name:'队友乙'});
+    await friend.uncheck();
     for (const immersive of [false,true]) {
       const id = immersive ? 'party-immersive' : 'party-draw';
       const before = (await load()).history.length;
@@ -1433,11 +1469,18 @@ async function checkParty(focusOn) {
       assert.equal(history.length,before+1);
       assert.deepEqual(history[0].items.map(g=>g.id),[413150]);
       if (immersive) await immersiveExit().click();
+      else {
+        await test('nav-sync').click();
+        await guard.getByRole('button',{name:'继续编辑'}).click();
+      }
       await test('return-library').click();
       await focusOn(id);
+      assert.equal(await friend.isChecked(),false);
+      assert.equal((await saved()).members[1].active,true);
       assert.equal(await w.getByLabel('搜索联机游戏').inputValue(),'413150');
       assert.equal(await w.getByLabel('联机玩法').inputValue(),'coop');
     }
+    await friend.check();
     await app.evaluate(()=>{globalThis.partyMocks.cancel=true;});
     await button('清空小队').click();
     await w.waitForFunction(()=>!document.querySelector('[aria-label="好友的本地称呼"]').disabled);
@@ -1527,6 +1570,7 @@ async function checkPrices() {
     await clear.click();
     const dialog = w.getByRole('dialog',{name:'清除中国大陆的报价？'});
     await dialog.waitFor();
+    assert.equal(await w.evaluate(()=>document.activeElement?.textContent),'取消');
     await libraryLayout('value-clear');
     await w.keyboard.press('Escape');
     await dialog.waitFor({state:'detached'});
