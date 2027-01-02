@@ -257,6 +257,12 @@ npm run verify:changed
 - 两端开发模式和打包程序均通过 `npm run test:assistant` 对应的 SDK 实连。先后验证基础与个人范围、1,024 款游戏分 21 页、错误凭据、重复连接、越权、调用记录、逐项撤销与全部关闭。对比试抽前后偏好、抽选历史、分组、游玩时间、通关与排除状态。以 1,025 款游戏重建同一档案后，原连接断开，界面自动清空。另测换档、关窗和旧配置重连被拒。`npm run lab -- mcp` 的独立合成示例也通过，未注册外部客户端。
 - `npm run test:upgrade -- --desktop --journal` 通过 `PICKER_UPGRADE_EXE` 指向刚解压的各自开发包。用固定的 `648c25e`（v0.5.9）和 `1f790f2`（v0.6.0）代码生成 10,000 和 10 款游戏的两个合成档案，核对迁移、旧版往返、备份恢复、历史与日历、分组、别名、密钥和代理隔离、重启及抽选。Windows 通过临时的只读 Git 对象来源取得两份固定版本所需的代码，没有切换现有检出。
 
+### GitHub 同步时的 Windows 临时目录
+
+[PR #9 首次检查](https://github.com/mM513084743/steam-picker/actions/runs/53231394154)在存档目录校验处失败。本机给同一个临时目录分别传 Windows 8.3 短路径和完整路径，原版 `tests/saveLocal.test.ts` 前者 15 项失败，后者 16 项全过。只在创建测试档案和模拟存档前取临时目录的实际路径，玩家选择的目录继续严格校验。新增用例验证路径不一致时拒绝授权，桌面脚本另测临时目录别名和退出清理。
+
+修正后运行 `npm test -- tests/saveLocal.test.ts tests/pickerProfile.test.ts`，Windows 短路径、完整路径和 WSL 各 18 项通过。Windows 短路径环境下用 `PICKER_OVERVIEW_ONLY=1` 验证备份、恢复、回滚及工具箱。以上均为临时样本，未修改客户端代码或发布流程。
+
 ### 内部包核验
 
 Windows 使用 electron-builder 的 x64 目录构建，使用锁定的本地 Electron、Windows x64 SQLite、许可证和第三方声明，移除对照过的 Electron 示例后压成 ZIP。`scripts/check-windows-payload.mjs` 比对解压前后 136 个文件的相对路径、大小与 SHA-256，结果一致。Linux 在完整构建后运行 `node scripts/pack-linux.mjs --verify`，核对开发包、SQLite、脚本、许可文件和中文路径，两次启动并验证 Chromium 沙盒、临时登录和 Steam 链接意图。两个包均通过完整模式工具箱、极简万款库存、只读助手和诊断检查。

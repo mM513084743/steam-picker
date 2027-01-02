@@ -19,12 +19,14 @@ if (critical) {
 validateAudit(process.env);
 const target = critical ? desktopTarget() : desktopTarget(...process.argv.slice(2));
 const { executablePath, packaged } = target;
+// A Windows TEMP alias must not become the simulated picker selection or backup root.
+const tempRoot = fs.realpathSync.native(os.tmpdir());
 // Output belongs to the caller. Only the fresh profile created below is disposable.
 const output = process.env.PICKER_OUTPUT
   ? path.resolve(process.env.PICKER_OUTPUT)
-  : fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-shots-'));
+  : fs.mkdtempSync(path.join(tempRoot, 'steam-picker-shots-'));
 fs.mkdirSync(output, { recursive: true });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-picker-040-'));
+const dir = fs.mkdtempSync(path.join(tempRoot, 'steam-picker-040-'));
 const covers = path.join(dir, 'covers');
 const env = { ...process.env, STEAM_PICKER_TEST_ART: '1', STEAM_PICKER_USER_DATA: dir };
 const wallAudit = env.PICKER_AUDIT === 'wall';
@@ -1225,7 +1227,7 @@ async function checkOverview() {
   await test('game-card-413150').waitFor({state:'detached'});
   await test('library-tab-tools').click();
   await test('save-tool').waitFor();
-  const fixture = fs.mkdtempSync(path.join(os.tmpdir(),'sp-game-save-'));
+  const fixture = fs.mkdtempSync(path.join(tempRoot,'sp-game-save-'));
   const saveFile = path.join(fixture,'slot.sav');
   fs.writeFileSync(saveFile,'original');
   const settings = await app.evaluate(({dialog}, fixture) => {

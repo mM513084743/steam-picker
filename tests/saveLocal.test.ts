@@ -33,7 +33,8 @@ function write(name: string, contents: string) {
 const read = (name: string) => fs.readFileSync(path.join(game,name),'utf8');
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(),'sp-save-host-'));
+  // Windows TEMP can be an 8.3 alias. Only resolve the test host, never a player's selection.
+  root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'sp-save-host-'));
   app = new AppDatabase(':memory:');
   profile = app.importSnapshot(makeSnapshot(ME,[10,20,30].map(appid => makeApp({appid}))),{source:'test'}).profileId;
   game = folder('游戏甲');
@@ -168,6 +169,12 @@ describe('local save grants and archive lifecycle', () => {
     };
     await expect(choose(game,20)).rejects.toThrow('切换');
     expect((await act({op:'list'})).rows).toHaveLength(0);
+  });
+
+  it('denies a selection whose physical path differs even without a visible link', async () => {
+    vi.spyOn(fs.realpathSync, 'native').mockReturnValueOnce(folder('other-location'));
+    await expect(choose()).rejects.toThrow('无法确认存档文件夹的实际位置');
+    expect((await act({op:'list'})).rows).toEqual([]);
   });
 
   it('rejects junctions or symbolic links as the selected folder and after selection', async () => {
