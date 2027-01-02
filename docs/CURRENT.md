@@ -4,14 +4,14 @@
 
 ## 接下来做什么
 
-[C034 卡池后续](POOL_HANDOFF.md#开发版五连与换卡池)已在本地完成。完整模式把五连放在最右侧，结果页从卡牌下方的「换卡池」返回海报。保留 [C061](ENGINEERING.md#c061-完整模式体验验收) 的草稿保护和 [C062](SECURITY_REVIEW_C062.md) 的授权边界。下一项建议为 C063 大型游戏库与低配性能复测，待林安排。Steam Deck 暂缓，正式版与官网不变。
+[C063 大型游戏库与低配复测](PERFORMANCE_C063.md)已完成本机、WSL 和离线沙盒检查。后续优先在独立低配 Windows 电脑复核卡盒显存，沿用 192 MiB 告警线。[卡池后续](POOL_HANDOFF.md#开发版五连与换卡池)、[C061 草稿保护](ENGINEERING.md#c061-完整模式体验验收)与 [C062 授权边界](SECURITY_REVIEW_C062.md)均需保留。Steam Deck 暂缓，正式版与官网不变。
 
 ## 版本与交付边界
 
 | 范围 | 当前依据 |
 |---|---|
 | Windows x64 正式版 | [v0.6.1](https://github.com/mM513084743/steam-picker/releases/tag/v0.6.1) · `194c980`。日课、回顾、海报墙、本机诊断和欢迎页精简均已发布。[C049 核验](versions/v0.6.1.md#c049-发布核验)覆盖公开附件、构建来源、升级恢复、20 个沙盒场景及新旧版更新。EXE 无 Windows 发布者签名。 |
-| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 合入 `c8419dc`。[C054–C060](ENGINEERING.md#c054-至-c060-集成验收) 含[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)，经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `c3cca22`。C061 验收至 `3b691b8`。C062 从 `2f26486` 开始，代码验收至 `70e603f`。C034 后续合入 `d51c725`，验收代码为 `a405b10`。以上三项均为本地提交，未推送。客户端版本号仍为 0.6.1。接手先核对实际 HEAD 和本地差异。 |
+| `develop` | [C053](TEAM_HANDOFF.md#分支与基线) 合入 `c8419dc`。[C054–C060](ENGINEERING.md#c054-至-c060-集成验收) 含[普通 Linux 桌面](LINUX_DESKTOP.md)和[本机只读助手](contracts/assistant.md)，经 [PR #9](https://github.com/mM513084743/steam-picker/pull/9) 合入 `c3cca22`。C061 验收至 `3b691b8`。C062 从 `2f26486` 开始，代码验收至 `70e603f`。C034 后续合入 `d51c725`，验收代码为 `a405b10`。C063 开发代码至 `ed8ccfb`，验收脚本至 `cd6ff78`。PR #9 后均为本地提交，未推送。客户端版本号仍为 0.6.1。接手先核对实际 HEAD 和本地差异。 |
 | 官网与下载 | [PickDeck](https://pickdeck.online/download/) 独立部署。首页与下载页沿用 GitHub 公告，[W7](WEBSITE.md#w7-github-更新公告) 记录同版夸克链接与复验范围。 |
 | 实验与候选 | [离线实验室](LAB_PREVIEW.md)使用合成样本。自动备份、好友在线授权、更多报价服务、助手写操作和保底等按[后续清单](../ROADMAP.md)另行评估。 |
 

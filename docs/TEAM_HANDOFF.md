@@ -8,7 +8,7 @@
 
 | 角色 | WSL 工作树与分支 | 已交付范围与下一步 |
 |---|---|---|
-| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。[C061 完整模式体验](ENGINEERING.md#c061-完整模式体验验收)验收至 `3b691b8`。[C062 安全与隐私](SECURITY_REVIEW_C062.md)验收至 `70e603f`。先看最新 HEAD，保留原有本机文档差异。 |
+| Codex | `steam-picker` · `develop` | [C049 正式版](versions/v0.6.1.md#c049-发布核验) 为 `194c980`。[C050 测试入口](ENGINEERING.md#c050-按改动选检查)至 `ce497c2`。C051 整理至 `6be849d`。[C052 升级验收](ENGINEERING.md#c052-升级与恢复验收)脚本至 `d9f3447`，演练用测试包不作为发布附件。[C054–C060 本地集成](ENGINEERING.md#c054-至-c060-集成验收)验收代码为 `4551bd2`。[C061 完整模式体验](ENGINEERING.md#c061-完整模式体验验收)验收至 `3b691b8`。[C062 安全与隐私](SECURITY_REVIEW_C062.md)验收至 `70e603f`。[C063 大库复测](PERFORMANCE_C063.md)脚本至 `cd6ff78`。先看最新 HEAD，保留原有本机文档差异。 |
 | Gemini | `steam-picker-ui` · `ui/integration` | 海报墙 `8063ca1` 已合入 `a71ee90`，主线修复至 `635407a`。C061 提供交互方案并复看 Windows 截图。[卡池后续](POOL_HANDOFF.md#开发版五连与换卡池) `d51c725` 已合入，主线修复至 `a405b10`。保留两份未跟踪旧原型，先对照主线后来改动，再确定新任务基线。 |
 | 大肥鱼（DeepSeek） | `steam-picker-review` · 分离 HEAD `70e603f` | [C061](ENGINEERING.md#c061-完整模式体验验收)四项已回查。[C062](SECURITY_REVIEW_C062.md)初审 `4b04e5a`，在 `70e603f` 回查确认两项均已解决。审查前比对指定提交，未提交工作到指定来源工作树只读核对。 |
 | Minmax M4 | `steam-picker-zh` · `copy/zh-review` | `2b528a2`，目录干净。保留六笔独有提交。C061 对照工具界面与小队确认框审校。C062 按四组失败场景审校提示，修订纳入主线。新审校对照实际主线页面，分别确认已采用、可采用与已取代的用语。 |
@@ -21,6 +21,7 @@
 - **C061**　从 `c3cca22` 开始，在 `develop` 本地完成[体验验收](ENGINEERING.md#c061-完整模式体验验收)，代码到 `3b691b8`。未推送、打标签或发包。恢复、估值和联机草稿行为见 [D28](DECISIONS.md#d28--2027-01-02--完整模式的探索和工具箱)。
 - **C062**　从 `2f26486` 开始，开发代码验收到 `70e603f`。见[安全与隐私复核](SECURITY_REVIEW_C062.md)。跨端验收逐一比对 640 个受版本控制的文件。窗口与档案授权、助手、密钥和清单有新增回归，主进程、预加载和页面要一起更新。正式版、官网与 Steam Deck 安排不变。
 - **C034 卡池后续**　主线以 C062 的 `c894c09` 为起点，合入 `fb9e1c5`，保留双方对桌面脚本的修改。按 [D29](DECISIONS.md#d29--2027-01-02--五连与换卡池) 验收至 `a405b10`。新改动先对照主线的像素低性能样式、状态提示与桌面脚本，避免从旧 UI 提交覆盖。
+- **C063**　从 `8923807` 起，`ff26333` 缩小详情、存档和历史的查询范围，`ed8ccfb` 优化列表。`8b4b962` 增加大库和固定主题显存专项，`cd6ff78` 复用离屏截图恢复。两端逐文件核对 642 项。见[性能记录](PERFORMANCE_C063.md)，继续保留 192 MiB 告警线。未推送，独立低配机待补。
 - **历史基线**　C051 整理时，`origin/develop` 的 `5392630` 和 `main` 的 `194c980` 文件树相同。三笔仅在 `main` 上的历史合并不代表开发分支漏了功能。
 - **协作工作树**　`ui/integration` 的提交已被主线包含，未跟踪文件仍只在原树。`steam-picker-gemini` 的 `feature/fx-holo-pack` 是历史原型，含未提交素材。两者分开保存。`copy/zh-review` 与主线有分叉，逐项核对，避免整分支覆盖。
 - **保留的历史分支**　`archive/name-probe-20261227`、`ci/windows-build-provenance`、`release/v0.5.5` 的最新提交均已在开发和正式历史内。`local/c027-integration` 的 `9c1033e`、`9bdecf6` 是本地试合并和说明，保留供追溯。正式构建来源见 [C027](RELEASE.md#verify-provenance) 与 [C049](versions/v0.6.1.md#c049-发布核验)。
