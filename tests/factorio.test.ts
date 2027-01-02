@@ -7,7 +7,8 @@ import {ModWorkspace} from '../src/main/assistant/factorio';
 let root:string,mods:string,config:string,file:string;
 const settings='\ufeff[other]\r\n; note\r\nautosave-interval = 5\r\nautosave-slots=3\r\nprivate=private fixture\r\n';
 beforeEach(()=>{
-  root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'pickdeck-mod-')));
+  // Resolve Windows TEMP aliases and casing before simulating a folder selection.
+  root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'pickdeck-mod-')));
   mods=path.join(root,'mods');
   file=path.join(mods,'pickdeck-helper_1.0.0','data.lua');
   config=path.join(root,'config','config.ini');
