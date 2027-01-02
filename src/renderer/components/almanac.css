@@ -21,15 +21,27 @@ body[data-theme='prism'] .pk-page {
   --journal-tape: linear-gradient(#78ddff, #ab90f9, #f08abc);
 }
 body[data-theme='balatro'] .pk-page {
-  --journal-paper: #15242a;
-  --journal-soft: #293c42;
-  --journal-line: #8ba4a6;
+  --journal-paper: #132528;
+  --journal-soft: #22383d;
+  --journal-line: #eee5cd;
   --journal-ink: #fffdf6;
   --journal-note: #e6e8dc;
   --journal-accent: #ffe18a;
   --journal-seal: #ae252d;
   --journal-tape: repeating-linear-gradient(#f45c51 0 7px, #ffd15c 7px 14px);
   --journal-radius: 4px;
+}
+body[data-theme='balatro'] .pk-page .al-today,
+body[data-theme='balatro'] .pk-page .al-today :is(button, b, strong, span) {
+  font-family: 'BalatroPixel', 'Consolas', monospace;
+  font-synthesis-weight: none;
+}
+body[data-theme='balatro'] .pk-page .al-today {
+  border-width: 2px;
+  box-shadow: 0 3px 0 #0c1713;
+}
+body[data-theme='balatro'] .pk-page .al-slip.al-today .al-line button {
+  border-radius: 3px;
 }
 body[data-theme='endfield'] .pk-page {
   --journal-paper: #fffef7;

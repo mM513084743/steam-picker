@@ -71,23 +71,23 @@ describe('抽卡样式与普通文字对比度', () => {
       const button = { ...rule('.pool-tiers button'), ...rule(`.pool-tiers button[data-count='${size}']`) };
       const gradient = size === 1 ? button.background : paper['--pool-' + name];
       if (size !== 1) expect(button.background).toBe('var(--pool-' + name + ')');
-      const fg = rgb(size === 10 ? paper['--pool-ten-ink'] : button.color);
+      const fg = rgb(size === 5 ? paper['--pool-five-ink'] : button.color);
       const [from, to] = gradient.match(/#[\da-f]{6}/gi)!.map(rgb);
       const ratios = Array.from({ length: 101 }, (_, i) =>
         contrast(fg, from.map((channel, j) => channel + (to[j] - channel) * i / 100)));
-      expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 10 ? 6.8 : 6.5);
+      expect(Math.min(...ratios), key + ' ×' + size).toBeGreaterThanOrEqual(size === 5 ? 6.8 : 6.5);
       // The upper edge of the relief touches the letters. Coverage varies by font.
       // Check both ends of the gradient at full coverage, rounding toward the ink.
       const relief = button['--relief-hi'].match(/[\d.]+/g)!.map(Number);
       expect(relief).toHaveLength(4);
-      const round = size === 1 || size === 10 ? Math.floor : Math.ceil;
+      const round = size === 1 || size === 5 ? Math.floor : Math.ceil;
       for (const stop of [from, to]) {
         const edge = stop.map((c, i) => round(c + (relief[i] - c) * relief[3]));
-        expect(contrast(fg, edge), key + ' ×' + size + ' relief').toBeGreaterThanOrEqual(size === 10 ? 6.8 : 4.5);
+        expect(contrast(fg, edge), key + ' ×' + size + ' relief').toBeGreaterThanOrEqual(size === 5 ? 6.8 : 4.5);
       }
-      if (size === 10) {
+      if (size === 5) {
         expect(gradient).toBe('linear-gradient(135deg, #dfc790 0%, #c3a163 100%)');
-        expect(paper['--pool-ten-ink']).toBe('#231705');
+        expect(paper['--pool-five-ink']).toBe('#231705');
         expect(button['box-shadow']).toContain('0 3px 0 var(--key-edge)');
       }
     }
@@ -96,6 +96,14 @@ describe('抽卡样式与普通文字对比度', () => {
     expect(contrast(rgb(lock), bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);
     expect(Number(rule('.pk-decision > p').opacity ?? 1)).toBe(1);
+  });
+
+  it('像素皮肤卡池全面使用像素字体', () => {
+    const balatro = rule("body[data-theme='balatro'] .pk-page");
+    expect(balatro['--pool-song']).toContain('BalatroPixel');
+    expect(balatro['--pool-kai']).toContain('BalatroPixel');
+    expect(balatro['--pool-sans']).toContain('BalatroPixel');
+    expect(rule("body[data-theme='balatro'] .pool-banner")['font-family']).toContain('BalatroPixel');
   });
 
   it('低性能移除海报阴影、页码过渡与缺海报时的模糊图，苹果公示使用实底', () => {
